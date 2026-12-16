@@ -604,7 +604,14 @@
           el('button', { type: 'button', onclick: () => sbgnView(sbmlSel.value, 'pd') }, 'View'),
           el('button', { type: 'button', onclick: () => sbgnSave(sbmlSel.value, 'pd') }, 'Process Description'),
           el('button', { type: 'button', onclick: () => sbgnSave(sbmlSel.value, 'af') }, 'Activity Flow')),
-        el('p', { class: 'hint xp-credit' }, 'SBGN maps with libsbgnpy (MIT, © 2025 Matthias König).'),
+        el('div', { title: 'the run as an interactive sbmlsim-web app: panels of every gene, simulated in this page' },
+          el('b', {}, 'Web app of the run '),
+          el('button', { type: 'button', onclick: () => webApp(null) }, 'Open'),
+          el('button', { type: 'button', title: 'only the genes plotted now',
+            onclick: () => webApp([...new Set(X.selected.map((v) => (X.info.variables.find((w) => w.id === v) || {}).gene)
+              .filter(Boolean))]) }, 'Open (plotted genes)')),
+        el('p', { class: 'hint xp-credit' }, 'SBGN maps with libsbgnpy (MIT, © 2025 Matthias König); '
+          + 'web app with sbmlsim-web (MIT, © Matthias König).'),
         el('div', {}, el('b', {}, 'All plots (CBC 2026 style) '),
           el('button', { type: 'button', onclick: () => saveFigure('trajectories', X.selected, 'pdf') }, 'PDF'))));
     bar.replaceChildren(
@@ -1324,7 +1331,8 @@
 
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
-    if (document.getElementById('xp-sbgn')) { document.getElementById('xp-sbgn').remove(); document.body.classList.remove('xp-has-max'); }
+    if (document.getElementById('xp-webapp')) { document.getElementById('xp-webapp').remove(); document.body.classList.remove('xp-has-max'); }
+    else if (document.getElementById('xp-sbgn')) { document.getElementById('xp-sbgn').remove(); document.body.classList.remove('xp-has-max'); }
     else if (document.getElementById('xp-scrim') && !$('#xp-scrim').hidden) drawer(null);
     else if (X.maxCard) maximize(null);
   });
@@ -1342,5 +1350,81 @@
   // the theme changes: redraw, so the colours that follow it (observed points, axes) follow too
   new MutationObserver(() => { if (X.result && !$('section[data-panel="explorer"]').hidden) drawAll(false); })
     .observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  // ------------------------------------------------------------------- the sbmlsim-web app of the run
+
+  // one endpoint name per built app; the elements are defined once
+  let webAppReady = false;
+
+  function loadScript(src) {
+    return new Promise((ok, bad) => {
+      const s = document.createElement('script');
+      s.src = src;
+      s.onload = () => ok();
+      s.onerror = () => bad(new Error(`cannot load ${src}`));
+      document.head.appendChild(s);
+    });
+  }
+
+  async function webAppFiles(id, names) {
+    // the endpoint answers from memory, so the files it may ask for are fetched once, from our own origin
+    const out = {};
+    await Promise.all(names.map(async (name) => {
+      const r = await fetch(`/api/explorer/webapp_file?${qs({ id, file: name })}`);
+      if (!r.ok) return;                       // a file the bundle does not carry is simply not offered
+      out[name] = new Uint8Array(await r.arrayBuffer());
+    }));
+    return out;
+  }
+
+  async function webApp(genes) {
+    document.getElementById('xp-webapp')?.remove();
+    const msg = el('div', { class: 'hint' }, 'building the app of this run (the first time takes about a minute) …');
+    const host = el('div', { class: 'xp-webapp-canvas' }, msg);
+    const info = el('div', { class: 'xp-webapp-info hint' });
+    const close = () => { document.getElementById('xp-webapp')?.remove(); document.body.classList.remove('xp-has-max'); };
+    const box = el('div', { id: 'xp-webapp', class: 'xp-sbgn card', role: 'dialog', 'aria-label': 'web app' },
+      el('div', { class: 'xp-sbgn-bar' }, el('b', {}, 'Web app'),
+        el('span', { class: 'hint' }, 'the model as interactive panels, simulated in this page'),
+        el('button', { type: 'button', class: 'ghost', onclick: close, 'aria-label': 'close' }, '✕')),
+      host, info);
+    document.body.appendChild(box);
+    document.body.classList.add('xp-has-max');
+    try {
+      const q = { ...source(), points: 300 };
+      if (genes && genes.length) q.genes = genes.join(',');
+      const built = await getJSON(`/api/explorer/webapp?${qs(q)}`);
+      const file = (name) => `/api/explorer/webapp_file?${qs({ id: built.id, file: name })}`;
+      if (!webAppReady) {
+        await loadScript(file('models/default/sbmlsim-core.js'));
+        await loadScript(file('web/sbmlsim-web.iife.js'));
+        if (window.sbmlsimWeb && typeof window.sbmlsimWeb.register === 'function') window.sbmlsimWeb.register();
+        webAppReady = true;
+      }
+      const [bundle, engine, mathlib] = await Promise.all([
+        fetch(file('bundle.json')).then((r) => r.text()),
+        fetch(file('models/default/engine.wasm')).then((r) => r.arrayBuffer()),
+        fetch(file('models/default/mathlib.wasm')).then((r) => r.arrayBuffer()),
+      ]);
+      const files = await webAppFiles(built.id,
+        ['models/default/model.wasm', 'models/default/model.json', 'models/default/model.xml']);
+      const endpoint = window.sbmlsimCore.createInlineEndpoint({
+        bundle, files, engine: new Uint8Array(engine), mathlib: new Uint8Array(mathlib),
+      });
+      const name = `phoskintime-${built.id}`;
+      window.sbmlsimWeb.registerEndpoint(name, endpoint);
+      const app = document.createElement('sbmlsim-app');
+      app.setAttribute('endpoint', `local:${name}`);
+      app.setAttribute('model', 'model');
+      host.replaceChildren(app);
+      const web = built.web || {};
+      info.textContent = `${built.pages} pages, ${built.panels} panels · ${(built.bytes / 1e6).toFixed(1)} MB`
+        + ` · ${built.contract}${web.version ? ` · sbmlsim-web ${web.version}` : ''}`
+        + ' · drawn and simulated in this page, nothing is sent anywhere';
+    } catch (err) {
+      msg.textContent = `the web app could not be built: ${err.message}`;
+      msg.classList.add('warning');
+    }
+  }
+
   window.explorer = { show };
 })();

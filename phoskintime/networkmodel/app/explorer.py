@@ -19,6 +19,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import os
 import re
 import tempfile
 import threading
@@ -46,6 +47,22 @@ CONTROLS = {
 }
 #: assignment-rule variables reported next to the states
 RULE_PREFIXES = ("K", "Kt", "S", "TFinput", "synth")
+#: where built sbmlsim-web bundles are kept under the workspace
+WEBAPP_DIR = ".explorer_webapps"
+#: content types of the files a web app serves
+WEBAPP_TYPES = {".json": "application/json", ".js": "text/javascript", ".mjs": "text/javascript",
+                ".wasm": "application/wasm", ".xml": "application/xml", ".md": "text/markdown",
+                ".html": "text/html", ".css": "text/css", ".tsv": "text/tab-separated-values"}
+
+
+def _token(text: str) -> str:
+    """A web app's id as it may appear in a path: hex digits only."""
+    out = "".join(c for c in str(text) if c in "0123456789abcdef")
+    if not out or out != str(text):
+        raise FileNotFoundError(f"{text!r} is no web app id")
+    return out
+
+
 GROUPS = {"R": "mrna", "P": "protein", "X": "site", "Xsite": "site", "M": "state", "Ptotal": "total", "S": "site_drive",
           "K": "kinase_drive", "Kt": "kinase_activity", "TFinput": "tf_input", "synth": "synthesis"}
 QUANTITIES = ("value", "fold_change", "delta", "log2_ratio")
@@ -988,6 +1005,8 @@ class Explorer:
         self._send_lock = threading.Lock()
         self._sbgn: OrderedDict = OrderedDict()  # SBGN maps of recent (result, scenario) pairs (LRU, SBGN_CACHE)
         self._sbgn_lock = threading.Lock()
+        self._webapp: OrderedDict = OrderedDict()  # exported sbmlsim-web bundles by run (LRU, WEBAPP_CACHE)
+        self._webapp_lock = threading.Lock()
         self._job = {"key": None, "state": "idle", "done": 0, "total": 0, "message": "", "thread": None,
                      "stop": False}
         from phoskintime.networkmodel.app.latex import Store
@@ -1536,6 +1555,73 @@ class Explorer:
             while len(self._sbgn) > self.SBGN_CACHE:
                 self._sbgn.popitem(last=False)
             return out
+
+    WEBAPP_CACHE = 2
+    #: genes a web app declares a page for, unless the caller asks for others
+    WEBAPP_GENES = 12
+
+    def webapp(self, project, run, bundle=None, genes=None, points: int = 300) -> dict:
+        """Build (or reuse) the static sbmlsim-web bundle of a run and report what it holds.
+
+        The bundle is written under the workspace, once per run and gene selection, and served by the app
+        (``/api/explorer/webapp_file``). Nothing is fetched from the network: the page loads the engine, the
+        compiled model and the custom elements of sbmlsim-web from that directory, which the app's CSP allows
+        because it is the app's own origin.
+
+        Args:
+            project (str | None): The project, or None with a bundle.
+            run (str): The run name.
+            bundle (str | None): An opened run bundle instead of a project run.
+            genes (list | None): The genes to give a page; the run's first ``WEBAPP_GENES`` by default.
+            points (int): Points per curve.
+
+        Returns:
+            dict: ``{"id", "contract", "title", "pages", "panels", "bytes", "seconds", "files", "web"}``.
+        """
+        from phoskintime.networkmodel.sim import panels_bundle
+
+        run_dir, name = self._source(project, run, bundle)
+        chosen = tuple(genes) if genes else None
+        token = hashlib.sha256(f"{run_dir}|{chosen}|{points}".encode()).hexdigest()[:12]
+        with self._webapp_lock:
+            hit = self._webapp.get(token)
+            if hit is not None:
+                self._webapp.move_to_end(token)
+                return hit
+            out_dir = self.session.workspace / WEBAPP_DIR / token
+            if not (out_dir / panels_bundle.MODEL_ID / "bundle.json").is_file():
+                _, model, _info = self._model(project, run, bundle)
+                panels_bundle.export(run_dir, out_dir, genes=list(chosen) if chosen else None, points=int(points),
+                                     model=model)
+            info = panels_bundle.report(out_dir / panels_bundle.MODEL_ID)
+            web = out_dir / panels_bundle.MODEL_ID / "web" / "VERSION.json"
+            out = {**info, "id": token, "run": name,
+                   "web": json.loads(web.read_text(encoding="utf-8")) if web.is_file() else {}}
+            self._webapp[token] = out
+            while len(self._webapp) > self.WEBAPP_CACHE:
+                self._webapp.popitem(last=False)
+            return out
+
+    def webapp_file(self, token: str, name: str) -> tuple[bytes, str]:
+        """One file of a built web app: its bytes and its content type.
+
+        Args:
+            token (str): The ``id`` ``webapp`` returned.
+            name (str): The file, relative to the bundle directory.
+
+        Returns:
+            tuple: ``(bytes, content type)``.
+
+        Raises:
+            FileNotFoundError: No such file in that bundle.
+        """
+        from phoskintime.networkmodel.sim import panels_bundle
+
+        root = (self.session.workspace / WEBAPP_DIR / _token(token) / panels_bundle.MODEL_ID).resolve()
+        path = (root / name).resolve()
+        if not str(path).startswith(str(root) + os.sep) or not path.is_file():
+            raise FileNotFoundError(f"{name} is no file of the web app {token}")
+        return path.read_bytes(), WEBAPP_TYPES.get(path.suffix, "application/octet-stream")
 
     def export_sbgn(self, key, scenario, kind) -> tuple[bytes, str, str]:
         """A scenario's SBGN-ML map: ``kind`` pd (Process Description) or af (Activity Flow)."""

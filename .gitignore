@@ -83,3 +83,4 @@ networks/
 
 # Run bundles the app's Explorer unpacked (in its workspace)
 .explorer_bundles/
+.explorer_webapps/

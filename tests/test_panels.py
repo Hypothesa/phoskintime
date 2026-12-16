@@ -1,5 +1,7 @@
-"""The sbmlsim-web declaration of a run (networkmodel.app.panels) and its enriched SBML copy."""
+"""The sbmlsim-web declaration of a run (networkmodel.app.panels), its SBML copy and its static bundle."""
 import hashlib
+import json
+from pathlib import Path
 
 import pytest
 
@@ -72,3 +74,71 @@ def test_the_experiment_knobs_cover_inhibition_and_knockdown():
     assert [(c.label, c.value) for c in by_id["inhibit_target"].choices] == [("EGFR", 0), ("MAPK1", 1)]
     assert by_id["inhibit_target"].default == 0
     assert all(k.target for k in knobs)
+
+
+# ------------------------------------------------------------------------------- the static bundle of a run
+
+def _bundle(tmp_path, code=1):
+    from phoskintime.networkmodel.sim import panels_bundle
+
+    model = _model(code, tmp_path)
+    return panels_bundle.build(None, tmp_path / "export", model=model, points=20, data=False), model
+
+
+def test_the_bundle_carries_the_declaration_and_a_compiled_model(tmp_path):
+    """The export writes panelbundle/8 with the SBML, the compiled model and the engine, so a page needs no network."""
+    from phoskintime.networkmodel.sim import panels_bundle
+
+    out, _ = _bundle(tmp_path)
+    assert out["contract"] == panels_bundle.BUNDLE_CONTRACT
+    assert out["pages"] >= 3 and out["panels"] >= 6
+    for needed in ("bundle.json", "model.xml", "model.wasm", "model.json", "engine.wasm", "mathlib.wasm",
+                   "sbmlsim-core.js"):
+        assert needed in out["files"], needed
+
+
+def test_the_bundle_carries_the_sbmlsim_web_elements(tmp_path):
+    """The custom elements come from the installed sbmlsim, so the page loads them from its own origin (CSP)."""
+    out, _ = _bundle(tmp_path)
+    assert "sbmlsim-web.iife.js" in out["files"]
+    version = json.loads((Path(out["path"]) / "web" / "VERSION.json").read_text())
+    assert version["package"] == "sbmlsim-web" and version["version"]
+
+
+def test_verify_refuses_a_bundle_without_its_compiled_model(tmp_path):
+    from phoskintime.networkmodel.sim import panels_bundle
+
+    out, _ = _bundle(tmp_path)
+    (Path(out["path"]) / "models" / "default" / "model.wasm").unlink()
+    with pytest.raises(ValueError, match="model.wasm"):
+        panels_bundle.verify(out["path"])
+
+
+def test_the_datasets_are_written_where_the_reader_looks(tmp_path):
+    """PanelData reads <data_path>/<dataset>/.<dataset>.tsv with a unit column per quantity."""
+    import pandas as pd
+
+    from phoskintime.networkmodel.sim import panels_bundle
+
+    run = tmp_path / "run"
+    (run / "observations_scaled").mkdir(parents=True)
+    pd.DataFrame({"protein": ["EGFR"], "psite": ["T_693"], "time": [0.0], "fc": [1.0]}).to_csv(
+        run / "observations_scaled" / "phospho.csv", index=False)
+    out = panels_bundle.write_datasets(run, tmp_path / "data")
+    frame = pd.read_csv(out / "phospho" / ".phospho.tsv", sep="\t")
+    assert {"protein", "psite", "time", "fc", "time_unit", "fc_unit"} <= set(frame.columns)
+    assert frame["time_unit"][0] == "min" and frame["fc_unit"][0] == "dimensionless"
+
+
+def test_only_measured_series_are_declared(tmp_path):
+    """A gene the run has no rows for gets no PanelData: the reader refuses a selection no row matches."""
+    import pandas as pd
+
+    run = tmp_path / "run"
+    (run / "observations_scaled").mkdir(parents=True)
+    pd.DataFrame({"protein": ["EGFR"], "time": [0.0], "fc": [1.0]}).to_csv(
+        run / "observations_scaled" / "rna.csv", index=False)
+    have = P.observed_index(run)
+    assert have["mrna"] == {"EGFR"} and have["phospho"] == set()
+    assert P._panel_data("EGFR", "mrna", [], have)
+    assert P._panel_data("MAPK1", "mrna", [], have) == []

@@ -272,6 +272,12 @@ class _Handler(BaseHTTPRequestHandler):
             self._download(*x.export_sbgn(q("key"), q("scenario"), q("kind") or "pd"))
         elif path == "/api/explorer/sbgn_view":
             self._json_gz(200, x.sbgn_view(q("key"), q("scenario"), q("kind") or "pd"))
+        elif path == "/api/explorer/webapp":
+            self._json_gz(200, x.webapp(q("project") or None, q("run"), q("bundle") or None,
+                                        names("genes") or None, int(q("points") or 300)))
+        elif path == "/api/explorer/webapp_file":
+            data, ctype = x.webapp_file(q("id"), q("file"))
+            self._send(200, data, ctype)
         else:
             self._error(404, "not found")
 

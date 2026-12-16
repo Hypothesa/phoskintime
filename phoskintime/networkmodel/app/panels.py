@@ -36,7 +36,7 @@ def _slug(text: str) -> str:
 
 
 def gene_panels(gene: str, sites, end: float, *, start: float = 0.0, points: int = 300,
-                data: bool = True) -> list:
+                data: bool = True, have: dict | None = None) -> list:
     """The three panels of one gene: mRNA, total protein and its phosphosites.
 
     Args:
@@ -46,6 +46,7 @@ def gene_panels(gene: str, sites, end: float, *, start: float = 0.0, points: int
         start (float): The first time.
         points (int): Points of the simulated curve.
         data (bool): Attach the run's observed points (``PanelData``).
+        have (dict | None): The series the run measured (``observed_index``); without it every series is declared.
 
     Returns:
         list: The panels, as ``sbmlsim.panel.Panel``.
@@ -68,20 +69,61 @@ def gene_panels(gene: str, sites, end: float, *, start: float = 0.0, points: int
         panel = Panel(id=f"{_slug(gene)}_{layer}", title=f"{gene} {layer}", curves=curves, simulation=sim,
                       x_label="time (min)", y_label=Y_LABELS[layer])
         if data:
-            panel = panel.model_copy(update={"data": _panel_data(gene, layer, sites)})
+            points_of = _panel_data(gene, layer, sites, have)
+            if points_of:
+                panel = panel.model_copy(update={"data": points_of})
         out.append(panel)
     return out
 
 
-def _panel_data(gene: str, layer: str, sites) -> list:
-    """The observed points of one gene and layer, as ``PanelData`` over ``observations_scaled/<table>.csv``."""
+def observed_index(run_dir) -> dict:
+    """Which series a run actually measured, so no panel claims data the tables have not.
+
+    A gene is in a layer only when ``observations_scaled/<table>.csv`` has a row for it; the reader of the bundle
+    refuses a selection no row matches, so a declaration must not make one.
+
+    Args:
+        run_dir (Path | None): The run folder.
+
+    Returns:
+        dict: ``{"mrna": {gene}, "protein": {gene}, "phospho": {(gene, site)}}``; empty sets without a run.
+    """
+    import pandas as pd
+
+    out: dict = {"mrna": set(), "protein": set(), "phospho": set()}
+    if run_dir is None:
+        return out
+    for layer, table in DATASETS.items():
+        f = Path(run_dir) / "observations_scaled" / f"{table}.csv"
+        if not f.is_file():
+            continue
+        try:
+            frame = pd.read_csv(f)
+        except (OSError, ValueError):
+            continue
+        if layer == "phospho":
+            if {"protein", "psite"} <= set(frame.columns):
+                out[layer] = {(str(a), str(b)) for a, b in zip(frame["protein"], frame["psite"], strict=False)}
+        elif "protein" in frame.columns:
+            out[layer] = {str(a) for a in frame["protein"]}
+    return out
+
+
+def _panel_data(gene: str, layer: str, sites, have: dict | None = None) -> list:
+    """The observed points of one gene and layer, as ``PanelData`` over ``observations_scaled/<table>.csv``.
+
+    Only the series ``have`` (``observed_index``) lists are declared; without it every series is.
+    """
     from sbmlsim.panel import PanelData
 
     table = DATASETS[layer]
     if layer == "phospho":
+        keep = [s for s in sites if have is None or (gene, s) in have["phospho"]]
         return [PanelData(id=f"{_slug(gene)}_{_slug(s)}_obs", label=f"{gene} {s} (measured)", dataset=table,
                           x="time", y="fc", sel={"protein": gene, "psite": s}, curve=f"Xsite_{gene}_{s}")
-                for s in sites]
+                for s in keep]
+    if have is not None and gene not in have[layer]:
+        return []
     curve = f"R_{gene}" if layer == "mrna" else f"Ptotal_{gene}"
     return [PanelData(id=f"{_slug(gene)}_{layer}_obs", label=f"{gene} (measured)", dataset=table, x="time", y="fc",
                       sel={"protein": gene}, curve=curve)]
@@ -172,10 +214,12 @@ def build(run_dir, *, genes=None, end: float | None = None, points: int = 300, d
         end = _last_time(run_dir)
     if family is None and run_dir is not None:
         family = _family_of(run_dir, model)
+    have = observed_index(run_dir) if (data and run_dir is not None) else None
     panels: dict = {}
     pages = []
     for gene in chosen:
-        ps = gene_panels(gene, sites.get(gene, []), end, points=points, data=data and run_dir is not None)
+        ps = gene_panels(gene, sites.get(gene, []), end, points=points,
+                         data=data and run_dir is not None, have=have)
         for p in ps:
             panels[p.id] = p
         pages.append(AppPage(id=_slug(gene), title=gene, panels=[p.id for p in ps]))
