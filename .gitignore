@@ -91,3 +91,6 @@ networks/
 
 # CBC poster figures of a run (tools/cbc_dec_26.py); regenerated with: pixi run cbc-dec-26 --run <run>
 cbc_plots/
+
+# Superpowers plugin notes, not part of the documentation site
+docs/superpowers/
