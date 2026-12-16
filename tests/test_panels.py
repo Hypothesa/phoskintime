@@ -321,3 +321,47 @@ def test_a_knob_changes_the_simulated_curves(tmp_path):
     full = _run_in_node(out["path"], "experiment_inhibit", {"inhibit_target": 0, "inhibit_fraction": 1})
     assert base["ok"] and full["ok"]
     assert flat(base) != flat(full), "inhibiting the kinase changed nothing"
+
+
+def test_curves_and_observed_points_share_one_scale(tmp_path):
+    """A curve is delivered as a fold change against its own start, as the run's observations are.
+
+    The export refuses a series whose column has a unit the curve has not ("the two are no one scale"), and
+    without the conversion the points (fold changes) would sit beside curves in amounts.
+    """
+    import json as _json
+
+    import pandas as pd
+
+    from phoskintime.networkmodel.sim import panels_bundle
+
+    model = _model(1, tmp_path)
+    run = tmp_path / "run"
+    (run / "observations_scaled").mkdir(parents=True)
+    rows = [{"protein": "EGFR", "psite": s, "time": t, "fc": 1.0 + 0.1 * i}
+            for s in ("T_693", "Y_1172") for i, t in enumerate((0.0, 1.0, 5.0))]
+    pd.DataFrame(rows).to_csv(run / "observations_scaled" / "phospho.csv", index=False)
+    pd.DataFrame([{"protein": "EGFR", "time": t, "fc": 1.0} for t in (0.0, 1.0, 5.0)]).to_csv(
+        run / "observations_scaled" / "rna.csv", index=False)
+
+    out = panels_bundle.build(run, tmp_path / "export", model=model, points=20)
+    doc = _json.loads((Path(out["path"]) / "bundle.json").read_text())
+    answers = doc["answers"][doc.get("variant") or "default"]
+    panel = answers["panels"]["EGFR_phospho"]
+    units = panel["run"]["units"]
+    assert units["Xsite_EGFR_T_693"] == "dimensionless"
+    series = panel["data"]["series"]
+    assert series, "the observed points are not in the bundle"
+    for one in series:
+        assert one["unit"] == units[f"Xsite_EGFR_{one['id'].split('EGFR_')[1].rsplit('_obs', 1)[0]}"]
+
+
+def test_a_fold_change_curve_starts_at_one(tmp_path):
+    """The conversion divides by the value the curve starts at, so every curve begins at 1."""
+    model = _model(1, tmp_path)
+    base = P.baseline_values(model)
+    assert base["Xsite_EGFR_T_693"] > 0
+    _, panels = P.build(None, model=model, end=10.0, data=False)
+    curve = panels["EGFR_phospho"].curves[0]
+    assert curve.unit == "dimensionless"
+    assert curve.conversion.factor == pytest.approx(1.0 / base[curve.id])

@@ -35,8 +35,58 @@ def _slug(text: str) -> str:
     return "".join(c if (c.isalnum() or c == "_") else "_" for c in str(text))
 
 
+def baseline_values(model) -> dict:
+    """The value every curve starts at, from the model's initial amounts.
+
+    The run's observations are fold changes against the first measured time, so a panel must deliver fold changes
+    too or the points and the curve are on different scales (the fit compares the same ratio,
+    ``baselines.model_fold_change``). The curves are therefore divided by the value they start at, which for the
+    initial state is the sum of the initial amounts of the species behind each one.
+
+    Args:
+        model: The fitted model, already carrying the occupancy rules (``explorer.with_site_occupancy``).
+
+    Returns:
+        dict: ``{curve id: initial value}`` for the mRNA, protein, site and drive curves that have one.
+    """
+    import libsbml
+
+    from phoskintime.networkmodel.app.explorer import site_carriers
+
+    m = libsbml.readSBMLFromString(model.sbml).getModel()
+    if m is None:
+        return {}
+    amount = {}
+    for s in m.getListOfSpecies():
+        v = s.getInitialAmount()
+        amount[s.getId()] = float(v) if v == v else 0.0
+    out = {}
+    for sid, value in amount.items():
+        if sid.startswith(("R_", "K_", "TFD_")):
+            out[sid] = value
+    for (gene, site), states in site_carriers(model.sbml).items():
+        out[f"Xsite_{gene}_{site}"] = sum(amount.get(s, 0.0) for s in states)
+    for gene in model.genes:  # total protein: the unmodified form and every modified one
+        total = sum(v for sid, v in amount.items()
+                    if sid == f"P_{gene}" or sid.startswith((f"X_{gene}_", f"M_{gene}_")))
+        if total:
+            out[f"Ptotal_{gene}"] = total
+    return out
+
+
+def _curve(cid: str, label: str, base: dict | None):
+    """A curve delivered as a fold change against its own start, when its baseline is known."""
+    from sbmlsim.panel import LinearConversion, PanelCurve
+
+    value = (base or {}).get(cid)
+    if not value or abs(value) < 1e-12:
+        return PanelCurve(id=cid, label=label)
+    return PanelCurve(id=cid, label=label, unit="dimensionless",
+                      conversion=LinearConversion(factor=1.0 / float(value)))
+
+
 def gene_panels(gene: str, sites, end: float, *, start: float = 0.0, points: int = 300,
-                data: bool = True, have: dict | None = None) -> list:
+                data: bool = True, have: dict | None = None, base: dict | None = None) -> list:
     """The three panels of one gene: mRNA, total protein and its phosphosites.
 
     Args:
@@ -47,11 +97,12 @@ def gene_panels(gene: str, sites, end: float, *, start: float = 0.0, points: int
         points (int): Points of the simulated curve.
         data (bool): Attach the run's observed points (``PanelData``).
         have (dict | None): The series the run measured (``observed_index``); without it every series is declared.
+        base (dict | None): The value each curve starts at (``baseline_values``), to deliver fold changes.
 
     Returns:
         list: The panels, as ``sbmlsim.panel.Panel``.
     """
-    from sbmlsim.panel import Panel, PanelCurve, PanelSimulation
+    from sbmlsim.panel import Panel, PanelSimulation
 
     from phoskintime.networkmodel.app.explorer import site_label
 
@@ -61,11 +112,11 @@ def gene_panels(gene: str, sites, end: float, *, start: float = 0.0, points: int
         if layer == "phospho" and not sites:
             continue
         if layer == "mrna":
-            curves = [PanelCurve(id=f"R_{gene}", label=f"{gene} mRNA")]
+            curves = [_curve(f"R_{gene}", f"{gene} mRNA", base)]
         elif layer == "protein":
-            curves = [PanelCurve(id=f"Ptotal_{gene}", label=f"{gene} total protein")]
+            curves = [_curve(f"Ptotal_{gene}", f"{gene} total protein", base)]
         else:
-            curves = [PanelCurve(id=f"Xsite_{gene}_{s}", label=site_label(f"{gene}_{s}")) for s in sites]
+            curves = [_curve(f"Xsite_{gene}_{s}", site_label(f"{gene}_{s}"), base) for s in sites]
         panel = Panel(id=f"{_slug(gene)}_{layer}", title=f"{gene} {layer}", curves=curves, simulation=sim,
                       x_label="time (min)", y_label=Y_LABELS[layer])
         if data:
@@ -129,12 +180,12 @@ def _panel_data(gene: str, layer: str, sites, have: dict | None = None) -> list:
                       sel={"protein": gene}, curve=curve)]
 
 
-def drive_panel(kinases, tf_drives, end: float, *, start: float = 0.0, points: int = 300):
+def drive_panel(kinases, tf_drives, end: float, *, start: float = 0.0, points: int = 300, base: dict | None = None):
     """One panel of the kinase activities ``K_`` and the TF data drives ``TFD_`` (at most ``MAX_CURVES`` curves)."""
-    from sbmlsim.panel import MAX_CURVES, Panel, PanelCurve, PanelSimulation
+    from sbmlsim.panel import MAX_CURVES, Panel, PanelSimulation
 
-    curves = ([PanelCurve(id=f"K_{k}", label=f"{k} kinase activity") for k in kinases]
-              + [PanelCurve(id=f"TFD_{t}", label=f"{t} TF drive") for t in tf_drives])
+    curves = ([_curve(f"K_{k}", f"{k} kinase activity", base) for k in kinases]
+              + [_curve(f"TFD_{t}", f"{t} TF drive", base) for t in tf_drives])
     return Panel(id="drives", title="Kinase and TF drives", curves=curves[:MAX_CURVES],
                  simulation=PanelSimulation(start=float(start), end=float(end), points=int(points)),
                  x_label="time (min)", y_label=Y_LABELS["drive"])
@@ -203,7 +254,8 @@ def derived_targets(model, targets, *, kind: str = "inhibit") -> dict:
 
 
 def experiment_panel(gene: str, sites, end: float, model, targets, *, kind: str = "inhibit",
-                     start: float = 0.0, points: int = 300, max_grid: int = 64, steps: int = 8):
+                     start: float = 0.0, points: int = 300, max_grid: int = 64, steps: int = 8,
+                     base: dict | None = None):
     """The experiment panel: one gene's site occupancies under a kinase inhibition the knobs set.
 
     Only this panel carries knobs, so only it pays for the precomputed grid; the gene panels stay a single run each.
@@ -211,7 +263,7 @@ def experiment_panel(gene: str, sites, end: float, model, targets, *, kind: str 
     Returns:
         tuple: ``(Panel, [Knob])``, or ``(None, [])`` when the model offers no kinase or the gene no site.
     """
-    from sbmlsim.panel import Panel, PanelCurve, PanelSimulation
+    from sbmlsim.panel import Panel, PanelSimulation
 
     from phoskintime.networkmodel.app.explorer import site_label
 
@@ -223,7 +275,7 @@ def experiment_panel(gene: str, sites, end: float, model, targets, *, kind: str 
     if not derived:
         return None, []
     sim = PanelSimulation(start=float(start), end=float(end), points=int(points), derived=derived)
-    curves = [PanelCurve(id=f"Xsite_{gene}_{s}", label=site_label(f"{gene}_{s}")) for s in sites]
+    curves = [_curve(f"Xsite_{gene}_{s}", site_label(f"{gene}_{s}"), base) for s in sites]
     what = "a kinase inhibited" if kind == "inhibit" else "a gene knocked down"
     panel = Panel(id=f"experiment_{kind}", title=f"{gene}: {what}", curves=curves, simulation=sim,
                   x_label="time (min)", y_label=Y_LABELS["phospho"], knobs=knobs,
@@ -272,15 +324,16 @@ def build(run_dir, *, genes=None, end: float | None = None, points: int = 300, d
     if family is None and run_dir is not None:
         family = _family_of(run_dir, model)
     have = observed_index(run_dir) if (data and run_dir is not None) else None
+    base = baseline_values(model)  # the curves are delivered as fold changes, as the data and the fit are
     panels: dict = {}
     pages = []
     for gene in chosen:
         ps = gene_panels(gene, sites.get(gene, []), end, points=points,
-                         data=data and run_dir is not None, have=have)
+                         data=data and run_dir is not None, have=have, base=base)
         for p in ps:
             panels[p.id] = p
         pages.append(AppPage(id=_slug(gene), title=gene, panels=[p.id for p in ps]))
-    drives = drive_panel(model.kinases, _tf_drives(model), end, points=points)
+    drives = drive_panel(model.kinases, _tf_drives(model), end, points=points, base=base)
     panels[drives.id] = drives
     pages.append(AppPage(id="drives", title="Drives", panels=[drives.id]))
     if experiments and chosen:
@@ -288,7 +341,7 @@ def build(run_dir, *, genes=None, end: float | None = None, points: int = 300, d
         shown = []
         for kind, offered in (("inhibit", model.kinases), ("knockdown", all_genes)):
             panel, _knobs = experiment_panel(gene, sites.get(gene, []), end, model, offered, kind=kind,
-                                             points=points)
+                                             points=points, base=base)
             if panel is not None:
                 panels[panel.id] = panel
                 shown.append(panel.id)
