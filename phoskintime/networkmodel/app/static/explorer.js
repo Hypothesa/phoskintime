@@ -1402,11 +1402,14 @@
         if (window.sbmlsimWeb && typeof window.sbmlsimWeb.register === 'function') window.sbmlsimWeb.register();
         webAppReady = true;
       }
-      const [bundle, engine, mathlib] = await Promise.all([
+      const [bundle, engine, mathlib, plot] = await Promise.all([
         fetch(file('bundle.json')).then((r) => r.text()),
         fetch(file('models/default/engine.wasm')).then((r) => r.arrayBuffer()),
         fetch(file('models/default/mathlib.wasm')).then((r) => r.arrayBuffer()),
+        fetch(file('models/default/plot.wasm')).then((r) => r.arrayBuffer()),
       ]);
+      // the elements wait for a renderer before they draw: without this a panel simulates and shows nothing
+      window.sbmlsimWeb.registerRenderer(window.sbmlsimCore.loadPlot(new Uint8Array(plot)));
       const files = await webAppFiles(built.id,
         ['models/default/model.wasm', 'models/default/model.json', 'models/default/model.xml']);
       const endpoint = window.sbmlsimCore.createInlineEndpoint({

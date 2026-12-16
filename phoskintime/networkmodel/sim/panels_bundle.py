@@ -132,7 +132,8 @@ def compile_models(bundle_dir) -> list[Path]:
 
     ``sbmlsim.serve.export`` writes ``bundle.json`` and the SBML of each model key, and names the folder of the key
     as its ``compiled``; the engine of the browser is written by ``sim.web.compile_web`` (``model.wasm``,
-    ``model.json``, ``engine.wasm``, ``mathlib.wasm``, ``sbmlsim-core.js``). Compiling the bundle's own SBML, not
+    ``model.json``, ``engine.wasm``, ``mathlib.wasm``, ``plot.wasm``, ``sbmlsim-core.js``). Compiling the bundle's own
+    SBML, not
     the model it came from, keeps the compiled model and the declaration in step.
 
     Args:
@@ -221,7 +222,7 @@ def verify(bundle_dir, *, contract: str = BUNDLE_CONTRACT) -> dict:
     if not folders:
         raise ValueError(f"{bundle_dir}: the bundle carries no model")
     for folder in folders:
-        for needed in ("model.xml", "model.wasm", "model.json", "engine.wasm"):
+        for needed in ("model.xml", "model.wasm", "model.json", "engine.wasm", "plot.wasm"):
             if not (folder / needed).is_file():
                 raise ValueError(f"{bundle_dir}: {folder.name} has no {needed}")
     return out
