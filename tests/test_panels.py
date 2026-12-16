@@ -66,14 +66,18 @@ def test_writing_the_copy_leaves_the_run_model_untouched(tmp_path):
 
 
 def test_the_experiment_knobs_cover_inhibition_and_knockdown():
-    knobs = P.experiment_knobs(["EGFR", "MAPK1"], ["EGFR"])
-    by_id = {k.id: k for k in knobs}
-    assert set(by_id) == {"inhibit_target", "inhibit_fraction", "knockdown_target", "knockdown_fraction"}
-    assert by_id["inhibit_fraction"].min == 0.0 and by_id["inhibit_fraction"].max == 1.0
-    # a choice knob carries a number: the index of the target, which the SBML copy switches on
-    assert [(c.label, c.value) for c in by_id["inhibit_target"].choices] == [("EGFR", 0), ("MAPK1", 1)]
-    assert by_id["inhibit_target"].default == 0
-    assert all(k.target for k in knobs)
+    """Both single-target presets get a target choice and a fraction, and a knob is read by the derived formulas."""
+    for kind, expected in (("inhibit", ["inhibit_target", "inhibit_fraction"]),
+                           ("knockdown", ["knockdown_target", "knockdown_fraction"])):
+        knobs = P.experiment_knobs(["EGFR", "MAPK1"], kind=kind)
+        by_id = {k.id: k for k in knobs}
+        assert list(by_id) == expected
+        fraction = by_id[f"{kind}_fraction"]
+        assert fraction.min == 0.0 and fraction.max == 1.0
+        # a choice knob carries a number: the index of the target, which the derived formula switches on
+        assert [(c.label, c.value) for c in by_id[f"{kind}_target"].choices] == [("EGFR", 0), ("MAPK1", 1)]
+        assert by_id[f"{kind}_target"].default == 0
+        assert all(k.target is None for k in knobs)
 
 
 # ------------------------------------------------------------------------------- the static bundle of a run
@@ -142,3 +146,74 @@ def test_only_measured_series_are_declared(tmp_path):
     assert have["mrna"] == {"EGFR"} and have["phospho"] == set()
     assert P._panel_data("EGFR", "mrna", [], have)
     assert P._panel_data("MAPK1", "mrna", [], have) == []
+
+
+# ------------------------------------------------------------------- the experiment knobs reach the model
+
+def test_the_experiment_panel_declares_knobs_and_derived_targets(tmp_path):
+    model = _model(1, tmp_path)
+    app, panels = P.build(None, model=model, end=10.0, data=False)
+    assert "experiment" in {page.id for page in app.pages}
+    panel = panels["experiment_inhibit"]
+    ids = [k.id for k in panel.knobs]
+    assert ids == ["inhibit_target", "inhibit_fraction"]
+    assert all(k.target is None for k in panel.knobs)  # the derived formulas read them instead
+    assert set(panel.simulation.derived) == {"ck_EGFR", "ck_MAPK1"}
+    assert "inhibit_fraction" in panel.simulation.derived["ck_EGFR"]
+
+
+def test_the_knob_grid_stays_within_the_limit():
+    """The product over the knobs is what a request costs; sbmlsim bounds it by MAX_GRID."""
+    from sbmlsim.panel import MAX_GRID
+
+    knobs = P.experiment_knobs([f"K{i}" for i in range(40)], max_grid=MAX_GRID, steps=8)
+    assert len(knobs[0].choices) * knobs[1].steps <= MAX_GRID
+
+
+def test_the_exported_model_carries_the_knob_parameters(tmp_path):
+    """The export turns the knobs into parameters with an initial assignment per derived target."""
+    from phoskintime.networkmodel.sim import panels_bundle
+
+    out, _ = _bundle(tmp_path)
+    text = (Path(out["path"]) / "models" / "default" / "model.xml").read_text()
+    assert "panel_knob__inhibit_fraction" in text and "panel_knob__inhibit_target" in text
+    assert '<initialAssignment symbol="ck_EGFR"' in text
+    assert panels_bundle.MODEL_ID  # the bundle names one model
+
+
+@pytest.mark.parametrize("fraction", [0.0, 0.5, 1.0])
+def test_the_knob_reproduces_the_inhibit_preset(fraction, tmp_path):
+    """A kinase inhibited by the knob gives what sim.experiments' `inhibit` preset gives: ck_<k> * (1 - fraction)."""
+    import libsbml
+    import numpy as np
+    from sbmlsim.simulator import Simulator
+
+    from phoskintime.networkmodel.exchange import panels_sbml
+    from phoskintime.networkmodel.sim import panels_bundle
+    from phoskintime.networkmodel.sim.run import TOLERANCES, _simulate_one
+
+    model = _model(1, tmp_path)
+    out = panels_bundle.build(None, tmp_path / "export", model=model, points=20, data=False)
+    exported = Path(out["path"]) / "models" / "default" / "model.xml"
+    plain = tmp_path / "plain.xml"
+    plain.write_text(panels_sbml.enriched(model, knobs=False))
+    times, variables = [0.0, 2.0, 5.0, 10.0], ["Xsite_EGFR_T_693", "Xsite_EGFR_Y_1172"]
+    sim = Simulator()
+    sim.set_integrator_settings(**TOLERANCES)
+
+    def run(path, values, name):
+        doc = libsbml.readSBMLFromFile(str(path))
+        m = doc.getModel()
+        for pid, value in values.items():
+            m.getParameter(pid).setValue(float(value))
+        f = tmp_path / name
+        f.write_text(libsbml.writeSBMLToString(doc))
+        return _simulate_one(sim, str(f), FittedModel.from_sbml(f.read_text(), str(f)), times, [], variables)[1]
+
+    knob = run(exported, {"panel_derived": 1.0, "panel_knob__inhibit_target": 0.0,
+                          "panel_knob__inhibit_fraction": fraction}, f"knob{fraction}.xml")
+    direct = run(plain, {"ck_EGFR": model.parameters["ck_EGFR"] * (1.0 - fraction)}, f"direct{fraction}.xml")
+    assert np.allclose(knob, direct, rtol=1e-9, atol=1e-12)
+    if fraction:  # the inhibition must actually bite, or the comparison would be vacuous
+        unperturbed = run(plain, {"ck_EGFR": model.parameters["ck_EGFR"]}, "base.xml")
+        assert not np.allclose(knob, unperturbed, rtol=1e-6)

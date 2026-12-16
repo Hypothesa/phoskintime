@@ -18,20 +18,20 @@ from importlib.metadata import PackageNotFoundError, version
 #: distribution -> (display name, role, pinned version, release DOI, concept DOI, licence, author/title text)
 TOOLS: dict[str, dict[str, str]] = {
     "sbmlutils": {
-        "name": "sbmlutils", "role": "SBML model creation (R1)", "version": "0.19.1",
-        "doi": "10.5281/zenodo.24630290", "concept": "10.5281/zenodo.597149", "license": "MIT",
+        "name": "sbmlutils", "role": "SBML model creation (R1)", "version": "0.24.0",
+        "doi": "10.5281/zenodo.25298246", "concept": "10.5281/zenodo.597149", "license": "MIT",
         "text": "König, M. (2026). sbmlutils: Python utilities for SBML"},
     "pymetadata": {
         "name": "pymetadata", "role": "annotations, identifiers.org validation, COMBINE archives (R2)",
-        "version": "0.9.2", "doi": "10.5281/zenodo.24630578", "concept": "10.5281/zenodo.5308801", "license": "MIT",
+        "version": "0.10.0", "doi": "10.5281/zenodo.25068557", "concept": "10.5281/zenodo.5308801", "license": "MIT",
         "text": "König, M. (2026). pymetadata are python utilities for working with metadata"},
     "libsbgnpy": {
         "name": "libsbgnpy", "role": "SBGN maps and their validation (R3)", "version": "0.7.3",
         "doi": "10.5281/zenodo.24564255", "concept": "10.5281/zenodo.597155", "license": "MIT",
         "text": "König, M. (2026). libsbgnpy: python library for SBGN"},
     "sbmlode": {
-        "name": "sbmlode", "role": "the models' ordinary differential equations (R4)", "version": "0.3.3",
-        "doi": "10.5281/zenodo.24499802", "concept": "10.5281/zenodo.23179199", "license": "MIT",
+        "name": "sbmlode", "role": "the models' ordinary differential equations (R4)", "version": "0.3.4",
+        "doi": "10.5281/zenodo.24778724", "concept": "10.5281/zenodo.23179199", "license": "MIT",
         "text": "König, M. (2026). sbmlode: ordinary differential equations of SBML models"},
     "sbml2cellml": {
         "name": "sbml2cellml", "role": "CellML export (R5)", "version": "0.6.0",
@@ -39,10 +39,10 @@ TOOLS: dict[str, dict[str, str]] = {
         "text": "König, M. (2026). sbml2cellml: conversion of SBML models to CellML"},
     "sbmlsim": {
         "name": "sbmlsim", "role": "fit, profiles, Laplace posterior, simulation experiments, sensitivity (R6)",
-        "version": "0.63.0", "doi": "10.5281/zenodo.24731998", "concept": "10.5281/zenodo.3597770",
+        "version": "0.81.0", "doi": "10.5281/zenodo.25298577", "concept": "10.5281/zenodo.3597770",
         "license": "MIT", "text": "König, M. (2026). sbmlsim: SBML simulation made easy"},
     "sbmlsim-core": {
-        "name": "sbmlsim-core", "role": "sbmlsim's simulation engine", "version": "0.58.0", "doi": "",
+        "name": "sbmlsim-core", "role": "sbmlsim's simulation engine", "version": "0.93.0", "doi": "",
         "concept": "", "license": "MIT (with bundled components under their own licences)",
         "text": "König, M. sbmlsim-core", "url": "https://github.com/matthiaskoenig/sbmlsim-core (no DOI published)"},
     "libroadrunner": {

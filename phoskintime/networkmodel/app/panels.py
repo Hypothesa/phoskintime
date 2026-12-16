@@ -140,43 +140,99 @@ def drive_panel(kinases, tf_drives, end: float, *, start: float = 0.0, points: i
                  x_label="time (min)", y_label=Y_LABELS["drive"])
 
 
-def experiment_knobs(kinases, genes) -> list:
-    """The knobs of the experiment page: which kinase is inhibited and by how much, and which gene is knocked down.
+#: the two single-target presets a knob can drive: the knob prefix, the parameter of its target and the label
+PRESETS = {"inhibit": ("ck_", "inhibited kinase", "catalytic activity"),
+           "knockdown": ("A_", "knocked-down gene", "basal transcription")}
 
-    A choice knob carries a number (``sbmlsim.panel.Choice``), so a target is selected by its index in the lists
-    below and the SBML copy switches on that index (``exchange.panels_sbml``); nothing is evaluated in JavaScript.
-    A target knob is not ``optional``: an optional knob sets no target, and these drive a parameter. Nothing is
-    perturbed until a fraction leaves 0, so a selected target alone changes no result.
-    The fraction is a range, so moving it costs no simulation inside a fetched grid. Together they are the
-    Explorer's ``inhibit``, ``knockout`` (fraction 1) and ``knockdown`` presets, and the dose response is the
-    fraction scanned (``AppPage.scan``).
+
+def experiment_knobs(targets, *, kind: str = "inhibit", max_grid: int = 64, steps: int = 8) -> list:
+    """The knobs of the experiment panel: which kinase is inhibited, and by how much.
+
+    A knob here sets no target: the formulas of ``derived_targets`` read it, which is how a knob reaches a parameter
+    the model computes from several of them (``PanelSimulation.derived``). The grid the bundle precomputes is the
+    product over the knobs and is bounded by ``sbmlsim.panel.MAX_GRID`` (64), so the targets offered are capped: the
+    page answers a knob between grid points by interpolating, never by simulating, which is what makes it free to
+    drag.
 
     Args:
-        kinases (list): The model's kinases, in the order the index refers to.
-        genes (list): The model's genes, likewise.
+        targets (list): What may be perturbed (kinases to inhibit, genes to knock down), in index order.
+        kind (str): ``inhibit`` or ``knockdown`` (``PRESETS``).
+        max_grid (int): The most grid points one request of the panel may cost.
+        steps (int): Steps of the fraction knob.
 
     Returns:
-        list: The knobs, as ``sbmlsim.panel.Knob``.
+        list: The knobs, as ``sbmlsim.panel.Knob`` (empty without a target).
     """
     from sbmlsim.panel import Choice, Knob
 
-    out = [Knob(id="inhibit_fraction", label="kinase inhibited by", default=0.0, kind="range", target="inhibit_fraction",
-                min=0.0, max=1.0, steps=20, unit="dimensionless"),
-           Knob(id="knockdown_fraction", label="transcription halved by", default=0.0, kind="range",
-                target="knockdown_fraction", min=0.0, max=1.0, steps=20, unit="dimensionless")]
-    if kinases:
-        out.insert(0, Knob(id="inhibit_target", label="inhibited kinase", default=0, kind="choice",
-                           target="inhibit_target",
-                           choices=[Choice(label=str(k), value=i) for i, k in enumerate(kinases)]))
-    if genes:
-        out.insert(2, Knob(id="knockdown_target", label="knocked-down gene", default=0, kind="choice",
-                           target="knockdown_target",
-                           choices=[Choice(label=str(g), value=i) for i, g in enumerate(genes)]))
+    if not targets:
+        return []
+    _prefix, what, _ = PRESETS[kind]
+    keep = list(targets)[:max(1, int(max_grid) // max(1, int(steps)))]
+    return [Knob(id=f"{kind}_target", label=what, default=0, kind="choice",
+                 choices=[Choice(label=str(k), value=i) for i, k in enumerate(keep)]),
+            Knob(id=f"{kind}_fraction", label="reduced by", default=0.0, kind="range",
+                 min=0.0, max=1.0, steps=int(steps), unit="dimensionless")]
+
+
+def derived_targets(model, targets, *, kind: str = "inhibit") -> dict:
+    """``{parameter: formula}``: the catalytic activity of each offered kinase, as the knobs set it.
+
+    The Explorer's ``inhibit`` preset multiplies ``ck_<kinase>`` by ``1 - fraction`` (``sim.experiments``), and
+    ``knockout`` is the fraction 1. The same arithmetic is written here as a formula of the knobs, so the engine
+    applies it and nothing is computed in JavaScript: a kinase is scaled only while it is the selected target.
+
+    Args:
+        model: The fitted model (for each parameter's fitted value).
+        targets (list): What the knobs offer, in index order.
+        kind (str): ``inhibit`` (scales ``ck_<kinase>``) or ``knockdown`` (scales ``A_<gene>``).
+
+    Returns:
+        dict: The formula of every parameter of ``targets`` that the model has.
+    """
+    prefix = PRESETS[kind][0]
+    out = {}
+    for i, name in enumerate(targets):
+        pid = f"{prefix}{name}"
+        base = model.parameters.get(pid)
+        if base is None:
+            continue
+        out[pid] = (f"{float(base)!r} * (1 - {kind}_fraction * "
+                    f"piecewise(1, {kind}_target == {i}, 0))")
     return out
 
 
+def experiment_panel(gene: str, sites, end: float, model, targets, *, kind: str = "inhibit",
+                     start: float = 0.0, points: int = 300, max_grid: int = 64, steps: int = 8):
+    """The experiment panel: one gene's site occupancies under a kinase inhibition the knobs set.
+
+    Only this panel carries knobs, so only it pays for the precomputed grid; the gene panels stay a single run each.
+
+    Returns:
+        tuple: ``(Panel, [Knob])``, or ``(None, [])`` when the model offers no kinase or the gene no site.
+    """
+    from sbmlsim.panel import Panel, PanelCurve, PanelSimulation
+
+    from phoskintime.networkmodel.app.explorer import site_label
+
+    knobs = experiment_knobs(targets, kind=kind, max_grid=max_grid, steps=steps)
+    if not knobs or not sites:
+        return None, []
+    offered = [c.label for c in knobs[0].choices]
+    derived = derived_targets(model, offered, kind=kind)
+    if not derived:
+        return None, []
+    sim = PanelSimulation(start=float(start), end=float(end), points=int(points), derived=derived)
+    curves = [PanelCurve(id=f"Xsite_{gene}_{s}", label=site_label(f"{gene}_{s}")) for s in sites]
+    what = "a kinase inhibited" if kind == "inhibit" else "a gene knocked down"
+    panel = Panel(id=f"experiment_{kind}", title=f"{gene}: {what}", curves=curves, simulation=sim,
+                  x_label="time (min)", y_label=Y_LABELS["phospho"], knobs=knobs,
+                  subtitle=f"the knobs set {PRESETS[kind][2]}; the page simulates the model as the Explorer does")
+    return panel, knobs
+
+
 def build(run_dir, *, genes=None, end: float | None = None, points: int = 300, data: bool = True,
-          model=None, family: str | None = None, title: str | None = None):
+          model=None, family: str | None = None, title: str | None = None, experiments: bool = True):
     """The app declaration of a run: ``(App, {panel id: Panel})``.
 
     Args:
@@ -190,6 +246,7 @@ def build(run_dir, *, genes=None, end: float | None = None, points: int = 300, d
         model: A ``FittedModel``; read from ``run_dir`` when omitted.
         family (str | None): The model family, for the subtitle.
         title (str | None): The app title; the run's name by default.
+        experiments (bool): Add the experiment page, whose knobs cost a precomputed grid.
 
     Returns:
         tuple: ``(sbmlsim.panel.App, dict[str, sbmlsim.panel.Panel])``.
@@ -226,6 +283,17 @@ def build(run_dir, *, genes=None, end: float | None = None, points: int = 300, d
     drives = drive_panel(model.kinases, _tf_drives(model), end, points=points)
     panels[drives.id] = drives
     pages.append(AppPage(id="drives", title="Drives", panels=[drives.id]))
+    if experiments and chosen:
+        gene = chosen[0]
+        shown = []
+        for kind, offered in (("inhibit", model.kinases), ("knockdown", all_genes)):
+            panel, _knobs = experiment_panel(gene, sites.get(gene, []), end, model, offered, kind=kind,
+                                             points=points)
+            if panel is not None:
+                panels[panel.id] = panel
+                shown.append(panel.id)
+        if shown:
+            pages.append(AppPage(id="experiment", title="Experiment", panels=shown))
     name = title or (run_dir.name if run_dir is not None else "PhosKinTime model")
     subtitle = f"{family} model" if family else None
     app = App(title=name, pages=pages, **({"subtitle": subtitle} if subtitle else {}))

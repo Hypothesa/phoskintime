@@ -48,12 +48,12 @@ Cite PhosKinTime and the works behind the parts your run used.
 
 | tool or method (publication) | used for | documentation |
 |---|---|---|
-| [sbmlutils](https://github.com/matthiaskoenig/sbmlutils) ([König 2026](https://doi.org/10.5281/zenodo.24630290)) | SBML model creation | [docs](https://matthiaskoenig.github.io/sbmlutils/), [tutorial](https://matthiaskoenig.github.io/sbmlutils/creation/) |
-| [pymetadata](https://github.com/matthiaskoenig/pymetadata) ([König 2026](https://doi.org/10.5281/zenodo.24630578)) | annotations and COMBINE archives | [docs](https://matthiaskoenig.github.io/pymetadata/), [tutorial](https://matthiaskoenig.github.io/pymetadata/omex/) |
+| [sbmlutils](https://github.com/matthiaskoenig/sbmlutils) ([König 2026](https://doi.org/10.5281/zenodo.25298246)) | SBML model creation | [docs](https://matthiaskoenig.github.io/sbmlutils/), [tutorial](https://matthiaskoenig.github.io/sbmlutils/creation/) |
+| [pymetadata](https://github.com/matthiaskoenig/pymetadata) ([König 2026](https://doi.org/10.5281/zenodo.25068557)) | annotations and COMBINE archives | [docs](https://matthiaskoenig.github.io/pymetadata/), [tutorial](https://matthiaskoenig.github.io/pymetadata/omex/) |
 | [libsbgnpy](https://github.com/matthiaskoenig/libsbgnpy) ([König 2026](https://doi.org/10.5281/zenodo.24564255)) | SBGN-ML maps and their validation | [docs](https://matthiaskoenig.github.io/libsbgnpy/) |
-| [sbmlode](https://github.com/matthiaskoenig/sbmlode) ([König 2026](https://doi.org/10.5281/zenodo.24499802)) | ordinary differential equations of SBML models | [docs](https://matthiaskoenig.github.io/sbmlode/), [tutorial](https://matthiaskoenig.github.io/sbmlode/formats/) |
+| [sbmlode](https://github.com/matthiaskoenig/sbmlode) ([König 2026](https://doi.org/10.5281/zenodo.24778724)) | ordinary differential equations of SBML models | [docs](https://matthiaskoenig.github.io/sbmlode/), [tutorial](https://matthiaskoenig.github.io/sbmlode/formats/) |
 | [sbml2cellml](https://github.com/matthiaskoenig/sbml2cellml) ([König 2026](https://doi.org/10.5281/zenodo.24485925)) | CellML export | [docs](https://matthiaskoenig.github.io/sbml2cellml/), [tutorial](https://matthiaskoenig.github.io/sbml2cellml/conversion/) |
-| [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.24731998)) | fit, profiles, posterior, experiments, sensitivity | [docs](https://matthiaskoenig.github.io/sbmlsim/), [tutorial](https://matthiaskoenig.github.io/sbmlsim/tutorial/) |
+| [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.25298577)) | fit, profiles, posterior, experiments, sensitivity | [docs](https://matthiaskoenig.github.io/sbmlsim/), [tutorial](https://matthiaskoenig.github.io/sbmlsim/tutorial/) |
 | [sbmlsim-core](https://github.com/matthiaskoenig/sbmlsim-core) (König 2026) | sbmlsim's engine | [docs](https://matthiaskoenig.github.io/sbmlsim-core/), [tutorial](https://matthiaskoenig.github.io/sbmlsim-core/simulating/) |
 | [libRoadRunner](https://github.com/sys-bio/roadrunner) ([Welsh et al. 2023](https://doi.org/10.1093/bioinformatics/btac770)) | SBML simulation | [docs](https://libroadrunner.readthedocs.io/en/latest/), [tutorial](https://libroadrunner.readthedocs.io/en/latest/tutorial/tutorial.html) |
 | [SUNDIALS CVODE](https://github.com/LLNL/sundials) ([Hindmarsh et al. 2005](https://doi.org/10.1145/1089014.1089020)) | the ODE integrator of libRoadRunner and AMICI | [docs](https://sundials.readthedocs.io/en/latest/cvode/index.html) |
@@ -97,6 +97,7 @@ Cite PhosKinTime and the works behind the parts your run used.
 | [KaTeX](https://github.com/KaTeX/KaTeX) | typesetting the Explorer's formulas (bundled, MIT) | [docs](https://katex.org/docs/supported.html) |
 | [uPlot](https://github.com/leeoniya/uPlot) | the app's plots (bundled, MIT) | [docs](https://github.com/leeoniya/uPlot#readme) |
 | [SBML4Humans](https://github.com/matthiaskoenig/sbml4humans) | the Explorer's variable details follow it (MIT) | [docs](https://sbml4humans.de/) |
+| [sbmlsim-web](https://github.com/matthiaskoenig/sbmlsim-web) | the Explorer's web app of a run (bundled with sbmlsim, MIT) | [docs](https://matthiaskoenig.github.io/sbmlsim-web/) |
 
 Pinned versions, licences and release DOIs of the SBML ecosystem: [Standards and tools](standards.md#citing-the-tools).
 An exported model's notes and a standards archive's `README.md` already carry citations of the tools that built it.
@@ -121,12 +122,12 @@ An exported model's notes and a standards archive's `README.md` already carry ci
 - Karamanis, M., Beutler, F. and Peacock, J. A. (2021). zeus: a Python implementation of ensemble slice sampling for efficient Bayesian parameter inference. Monthly Notices of the Royal Astronomical Society 508(3), 3589-3603. <https://doi.org/10.1093/mnras/stab2867>
 - Keating, S. M. et al. (2020). SBML Level 3: an extensible format for the exchange and reuse of biological models. Molecular Systems Biology 16(8), MSB199110. <https://doi.org/10.15252/msb.20199110>
 - König, M. (2026). libsbgnpy: python library for SBGN (version 0.7.3). Zenodo. <https://doi.org/10.5281/zenodo.24564255>
-- König, M. (2026). pymetadata are python utilities for working with metadata (version 0.9.2). Zenodo. <https://doi.org/10.5281/zenodo.24630578>
+- König, M. (2026). pymetadata are python utilities for working with metadata (version 0.10.0). Zenodo. <https://doi.org/10.5281/zenodo.25068557>
 - König, M. (2026). sbml2cellml: conversion of SBML models to CellML (version 0.6.0). Zenodo. <https://doi.org/10.5281/zenodo.24485925>
-- König, M. (2026). sbmlode: ordinary differential equations of SBML models (version 0.3.3). Zenodo. <https://doi.org/10.5281/zenodo.24499802>
+- König, M. (2026). sbmlode: ordinary differential equations of SBML models (version 0.3.4). Zenodo. <https://doi.org/10.5281/zenodo.24778724>
 - König, M. (2026). sbmlsim-core (version 0.58.0). No DOI published.
-- König, M. (2026). sbmlsim: SBML simulation made easy (version 0.63.0). Zenodo. <https://doi.org/10.5281/zenodo.24731998>
-- König, M. (2026). sbmlutils: Python utilities for SBML (version 0.19.1). Zenodo. <https://doi.org/10.5281/zenodo.24630290>
+- König, M. (2026). sbmlsim: SBML simulation made easy (version 0.81.0). Zenodo. <https://doi.org/10.5281/zenodo.25298577>
+- König, M. (2026). sbmlutils: Python utilities for SBML (version 0.24.0). Zenodo. <https://doi.org/10.5281/zenodo.25298246>
 - Lam, S. K., Pitrou, A. and Seibert, S. (2015). Numba: a LLVM-based Python JIT compiler. Proceedings of the Second Workshop on the LLVM Compiler Infrastructure in HPC, 1-6. <https://doi.org/10.1145/2833157.2833162>
 - Le Novère, N. et al. (2009). The Systems Biology Graphical Notation. Nature Biotechnology 27(8), 735-741. <https://doi.org/10.1038/nbt.1558>
 - libCellML Contributors (2026). libCellML (version 0.7.2). Zenodo. <https://doi.org/10.5281/zenodo.23490502>
@@ -149,6 +150,7 @@ An exported model's notes and a standards archive's `README.md` already carry ci
 
 The Explorer's methods and its bundled libraries (not in the table of tools above):
 
+- König, M. (2026). sbmlsim-web: web components for interactive SBML simulation. <https://github.com/matthiaskoenig/sbmlsim-web>
 - Dräger, A. et al. (2009). SBML2LaTeX: conversion of SBML files into human-readable reports. Bioinformatics 25(11), 1455-1456. <https://doi.org/10.1093/bioinformatics/btp170>
 - Jackson, B. et al. (2005). An algorithm for optimal partitioning of data on an interval. IEEE Signal Processing Letters 12(2), 105-108. <https://doi.org/10.1109/LSP.2001.838216>
 - Jugel, U., Jerzak, Z., Hackenbroich, G. and Markl, V. (2014). M4: a visualization-oriented time series data aggregation. Proceedings of the VLDB Endowment 7(10), 797-808. <https://doi.org/10.14778/2732951.2732953>

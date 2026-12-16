@@ -176,6 +176,33 @@ Each map is checked against the SBGN-ML schema and the specification rules (libs
 are checked by `phoskintime export standards`. Every map names libsbgnpy and its notice in its notes. Nothing is
 sent outside the computer.
 
+### The run as a web app (sbmlsim-web)
+
+**Save → Web app of the run → Open** builds the run into a small interactive app of panels and opens it in the page:
+the model of the run, simulated in the browser. **Open (plotted genes)** builds it for the genes currently plotted
+instead of the first few.
+
+Each gene gets a page of three panels — mRNA `R_<gene>`, total protein `Ptotal_<gene>` and its phosphosites — with
+the run's observed points under the curves, and one page shows the kinase and TF drives. A phosphosite is the site
+occupancy the fit uses (`Xsite_<gene>_<site>`), never a single chain state or pattern, as in the Explorer itself
+([States and observed phosphosites](equations/index.md#states-and-observed-phosphosites)).
+
+The **Experiment** page carries knobs: which kinase is inhibited and by how much, and which gene's transcription is
+reduced. A knob sets no value directly; it drives a formula the model computes (`ck_<kinase>` or `A_<gene>` scaled by
+`1 - fraction`), which is the arithmetic of the Explorer's `inhibit`, `knockout` (fraction 1) and `knockdown`
+presets, so the app and the Explorer give the same numbers. Nothing is evaluated in JavaScript: the formula is an
+initial assignment in the model the app simulates.
+
+The app is built once per run and gene selection under `<workspace>/.explorer_webapps/`, and holds everything it
+needs: the declaration (`bundle.json`, contract `panelbundle/8`), the SBML, the model compiled to WebAssembly, the
+engine, and the custom elements of [sbmlsim-web](https://github.com/matthiaskoenig/sbmlsim-web), which the installed
+sbmlsim ships. Nothing is fetched from the network — the app's content security policy allows its own origin only —
+and nothing is sent anywhere. The run folder is not changed: the extra rules and the knob parameters go into a copy,
+and the run's own `model/model.xml` is checked to be byte-identical afterwards.
+
+On a network model of a few hundred genes the build takes about a minute and the result is some 15 MB, most of it the
+model itself.
+
 ### A run bundle in the Explorer
 
 A run bundle (`phoskintime bundle create <run> --zip`, the `.pkt.zip` phoskintime-vis reads) opens in the Explorer
