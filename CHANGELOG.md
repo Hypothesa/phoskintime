@@ -4,19 +4,86 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-16
+
+The Experiment Explorer release: experiments on a fitted model in the app, run bundles opened by drag and drop, SBGN
+maps of a scenario, the run as an sbmlsim-web app, and a correctness fix for the phosphosites of the sequential and
+combinatorial models.
+
+**New fits give different values.** sbmlsim 0.81.0 and sbmlsim-core 0.93.0 replace the solver (a sparse LU of their
+own in place of KLU), the math of the native target and the stopping rule of the trust region, so a fit run on this
+version ends at another point than on v0.7.0. Nothing in PhosKinTime's own model, objective, priors or tolerances
+changed. Runs made with v0.7.0 are **not** refitted (owner decision) and stay readable: they open in the app, in the
+Explorer and in every analysis, and their recorded numbers are untouched.
+
 ### Added
 
+- **Experiment Explorer** (the app's Explorer step) on a run's fitted SBML model: presets (time course, D5, inhibit,
+  knockout, knockdown, dose response, stimulus withdrawal) and custom experiments, plots of any variable with bands
+  over posterior draws, CSV/NPZ exports and PDF figures. Nothing is written into the run folder.
+- **Uncertain continuation after the last data point**: "follow the trend (fitted to the last points)" and two
+  Gaussian-process options, one with a shared GP for the TF drives (experimental); the band spans drawn
+  continuations.
+- **Changepoints** of every plotted curve: the exact optimum of a Gaussian change-in-mean model with an MBIC penalty,
+  optimal partitioning with DUST pruning, computed in the page by `cpdust.wasm` (built from `rust/cpdust`). Dashed
+  lines, shading and a table in the page, the same changes in the PDF, and Save CSV for all rows. Benchmarked
+  against augurs 0.10.3: more accurate on noisy and smooth series and 6–240 times faster.
+- **Run bundles in the Explorer** (#101): a `.pkt.zip` dropped on the page, or chosen in step 6, opens without a
+  project. The zip is checked (size, compression, schema, every file's sha256) and unpacked into
+  `<workspace>/.explorer_bundles/`. Checked against the same run in a workspace: model info, observed points,
+  baseline times, draws, plot data, exports and figures are identical.
+- **SBGN maps of a scenario** (Save → SBGN of that scenario): the scenario's model as the Explorer simulated it, as
+  an SBGN Process Description and an Activity Flow map, drawn in the page (pan, zoom, search, neighbours) and saved
+  as `.sbgn`. Drawn by the existing writer (`phoskintime.networkmodel.exchange.sbgn`, libsbgnpy), unchanged.
+- **Definitions typeset in LaTeX**: SBML2LaTeX (GPL-3.0, external, built into the user cache by
+  `tools/install_sbml2latex.sh`, never vendored) converts the model once in the background; KaTeX 0.16.47 (MIT) is
+  bundled.
 - Tutorial **12. Build your own model** (`notebooks/12_build_your_own_model.ipynb`): the model files, a `config.toml`,
   a mechanism file with new kinetics, synthetic data from known parameters, fit and identifiability labels, and the
   SBML ecosystem on the result (libSBML, sbmlutils, sbmlode, libroadrunner, sbmlsim scans, in-silico experiments,
   sensitivity, COMBINE/PEtab/SBGN export).
+- `notebooks/analysis/gp_extrapolation.ipynb`.
 
-## [Unreleased]
+- **The run as an sbmlsim-web app** (Save → Web app of the run): the model of a run as interactive panels, built
+  into a static bundle (`panelbundle/8`) with its SBML, the model compiled to WebAssembly, the engine, the renderer
+  and the custom elements of sbmlsim-web, which the installed sbmlsim ships. A page per gene (mRNA, total protein,
+  phosphosites with their observed points), a page of the kinase and TF drives, and an Experiment page whose knobs
+  inhibit a kinase or reduce a gene's transcription by the same arithmetic as the Explorer's presets. Everything is
+  simulated in the page; nothing is fetched from the network and nothing is sent anywhere.
+
+### Fixed
+
+- **The Explorer showed a single state as a phosphosite** in the sequential and combinatorial models. A site is the
+  sum of the states that carry it (sequential: states j..n−1; combinatorial: patterns with bit j), as in the fit and
+  the PEtab export, so sites other than the last reached fold changes of 1e4–1e7. The Explorer now adds
+  `Xsite_<gene>_<site>` assignment rules, read from the model's phosphorylation reactions, shows them with the
+  observed points as the phosphosites, and takes their fold-change reference at the phospho baseline time. The raw
+  states stay available as states. The model's dynamics are unchanged; the values match `model_trajectories.csv`
+  `fc_pred` to 3e-7 on all 36 sites of the TNBC M0 sequential run.
+- A TF weight of exactly 0 is drawn as modulation in the Explorer's SBGN maps, not as inhibition (V46; the standards
+  export is unchanged).
 
 ### Changed
 
+- **sbmlsim 0.63.0 → 0.81.0 and sbmlsim-core 0.58.0 → 0.93.0**, with sbmlutils 0.24.0, pymetadata 0.10.0,
+  python-libsbml 5.22.0, petab 0.11.0 and sbmlode 0.3.4. The two fit together again, so KNOWN_ISSUES V34 is resolved
+  upstream. A model is now compiled in the process by a JIT (`native-jit`, with `native-c` and `native-tiered`
+  beside it) instead of to WebAssembly, and `Simulator` takes `backend=` and `parameter_jacobian=`. A profile that
+  finds a better optimum than its fit is classified `not_converged` instead of reporting collapsed intervals, and
+  the engine carries only permissively licensed third-party code.
+- `app/fast_units.py` is removed. It patched libSBML because sbmlsim 0.63.0 read every reaction's derived unit when
+  loading a model, about 130 s on a TNBC network; 0.81.0 no longer makes that call. Loading the TNBC sequential
+  model now takes 1.8 s without the patch against 1.7 s with it.
+- Explorer engine: reaction units are read from the model's extent and time units instead of libSBML's whole-model
+  analysis (load 132 s → 3 s on a 1,156-variable network); sbmlsim uses the engine threads it is given; loaded models
+  are kept between experiments.
+- Explorer page: Experiment and Variables in one wide panel, Start/Stop, plots that fill the window, a steps-bar
+  toggle, plain-language help, and PDF figures named `<run>_<family>_<title>_<experiment>`.
 - The documentation deploys from `main` (GitHub lets only `main` publish the site); the test and documentation badges
   show `main`.
+- Documentation: an Experiment Explorer section on the app page, "States and observed phosphosites" in the Model
+  equations overview, and Cite/THIRD_PARTY entries for uPlot, SBML4Humans, scikit-learn, libsbgnpy, SBML2LaTeX,
+  KaTeX and the changepoint methods.
 
 ### Removed
 
