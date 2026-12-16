@@ -39,7 +39,10 @@ _STATIC = {"/static/app.js": "application/javascript; charset=utf-8",
            "/static/uPlot.iife.min.js": "application/javascript; charset=utf-8",
            "/static/uPlot.min.css": "text/css; charset=utf-8",
            "/static/cpdust.wasm": "application/wasm"}
-_CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; connect-src 'self'; " \
+# worker-src and blob: let the Explorer's sbmlsim-web app run its simulations: sbmlsim-core builds its Web Workers
+# from a blob URL, and connect-src blob: lets a worker read the engine it was handed. Both stay inside the page.
+_CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self'; " \
+       "img-src 'self' data: blob:; connect-src 'self' blob: data:; " \
        "frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 _TOKEN_HEADER = "X-PhosKinTime-Token"
 _MAX_JSON_BYTES = 1_000_000

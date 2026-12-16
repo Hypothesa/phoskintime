@@ -110,7 +110,11 @@ def test_every_request_needs_the_token_and_a_loopback_host(server):
     assert b"default-src" not in page  # the policy is a header
     req = urllib.request.Request(base + f"/?token={session.token}")
     with urllib.request.urlopen(req, timeout=30) as r:
-        assert "default-src 'self'" in r.headers["Content-Security-Policy"]
+        csp = r.headers["Content-Security-Policy"]
+        assert "default-src 'self'" in csp
+        # the Explorer's sbmlsim-web app simulates in Web Workers built from a blob URL
+        assert "worker-src 'self' blob:" in csp
+        assert "frame-ancestors 'none'" in csp and "form-action 'none'" in csp
         assert r.headers["Referrer-Policy"] == "no-referrer"
         assert r.headers["X-Frame-Options"] == "DENY"
 
