@@ -1412,10 +1412,11 @@
       const endpoint = window.sbmlsimCore.createInlineEndpoint({
         bundle, files, engine: new Uint8Array(engine), mathlib: new Uint8Array(mathlib),
       });
-      const name = `phoskintime-${built.id}`;
+      // the registered name carries the 'local:' prefix itself, and the element names the very same string
+      const name = `local:phoskintime-${built.id}`;
       window.sbmlsimWeb.registerEndpoint(name, endpoint);
       const app = document.createElement('sbmlsim-app');
-      app.setAttribute('endpoint', `local:${name}`);
+      app.setAttribute('endpoint', name);
       app.setAttribute('model', 'model');
       host.replaceChildren(app);
       const web = built.web || {};
