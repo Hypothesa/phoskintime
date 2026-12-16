@@ -108,7 +108,6 @@ An exported model's notes and a standards archive's `README.md` already carry ci
 - Bornstein, B. J. et al. (2008). LibSBML: an API library for SBML. Bioinformatics 24(6), 880-881. <https://doi.org/10.1093/bioinformatics/btn051>
 - Clerx, M. et al. (2020). CellML 2.0. Journal of Integrative Bioinformatics 17(2-3), 20200021. <https://doi.org/10.1515/jib-2020-0021>
 - Dalcin, L. and Fang, Y.-L. L. (2021). mpi4py: status update after 12 years of development. Computing in Science and Engineering 23(4), 47-54. <https://doi.org/10.1109/MCSE.2021.3083216>
-- Dräger, A. et al. (2009). SBML2LaTeX: conversion of SBML files into human-readable reports. Bioinformatics 25(11), 1455-1456. <https://doi.org/10.1093/bioinformatics/btp170>
 - Fritsch, F. N. and Carlson, R. E. (1980). Monotone piecewise cubic interpolation. SIAM Journal on Numerical Analysis 17(2), 238-246. <https://doi.org/10.1137/0717021>
 - Fröhlich, F. and Sorger, P. K. (2022). Fides: reliable trust-region optimization for parameter estimation of ordinary differential equation models. PLOS Computational Biology 18(7), e1010322. <https://doi.org/10.1371/journal.pcbi.1010322>
 - Fröhlich, F. et al. (2021). AMICI: high-performance sensitivity analysis for large ordinary differential equation models. Bioinformatics 37(20), 3676-3677. <https://doi.org/10.1093/bioinformatics/btab227>
@@ -118,12 +117,9 @@ An exported model's notes and a standards archive's `README.md` already carry ci
 - Hindmarsh, A. C. et al. (2005). SUNDIALS: suite of nonlinear and differential/algebraic equation solvers. ACM Transactions on Mathematical Software 31(3), 363-396. <https://doi.org/10.1145/1089014.1089020>
 - Hunter, J. D. (2007). Matplotlib: a 2D graphics environment. Computing in Science and Engineering 9(3), 90-95. <https://doi.org/10.1109/MCSE.2007.55>
 - Iwanaga, T., Usher, W. and Herman, J. (2022). Toward SALib 2.0: advancing the accessibility and interpretability of global sensitivity analyses. Socio-Environmental Systems Modelling 4, 18155. <https://doi.org/10.18174/sesmo.18155>
-- Jackson, B. et al. (2005). An algorithm for optimal partitioning of data on an interval. IEEE Signal Processing Letters 12(2), 105-108. <https://doi.org/10.1109/LSP.2001.838216>
-- Jugel, U., Jerzak, Z., Hackenbroich, G. and Markl, V. (2014). M4: a visualization-oriented time series data aggregation. Proceedings of the VLDB Endowment 7(10), 797-808. <https://doi.org/10.14778/2732951.2732953>
 - Karamanis, M. and Beutler, F. (2021). Ensemble slice sampling. Statistics and Computing 31(5), 61. <https://doi.org/10.1007/s11222-021-10038-2>
 - Karamanis, M., Beutler, F. and Peacock, J. A. (2021). zeus: a Python implementation of ensemble slice sampling for efficient Bayesian parameter inference. Monthly Notices of the Royal Astronomical Society 508(3), 3589-3603. <https://doi.org/10.1093/mnras/stab2867>
 - Keating, S. M. et al. (2020). SBML Level 3: an extensible format for the exchange and reuse of biological models. Molecular Systems Biology 16(8), MSB199110. <https://doi.org/10.15252/msb.20199110>
-- Killick, R., Fearnhead, P. and Eckley, I. A. (2012). Optimal detection of changepoints with a linear computational cost. Journal of the American Statistical Association 107(500), 1590-1598. <https://doi.org/10.1080/01621459.2012.737745>
 - König, M. (2026). libsbgnpy: python library for SBGN (version 0.7.3). Zenodo. <https://doi.org/10.5281/zenodo.24564255>
 - König, M. (2026). pymetadata are python utilities for working with metadata (version 0.9.2). Zenodo. <https://doi.org/10.5281/zenodo.24630578>
 - König, M. (2026). sbml2cellml: conversion of SBML models to CellML (version 0.6.0). Zenodo. <https://doi.org/10.5281/zenodo.24485925>
@@ -139,9 +135,6 @@ An exported model's notes and a standards archive's `README.md` already carry ci
 - Morris, M. D. (1991). Factorial sampling plans for preliminary computational experiments. Technometrics 33(2), 161-174. <https://doi.org/10.1080/00401706.1991.10484804>
 - Müller-Dott, S. et al. (2023). Expanding the coverage of regulons from high-confidence prior knowledge for accurate estimation of transcription factor activities. Nucleic Acids Research 51(20), 10934-10949. <https://doi.org/10.1093/nar/gkad841>
 - Normann, P. L. and Mishra, A. (2026). TFOpt: optimization-based estimation of transcription-factor contributions to mRNA time-series expression. Zenodo. <https://doi.org/10.5281/zenodo.24690567>
-- Pedregosa, F. et al. (2011). Scikit-learn: machine learning in Python. Journal of Machine Learning Research 12, 2825-2830. <https://jmlr.org/papers/v12/pedregosa11a.html>
-- Rasmussen, C. E. and Williams, C. K. I. (2006). Gaussian Processes for Machine Learning. MIT Press. <https://doi.org/10.7551/mitpress/3206.001.0001>
-- Runge, V., Truong, C. and Querné, S. (2025). DUST: a duality-based pruning method for exact multiple change-point detection. arXiv:2507.02467. <https://doi.org/10.48550/arXiv.2507.02467>
 - Saltelli, A. et al. (2010). Variance based sensitivity analysis of model output. Design and estimator for the total sensitivity index. Computer Physics Communications 181(2), 259-270. <https://doi.org/10.1016/j.cpc.2009.09.018>
 - Schmiester, L. et al. (2021). PEtab: interoperable specification of parameter estimation problems in systems biology. PLOS Computational Biology 17(1), e1008646. <https://doi.org/10.1371/journal.pcbi.1008646>
 - Schälte, Y. et al. (2023). pyPESTO: a modular and scalable tool for parameter estimation for dynamic models. Bioinformatics 39(11), btad711. <https://doi.org/10.1093/bioinformatics/btad711>
@@ -153,6 +146,16 @@ An exported model's notes and a standards archive's `README.md` already carry ci
 - Waskom, M. L. (2021). seaborn: statistical data visualization. Journal of Open Source Software 6(60), 3021. <https://doi.org/10.21105/joss.03021>
 - Welsh, C. et al. (2023). libRoadRunner 2.0: a high performance SBML simulation and analysis library. Bioinformatics 39(1), btac770. <https://doi.org/10.1093/bioinformatics/btac770>
 - Xin, J. et al. (2016). High-performance web services for querying gene and variant annotation. Genome Biology 17, 91. <https://doi.org/10.1186/s13059-016-0953-9>
+
+The Explorer's methods and its bundled libraries (not in the table of tools above):
+
+- Dräger, A. et al. (2009). SBML2LaTeX: conversion of SBML files into human-readable reports. Bioinformatics 25(11), 1455-1456. <https://doi.org/10.1093/bioinformatics/btp170>
+- Jackson, B. et al. (2005). An algorithm for optimal partitioning of data on an interval. IEEE Signal Processing Letters 12(2), 105-108. <https://doi.org/10.1109/LSP.2001.838216>
+- Jugel, U., Jerzak, Z., Hackenbroich, G. and Markl, V. (2014). M4: a visualization-oriented time series data aggregation. Proceedings of the VLDB Endowment 7(10), 797-808. <https://doi.org/10.14778/2732951.2732953>
+- Killick, R., Fearnhead, P. and Eckley, I. A. (2012). Optimal detection of changepoints with a linear computational cost. Journal of the American Statistical Association 107(500), 1590-1598. <https://doi.org/10.1080/01621459.2012.737745>
+- Pedregosa, F. et al. (2011). Scikit-learn: machine learning in Python. Journal of Machine Learning Research 12, 2825-2830. <https://jmlr.org/papers/v12/pedregosa11a.html>
+- Rasmussen, C. E. and Williams, C. K. I. (2006). Gaussian Processes for Machine Learning. MIT Press. <https://doi.org/10.7551/mitpress/3206.001.0001>
+- Runge, V., Truong, C. and Querné, S. (2025). DUST: a duality-based pruning method for exact multiple change-point detection. arXiv:2507.02467. <https://doi.org/10.48550/arXiv.2507.02467>
 - Zhang, N. R. and Siegmund, D. O. (2007). A modified Bayes information criterion with applications to the analysis of comparative genomic hybridization data. Biometrics 63(1), 22-32. <https://doi.org/10.1111/j.1541-0420.2006.00662.x>
 
 ## Work that uses PhosKinTime

@@ -10,7 +10,7 @@ authors:
 repository-code: "https://github.com/bibymaths/phoskintime"
 url: "https://bibymaths.github.io/phoskintime"
 license: BSD-3-Clause
-version: "0.7.0"
+version: "0.7.1"
 keywords:
   - phosphorylation
   - kinetics
@@ -28,7 +28,7 @@ abstract: >
   phosphorylation kinetics and transcriptional time-series. It provides
   tools for parameter estimation, multi-objective optimization, sensitivity
   analysis, and network-level modeling in a systems biology context.
-date-released: "2026-12-03"
+date-released: "2026-12-16"
 references:
   - type: software
     title: "sbmlutils: Python utilities for SBML"

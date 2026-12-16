@@ -8,7 +8,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "phoskintime"
-version = "0.7.0"
+version = "0.7.1"
 description = "PhosKinTime: ODE-based modeling of phosphorylation kinetics and transcriptional time-series."
 readme = "README.md"
 authors = [{ name = "Abhinav Mishra", email = "mishraabhinav36@gmail.com" }]
@@ -22,6 +22,8 @@ dependencies = [
     "pyarrow>=26,<27",
     "scipy>=1.18.1,<2",
     "numba>=0.68,<0.69",
+    # Gaussian processes for the Explorer's uncertain continuation after the data (networkmodel/app/extrapolation.py)
+    "scikit-learn>=1.9,<2",
     "matplotlib>=3.11,<4",
     "seaborn>=0.13,<0.14",
     "plotly>=7.2,<8",
