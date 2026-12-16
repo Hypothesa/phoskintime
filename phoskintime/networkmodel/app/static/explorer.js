@@ -1399,7 +1399,6 @@
       if (!webAppReady) {
         await loadScript(file('models/default/sbmlsim-core.js'));
         await loadScript(file('web/sbmlsim-web.iife.js'));
-        if (window.sbmlsimWeb && typeof window.sbmlsimWeb.register === 'function') window.sbmlsimWeb.register();
         webAppReady = true;
       }
       const [bundle, engine, mathlib, plot] = await Promise.all([
@@ -1408,8 +1407,16 @@
         fetch(file('models/default/mathlib.wasm')).then((r) => r.arrayBuffer()),
         fetch(file('models/default/plot.wasm')).then((r) => r.arrayBuffer()),
       ]);
-      // the elements wait for a renderer before they draw: without this a panel simulates and shows nothing
-      window.sbmlsimWeb.registerRenderer(window.sbmlsimCore.loadPlot(new Uint8Array(plot)));
+      // The elements wait for a renderer before they draw: without one a panel simulates and shows nothing.
+      // A renderer is not the Plot alone — sbmlsim-web uses it as `r.attachFigure(figure, r.plot, spec)` and checks
+      // that its boxStats and histogram are functions — so it is this object of four pieces of sbmlsim-core.
+      const drawer = await window.sbmlsimCore.loadPlot(new Uint8Array(plot));
+      window.sbmlsimWeb.registerRenderer({
+        plot: drawer,
+        attachFigure: window.sbmlsimCore.attachFigure,
+        boxStats: window.sbmlsimCore.boxStats,
+        histogram: window.sbmlsimCore.histogram,
+      });
       const files = await webAppFiles(built.id,
         ['models/default/model.wasm', 'models/default/model.json', 'models/default/model.xml']);
       const endpoint = window.sbmlsimCore.createInlineEndpoint({

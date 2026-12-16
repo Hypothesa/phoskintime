@@ -217,3 +217,107 @@ def test_the_knob_reproduces_the_inhibit_preset(fraction, tmp_path):
     if fraction:  # the inhibition must actually bite, or the comparison would be vacuous
         unperturbed = run(plain, {"ck_EGFR": model.parameters["ck_EGFR"]}, "base.xml")
         assert not np.allclose(knob, unperturbed, rtol=1e-6)
+
+
+# ---------------------------------------------- the exported bundle really simulates (node stands in for a browser)
+
+#: the page's own glue, run outside a browser: the inline endpoint of sbmlsim-core answering a panel's simulation,
+#: with node's worker_threads standing in for the Web Workers the browser gives it.
+_HARNESS = r"""
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { Worker as NodeWorker } from 'node:worker_threads';
+
+const dir = process.argv[2], panel = process.argv[3], values = JSON.parse(process.argv[4]);
+const core = new Function(`${readFileSync(`${dir}/models/default/sbmlsim-core.js`, 'utf8')}; return sbmlsimCore;`)();
+
+const files = {};
+(function walk(d) {
+  for (const name of readdirSync(d)) {
+    const p = join(d, name);
+    statSync(p).isDirectory() ? walk(p) : (files[relative(dir, p).split('\\').join('/')] = new Uint8Array(readFileSync(p)));
+  }
+})(dir);
+
+const createWorker = () => {
+  const w = new NodeWorker(core.WORKER_SOURCE, { eval: true });
+  const on = { message: [], error: [] };
+  w.on('message', (data) => on.message.forEach((f) => f({ data })));
+  w.on('error', (e) => on.error.forEach((f) => f(e)));
+  return { postMessage: (m, t) => w.postMessage(m, t), terminate: () => w.terminate(),
+           addEventListener: (k, f) => on[k]?.push(f),
+           removeEventListener: (k, f) => { on[k] = (on[k] || []).filter((x) => x !== f); },
+           set onmessage(f) { on.message.push(f); }, set onerror(f) { on.error.push(f); } };
+};
+
+// the renderer the elements wait for, built exactly as the page builds it
+const drawer = await core.loadPlot(readFileSync(`${dir}/models/default/plot.wasm`));
+const renderer = { plot: drawer, attachFigure: core.attachFigure, boxStats: core.boxStats,
+                   histogram: core.histogram };
+// what sbmlsim-web checks before it will draw with a renderer
+const rendererOk = typeof renderer.boxStats === 'function' && typeof renderer.histogram === 'function'
+  && typeof renderer.attachFigure === 'function' && typeof renderer.plot?.geometry === 'function';
+const endpoint = core.createInlineEndpoint({
+  bundle: readFileSync(`${dir}/bundle.json`, 'utf8'), files,
+  engine: new Uint8Array(readFileSync(`${dir}/models/default/engine.wasm`)),
+  mathlib: new Uint8Array(readFileSync(`${dir}/models/default/mathlib.wasm`)),
+  workers: 1, createWorker,
+});
+const base = 'https://sbmlsim-core.invalid';
+const app = await (await endpoint(`${base}/api/models/model/app`)).json();
+const r = await endpoint(`${base}/api/models/model/panels/${panel}/simulate`,
+  { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ values }) });
+const out = await r.json();
+console.log(JSON.stringify({ status: r.status, renderer: drawer?.constructor?.name, rendererOk,
+                             pages: (app.pages || []).map((p) => p.id), ok: out?.status?.ok,
+                             x: out?.x?.length ?? 0, curves: out?.curves ?? {}, detail: out?.detail ?? null }));
+// the pool keeps its workers alive, so node would never exit on its own
+endpoint.close?.();
+process.exit(0);
+"""
+
+
+def _run_in_node(bundle_dir, panel, values):
+    """Run the harness and return its JSON, skipping when there is no node."""
+    import json as _json
+    import subprocess
+
+    from phoskintime.networkmodel.sim.web import node
+
+    exe = node()
+    if exe is None:
+        pytest.skip("node is not installed")
+    script = Path(bundle_dir).parent / "harness.mjs"
+    script.write_text(_HARNESS, encoding="utf-8")
+    done = subprocess.run([exe, str(script), str(bundle_dir), panel, _json.dumps(values)],
+                          capture_output=True, text=True, timeout=600)
+    assert done.returncode == 0, done.stderr[-2000:]
+    return _json.loads(done.stdout.strip().splitlines()[-1])
+
+
+def test_the_exported_bundle_simulates_and_carries_its_renderer(tmp_path):
+    """End to end outside the browser: the endpoint answers, the renderer loads, and a panel returns real curves."""
+    out, _ = _bundle(tmp_path)
+    got = _run_in_node(out["path"], "EGFR_phospho", {})
+    assert got["status"] == 200, got.get("detail")
+    assert got["ok"] is True, got.get("detail")
+    # a renderer is the object of four pieces, not the Plot alone: sbmlsim-web refuses anything else and draws nothing
+    assert got["renderer"] == "Plot"
+    assert got["rendererOk"] is True
+    assert {"EGFR", "MAPK1", "drives", "experiment"} <= set(got["pages"])
+    assert got["x"] > 1
+    series = got["curves"]["Xsite_EGFR_T_693"]
+    values = series[0] if isinstance(series[0], list) else series
+    assert len(values) == got["x"]
+    assert all(isinstance(v, (int, float)) for v in values) and values[0] > 0
+
+
+def test_a_knob_changes_the_simulated_curves(tmp_path):
+    """The inhibition knob reaches the engine through the bundle, not only through the SBML."""
+    out, _ = _bundle(tmp_path)
+    flat = lambda r: (r["curves"]["Xsite_EGFR_T_693"][0]  # noqa: E731
+                      if isinstance(r["curves"]["Xsite_EGFR_T_693"][0], list) else r["curves"]["Xsite_EGFR_T_693"])
+    base = _run_in_node(out["path"], "experiment_inhibit", {"inhibit_target": 0, "inhibit_fraction": 0})
+    full = _run_in_node(out["path"], "experiment_inhibit", {"inhibit_target": 0, "inhibit_fraction": 1})
+    assert base["ok"] and full["ok"]
+    assert flat(base) != flat(full), "inhibiting the kinase changed nothing"
