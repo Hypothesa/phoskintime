@@ -733,11 +733,9 @@ def _worker_main(conn, stop_event) -> None:
     server never runs the engine itself, so it keeps answering while a scan runs."""
     from sbmlsim.simulator import Simulator
 
-    from phoskintime.networkmodel.app import fast_units
     from phoskintime.networkmodel.sim.model import FittedModel
     from phoskintime.networkmodel.sim.run import TOLERANCES
 
-    fast_units.install()  # rate units from the model's extent/time units: loads in seconds instead of minutes
     import sbmlsim.parallel
 
     # sbmlsim takes any child process of multiprocessing for a worker of one of its pools and gives its scans one
