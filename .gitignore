@@ -88,3 +88,6 @@ networks/
 # Jupyter leftovers in the analysis notebooks
 .ipynb_checkpoints/
 .virtual_documents/
+
+# CBC poster figures of a run (tools/cbc_dec_26.py); regenerated with: pixi run cbc-dec-26 --run <run>
+cbc_plots/
