@@ -1369,7 +1369,8 @@
     // the endpoint answers from memory, so the files it may ask for are fetched once, from our own origin
     const out = {};
     await Promise.all(names.map(async (name) => {
-      const r = await fetch(`/api/explorer/webapp_file?${qs({ id, file: name })}`);
+      // a bare fetch carries no header, so the session token goes in the URL (as the wasm and KaTeX loads do)
+      const r = await fetch(`/api/explorer/webapp_file?${qs({ id, file: name, token: TOKEN })}`);
       if (!r.ok) return;                       // a file the bundle does not carry is simply not offered
       out[name] = new Uint8Array(await r.arrayBuffer());
     }));
@@ -1393,7 +1394,8 @@
       const q = { ...source(), points: 300 };
       if (genes && genes.length) q.genes = genes.join(',');
       const built = await getJSON(`/api/explorer/webapp?${qs(q)}`);
-      const file = (name) => `/api/explorer/webapp_file?${qs({ id: built.id, file: name })}`;
+      // <script src> and bare fetch send no header: every one of these URLs carries the session token
+      const file = (name) => `/api/explorer/webapp_file?${qs({ id: built.id, file: name, token: TOKEN })}`;
       if (!webAppReady) {
         await loadScript(file('models/default/sbmlsim-core.js'));
         await loadScript(file('web/sbmlsim-web.iife.js'));

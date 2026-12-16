@@ -1589,12 +1589,15 @@ class Explorer:
                 self._webapp.move_to_end(token)
                 return hit
             out_dir = self.session.workspace / WEBAPP_DIR / token
-            if not (out_dir / panels_bundle.MODEL_ID / "bundle.json").is_file():
+            built = out_dir / panels_bundle.MODEL_ID
+            try:  # a build left half-written (an interrupted export) is built again, not served
+                info = panels_bundle.verify(built)
+            except (OSError, ValueError):
                 _, model, _info = self._model(project, run, bundle)
                 panels_bundle.export(run_dir, out_dir, genes=list(chosen) if chosen else None, points=int(points),
                                      model=model)
-            info = panels_bundle.report(out_dir / panels_bundle.MODEL_ID)
-            web = out_dir / panels_bundle.MODEL_ID / "web" / "VERSION.json"
+                info = panels_bundle.verify(built)
+            web = built / "web" / "VERSION.json"
             out = {**info, "id": token, "run": name,
                    "web": json.loads(web.read_text(encoding="utf-8")) if web.is_file() else {}}
             self._webapp[token] = out
