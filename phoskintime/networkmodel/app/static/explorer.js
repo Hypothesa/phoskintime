@@ -118,6 +118,12 @@
         el('button', { type: 'button', id: 'xp-stop-bar', class: 'xp-stop', disabled: true, onclick: stop,
           title: 'stop the simulation now (ends the simulation process if it does not stop by itself within a second)' }, '■ Stop'),
         el('span', { id: 'xp-chip', class: 'xp-chip' }, 'no simulation yet'),
+        // the web app needs no result: it exports the run itself, so it sits in the bar and not in #xp-toolbar,
+        // which stays hidden until a simulation has been run
+        el('button', { type: 'button', id: 'xp-webapp-open', class: 'ghost',
+          title: 'the run as an interactive sbmlsim-web app, in a window of its own: a panel of every gene, '
+            + 'simulated in that page',
+          onclick: () => webApp(null) }, 'Web app ↗'),
         el('span', { id: 'xp-toolbar', class: 'xp-tools' })),
       el('details', { id: 'xp-cps', class: 'card xp-cps', hidden: true, open: true }),
       el('div', { id: 'xp-plots', class: 'xp-grid' }),
@@ -604,12 +610,11 @@
           el('button', { type: 'button', onclick: () => sbgnView(sbmlSel.value, 'pd') }, 'View'),
           el('button', { type: 'button', onclick: () => sbgnSave(sbmlSel.value, 'pd') }, 'Process Description'),
           el('button', { type: 'button', onclick: () => sbgnSave(sbmlSel.value, 'af') }, 'Activity Flow')),
-        el('div', { title: 'the run as an interactive sbmlsim-web app: panels of every gene, simulated in this page' },
-          el('b', {}, 'Web app of the run '),
-          el('button', { type: 'button', onclick: () => webApp(null) }, 'Open'),
-          el('button', { type: 'button', title: 'only the genes plotted now',
+        el('div', { title: 'the run as an interactive sbmlsim-web app, in a window of its own' },
+          el('b', {}, 'Web app of the plotted genes '),
+          el('button', { type: 'button', title: 'only the genes plotted now; the whole run is the Web app button in the bar',
             onclick: () => webApp([...new Set(X.selected.map((v) => (X.info.variables.find((w) => w.id === v) || {}).gene)
-              .filter(Boolean))]) }, 'Open (plotted genes)')),
+              .filter(Boolean))]) }, 'Open ↗')),
         el('p', { class: 'hint xp-credit' }, 'SBGN maps with libsbgnpy (MIT, © 2025 Matthias König); '
           + 'web app with sbmlsim-web (MIT, © Matthias König).'),
         el('div', {}, el('b', {}, 'All plots (CBC 2026 style) '),
@@ -1331,8 +1336,7 @@
 
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
-    if (document.getElementById('xp-webapp')) { document.getElementById('xp-webapp').remove(); document.body.classList.remove('xp-has-max'); }
-    else if (document.getElementById('xp-sbgn')) { document.getElementById('xp-sbgn').remove(); document.body.classList.remove('xp-has-max'); }
+    if (document.getElementById('xp-sbgn')) { document.getElementById('xp-sbgn').remove(); document.body.classList.remove('xp-has-max'); }
     else if (document.getElementById('xp-scrim') && !$('#xp-scrim').hidden) drawer(null);
     else if (X.maxCard) maximize(null);
   });
@@ -1352,92 +1356,28 @@
     .observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   // ------------------------------------------------------------------- the sbmlsim-web app of the run
 
-  // one endpoint name per built app; the elements are defined once
-  let webAppReady = false;
-
-  function loadScript(src) {
-    return new Promise((ok, bad) => {
-      const s = document.createElement('script');
-      s.src = src;
-      s.onload = () => ok();
-      s.onerror = () => bad(new Error(`cannot load ${src}`));
-      document.head.appendChild(s);
-    });
+  /** Open the run's sbmlsim-web app in a window of its own (static/webapp.html drives it from there).
+   *
+   * It used to mount inside a dialog on this page. sbmlsim-web lays its shell out from the width it is given --
+   * every length of it is px and the panel grid goes to two columns above about 976px -- so the app belongs in a
+   * window, not in a card beside the plots. The page builds the bundle itself, so this needs no result: the whole
+   * glue (endpoint, renderer, CSP notes) lives in static/webapp.js.
+   *
+   * @param {string[]|null} genes the genes to give a page, or null for the run's default selection
+   */
+  function webApp(genes) {
+    const q = { ...source(), points: 300, token: TOKEN };
+    if (genes && genes.length) q.genes = genes.join(',');
+    // Not window.open: with 'noopener' among its features it returns null whether or not the tab opened, so
+    // there is nothing to test and the old null check cried "blocked" on every successful open. A link that
+    // this click activates is also the form browsers do not treat as a pop-up, so it is not blocked either.
+    const a = el('a', { href: `/webapp?${qs(q)}`, target: '_blank', rel: 'noopener noreferrer' });
+    a.style.display = 'none';
+    document.body.append(a);
+    a.click();
+    a.remove();
   }
 
-  async function webAppFiles(id, names) {
-    // the endpoint answers from memory, so the files it may ask for are fetched once, from our own origin
-    const out = {};
-    await Promise.all(names.map(async (name) => {
-      // a bare fetch carries no header, so the session token goes in the URL (as the wasm and KaTeX loads do)
-      const r = await fetch(`/api/explorer/webapp_file?${qs({ id, file: name, token: TOKEN })}`);
-      if (!r.ok) return;                       // a file the bundle does not carry is simply not offered
-      out[name] = new Uint8Array(await r.arrayBuffer());
-    }));
-    return out;
-  }
-
-  async function webApp(genes) {
-    document.getElementById('xp-webapp')?.remove();
-    const msg = el('div', { class: 'hint' }, 'building the app of this run (the first time takes about a minute) …');
-    const host = el('div', { class: 'xp-webapp-canvas' }, msg);
-    const info = el('div', { class: 'xp-webapp-info hint' });
-    const close = () => { document.getElementById('xp-webapp')?.remove(); document.body.classList.remove('xp-has-max'); };
-    const box = el('div', { id: 'xp-webapp', class: 'xp-sbgn card', role: 'dialog', 'aria-label': 'web app' },
-      el('div', { class: 'xp-sbgn-bar' }, el('b', {}, 'Web app'),
-        el('span', { class: 'hint' }, 'the model as interactive panels, simulated in this page'),
-        el('button', { type: 'button', class: 'ghost', onclick: close, 'aria-label': 'close' }, '✕')),
-      host, info);
-    document.body.appendChild(box);
-    document.body.classList.add('xp-has-max');
-    try {
-      const q = { ...source(), points: 300 };
-      if (genes && genes.length) q.genes = genes.join(',');
-      const built = await getJSON(`/api/explorer/webapp?${qs(q)}`);
-      // <script src> and bare fetch send no header: every one of these URLs carries the session token
-      const file = (name) => `/api/explorer/webapp_file?${qs({ id: built.id, file: name, token: TOKEN })}`;
-      if (!webAppReady) {
-        await loadScript(file('models/default/sbmlsim-core.js'));
-        await loadScript(file('web/sbmlsim-web.iife.js'));
-        webAppReady = true;
-      }
-      const [bundle, engine, mathlib, plot] = await Promise.all([
-        fetch(file('bundle.json')).then((r) => r.text()),
-        fetch(file('models/default/engine.wasm')).then((r) => r.arrayBuffer()),
-        fetch(file('models/default/mathlib.wasm')).then((r) => r.arrayBuffer()),
-        fetch(file('models/default/plot.wasm')).then((r) => r.arrayBuffer()),
-      ]);
-      // The elements wait for a renderer before they draw: without one a panel simulates and shows nothing.
-      // A renderer is not the Plot alone — sbmlsim-web uses it as `r.attachFigure(figure, r.plot, spec)` and checks
-      // that its boxStats and histogram are functions — so it is this object of four pieces of sbmlsim-core.
-      const drawer = await window.sbmlsimCore.loadPlot(new Uint8Array(plot));
-      window.sbmlsimWeb.registerRenderer({
-        plot: drawer,
-        attachFigure: window.sbmlsimCore.attachFigure,
-        boxStats: window.sbmlsimCore.boxStats,
-        histogram: window.sbmlsimCore.histogram,
-      });
-      const files = await webAppFiles(built.id,
-        ['models/default/model.wasm', 'models/default/model.json', 'models/default/model.xml']);
-      const endpoint = window.sbmlsimCore.createInlineEndpoint({
-        bundle, files, engine: new Uint8Array(engine), mathlib: new Uint8Array(mathlib),
-      });
-      // the registered name carries the 'local:' prefix itself, and the element names the very same string
-      const name = `local:phoskintime-${built.id}`;
-      window.sbmlsimWeb.registerEndpoint(name, endpoint);
-      const app = document.createElement('sbmlsim-app');
-      app.setAttribute('endpoint', name);
-      app.setAttribute('model', 'model');
-      host.replaceChildren(app);
-      const web = built.web || {};
-      info.textContent = `${built.pages} pages, ${built.panels} panels · ${(built.bytes / 1e6).toFixed(1)} MB`
-        + ` · ${built.contract}${web.version ? ` · sbmlsim-web ${web.version}` : ''}`
-        + ' · drawn and simulated in this page, nothing is sent anywhere';
-    } catch (err) {
-      msg.textContent = `the web app could not be built: ${err.message}`;
-      msg.classList.add('warning');
-    }
-  }
 
   window.explorer = { show };
 })();

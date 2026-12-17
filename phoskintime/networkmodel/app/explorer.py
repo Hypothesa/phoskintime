@@ -468,6 +468,37 @@ def site_carriers(sbml: str) -> dict:
     return out
 
 
+def site_is_its_own_state(carriers) -> bool:
+    """True when every phosphosite is carried only by its own state ``X_<gene>_<site>`` (the distributive family).
+
+    Such a model needs no occupancy rule -- the state *is* the occupancy -- so ``with_site_occupancy`` returns it
+    unchanged and no ``Xsite_<gene>_<site>`` exists in it. Anything that names a site's variable must ask here
+    first: a panel that assumes ``Xsite_`` asks a distributive model for a selection it does not have, and the
+    engine refuses the whole request (every curve comes back null).
+
+    Args:
+        carriers (dict): ``site_carriers(model.sbml)``.
+
+    Returns:
+        bool: Whether the sites are their own states.
+    """
+    return all(states == [f"X_{g}_{site}"] for (g, site), states in carriers.items())
+
+
+def occupancy_id(gene: str, site: str, *, own_state: bool) -> str:
+    """The id of the variable holding a site's occupancy, for a model ``with_site_occupancy`` has returned.
+
+    Args:
+        gene (str): The gene.
+        site (str): The site.
+        own_state (bool): ``site_is_its_own_state(carriers)`` of that model.
+
+    Returns:
+        str: ``X_<gene>_<site>`` when the site is its own state, else ``Xsite_<gene>_<site>``.
+    """
+    return f"X_{gene}_{site}" if own_state else f"Xsite_{gene}_{site}"
+
+
 def with_site_occupancy(model):
     """The model with one assignment rule per phosphosite, ``Xsite_<gene>_<site>`` = the sum of the states carrying it
     (``site_carriers``), when a site is carried by more than its own state (sequential, combinatorial); the model
@@ -479,7 +510,7 @@ def with_site_occupancy(model):
     from phoskintime.networkmodel.sim.model import FittedModel
 
     carriers = site_carriers(model.sbml)
-    if all(states == [f"X_{g}_{site}"] for (g, site), states in carriers.items()):
+    if site_is_its_own_state(carriers):
         return model
     doc = libsbml.readSBMLFromString(model.sbml)
     m = doc.getModel()
@@ -1582,7 +1613,10 @@ class Explorer:
 
         run_dir, name = self._source(project, run, bundle)
         chosen = tuple(genes) if genes else None
-        token = hashlib.sha256(f"{run_dir}|{chosen}|{points}".encode()).hexdigest()[:12]
+        # the fingerprint of the export recipe belongs in the key: a bundle is derived, and verify() accepts a
+        # stale one as sound, so without it a change to the declaration is served from an old directory for ever
+        recipe = panels_bundle.recipe_fingerprint()
+        token = hashlib.sha256(f"{run_dir}|{chosen}|{points}|{recipe}".encode()).hexdigest()[:12]
         with self._webapp_lock:
             hit = self._webapp.get(token)
             if hit is not None:
@@ -1603,7 +1637,41 @@ class Explorer:
             self._webapp[token] = out
             while len(self._webapp) > self.WEBAPP_CACHE:
                 self._webapp.popitem(last=False)
+            self._prune_webapps(keep=token)
             return out
+
+    def _prune_webapps(self, *, keep: str) -> list[str]:
+        """Delete built bundles beyond ``WEBAPP_CACHE``, newest kept, never ``keep``.
+
+        The key of a bundle carries the recipe fingerprint, so every change of the export leaves the earlier
+        directories unreachable; each is tens of megabytes. They are derived files under the workspace and are
+        rebuilt on demand.
+
+        Args:
+            keep (str): The token that must survive whatever its age.
+
+        Returns:
+            list: The tokens removed.
+        """
+        import re
+        import shutil
+
+        root = self.session.workspace / WEBAPP_DIR
+        if not root.is_dir():
+            return []
+        kept = re.compile(r"^[0-9a-f]{12}$")
+        here = [d for d in root.iterdir() if d.is_dir() and kept.match(d.name)]
+        here.sort(key=lambda d: d.stat().st_mtime, reverse=True)
+        gone = []
+        for d in here[max(1, self.WEBAPP_CACHE):]:
+            if d.name == keep:
+                continue
+            try:
+                shutil.rmtree(d)
+                gone.append(d.name)
+            except OSError:  # in use on another platform, or already gone: it is only a cache
+                pass
+        return gone
 
     def webapp_file(self, token: str, name: str) -> tuple[bytes, str]:
         """One file of a built web app: its bytes and its content type.
@@ -1625,6 +1693,42 @@ class Explorer:
         if not str(path).startswith(str(root) + os.sep) or not path.is_file():
             raise FileNotFoundError(f"{name} is no file of the web app {token}")
         return path.read_bytes(), WEBAPP_TYPES.get(path.suffix, "application/octet-stream")
+
+    def webapp_archive(self, token: str) -> tuple[bytes, str, str]:
+        """A built web app as one zip: the portable copy, ready to unpack and open anywhere.
+
+        It is the same directory the page itself is served from, which `panels_bundle.write_standalone` already
+        made self-contained: its own `index.html`, the custom elements, the compiled model and the engine, every
+        path inside it relative and no token in any of them. The solver is WebAssembly, so the unpacked copy
+        simulates exactly as this page does with no Python, no server of ours and no network -- only a static
+        file server, because a browser refuses WebAssembly and workers over `file://` (the README says so).
+
+        Args:
+            token (str): The ``id`` ``webapp`` returned.
+
+        Returns:
+            tuple: ``(the zip, its file name, its content type)``.
+
+        Raises:
+            FileNotFoundError: No such built app.
+        """
+        import io
+        import zipfile
+
+        from phoskintime.networkmodel.sim import panels_bundle
+
+        root = (self.session.workspace / WEBAPP_DIR / _token(token) / panels_bundle.MODEL_ID).resolve()
+        if not root.is_dir():
+            raise FileNotFoundError(f"the web app {token} is not built")
+        top = f"phoskintime-webapp-{_token(token)}"
+        buf = io.BytesIO()
+        # stored, not deflated: the bulk is the wasm engine and the compiled model, which do not compress much,
+        # and a 20 MB deflate stalls the request for seconds
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as zf:
+            for path in sorted(root.rglob("*")):
+                if path.is_file():
+                    zf.write(path, f"{top}/{path.relative_to(root).as_posix()}")
+        return buf.getvalue(), f"{top}.zip", "application/zip"
 
     def export_sbgn(self, key, scenario, kind) -> tuple[bytes, str, str]:
         """A scenario's SBGN-ML map: ``kind`` pd (Process Description) or af (Activity Flow)."""

@@ -1,0 +1,202 @@
+/* The app's design tokens handed to sbmlsim-web.
+
+   sbmlsim-web styles itself from `--sbmlsim-*` custom properties: its shadow trees read them as
+   `:host{--_fg:var(--sbmlsim-fg, <fallback>)}`, and its renderer writes them into the figure markup as
+   `var(--sbmlsim-<name>, <fallback>)`. Declaring nothing leaves every figure on the library's own defaults, which
+   do not belong to this app: the curve colours in particular come from the six ramp stops (`seriesColour` samples
+   the ramp, interpolating between stops), whose default is viridis -- a near-black purple at one end that is
+   unreadable on a dark card and muddy on a light one.
+
+   Mapping the structural tokens to the app's own `--pkv-*` is enough to make both themes follow automatically:
+   `--pkv-*` are redefined under `[data-theme='dark']`, so nothing here needs a dark variant. The ramp is the
+   exception -- it carries no text, so it is set per theme for contrast against the card.
+
+   Every length sbmlsim-web lays out is px and none is rem (its own documentation), so the font sizes are px.
+
+   Loaded by the Explorer's page and by the standalone export, which both mount <sbmlsim-app>. */
+
+/* The app's own tokens, as defaults, so this sheet also works on its own -- the standalone export ships it
+   beside the bundle with no app.css. `:where()` has zero specificity, so app.css (`:root, .pkv-light { ... }`)
+   always wins when the Explorer serves this page; these values are only the floor. Keep them in step with
+   app.css if they are ever edited there. */
+:where(:root) {
+  --pkv-bg: #f6f7f9;
+  --pkv-surface: #ffffff;
+  --pkv-surface-2: #f1f3f6;
+  --pkv-border: #dde1e7;
+  --pkv-ink: #1b1f27;
+  --pkv-ink-2: #48505e;
+  --pkv-ink-3: #5f6776;
+  --pkv-accent: #3e3a8f;
+  --pkv-bad-ink: #8a1414;
+  --pkv-shadow: 0 1px 2px rgba(16, 24, 40, 0.06), 0 1px 3px rgba(16, 24, 40, 0.08);
+  color-scheme: light;
+}
+
+:where([data-theme='dark']) {
+  --pkv-bg: #12151b;
+  --pkv-surface: #1a1e26;
+  --pkv-surface-2: #222733;
+  --pkv-border: #2e3442;
+  --pkv-ink: #e6e9ef;
+  --pkv-ink-2: #b8bfcc;
+  --pkv-ink-3: #9aa3b2;
+  --pkv-accent: #b4b1ff;
+  --pkv-bad-ink: #ffb3b3;
+  --pkv-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+  color-scheme: dark;
+}
+
+sbmlsim-app,
+sbmlsim-panel,
+sbmlsim-figure {
+  /* surfaces and text: the figure sits on the app's own card, not on a colour of its own */
+  --sbmlsim-bg: var(--pkv-bg);
+  --sbmlsim-bg-soft: var(--pkv-surface-2);
+  --sbmlsim-bg-card: var(--pkv-surface);
+  --sbmlsim-figure-bg: transparent;
+  --sbmlsim-drawing-bg: transparent;
+  --sbmlsim-fg: var(--pkv-ink);
+  --sbmlsim-fg-soft: var(--pkv-ink-3);
+  --sbmlsim-line: var(--pkv-border);
+  --sbmlsim-accent: var(--pkv-accent);
+  --sbmlsim-error: var(--pkv-bad-ink);
+
+  /* chrome */
+  --sbmlsim-radius: 8px;
+  --sbmlsim-shadow: var(--pkv-shadow);
+  --sbmlsim-font: var(--pkv-font, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif);
+  --sbmlsim-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --sbmlsim-font-size: 13px;
+  --sbmlsim-font-size-small: 11px;
+
+  /* marks */
+  --sbmlsim-axis-width: 1px;
+  --sbmlsim-curve-width: 1.8px;
+  --sbmlsim-data-width: 1px;
+
+  /* The curve ramp. Ordered and perceptually even, because `seriesColour` samples it continuously and mixes
+     adjacent stops: a categorical palette (the Explorer's own COLORS) would mix unrelated hues into mud. Viridis
+     with its darkest stop lifted, so the first curve reads on a light card. */
+  --sbmlsim-ramp-1: #46327e;
+  --sbmlsim-ramp-2: #3f4a8a;
+  --sbmlsim-ramp-3: #31678e;
+  --sbmlsim-ramp-4: #26828e;
+  --sbmlsim-ramp-5: #1f9e89;
+  --sbmlsim-ramp-6: #35b779;
+}
+
+/* Dark: the same ramp walked further up in lightness. The darkest viridis stops vanish on a dark card. */
+[data-theme='dark'] sbmlsim-app,
+[data-theme='dark'] sbmlsim-panel,
+[data-theme='dark'] sbmlsim-figure {
+  --sbmlsim-ramp-1: #8d8bff;
+  --sbmlsim-ramp-2: #6a9ae0;
+  --sbmlsim-ramp-3: #3fb3c4;
+  --sbmlsim-ramp-4: #35c79a;
+  --sbmlsim-ramp-5: #63cb5f;
+  --sbmlsim-ramp-6: #b0dd2f;
+}
+
+/* ---------------------------------------------------------------- the page frame around the panels
+
+   static/webapp-shell.js composes the app from <sbmlsim-panel> elements so the parameter table can read what each
+   panel drew. These rules are only the frame: the panels style themselves from the tokens above. */
+
+/* The page keeps a margin of its own on all four sides: the panels are cards and want air around them, and a
+   figure that touches the window edge reads as clipped. One variable so the frame and the table agree. */
+:where(.pkt-page) { --pkt-margin: 20px; }
+.pkt-page { padding: var(--pkt-margin); max-width: 1900px; margin: 0 auto; box-sizing: border-box; }
+@media (max-width: 700px) { :where(.pkt-page) { --pkt-margin: 12px; } }
+
+.pkt-head { padding: 0 0 .2rem; }
+.pkt-head h1 { margin: 0; font-size: 1.3rem; font-weight: 600; }
+.pkt-sub { margin: .1rem 0 0; color: var(--pkv-ink-3); font-size: .85rem; }
+
+.pkt-tabs { display: flex; flex-wrap: wrap; gap: .25rem; border-bottom: 1px solid var(--pkv-border);
+            margin: .4rem 0 .8rem; }
+.pkt-tab { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--pkv-ink-2);
+           padding: .35rem .7rem; font: inherit; font-size: .9rem; cursor: pointer; border-radius: 4px 4px 0 0; }
+.pkt-tab:hover { background: var(--pkv-surface-2); color: var(--pkv-ink); }
+.pkt-tab[aria-selected='true'] { color: var(--pkv-ink); border-bottom-color: var(--pkv-accent); font-weight: 600; }
+.pkt-tab:focus-visible { outline: 2px solid var(--pkv-accent); outline-offset: -2px; }
+
+/* the second row: the experiments of one gene, which share the top tab */
+.pkt-subtabs { display: flex; flex-wrap: wrap; gap: .25rem; margin: -.4rem 0 .8rem; }
+.pkt-subtabs:empty { display: none; }
+.pkt-subtabs .pkt-tab { font-size: .82rem; padding: .25rem .6rem; border-bottom-width: 1px; }
+.pkt-export { margin-left: auto; }
+
+/* the switch that starts a page's scan; the page opens without it running */
+.pkt-scan { display: flex; align-items: center; gap: .35rem; margin-left: .5rem;
+            color: var(--pkv-ink-2); font-size: .82rem; cursor: pointer; }
+.pkt-scan:hover { color: var(--pkv-ink); }
+
+/* a panel the page did not start: the reader asks for it, so the engine is not given a queue of runs at once */
+.pkt-show { align-self: start; margin: 0 0 .4rem; font: inherit; font-size: .82rem; cursor: pointer;
+            background: var(--pkv-surface); color: var(--pkv-ink-2); border: 1px solid var(--pkv-border);
+            border-radius: 4px; padding: .3rem .7rem; }
+.pkt-show:hover:enabled { background: var(--pkv-surface-2); color: var(--pkv-ink); }
+.pkt-show:disabled { cursor: default; opacity: .7; }
+
+/* The panel grid. sbmlsim-web lays a panel out from the width it is given and asks for at least 480px in its
+   sidebar layout, so the column floor is what decides how many fit; the shell sets `data-fit` from how many
+   panels the page has, and these rules turn that into a row or a matrix that fills the window without
+   stretching two panels across 1900px. */
+.pkt-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(var(--pkt-col, 480px), 1fr));
+            gap: var(--pkt-margin); align-items: start; }
+.pkt-grid[data-fit='row'] { --pkt-col: 320px; }          /* three or four abreast: mRNA, protein, phospho */
+.pkt-grid[data-fit='matrix'] { --pkt-col: 400px; }       /* many panels: as square a block as the window allows */
+@media (max-width: 560px) { .pkt-grid { grid-template-columns: 1fr; } }
+/* the figure of the model: blocks a reader clicks to pick panels */
+.pkt-figure:empty { display: none; }
+.pkt-figure-box { margin: 0 0 .4rem; padding: .6rem; overflow-x: auto;
+                  background: var(--pkv-surface); border: 1px solid var(--pkv-border); border-radius: 6px; }
+.pkt-figure-box svg { max-width: 100%; height: auto; display: block; }
+.pkt-figure-box [data-k]:hover rect { stroke: var(--pkv-accent); stroke-width: 2; }
+.pkt-figure-box [data-k][aria-current] rect { stroke: var(--pkv-accent); stroke-width: 2;
+                                              fill: var(--pkv-surface-2); }
+.pkt-figure figcaption { color: var(--pkv-ink-2); font-size: .82rem; margin: 0 0 .8rem; }
+.pkt-figure .pkt-credit { color: var(--pkv-ink-3); }
+
+/* one cell: the library's panel, and whatever chrome of ours goes under it */
+.pkt-cell { display: flex; flex-direction: column; min-width: 0; }
+
+/* ------------------------------------------------------------------------------ the quantities table
+
+   One row per curve and one column per quantity, not the other way round: a column per quantity is read down,
+   the numbers of one kind line up under each other, and a panel of six curves is six rows instead of thirty-six.
+   The table takes the width of its content (`width: auto`) -- stretched to the window it put a hand's width of
+   nothing between the columns. */
+.pkt-table-wrap { margin: 1.4rem 0 .4rem; display: flex; flex-direction: column; gap: 1.4rem; }
+.pkt-table-scroll { overflow-x: auto; }
+.pkt-table { border-collapse: collapse; width: auto; max-width: 100%; font-size: .82rem; }
+.pkt-table caption { text-align: left; color: var(--pkv-ink-2); padding-bottom: .35rem; font-size: .82rem;
+                     font-weight: 600; }
+.pkt-table th, .pkt-table td { padding: .3rem .75rem; text-align: left; white-space: nowrap;
+                               border-bottom: 1px solid var(--pkv-border); }
+.pkt-table th:first-child, .pkt-table td:first-child { padding-left: 0; }
+.pkt-table th:last-child, .pkt-table td:last-child { padding-right: 0; }
+.pkt-table thead th { color: var(--pkv-ink-3); font-weight: 600; vertical-align: bottom;
+                      border-bottom-color: var(--pkv-ink-3); }
+.pkt-table thead th .pkt-unit { display: block; font-weight: 400; }
+.pkt-table tbody th { font-weight: 500; }
+.pkt-table tbody tr:hover { background: var(--pkv-surface-2); }
+.pkt-table tbody tr:last-child th, .pkt-table tbody tr:last-child td { border-bottom: 0; }
+.pkt-num { text-align: right; font-variant-numeric: tabular-nums; }
+.pkt-unit { color: var(--pkv-ink-3); font-weight: 400; }
+.pkt-none { color: var(--pkv-ink-3); }
+.pkt-hint { color: var(--pkv-ink-3); font-size: .78rem; margin: 0; text-wrap: pretty; max-width: 80ch; }
+.pkt-swatch { display: inline-block; width: .6rem; height: .6rem; border-radius: 2px; margin-right: .4rem;
+              background: var(--pkv-accent); vertical-align: baseline; }
+
+/* the box of a spread: median, quartiles, range. It sits under the number of the same cell. */
+.pkt-box { display: block; margin-top: 1px; }
+.pkt-box .pkt-whisker { stroke: var(--pkv-ink-3); stroke-width: 1; }
+.pkt-box .pkt-iqr { fill: var(--pkv-accent); opacity: .3; }
+.pkt-box .pkt-median { stroke: var(--pkv-accent); stroke-width: 1.5; }
+
+/* Our own figure is drawn *inside* each panel, in the slot the library's figure occupies, so its styles live
+   with the shell that injects it (`webapp-shell.js`, SHADOW_CSS): a sheet out here cannot reach into a shadow
+   root. The library draws x linearly -- `Panel` carries `x_label` and `x_max` and no scale -- and takes no band
+   of ours, which is why a reader who asks for either gets our drawing of the same data in the same place. */

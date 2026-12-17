@@ -19,6 +19,8 @@ EXPORTS = {
     "petab": ("phoskintime.networkmodel.exchange.petab", "A PEtab v1 problem for AMICI/pyPESTO (validation/petab)."),
     "standards": ("phoskintime.networkmodel.exchange.standards",
                   "One COMBINE archive: SBML, equations, SBGN, CellML, sbmlsim experiments, sensitivity, PEtab."),
+    "webapp": ("phoskintime.networkmodel.exchange.webapp",
+               "A portable interactive app of the run: a folder that opens in any browser, served statically."),
 }
 
 

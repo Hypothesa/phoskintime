@@ -150,7 +150,5 @@ section[data-panel="explorer"] .xp-defmath[data-note]::after { content: attr(dat
 .xp-sbgn-svg .sg-arc.sg-on { stroke: var(--pkv-accent); stroke-width: 2.5; }
 section[data-panel="explorer"] .xp-credit { margin: 6px 0 0; font-size: 0.85em; }
 
-/* the sbmlsim-web app of a run: the same full-window card as the SBGN viewer */
-.xp-webapp-canvas { flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; }
-.xp-webapp-canvas > sbmlsim-app { flex: 1 1 auto; min-height: 0; }
-.xp-webapp-info { padding: .3rem .6rem; border-top: 1px solid var(--line); }
+/* The sbmlsim-web app of a run no longer mounts here: it opens in a window of its own (static/webapp.html), which
+   is what its px-based layout expects. Its design tokens are in static/sbmlsim-theme.css, shared by both pages. */

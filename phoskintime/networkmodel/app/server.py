@@ -36,12 +36,22 @@ _STATIC = {"/static/app.js": "application/javascript; charset=utf-8",
            "/static/favicon.svg": "image/svg+xml",
            "/static/explorer.js": "application/javascript; charset=utf-8",
            "/static/explorer.css": "text/css; charset=utf-8",
+           "/static/sbmlsim-theme.css": "text/css; charset=utf-8",
+           "/static/webapp.js": "application/javascript; charset=utf-8",
+           "/static/webapp-shell.js": "application/javascript; charset=utf-8",
            "/static/uPlot.iife.min.js": "application/javascript; charset=utf-8",
            "/static/uPlot.min.css": "text/css; charset=utf-8",
            "/static/cpdust.wasm": "application/wasm"}
 # worker-src and blob: let the Explorer's sbmlsim-web app run its simulations: sbmlsim-core builds its Web Workers
 # from a blob URL, and connect-src blob: lets a worker read the engine it was handed. Both stay inside the page.
-_CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self'; " \
+# style-src 'unsafe-inline': sbmlsim-web cannot style itself without it. Its custom elements install their component
+# stylesheets as <style> in each shadow root (Vue's _applyStyles), and every curve, band, axis and label of a figure
+# carries its paint in a style= attribute written by sbmlsim-core's renderer. Both are inline styles, and CSP refuses
+# both under 'self' alone: the app then mounts and simulates but draws nothing. Hashes are not an option here --
+# the paint is generated per figure, and hashes do not cover style attributes without 'unsafe-hashes' anyway.
+# This relaxes styling only; script-src stays strict, which is what guards the page.
+_CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; " \
+       "style-src 'self' 'unsafe-inline'; " \
        "img-src 'self' data: blob:; connect-src 'self' blob: data:; " \
        "frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 _TOKEN_HEADER = "X-PhosKinTime-Token"
@@ -177,6 +187,11 @@ class _Handler(BaseHTTPRequestHandler):
             html = (_static_bytes("index.html").replace(b"__PKT_VERSION__", _version().encode())
                     .replace(b"__TOKEN__", urllib.parse.quote(s.token).encode()))
             self._send(200, html, "text/html; charset=utf-8")
+        elif path == "/webapp":
+            # the Explorer's sbmlsim-web app in a window of its own: the shell, which builds the bundle itself
+            html = (_static_bytes("webapp.html").replace(b"__PKT_VERSION__", _version().encode())
+                    .replace(b"__TOKEN__", urllib.parse.quote(s.token).encode()))
+            self._send(200, html, "text/html; charset=utf-8")
         elif path in _STATIC:
             self._send(200, _static_bytes(path.rsplit("/", 1)[1]), _STATIC[path])
         elif path in _KATEX:  # the Explorer's formulas; the style sheet's font URLs get the session token
@@ -278,6 +293,8 @@ class _Handler(BaseHTTPRequestHandler):
         elif path == "/api/explorer/webapp":
             self._json_gz(200, x.webapp(q("project") or None, q("run"), q("bundle") or None,
                                         names("genes") or None, int(q("points") or 300)))
+        elif path == "/api/explorer/webapp_archive":
+            self._download(*x.webapp_archive(q("id")))
         elif path == "/api/explorer/webapp_file":
             data, ctype = x.webapp_file(q("id"), q("file"))
             self._send(200, data, ctype)
