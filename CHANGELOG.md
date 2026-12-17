@@ -51,15 +51,48 @@ Explorer and in every analysis, and their recorded numbers are untouched.
   inhibit a kinase or reduce a gene's transcription by the same arithmetic as the Explorer's presets. Everything is
   simulated in the page; nothing is fetched from the network and nothing is sent anywhere.
 
+  The app opens in **a tab of its own** (`/webapp`, the toolbar's "Web app ↗"), in the app's own light and dark
+  theme: a style sheet maps the page's colours onto the `--sbmlsim-*` tokens the elements read, with a colour ramp
+  whose dark variant stays legible on a dark card. **Export ↓** downloads the built folder as one zip; every path
+  in it is relative and carries no token, and its solver is WebAssembly, so the unpacked copy simulates exactly as
+  the served page does from any static file server (`phoskintime export webapp` writes the same folder).
+
+  A page lays its panels out by how many it has: three or four abreast, more than that as a matrix, and a page of
+  one panel stacks its knobs above a figure the width of the window. The drives are **one panel per entity** rather
+  than twenty-seven curves in one frame, and only the first few panels of a page simulate by themselves — the rest
+  carry a button, so a page does not queue twenty-seven runs at the engine the moment it opens. The experiments are
+  **a page each** under one tab (inhibit, knockout, knockdown, dose‑response, design D5), every one a single panel
+  of the gene's sites with one set of knobs; dose‑response runs the Explorer's own doses as a scan the reader
+  switches on. Under the panels, a table of what each curve does — peak fold change, time to peak, time to half the
+  response, response area, plateau and settling time — computed in the page from the curves the panels drew, in one
+  pass, with no fit and no extra simulation.
+
+  Curves carry the **band of the fit** where the panel has no knobs: the export writes the converged members of the
+  run's multistart into the bundle as the vectors to draw, so the band is the ensemble's own spread rather than a
+  product of independent marginals, which on a correlated fit was 59 to 120 times too wide. It is the spread of the
+  optimiser's endpoints and not a credible interval; a panel with knobs declares none, because those draws are run
+  once at the knob defaults and the band would not follow a knob (KNOWN_ISSUES V48).
+
 ### Fixed
 
+- **The web app rendered nothing at all.** Two independent faults, both browser-only, neither visible to the test
+  suite. The app's `Content-Security-Policy` allowed no inline styles, and sbmlsim-web installs its component CSS
+  as a `<style>` in each shadow root and writes every curve's paint as a `style=` attribute, so the whole app
+  mounted, simulated and painted nothing; `style-src` now allows `'unsafe-inline'` (a hash cannot cover a style
+  attribute without `'unsafe-hashes'`). And the panels asked the engine for `Xsite_<gene>_<site>` selections in the
+  distributive family, whose sites *are* their own states: the engine refuses an unknown selection whole, so every
+  panel of every distributive run returned all-null curves. The panel layer now asks for the id the family actually
+  carries. The model is untouched by both.
+- **A built web-app bundle outlived the code that wrote it.** The cache key is now the run, the gene selection, the
+  point count *and* a fingerprint of the export recipe, so a change to the declaration no longer serves a stale
+  directory for ever; bundles beyond the cache are pruned, newest kept.
 - **The Explorer showed a single state as a phosphosite** in the sequential and combinatorial models. A site is the
   sum of the states that carry it (sequential: states j..n−1; combinatorial: patterns with bit j), as in the fit and
   the PEtab export, so sites other than the last reached fold changes of 1e4–1e7. The Explorer now adds
   `Xsite_<gene>_<site>` assignment rules, read from the model's phosphorylation reactions, shows them with the
   observed points as the phosphosites, and takes their fold-change reference at the phospho baseline time. The raw
   states stay available as states. The model's dynamics are unchanged; the values match `model_trajectories.csv`
-  `fc_pred` to 3e-7 on all 36 sites of the TNBC M0 sequential run.
+  `fc_pred` to 3e-7 on all 36 sites of a sequential run.
 - A TF weight of exactly 0 is drawn as modulation in the Explorer's SBGN maps, not as inhibition (V46; the standards
   export is unchanged).
 
@@ -72,8 +105,8 @@ Explorer and in every analysis, and their recorded numbers are untouched.
   finds a better optimum than its fit is classified `not_converged` instead of reporting collapsed intervals, and
   the engine carries only permissively licensed third-party code.
 - `app/fast_units.py` is removed. It patched libSBML because sbmlsim 0.63.0 read every reaction's derived unit when
-  loading a model, about 130 s on a TNBC network; 0.81.0 no longer makes that call. Loading the TNBC sequential
-  model now takes 1.8 s without the patch against 1.7 s with it.
+  loading a model, about 130 s on a large network; 0.81.0 no longer makes that call. Loading a sequential model of
+  that size now takes 1.8 s without the patch against 1.7 s with it.
 - Explorer engine: reaction units are read from the model's extent and time units instead of libSBML's whole-model
   analysis (load 132 s → 3 s on a 1,156-variable network); sbmlsim uses the engine threads it is given; loaded models
   are kept between experiments.

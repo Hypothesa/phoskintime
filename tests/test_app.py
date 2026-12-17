@@ -5,6 +5,7 @@ runner replaced by a trivial sleeper), the results summary of a synthetic run fo
 Only the synthetic example (``phoskintime.networkmodel.example``) and the synthetic run folder (``phoskintime.common.bundle.synthetic``) are
 used: no real data, no network-model fit.
 """
+import io
 import json
 import os
 import sys
@@ -14,8 +15,10 @@ import tomllib
 import urllib.error
 import urllib.request
 import zipfile
+from pathlib import Path
 
 import pytest
+import sbmlsim
 
 from phoskintime.networkmodel.app import backend
 from phoskintime.networkmodel.app.backend import BusyError, PathError, Session, UploadError
@@ -114,12 +117,113 @@ def test_every_request_needs_the_token_and_a_loopback_host(server):
         assert "default-src 'self'" in csp
         # the Explorer's sbmlsim-web app simulates in Web Workers built from a blob URL
         assert "worker-src 'self' blob:" in csp
+        # and it styles its shadow roots and paints its figures with inline styles: without this the app
+        # mounts and simulates but draws no plot at all
+        assert "style-src 'self' 'unsafe-inline'" in csp
         assert "frame-ancestors 'none'" in csp and "form-action 'none'" in csp
         assert r.headers["Referrer-Policy"] == "no-referrer"
         assert r.headers["X-Frame-Options"] == "DENY"
 
 
 # ------------------------------------------------------------------------------------ path confinement
+
+def test_the_web_app_opens_as_its_own_page(server):
+    """The sbmlsim-web app is a page of its own, not a dialog: its px-based layout wants the window.
+
+    The shell builds the bundle itself, so the page needs no result; its glue and the shared design tokens are
+    served from this origin, because the CSP allows nothing else.
+    """
+    session, base = server
+    code, page = _req(base + f"/webapp?token={session.token}")
+    assert code == 200
+    assert b"<sbmlsim" not in page or b"webapp.js" in page  # the element is created by the script, not the markup
+    assert b"__TOKEN__" not in page, "the session token was not substituted into the shell"
+    assert b"/static/webapp.js" in page and b"/static/sbmlsim-theme.css" in page
+    code, _ = _req(base + "/webapp")  # no token
+    assert code == 403
+    for asset in ("/static/webapp.js", "/static/sbmlsim-theme.css"):
+        code, body = _req(base + f"{asset}?token={session.token}")
+        assert code == 200 and body, asset
+    # the tokens the library actually reads, so a figure is drawn in this app's colours and not the library's
+    code, css = _req(base + f"/static/sbmlsim-theme.css?token={session.token}")
+    text = css.decode()
+    for token in ("--sbmlsim-bg", "--sbmlsim-fg", "--sbmlsim-line", "--sbmlsim-accent", "--sbmlsim-font-size"):
+        assert token in text, token
+    # seriesColour samples the ramp, so the curve colours are these six and nothing else
+    for i in range(1, 7):
+        assert f"--sbmlsim-ramp-{i}" in text
+    assert "[data-theme='dark']" in text, "the ramp has no dark variant; the dark stops vanish on a dark card"
+
+
+def test_a_panel_of_the_shell_simulates_by_itself(server):
+    """`auto` is what makes an <sbmlsim-panel> simulate once it is mounted; its default is false.
+
+    Without it the panels mount, wait to be activated by hand and never draw, so `sbmlsim-shown` never fires
+    and the parameter table waits for curves nobody computes. Nothing dynamic here can catch that -- there is
+    no DOM in this suite and the elements are a vendored bundle -- so the attribute is pinned statically, in
+    both of the places that matter: the shell that builds the panels and the library's own page template.
+    """
+    session, base = server
+    code, shell = _req(base + f"/static/webapp-shell.js?token={session.token}")
+    assert code == 200
+    text = shell.decode()
+    assert "setAttribute('auto'" in text, "the shell's panels never simulate: <sbmlsim-panel> needs `auto`"
+    template = (Path(sbmlsim.__file__).parent / "resources" / "templates" / "webapp.html").read_text()
+    assert "auto>" in template or "auto " in template, (
+        "sbmlsim's own template no longer sets `auto`; check that the element still needs it"
+    )
+
+
+def test_the_shell_hands_a_page_its_layout_and_its_scan(server):
+    """Two things a bare <sbmlsim-panel> only does when told, and nothing here can see it do them.
+
+    `layout` decides whether the knobs sit beside the figure or above it; a page of one panel stacks, so the
+    figure gets the width. `scan` is a page's in the declaration but an attribute of the element, and
+    `<sbmlsim-app>` is what normally hands it down -- without it the dose-response page declared a scan nobody
+    read and drew exactly what the inhibit page drew.
+    """
+    session, base = server
+    code, shell = _req(base + f"/static/webapp-shell.js?token={session.token}")
+    assert code == 200
+    text = shell.decode()
+    assert "'stacked'" in text and "'sidebar'" in text, "the shell no longer chooses a layout"
+    assert "setAttribute('scan'" in text, "the page's scan never reaches the panel element"
+    assert "JSON.stringify({ knob:" in text, "the scan attribute is JSON on the element"
+
+
+def test_the_shell_leaves_the_figure_to_the_library(server):
+    """The panel draws its own figure, and the shell must not try to draw one beside or instead of it.
+
+    sbmlsim-web has two renderers: the panel builds a `figure/1` spec and draws it with an internal SVG builder
+    that reads the `--sbmlsim-*` tokens, while `plot.render`/`attachFigure` is the standalone rendering the live
+    figure and the maps use. A figure of ours therefore cannot match a panel's -- it is a different renderer,
+    with its own background, legend placement and readout instead of the panel's hover. The band is left to the
+    panel, and the logarithmic x axis to an upstream request: `plot.wasm` accepts `x: {scale: 'log'}`, but
+    `Panel` has no field for it and the builder is not exported.
+    """
+    session, base = server
+    code, shell = _req(base + f"/static/webapp-shell.js?token={session.token}")
+    assert code == 200
+    text = shell.decode()
+    for gone in ("attachFigure", "ownSpec", "renderOwn", "controlsInto", "shadowRoot", "scale: 'log'"):
+        assert gone not in text, f"{gone} is back: the shell is drawing figures again"
+    # what it does own: the page frame, the tabs, the scan switch and the quantities table
+    assert "setAttribute('scan'" in text and "pkt-table" in text
+
+
+def test_the_explorer_opens_the_web_app_without_crying_wolf(server):
+    """window.open with 'noopener' returns null however well it worked, so a null check is not a blocked tab.
+
+    The old check warned "the browser blocked the window" on every successful open. A link the click activates
+    is also the form browsers do not treat as a pop-up, so there is nothing to warn about.
+    """
+    session, base = server
+    code, js = _req(base + f"/static/explorer.js?token={session.token}")
+    assert code == 200
+    text = js.decode()
+    assert "window.open(" not in text, "window.open cannot tell a blocked tab from a successful one"
+    assert "'/webapp?" in text or "`/webapp?" in text, "the Explorer no longer links to the web app"
+
 
 def test_paths_and_names_stay_inside_the_workspace(example, tmp_path):
     s = example
@@ -524,6 +628,37 @@ def test_sbgn_routes_need_a_result(server):
     assert code == 404
     code, _ = _req(base + "/api/explorer/sbgn_view?key=0000000000000000&scenario=baseline&kind=xx", headers=h)
     assert code in (400, 404)
+
+
+def test_the_web_app_exports_itself_as_a_portable_zip(session):
+    """The Export button hands back the built directory, which is already the portable copy.
+
+    The archive must carry every file under one relative top folder and nothing above it: unpacked and served,
+    it is the whole app, and a path that escaped the folder would be a write outside it.
+    """
+    import zipfile as zf
+
+    from phoskintime.networkmodel.app import explorer as ex
+    from phoskintime.networkmodel.sim import panels_bundle
+
+    x = ex.Explorer(session)
+    token = "0123456789ab"
+    root = session.workspace / ex.WEBAPP_DIR / token / panels_bundle.MODEL_ID
+    (root / "models" / "default").mkdir(parents=True)
+    (root / "index.html").write_text("<!DOCTYPE html><title>x</title>", encoding="utf-8")
+    (root / "README.md").write_text("python -m http.server", encoding="utf-8")
+    (root / "models" / "default" / "model.wasm").write_bytes(b"\0asm")
+    data, name, ctype = x.webapp_archive(token)
+    assert ctype == "application/zip" and name.endswith(".zip") and token in name
+    with zf.ZipFile(io.BytesIO(data)) as z:
+        names = z.namelist()
+        top = {n.split("/", 1)[0] for n in names}
+        assert len(top) == 1 and top.pop() == name[:-len(".zip")]
+        assert not any(n.startswith("/") or ".." in n.split("/") for n in names), names
+        assert {f"{name[:-4]}/index.html", f"{name[:-4]}/models/default/model.wasm"} <= set(names)
+        assert z.read(f"{name[:-4]}/index.html").startswith(b"<!DOCTYPE html>")
+    with pytest.raises(FileNotFoundError):
+        x.webapp_archive("ffffffffffff")
 
 
 def test_sbgn_view_keeps_the_lists_and_counts_apart(monkeypatch, session):

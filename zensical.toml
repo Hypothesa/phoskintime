@@ -38,6 +38,7 @@ nav = [
   { "The PhosKinTime app" = "Documentation/app.md" },
   { "Library" = "Documentation/library.md" },
   { "Run bundle" = "Documentation/bundle.md" },
+  { "Interactive web app" = "Documentation/webapp.md" },
   { "Tutorials" = [
     { "Overview" = "tutorials/index.md" },
     { "00. PhosKinTime tutorial overview" = "tutorials/00_overview.md" },
