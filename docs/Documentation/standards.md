@@ -33,6 +33,7 @@ writes one COMBINE archive, `<folder>/phoskintime_model.omex`, with the model of
 | `diagrams/model_pd.sbgn`, `model_af.sbgn` | SBGN Process Description and Activity Flow maps |
 | `cellml/model.cellml` | the model in CellML 2.0, with its metadata (`model.rdf`) |
 | `experiments/timecourse.json`, `experiments/d5_*.json` | sbmlsim simulations: the timecourse, and design D5 of the experiment-design report (each kinase's `ck` and each gene's `A` halved, one simulation each) |
+| `experiments.sedml` | the same experiments as a SED-ML Level 1 Version 4 document, for a COMBINE tool that does not know sbmlsim |
 | `sensitivity/global_morris.csv` | a global sensitivity (Morris; `--sensitivity sobol` for Sobol indices) of the species amounts, each rate parameter uniform within ±50 % of its fitted value |
 | `petab/` | the PEtab v2 problem of the fit at its fitted values, with the measurements (`--no-petab` leaves it out) |
 | `README.md` | the files, how to run them, and the citations |
@@ -44,11 +45,12 @@ exits with code 1 if one fails:
 - every annotation is valid in the identifiers.org registry;
 - the SBGN maps pass libsbgnpy's validation (XSD, specification rules, schematron);
 - the CellML model passes libCellML's validator and analyser without errors;
+- the SED-ML document passes libSEDML's reader without an error and every reference in it resolves (each `modelReference`, `simulationReference`, `taskReference` and `dataReference`, and the model's `source`);
 - the archive reads back: every file is in `manifest.xml` with its format, and the master is the SBML model;
 - every experiment runs again in sbmlsim from the extracted archive alone and gives the same result;
 - sbmlsim reads the archive's PEtab problem (`PetabReader.from_yaml`) and simulates it.
 
-**Simulation experiments.** sbmlsim 0.63 neither reads nor writes SED-ML. The experiments are sbmlsim's own
+**Simulation experiments.** sbmlsim neither reads nor writes SED-ML. The experiments are sbmlsim's own
 simulations (`Simulation.to_dict`), which sbmlsim reads back and runs on the SBML model with no PhosKinTime code:
 
 ```python
@@ -62,6 +64,35 @@ result = Simulator().simulate("model.xml", simulation)
 
 The PEtab problem is the standard description of the fit's experiments; sbmlsim turns it into a simulation
 experiment (`sbmlsim.fit.petab_v2.reader.PetabReader`).
+
+**The SED-ML document.** `experiments.sedml` describes the same experiments for a tool that does not know sbmlsim:
+one `model` per experiment (`source` is `./model.xml`, language SBML L3V2; a D5 experiment adds one
+`changeAttribute` on the perturbed parameter's `@value`), a `uniformTimeCourse` with CVODE (KISAO:0000019) and the
+archive's tolerances, a `task`, and a `report` of time and the species amounts. The manifest lists it as
+`http://identifiers.org/combine.specifications/sed-ml.level-1.version-4`; the master entry stays the SBML model.
+
+Two things SED-ML Level 1 Version 4 cannot say about these experiments. They are written in the document's own notes
+and in the archive's `README.md` rather than encoded as something else:
+
+- **the output grid is uniform.** The experiments output at the run's observation times, and the timecourse on a
+  dense plotting grid as well, which is not a uniform grid. Each `uniformTimeCourse` uses the coarsest uniform grid
+  on `[0, T]` that contains every output time of its experiment - a superset, so no requested time is lost - and says
+  in its notes how many steps that is. Where no such grid is within reach (more than 50 000 steps), the note names
+  the output times the grid omits. `experiments/*.json` stays the exact definition of the output times.
+- **the report is the state, not every column.** It lists time and the species amounts; sbmlsim running the JSON
+  returns libRoadRunner's whole selection, reaction fluxes among them, and a reaction flux has no portable SED-ML
+  target.
+
+The D5 perturbations themselves encode exactly: each is one constant SBML parameter set to a new value before the
+model is initialised, which is what a `changeAttribute` on a model means. The Explorer's structural perturbations
+(`remove_edge`, which zeroes a regulator's term inside an assignment rule, and `pulse`, a time-dependent change) are
+not in this archive and could not be written as a `changeAttribute`; nothing stands in for them.
+
+libSEDML's Python package has libSBML 5.21.1 linked into its extension module while the environment's python-libsbml
+is 5.22.0, and both register their libSBML types in SWIG's single shared type table. Importing libsedml after libsbml
+therefore breaks libsbml's polymorphic downcasts for the rest of the process (`SBase.getListOfAllElements` returns a
+list of `None`, which breaks sbmlode). PhosKinTime never imports libsedml in the process that writes an archive: the
+writer and the validator run `python -m phoskintime.networkmodel.exchange.sedml` as a child process.
 
 **Unpublished data.** The PEtab problem contains the run's measurements. Keep archives of unpublished data local, or
 export with `--no-petab`.
@@ -87,6 +118,7 @@ families.
 | [libRoadRunner](https://github.com/sys-bio/roadrunner) ([Welsh et al. 2023](https://doi.org/10.1093/bioinformatics/btac770)) | 2.12.0.dev757 | SBML simulation (CVODE) | Apache-2.0 | Welsh C, Xu J, Smith L, König M, Choi K, Sauro HM. libRoadRunner 2.0: a high performance SBML simulation and analysis library. Bioinformatics. 2023;39(1):btac770 (version 2.12.0.dev757). https://doi.org/10.1093/bioinformatics/btac770. |
 | [libSBML](https://github.com/sbmlteam/libsbml) ([Bornstein et al. 2008](https://doi.org/10.1093/bioinformatics/btn051); [Bergmann et al. 2026](https://doi.org/10.5281/zenodo.22812584)) | 5.21.2 | SBML reading, writing and consistency checks | LGPL-2.1-or-later | Bergmann F, Hucka M, Beber ME, et al. python-libsbml (version 5.22.0). all versions: https://doi.org/10.5281/zenodo.3975546. |
 | [libCellML](https://github.com/cellml/libcellml) ([libCellML Contributors 2026](https://doi.org/10.5281/zenodo.23490502)) | 0.7.2 | CellML validation | Apache-2.0 | libCellML Contributors. libCellML (version 0.7.2). https://doi.org/10.5281/zenodo.23490502. all versions: https://doi.org/10.5281/zenodo.6975548. |
+| [libSEDML](https://github.com/fbergmann/libSEDML) (Bergmann) | 2.0.34 | the SED-ML document of the standards archive (R6) | BSD-2-Clause | Bergmann, F. T. libSEDML: a library for reading, writing and manipulating SED-ML files (version 2.0.34). https://github.com/fbergmann/libSEDML (no DOI published). |
 
 Other tools, standards, inputs and methods PhosKinTime runs on (GitHub repository and publication):
 

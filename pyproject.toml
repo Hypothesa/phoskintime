@@ -40,6 +40,7 @@ dependencies = [
     "tomli>=2.5,<3",
     # SBML ecosystem (model creation, validation, metadata, simulation, fitting, identifiability, archives)
     "python-libsbml>=5.22.0,<6",
+    "python-libsedml==2.0.34",
     "sbmlutils==0.24.0",
     "pymetadata==0.10.0",
     "libsbgnpy==0.7.3",

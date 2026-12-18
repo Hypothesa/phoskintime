@@ -63,6 +63,7 @@ Cite PhosKinTime and the works behind the parts your run used.
 | [SBGN / LibSBGN](https://github.com/sbgn/libsbgn) ([Le Novère et al. 2009](https://doi.org/10.1038/nbt.1558); [van Iersel et al. 2012](https://doi.org/10.1093/bioinformatics/bts270)) | the model's maps | [docs](https://sbgn.github.io/), [tutorial](https://sbgn.github.io/learning) |
 | [CellML](https://github.com/cellml/cellml-specification) ([Clerx et al. 2020](https://doi.org/10.1515/jib-2020-0021)) | the CellML export | [docs](https://www.cellml.org/specifications) |
 | [libCellML](https://github.com/cellml/libcellml) ([libCellML Contributors 2026](https://doi.org/10.5281/zenodo.23490502)) | CellML validation | [docs](https://libcellml.org/) |
+| [libSEDML](https://github.com/fbergmann/libSEDML) (Bergmann) | the SED-ML document of the standards archive | [docs](https://github.com/fbergmann/libSEDML) |
 | [AMICI](https://github.com/AMICI-dev/AMICI) ([Fröhlich et al. 2021](https://doi.org/10.1093/bioinformatics/btab227)) | sensitivities of the second fit engine | [docs](https://amici.readthedocs.io/en/latest/), [tutorial](https://amici.readthedocs.io/en/latest/python_examples.html) |
 | [pyPESTO](https://github.com/ICB-DCM/pyPESTO) ([Schälte et al. 2023](https://doi.org/10.1093/bioinformatics/btad711)) | the second fit engine | [docs](https://pypesto.readthedocs.io/en/latest/), [tutorial](https://pypesto.readthedocs.io/en/latest/example.html) |
 | [fides](https://github.com/fides-dev/fides) ([Fröhlich and Sorger 2022](https://doi.org/10.1371/journal.pcbi.1010322)) | the optimiser of the second fit engine | [docs](https://fides-optimizer.readthedocs.io/en/latest/) |
@@ -106,6 +107,7 @@ An exported model's notes and a standards archive's `README.md` already carry ci
 
 - Bergmann, F. et al. (2026). python-libsbml, release 5.21.2. Zenodo. <https://doi.org/10.5281/zenodo.22812584>
 - Bergmann, F. T. et al. (2014). COMBINE archive and OMEX format: one file to share all information to reproduce a modeling project. BMC Bioinformatics 15, 369. <https://doi.org/10.1186/s12859-014-0369-z>
+- Bergmann, F. T. libSEDML: a library for reading, writing and manipulating SED-ML files (version 2.0.34). No DOI published.
 - Bornstein, B. J. et al. (2008). LibSBML: an API library for SBML. Bioinformatics 24(6), 880-881. <https://doi.org/10.1093/bioinformatics/btn051>
 - Clerx, M. et al. (2020). CellML 2.0. Journal of Integrative Bioinformatics 17(2-3), 20200021. <https://doi.org/10.1515/jib-2020-0021>
 - Dalcin, L. and Fang, Y.-L. L. (2021). mpi4py: status update after 12 years of development. Computing in Science and Engineering 23(4), 47-54. <https://doi.org/10.1109/MCSE.2021.3083216>

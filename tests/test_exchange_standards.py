@@ -3,6 +3,7 @@
 end (gated by PHOSKINTIME_E2E=1)."""
 import json
 import os
+import sys
 import zipfile
 
 import numpy as np
@@ -12,6 +13,7 @@ import phoskintime.networkmodel.exchange.sbml as ex
 from phoskintime.networkmodel.exchange import combine as cb
 from phoskintime.networkmodel.exchange import experiments as E
 from phoskintime.networkmodel.exchange import sbml_model as sm
+from phoskintime.networkmodel.exchange import sedml as S
 from phoskintime.networkmodel.exchange.standards import kinetic_parameters, write_bundle
 from tests.test_export_petab import Sys
 
@@ -93,6 +95,94 @@ def test_global_sensitivity_gives_indices_per_species_parameter_and_time(tmp_pat
     assert np.isfinite(main[main["time"] > 0]["value"]).any()
 
 
+SEDML_NS = {"sed": "http://sed-ml.org/sed-ml/level1/version4"}
+
+
+def _sedml_tree(path):
+    """The written SED-ML as an ElementTree.
+
+    The tests never import libsedml: its extension module carries its own libSBML, which would take over libsbml's
+    SWIG type table in this process and break sbmlode for every test after it (see the module docstring of
+    ``phoskintime.networkmodel.exchange.sedml``). Validation runs in that module's child process instead.
+    """
+    import xml.etree.ElementTree as ET
+
+    return ET.parse(path).getroot()
+
+
+def test_the_sedml_of_the_experiments_validates_and_encodes_each_perturbation(tmp_path):
+    """V37: the archive's experiments as SED-ML L1V4 - one model, one uniformTimeCourse, one task and one report per
+    experiment; a D5 perturbation as the changeAttribute of the parameter it changes; libsedml reports no error and
+    every reference resolves."""
+    _s, _plan, xml = _sbml(tmp_path)
+    (tmp_path / "model.xml").write_bytes(xml.read_bytes())
+    sims = {"timecourse": E.timecourse(TIMES, dense=20), **E.d5_simulations(xml, TIMES)}
+    species = E.species_ids(xml)
+    res = S.write_sedml(sims, species, tmp_path / "experiments.sedml", tolerances=E.TOLERANCES)
+    assert res["ok"], res["messages"]
+    assert res["errors"] == 0 and not res["uncovered"]
+
+    root = _sedml_tree(tmp_path / "experiments.sedml")
+    assert root.tag == "{%s}sedML" % SEDML_NS["sed"]
+    assert (root.get("level"), root.get("version")) == (str(S.LEVEL), str(S.VERSION))
+    for tag, n in (("model", len(sims)), ("uniformTimeCourse", len(sims)), ("task", len(sims)),
+                   ("report", len(sims))):
+        assert len(root.findall(f".//sed:{tag}", SEDML_NS)) == n, tag
+    assert {m.get("source") for m in root.findall(".//sed:model", SEDML_NS)} == {"./model.xml"}
+    assert {m.get("language") for m in root.findall(".//sed:model", SEDML_NS)} == {S.LANGUAGE}
+
+    vals = E.parameter_values(xml)
+    models = {m.get("id"): m for m in root.findall(".//sed:model", SEDML_NS)}
+    sedsims = {s.get("id"): s for s in root.findall(".//sed:uniformTimeCourse", SEDML_NS)}
+    reports = {r.get("id"): r for r in root.findall(".//sed:report", SEDML_NS)}
+    tasks = {t.get("id"): t for t in root.findall(".//sed:task", SEDML_NS)}
+    for key, sim in sims.items():
+        changes = {c.get("target"): float(c.get("newValue"))
+                   for c in models[f"model_{key}"].findall(".//sed:changeAttribute", SEDML_NS)}
+        assert changes == {S.parameter_target(p): pytest.approx(0.5 * vals[p])
+                           for p in dict(sim.preinit_changes or {})}
+        tc = sedsims[f"sim_{key}"]
+        assert float(tc.get("outputEndTime")) == pytest.approx(max(sim.times))
+        assert tc.find("sed:algorithm", SEDML_NS).get("kisaoID") == S.KISAO_CVODE
+        # the uniform grid contains every output time of the experiment (SED-ML L1V4 has no irregular grid)
+        step = float(tc.get("outputEndTime")) / int(tc.get("numberOfSteps"))
+        assert all(abs(round(t / step) * step - t) < 1e-9 for t in sim.times)
+        assert tasks[f"task_{key}"].get("modelReference") == f"model_{key}"
+        assert tasks[f"task_{key}"].get("simulationReference") == f"sim_{key}"
+        labels = [d.get("label") for d in reports[f"report_{key}"].findall(".//sed:dataSet", SEDML_NS)]
+        assert labels == ["time"] + species
+
+
+def test_an_irregular_grid_beyond_the_step_cap_names_the_times_it_omits():
+    """V37, honestly: when no uniform grid within the cap holds every output time, ``uniform_grid`` says so and names
+    the times the SED-ML grid leaves out rather than pretending to encode them."""
+    covered = S.uniform_grid([0.0, 0.5, 0.75, 1.0, 2.0])
+    assert covered["covers"] and covered["steps"] == 8 and not covered["missing"]
+    coarse = S.uniform_grid([0.0, 1 / 3, 1.0], max_steps=2)
+    assert not coarse["covers"] and coarse["missing"] == [pytest.approx(1 / 3, rel=1e-6)]
+
+
+def test_a_sedml_file_whose_references_do_not_resolve_fails_validation(tmp_path):
+    _s, _plan, xml = _sbml(tmp_path)
+    (tmp_path / "model.xml").write_bytes(xml.read_bytes())
+    path = tmp_path / "experiments.sedml"
+    assert S.write_sedml({"timecourse": E.timecourse(TIMES)}, E.species_ids(xml), path,
+                         tolerances=E.TOLERANCES)["ok"]
+    path.write_text(path.read_text(encoding="utf-8").replace('modelReference="model_timecourse"',
+                                                             'modelReference="gone"'), encoding="utf-8")
+    res = S.validate_sedml(path)
+    assert not res["ok"] and any("names no model" in m for m in res["messages"])
+
+
+def test_libsedml_is_never_imported_in_the_caller_process(tmp_path):
+    """V37: python-libsedml's extension module brings its own libSBML and takes over libsbml's SWIG type table, so
+    the writer runs it in a child process; importing it here would break sbmlode for the rest of the session."""
+    _s, _plan, xml = _sbml(tmp_path)
+    (tmp_path / "model.xml").write_bytes(xml.read_bytes())
+    S.write_sedml({"timecourse": E.timecourse(TIMES)}, E.species_ids(xml), tmp_path / "experiments.sedml")
+    assert "libsedml" not in sys.modules
+
+
 @pytest.mark.parametrize("model", [0, 1, 2, 4])
 def test_the_standards_archive_passes_every_check(tmp_path, model):
     s = Sys(model)
@@ -102,10 +192,15 @@ def test_the_standards_archive_passes_every_check(tmp_path, model):
     assert rep["checks"]["experiments_from_archive"]["max_rel_diff"] <= 1e-12
     locations = {e["location"] for e in rep["checks"]["omex"]["entries"]}
     for loc in ("./model.xml", "./equations.md", "./diagrams/model_pd.sbgn", "./diagrams/model_af.sbgn",
-                "./cellml/model.cellml", "./experiments/timecourse.json", "./sensitivity/global_morris.csv",
-                "./README.md"):
+                "./cellml/model.cellml", "./experiments/timecourse.json", "./experiments.sedml",
+                "./sensitivity/global_morris.csv", "./README.md"):
         assert loc in locations, loc
     assert (tmp_path / f"m{model}_standards_report.json").is_file()
+    # V37: the SED-ML is in the manifest with the SED-ML L1V4 format URI, and libsedml found nothing wrong with it
+    fmt = {e["location"]: e["format"] for e in rep["checks"]["omex"]["entries"]}["./experiments.sedml"]
+    assert fmt == "http://identifiers.org/combine.specifications/sed-ml.level-1.version-4"
+    assert rep["checks"]["sedml"]["errors"] == 0 and not rep["checks"]["sedml"]["uncovered_times"]
+    assert rep["checks"]["sedml_from_archive"]["ok"], rep["checks"]["sedml_from_archive"]["messages"]
 
 
 @pytest.mark.skipif(os.environ.get("PHOSKINTIME_E2E") != "1", reason="end-to-end runner runs: set PHOSKINTIME_E2E=1")

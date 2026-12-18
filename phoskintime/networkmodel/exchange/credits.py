@@ -58,6 +58,11 @@ TOOLS: dict[str, dict[str, str]] = {
         "name": "libCellML", "role": "CellML validation", "version": "0.7.2",
         "doi": "10.5281/zenodo.23490502", "concept": "10.5281/zenodo.6975548", "license": "Apache-2.0",
         "text": "libCellML Contributors. libCellML"},
+    "python-libsedml": {
+        "name": "libSEDML", "role": "the SED-ML document of the standards archive (R6)", "version": "2.0.34",
+        "doi": "", "concept": "", "license": "BSD-2-Clause",
+        "text": "Bergmann, F. T. libSEDML: a library for reading, writing and manipulating SED-ML files",
+        "url": "https://github.com/fbergmann/libSEDML (no DOI published)"},
 }
 
 
@@ -185,6 +190,11 @@ REFERENCES: dict[str, dict] = {
         [_pub("libCellML Contributors 2026", "10.5281/zenodo.23490502",
               "libCellML Contributors (2026). libCellML (version 0.7.2). Zenodo.")],
         "https://libcellml.org/", "", "CellML validation"),
+    "python-libsedml": _ref(
+        "libSEDML", _GH + "fbergmann/libSEDML",
+        [_pub("Bergmann", "", "Bergmann, F. T. libSEDML: a library for reading, writing and manipulating SED-ML "
+              "files (version 2.0.34). No DOI published.")],
+        "https://github.com/fbergmann/libSEDML", "", "the SED-ML document of the standards archive"),
     "amici": _ref(
         "AMICI", _GH + "AMICI-dev/AMICI",
         [_pub("Fröhlich et al. 2021", "10.1093/bioinformatics/btab227",

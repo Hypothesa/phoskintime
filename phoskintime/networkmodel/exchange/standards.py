@@ -10,12 +10,14 @@ The archive ``<out>/<name>.omex`` (``phoskintime.networkmodel.exchange.combine``
 | ``./diagrams/model_pd.sbgn``, ``model_af.sbgn`` | SBGN Process Description and Activity Flow | libsbgnpy (R3) |
 | ``./cellml/model.cellml`` (+ ``.rdf``) | the model in CellML | sbml2cellml, libcellml (R5) |
 | ``./experiments/*.json`` | the timecourse at θ̂ and design D5 as sbmlsim simulations | sbmlsim (R6) |
+| ``./experiments.sedml`` | the same experiments as SED-ML L1V4, for a COMBINE tool | libsedml (R6, V37) |
 | ``./sensitivity/global_<method>.csv`` (+ design) | a global sensitivity (Morris or Sobol) of the species | sbmlsim (R6) |
 | ``./petab/`` | the run's PEtab v2 problem at θ̂ (with the measurements) | PEtab, sbmlsim |
 | ``./README.md`` | what the files are, how to run them, the tool versions | |
 
 The export checks what it writes: libsbml consistency (all categories) of the SBML, every annotation against the
-identifiers.org registry, the SBGN maps (libsbgnpy), the CellML model (libcellml), the archive (read back), and every
+identifiers.org registry, the SBGN maps (libsbgnpy), the CellML model (libcellml), the SED-ML document (libsedml,
+and that its references resolve), the archive (read back), and every
 experiment run again in sbmlsim from the extracted archive alone. The checks are written next to the archive,
 ``<out>/<name>_standards_report.json``; the command exits 1 if one fails.
 
@@ -31,6 +33,8 @@ See Also:
       [docs](https://matthiaskoenig.github.io/sbmlode/), [tutorial](https://matthiaskoenig.github.io/sbmlode/formats/)
     - [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.24731998)):
       [docs](https://matthiaskoenig.github.io/sbmlsim/), [tutorial](https://matthiaskoenig.github.io/sbmlsim/experiments/)
+    - [SED-ML](https://sed-ml.org/): [specifications](https://sed-ml.org/specifications.html) (Level 1 Version 4);
+      written with [libSEDML](https://github.com/fbergmann/libSEDML)
     - [PEtab](https://github.com/PEtab-dev/PEtab) ([Schmiester et al. 2021](https://doi.org/10.1371/journal.pcbi.1008646)):
       [docs](https://petab.readthedocs.io/en/latest/), [tutorial](https://petab.readthedocs.io/en/latest/v2/tutorial/tutorial.html)
 """
@@ -47,7 +51,7 @@ from typing import Any
 import numpy as np
 
 TOOLS = ("sbmlutils", "pymetadata", "libsbgnpy", "sbmlode", "sbml2cellml", "libcellml", "sbmlsim", "sbmlsim-core",
-         "libroadrunner", "python-libsbml", "petab")
+         "libroadrunner", "python-libsbml", "python-libsedml", "petab")
 KINETIC_PREFIXES = ("ck_", "A_", "B_", "C_", "D_", "E_", "Dp_")
 
 
@@ -96,6 +100,7 @@ def write_bundle(plan, start, out: Path, *, times, name: str = "model", provenan
     from phoskintime.networkmodel.exchange import experiments as ex
     from phoskintime.networkmodel.exchange import sbgn as sg
     from phoskintime.networkmodel.exchange import sbml_model as sm
+    from phoskintime.networkmodel.exchange import sedml as sd
 
     root = Path(out) / name
     if root.exists():
@@ -132,6 +137,20 @@ def write_bundle(plan, start, out: Path, *, times, name: str = "model", provenan
     for key, sim in sims.items():
         ex.write_simulation(sim, exp_dir / f"{key}.json")
     reference = {key: ex.run_experiment(xml, exp_dir / f"{key}.json") for key in sims}
+
+    # the same experiments as SED-ML, next to model.xml so the model's source is "./model.xml" (V37); libsedml runs
+    # in a child process and must not be imported here (see the module docstring of exchange.sedml)
+    try:
+        sed = sd.write_sedml(sims, ex.species_ids(xml), root / "experiments.sedml", model_source="./model.xml",
+                             tolerances=ex.TOLERANCES)
+    except Exception as exc:  # noqa: BLE001 - reported, not raised: the report names the failure
+        checks["sedml"] = {"error": f"{type(exc).__name__}: {exc}", "ok": False}
+    else:
+        checks["sedml"] = {"errors": sed["errors"], "warnings": sed["warnings"], "messages": sed["messages"],
+                           "experiments": len(sed["experiments"]), "uncovered_times": sed["uncovered"],
+                           "ok": sed["ok"]}
+        report["sedml"] = {"steps": {k: v["steps"] for k, v in sed["experiments"].items()},
+                           "uncovered_times": sed["uncovered"]}
     if sensitivity != "none":
         params = kinetic_parameters(xml)
         df, design = ex.global_sensitivity(xml, params, times, method=sensitivity, n=sensitivity_n, seed=seed)
@@ -179,6 +198,8 @@ def write_bundle(plan, start, out: Path, *, times, name: str = "model", provenan
                 continue
             worst = max(worst, float(np.max(np.abs(values - ref) / np.maximum(np.abs(ref), 1e-12))))
         checks["experiments_from_archive"] = {"n": len(sims), "max_rel_diff": worst, "ok": worst <= 1e-12}
+        if (Path(tmp) / "experiments.sedml").is_file():
+            checks["sedml_from_archive"] = sd.validate_sedml(Path(tmp) / "experiments.sedml")
         if petab_dir is not None:
             checks["petab_from_archive"] = _petab_check(Path(tmp) / "petab" / "problem.yaml")
 
@@ -223,6 +244,8 @@ def _readme(name: str, sims: dict, sensitivity: str, petab: bool, tools: dict) -
         "| `cellml/model.cellml` | the model in CellML 2.0 (sbml2cellml) |",
         f"| `experiments/*.json` | {len(sims)} sbmlsim simulations: `timecourse` and design D5 (`d5_*`: one "
         "parameter halved before the start) |",
+        f"| `experiments.sedml` | the same {len(sims)} experiments as SED-ML Level 1 Version 4, for a COMBINE tool "
+        "that does not know sbmlsim |",
     ]
     if sensitivity != "none":
         lines.append(f"| `sensitivity/global_{sensitivity}.csv` | global sensitivity ({sensitivity}) of the species "
@@ -239,6 +262,23 @@ def _readme(name: str, sims: dict, sensitivity: str, petab: bool, tools: dict) -
         "```python",
         RUN_SNIPPET.rstrip(),
         "```",
+        "",
+        "## The SED-ML document",
+        "",
+        "`experiments.sedml` describes the same experiments for a COMBINE tool: one model per experiment (its source "
+        "is `./model.xml`; a D5 experiment adds one `changeAttribute` on the perturbed parameter's `@value`), a "
+        "`uniformTimeCourse` with CVODE and this archive's tolerances, a `task`, and a `report` of time and the "
+        "species amounts.",
+        "",
+        "Two things SED-ML Level 1 Version 4 cannot say about these experiments, and so are not written as something "
+        "else:",
+        "",
+        "- its output grid is uniform, while the experiments output at the run's observation times (and, for "
+        "`timecourse`, a dense plotting grid). Each `uniformTimeCourse` uses the coarsest uniform grid that contains "
+        "every output time of its experiment and says so in its notes; where no such grid was within reach, the note "
+        "names the times it omits. `experiments/*.json` stays the exact definition of the output times.",
+        "- the report lists time and the species amounts; sbmlsim running the JSON returns libRoadRunner's whole "
+        "selection, including reaction fluxes, which have no portable SED-ML target.",
         "",
         "## Tools and how to cite them",
         "",

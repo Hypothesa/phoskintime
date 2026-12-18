@@ -32,6 +32,7 @@ from typing import Any
 FORMATS = {
     ".xml": "SBML_L3V2",
     ".sbgn": "SBGN",
+    ".sedml": "SEDML_L1V4",
     ".cellml": "CELLML",
     ".rdf": "XML",
     ".md": "MARKDOWN",

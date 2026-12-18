@@ -63,6 +63,7 @@ tabulate = "==0.10.0"
 # back into Python only for a redraw (about 3.6 ns an iteration against 26 ns without).
 progressbar2 = { version = "==4.7.1", extras = ["fast"] }
 python-libsbml = "==5.22.0"
+python-libsedml = "==2.0.34"
 sbmlutils = "==0.24.0"
 pymetadata = "==0.10.0"
 libsbgnpy = "==0.7.3"
