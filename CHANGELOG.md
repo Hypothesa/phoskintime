@@ -27,6 +27,20 @@ Explorer and in every analysis, and their recorded numbers are untouched.
   `show_progress=False`.
 - `progressbar2[fast]` bars where sbmlsim is not the one working: the GeneID mapping of `processing/cleanup.py` and
   the Morris samples. `progressbar.streams.wrap_stderr` plus `wrap_logging` keep a logged line above a live bar.
+- **SED-ML in the standards archive** (`exchange/sedml.py`, new; KNOWN_ISSUES V37): `experiments.sedml`, a
+  SED-ML L1V4 document built from the same `Simulation` objects the JSON experiments come from, registered in the
+  OMEX manifest with the L1V4 format URI and validated on write and again from the extracted archive. A D5
+  perturbation is one constant parameter set before initialisation, so it encodes exactly as `changeAttribute`.
+  Two limits, stated in the document's own notes, the README and the docs: L1V4's only time course is uniform, so
+  each task carries the coarsest uniform grid containing every output time of its experiment (a strict superset,
+  exact `Fraction` arithmetic; the omitted times are named if no grid fits under 50 000 steps), and the report
+  lists time plus species amounts, since a reaction flux has no portable SED-ML target. `python-libsedml` runs in
+  a child process: its extension statically links libSBML 5.21.1 while the environment has 5.22.0, and SWIG's
+  shared type table takes whichever registers last, so importing it in-process breaks libsbml's downcasts.
+- **A finished run writes every export it can**: the COMBINE archive and the portable web app are written after
+  the run bundle, alongside the fitted SBML and the PEtab problems the run already wrote. The run option
+  `exports` takes `all` (default), a comma-separated subset, or `none`; an export that fails is reported and
+  never fails the run.
 - A structure picker in the exported web app: an export can carry variants of the model with an interaction
   removed (`--remove-edge`, `--pulse`, or `PHOSKINTIME_WEBAPP_VARIANTS`), and the page offers a "Structure"
   select beside the experiment sub-tabs. Switching hands sbmlsim-web its own `variant` prop and re-creates the
