@@ -13,6 +13,8 @@ import multiprocessing as mp
 
 import pandas as pd
 from scipy import sparse
+
+from sbmlsim.progress import activity
 from phoskintime.config.logconf import setup_logger
 from phoskintime.networkmodel.config import RESULTS_DIR
 
@@ -91,11 +93,22 @@ def build_W_parallel(interactions: pd.DataFrame, idx, n_cores=4) -> sparse.csr_m
         for i, p in enumerate(idx.proteins)
     ]
 
-    if n_cores <= 1:
-        W_list = list(map(_build_single_W, tasks))
-    else:
-        with mp.Pool(n_cores) as pool:
-            W_list = pool.map(_build_single_W, tasks)
+    # One activity over the protein blocks, advanced as each comes back. `imap` rather than `map` so the parent
+    # sees them arrive instead of waiting for the whole pool; it keeps the order of the tasks, which `vstack`
+    # below depends on (`imap_unordered` would scramble the row blocks).
+    with activity("matrix", f"W blocks of {len(tasks)} proteins", total=len(tasks),
+                  workers=max(1, int(n_cores))) as act:
+        W_list = []
+        blocks = map(_build_single_W, tasks) if n_cores <= 1 else None
+        if blocks is None:
+            with mp.Pool(n_cores) as pool:
+                for block in pool.imap(_build_single_W, tasks):
+                    W_list.append(block)
+                    act.advance()
+        else:
+            for block in blocks:
+                W_list.append(block)
+                act.advance()
 
     logger.info("[Model] Stacking Global W matrix...")
     return sparse.vstack(W_list).tocsr()
