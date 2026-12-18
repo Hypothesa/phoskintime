@@ -143,6 +143,15 @@ def test_the_recipe_fingerprint_changes_with_the_code_that_writes_a_bundle(monke
     monkeypatch.setattr(pb, "_RECIPE_SOURCES", ())
     assert pb.recipe_fingerprint() != first
 
+    # the page's own files too: a cached app kept its old shell after the shell alone changed
+    monkeypatch.undo()
+    monkeypatch.setattr(pb, "_FINGERPRINT", None)
+    base = pb.recipe_fingerprint()
+    monkeypatch.setattr(pb, "_FINGERPRINT", None)
+    monkeypatch.setattr(pb, "_PAGE_FILES", ("sbmlsim-theme.css",))
+    assert pb.recipe_fingerprint() != base, "the shell is not in the fingerprint"
+    monkeypatch.setattr(pb, "_FINGERPRINT", None)
+
 
 def test_stale_built_bundles_are_pruned(tmp_path):
     """Each recipe change leaves an unreachable directory of tens of megabytes; only a few are kept."""

@@ -26,6 +26,8 @@ DATASETS = ("rna", "protein", "phospho")
 _RECIPE_SOURCES = ("phoskintime.networkmodel.sim.panels_bundle",
                    "phoskintime.networkmodel.app.panels",
                    "phoskintime.networkmodel.exchange.panels_sbml")
+#: The page's own files, copied into every bundle (`write_standalone`); a change to them alone must rebuild too.
+_PAGE_FILES = ("sbmlsim-theme.css", "webapp-shell.js")
 
 _FINGERPRINT: str | None = None
 
@@ -39,7 +41,8 @@ def recipe_fingerprint() -> str:
     invisible because the cached bundle was reused and ``verify`` accepts a stale one as sound.
 
     The digest covers the bundle contract, the installed ``sbmlsim`` and ``sbmlsim-web`` versions, and the text of
-    the modules of ``_RECIPE_SOURCES``, so an edit in a checkout busts it too.
+    the modules of ``_RECIPE_SOURCES`` and of the page files ``_PAGE_FILES``, so an edit in a checkout busts it
+    too. (The page files were left out once: a cached app kept the shell it was built with after the shell changed.)
 
     Returns:
         str: 12 hex characters, computed once per process.
@@ -64,6 +67,11 @@ def recipe_fingerprint() -> str:
             h.update(hashlib.sha256(src.read_bytes()).digest())
         except Exception:  # a frozen build has no source to read
             h.update(f"|{name}=?".encode())
+    static = Path(__file__).resolve().parents[1] / "app" / "static"
+    for name in _PAGE_FILES:
+        src = static / name
+        h.update(f"|{name}|".encode())
+        h.update(hashlib.sha256(src.read_bytes()).digest() if src.is_file() else b"?")
     _FINGERPRINT = h.hexdigest()[:12]
     return _FINGERPRINT
 
@@ -701,7 +709,7 @@ def write_standalone(bundle_dir, *, title: str | None = None) -> list[Path]:
         path.write_text(text, encoding="utf-8")
         out.append(path)
     static = Path(__file__).resolve().parents[1] / "app" / "static"
-    for name in ("sbmlsim-theme.css", "webapp-shell.js"):  # one source of truth, shared with the app's own page
+    for name in _PAGE_FILES:  # one source of truth, shared with the app's own page
         src = static / name
         if src.is_file():
             shutil.copy2(src, bundle_dir / name)
