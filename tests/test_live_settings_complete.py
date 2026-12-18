@@ -8,9 +8,6 @@ recorded and rebuilt the analytic scaling, and the rebuild check failed).
 import re
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-
-
 def _keys_read(path: Path) -> set[str]:
     """Top-level settings keys read in a module (``settings.get("k"``, ``settings["k"]``, ``eff.get``/``eff[``)."""
     text = path.read_text(encoding="utf-8")
@@ -24,7 +21,11 @@ def test_live_settings_carry_every_setting_the_builder_reads(monkeypatch):
     args, _ = runner.parse_runtime_args([])
     live = live_settings(args)
     options = live.get("options", {})
-    read = _keys_read(ROOT / "phoskintime" / "networkmodel" / "problem.py") | _keys_read(ROOT / "phoskintime" / "networkmodel" / "PosteriorObjective.py")
+    from phoskintime.networkmodel.fit import posterior_objective, problem
+
+    # the files of the modules themselves, not a path spelled out: a path written as joined parts survived the
+    # v0.7.1 reorganisation's import rewrite and pointed at files that no longer existed
+    read = _keys_read(Path(problem.__file__)) | _keys_read(Path(posterior_objective.__file__))
     # optimizer_criteria: copied from the recorded settings into model_spec (write_model_spec), not read to build the
     # problem; it belongs to the JAX optimizer (PHASE_FINAL_ADD6 D: removed). observable_scaling: read only to refuse
     # rebuilding runs made with T1.3 (dropped in v0.7.0).
