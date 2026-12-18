@@ -33,6 +33,8 @@ from dataclasses import asdict, dataclass, is_dataclass
 from pathlib import Path
 from typing import Any
 
+from sbmlsim.progress import activity as _activity
+
 
 def _shipped_config() -> Path:
     """configs/config.toml of a clone, share/phoskintime/config.toml of an installed package."""
@@ -1071,7 +1073,9 @@ def main():
             # refinement rules; phoskintime.networkmodel.profiles_sbmlsim); sbmlsim's walk chooses its own steps.
             from phoskintime.networkmodel.profiles_sbmlsim import run_profiles as _run_profiles_sbmlsim
 
-            profile_result = _run_profiles_sbmlsim(args.output_dir, profile_indices, cores=int(args.cores))
+            with _activity("profiles", f"profile likelihood, {len(profile_indices)} parameters",
+                           total=len(profile_indices), workers=int(args.cores)):
+                profile_result = _run_profiles_sbmlsim(args.output_dir, profile_indices, cores=int(args.cores))
             _update_metadata(args.output_dir, {"profiles": {
                 "engine": "sbmlsim", **profile_result["walk"],
                 "refinement_rounds": profile_result["refinement"]["rounds"]}})
@@ -1095,8 +1099,9 @@ def main():
 
             _draws = int(args.posterior.get("laplace_draws", 1000))
             logger.info("[Posterior] Laplace approximation in sbmlsim (%d draws).", _draws)
-            posterior_result = _laplace(args.output_dir, Path(args.output_dir) / "posterior", draws=_draws,
-                                        seed=int(args.seed), cores=int(args.cores))
+            with _activity("posterior", f"Laplace posterior, {_draws} draws", workers=int(args.cores)):
+                posterior_result = _laplace(args.output_dir, Path(args.output_dir) / "posterior", draws=_draws,
+                                            seed=int(args.seed), cores=int(args.cores))
             laplace_ok = True
             _update_metadata(args.output_dir, {"posterior": posterior_result["diagnostics"]})
             logger.info("[Posterior] Laplace: clean %s; contraction labels %s",
@@ -1452,7 +1457,8 @@ def main():
         try:
             from phoskintime.common.bundle import check_bundle, default_output, make_bundle
 
-            _bundle = make_bundle(args.output_dir, default_output(args.output_dir, zip=True), zip=True)
+            with _activity("bundle", "run bundle"):
+                _bundle = make_bundle(args.output_dir, default_output(args.output_dir, zip=True), zip=True)
             _check = check_bundle(_bundle)
             logger.info(f"[Bundle] Saved run bundle: {_bundle} ({'ok' if _check.ok else 'INVALID'})")
             for _e in _check.errors:

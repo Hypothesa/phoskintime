@@ -38,6 +38,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from sbmlsim.progress import activity
+
 from phoskintime.config.logconf import setup_logger
 from phoskintime.config.progress import shown
 
@@ -62,13 +64,18 @@ def write_problem(problem_def, theta_start, output_dir: Path, *, eff: dict) -> t
     v1, v2 = out / PETAB_V1, out / PETAB_V2
     if (v2 / "problem.yaml").is_file() and (v1 / "phoskintime_reference.json").is_file():
         return v2 / "problem.yaml", json.loads((v1 / "phoskintime_reference.json").read_text())
-    ref = export_problem(problem_def, np.asarray(theta_start, dtype=float), v1, eff=eff, label=str(out),
-                         log_parameters=True)
+    # The SBML model and the PEtab problem are written before any repeat starts, so a run that looks idle at the
+    # beginning is in here; each step is its own activity rather than one silent block.
+    with activity("petab", "PEtab v1 problem (SBML model, conditions, measurements)"):
+        ref = export_problem(problem_def, np.asarray(theta_start, dtype=float), v1, eff=eff, label=str(out),
+                            log_parameters=True)
     if v2.exists() and any(v2.iterdir()):
         import shutil
 
         shutil.rmtree(v2)
-    return convert(v1, v2), ref
+    with activity("petab", "PEtab v2 conversion"):
+        converted = convert(v1, v2)
+    return converted, ref
 
 
 def unsupported(problem_def, eff: dict) -> list[str]:

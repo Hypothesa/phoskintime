@@ -505,15 +505,22 @@ def ensemble_curves(simulate, thetas) -> dict:
     Raises:
         BandError: A member returned other curves than the first did.
     """
+    from sbmlsim.progress import activity
+
     t = np.asarray(thetas, dtype=float)
-    first = {k: np.asarray(v, dtype=float) for k, v in simulate(t[0]).items()}
-    out = {k: np.empty((t.shape[0], v.shape[0])) for k, v in first.items()}
-    for k, v in first.items():
-        out[k][0] = v
-    for m in range(1, t.shape[0]):
-        got = simulate(t[m])
-        if set(got) != set(first):
-            raise BandError(f"member {m} of the ensemble returned other curves than the first")
-        for k in first:
-            out[k][m] = np.asarray(got[k], dtype=float)
+    # One ODE solve per member, which is what the caller waits for: reported as an activity so the run's
+    # reporter can show it. Outside a reporting this costs a lookup and shows nothing.
+    with activity("bands", f"ensemble of {t.shape[0]} members", total=int(t.shape[0])) as act:
+        first = {k: np.asarray(v, dtype=float) for k, v in simulate(t[0]).items()}
+        out = {k: np.empty((t.shape[0], v.shape[0])) for k, v in first.items()}
+        for k, v in first.items():
+            out[k][0] = v
+        act.advance()
+        for m in range(1, t.shape[0]):
+            got = simulate(t[m])
+            if set(got) != set(first):
+                raise BandError(f"member {m} of the ensemble returned other curves than the first")
+            for k in first:
+                out[k][m] = np.asarray(got[k], dtype=float)
+            act.advance()
     return out
