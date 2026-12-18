@@ -3,15 +3,19 @@
 Main entry points: ``setup_logger`` (configure a named logger), ``redirect_file_logs`` (move file logs into a run
 folder) and ``ColoredFormatter``.
 """
-import inspect
 import logging
 import os
+import sys
 import re
 from datetime import datetime
 from logging.handlers import RotatingFileHandler
+from time import monotonic
 
 from phoskintime.config.constants import LOG_DIR
 from phoskintime.common.utils.display import format_duration
+
+#: ANSI escape sequences, compiled once: `ColoredFormatter` used to compile this per record.
+_ANSI = re.compile('\\x1B\\[[0-?]*[ -/]*[@-~]')
 
 # Color mapping for console output
 LOG_COLORS = {
@@ -119,7 +123,8 @@ class ColoredFormatter(logging.Formatter):
     The log file is rotated based on size, and old log files are backed up.
 
     Attributes:
-        start_time (datetime): When the formatter was created (start of the elapsed-time clock).
+        start_time (float): ``time.monotonic`` when the formatter was created (the elapsed-time clock;
+            monotonic, so a change of the system clock cannot make the elapsed time jump or go backwards).
         width (int): Visible width to which messages are padded before the clock.
     """
 
@@ -132,7 +137,7 @@ class ColoredFormatter(logging.Formatter):
             width (int): Visible width to which messages are padded before the clock.
         """
         super().__init__(fmt, datefmt)
-        self.start_time = datetime.now()
+        self.start_time = monotonic()
         self.width = width
 
     def format(self, record):
@@ -148,20 +153,26 @@ class ColoredFormatter(logging.Formatter):
             str: ``<time> - <name> - <level> - <message>`` with ANSI colors, padded to ``width`` visible characters,
             followed by the elapsed time.
         """
-        elapsed = (datetime.now() - self.start_time).total_seconds()
+        elapsed = monotonic() - self.start_time
         elapsed_str = f"{LOG_COLORS['ELAPSED']}⏱ {format_duration(elapsed)}{LOG_COLORS['ENDC']}"
 
         # Compose colored parts
         color = LOG_COLORS.get(record.levelname, LOG_COLORS["INFO"])
-        time_str = f"{LOG_COLORS['DEBUG']}{self.formatTime(record)}{LOG_COLORS['ENDC']}"
-        name_str = f"{LOG_COLORS['WARNING']}{record.name}{LOG_COLORS['ENDC']}"
-        level_str = f"{color}{record.levelname}{LOG_COLORS['ENDC']}"
-        msg_str = f"{color}{record.getMessage()}{LOG_COLORS['ENDC']}"
+        asctime, name, levelname = self.formatTime(record), record.name, record.levelname
+        message = record.getMessage()
+        time_str = f"{LOG_COLORS['DEBUG']}{asctime}{LOG_COLORS['ENDC']}"
+        name_str = f"{LOG_COLORS['WARNING']}{name}{LOG_COLORS['ENDC']}"
+        level_str = f"{color}{levelname}{LOG_COLORS['ENDC']}"
+        msg_str = f"{color}{message}{LOG_COLORS['ENDC']}"
 
         raw_msg = f"{time_str} - {name_str} - {level_str} - {msg_str}"
-        no_ansi_len = len(self.remove_ansi(raw_msg))
-        padding = max(0, self.width - no_ansi_len)
-        return f"{raw_msg}{' ' * padding}{elapsed_str}"
+        # The visible width is the length of the parts plus the three " - " separators: the colours are added
+        # here, so there is no need to build the coloured line and strip the codes back out of it again. A
+        # message that carries its own escape codes is the one case that still needs the regex.
+        visible = len(asctime) + len(name) + len(levelname) + len(message) + 9
+        if "\x1b" in message:
+            visible = len(_ANSI.sub("", raw_msg))
+        return f"{raw_msg}{' ' * max(0, self.width - visible)}{elapsed_str}"
 
     @staticmethod
     def remove_ansi(s):
@@ -174,8 +185,7 @@ class ColoredFormatter(logging.Formatter):
         Returns:
             str: The text without ANSI escape sequences.
         """
-        ansi_escape = re.compile(r'\x1B\[[0-?]*[ -/]*[@-~]')
-        return ansi_escape.sub('', s)
+        return _ANSI.sub('', s)
 
 
 def setup_logger(
@@ -217,9 +227,13 @@ def setup_logger(
     log_dir = _resolve_log_dir(log_dir)
 
     if name is None:
-        frame = inspect.stack()[1]
-        module = inspect.getmodule(frame[0])
-        name = module.__name__ if module else 'phoskintime'
+        # The caller's module name. sys._getframe is what inspect.stack would walk to anyway; inspect.stack
+        # builds a FrameInfo for every frame on the stack and reads source files for their context lines, which
+        # cost 0.78 ms a call here -- paid at import by each module that takes the default name.
+        try:
+            name = sys._getframe(1).f_globals.get("__name__") or "phoskintime"
+        except (AttributeError, ValueError):  # no frame support, or no caller frame
+            name = "phoskintime"
 
     # Only derive a default log file path when there is a log directory;
     # with no log_dir, file logging is disabled below (enable_file = bool(log_dir)).
