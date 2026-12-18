@@ -27,7 +27,7 @@ def test_baseline_times_defined_once():
     assert baseline_index(times, "rna") == 2 and baseline_index(times, "protein") == 0
 
 
-@pytest.mark.parametrize("module", ["phoskintime.networkmodel.run.runner", "phoskintime.networkmodel.fit.posterior_objective", "phoskintime.networkmodel.sim.simulate"])
+@pytest.mark.parametrize("module", ["phoskintime.networkmodel.run.runner", "phoskintime.networkmodel.fit.posterior_objective", "phoskintime.networkmodel.sim.trajectory"])
 def test_no_hard_coded_baseline_times(module):
     import importlib
 

@@ -131,7 +131,7 @@ def test_combinatorial_kernel_matches_the_reference(sites):
         assert np.allclose(dy, want, rtol=1e-10, atol=1e-12)
 
 
-@pytest.mark.xfail(strict=True, reason="combinatorial_rhs adds into dy for proteins with sites (phoskintime/networkmodel/models.py"
+@pytest.mark.xfail(strict=True, reason="combinatorial_rhs adds into dy for proteins with sites (phoskintime/networkmodel/model/models.py"
                                        " 'dy[idx_P0] += Ci * R' and the state loops) although its docstring says the "
                                        "entries are written and the other kernels overwrite them")
 def test_combinatorial_kernel_overwrites_a_used_buffer():

@@ -476,14 +476,14 @@ class System:
 
     def rhs(self, t, y):
         """Retired (KNOWN_ISSUES N10): the legacy numba right-hand side differed from the fitted model
-        (TF input squashed twice; MODEL 4 returned zeros). Use phoskintime.networkmodel.sim.simulate.rhs_value(sys, t, y),
+        (TF input squashed twice; MODEL 4 returned zeros). Use phoskintime.networkmodel.sim.trajectory.rhs_value(sys, t, y),
         or phoskintime.networkmodel.model.backend.make_networkmodel_rhs for the fit RHS. The numba kernels in
         phoskintime.networkmodel.model.models remain as test oracles only.
 
         Raises:
             NotImplementedError: Always.
         """
-        raise NotImplementedError("System.rhs is retired (KNOWN_ISSUES N10); use phoskintime.networkmodel.sim.simulate.rhs_value.")
+        raise NotImplementedError("System.rhs is retired (KNOWN_ISSUES N10); use phoskintime.networkmodel.sim.trajectory.rhs_value.")
 
     ic_policy = "data"  # [networkmodel] initial_condition_policy: "data" | "steady_state_all" (T1.2)
     steady_state_tol = 1e-8

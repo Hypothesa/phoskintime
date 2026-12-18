@@ -3,7 +3,7 @@ import pandas as pd
 import pytest
 
 from phoskintime.networkmodel.model.models import iter_random_transitions_for_sites, build_random_transitions
-from phoskintime.networkmodel.sim.simulate import combinatorial_site_signals_streaming
+from phoskintime.networkmodel.sim.trajectory import combinatorial_site_signals_streaming
 
 
 def _dense_transitions(n_sites):

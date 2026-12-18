@@ -34,7 +34,7 @@ def test_cache_marks_sequential_layout(monkeypatch):
 
 
 def test_export_measurement_is_site_occupancy(monkeypatch):
-    import phoskintime.networkmodel.sim.simulate as sim
+    import phoskintime.networkmodel.sim.trajectory as sim
 
     monkeypatch.setattr(sim, "MODEL", 1)
     idx = SimpleNamespace(proteins=["G"], offset_y=np.array([0]), n_sites=np.array([3]), n_states=np.array([8]),

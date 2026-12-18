@@ -29,7 +29,7 @@ def fitted(problem):
 @pytest.fixture
 def frames(problem, fitted):
     """(observed protein, rna, phospho) and the predictions at θ̂ at the observed times."""
-    from phoskintime.networkmodel.sim.simulate import simulate_and_measure
+    from phoskintime.networkmodel.sim.trajectory import simulate_and_measure
 
     sys_, idx, _ = fitted
     net = problem.net
@@ -226,7 +226,7 @@ def test_residuals(tmp_path, fitted, frames):
 
 def test_steady_state_simulation_and_reports(tmp_path, fitted):
     from phoskintime.networkmodel.uncertainty import steady_state_analysis as SSA
-    from phoskintime.networkmodel.sim.simulate import rhs_value
+    from phoskintime.networkmodel.sim.trajectory import rhs_value
 
     sys_, idx, _ = fitted
     t, Y = SSA.simulate_until_steady(sys_, t_max=500.0, n_points=40)

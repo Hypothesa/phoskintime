@@ -46,7 +46,7 @@ from phoskintime.networkmodel.run.config import (
     TIME_POINTS_RNA,
     TIME_POINTS_PHOSPHO,
 )
-from phoskintime.networkmodel.sim.simulate import simulate_and_measure
+from phoskintime.networkmodel.sim.trajectory import simulate_and_measure
 
 from phoskintime.config.logconf import setup_logger
 

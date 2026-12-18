@@ -24,7 +24,7 @@ from tests.synthetic_network import write_config
 
 ROOT = Path(__file__).resolve().parents[1]
 _RUNTIME = ("phoskintime.networkmodel.run.config", "phoskintime.networkmodel.utils", "phoskintime.networkmodel.data.io", "phoskintime.networkmodel.model.params",
-            "phoskintime.networkmodel.model.network", "phoskintime.networkmodel.sim.simulate", "phoskintime.networkmodel.fit.posterior_objective", "phoskintime.networkmodel.fit.problem",
+            "phoskintime.networkmodel.model.network", "phoskintime.networkmodel.sim.trajectory", "phoskintime.networkmodel.fit.posterior_objective", "phoskintime.networkmodel.fit.problem",
             "phoskintime.networkmodel.run.export", "phoskintime.networkmodel.uncertainty.sensitivity", "phoskintime.networkmodel.run.runner")
 
 

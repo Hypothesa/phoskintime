@@ -3,7 +3,7 @@ diagnostic only, non-convergence flagged, and an indefinite Hessian direction le
 instead of aborting.
 
 Without JAX (PHASE_FINAL_ADD6/ADD7): ln_variances and fit_pools were removed (the sbmlsim loop is
-phoskintime/networkmodel/empirical_bayes_sbmlsim.py); the exclusion of indefinite members is checked on pool_update, and the
+phoskintime/networkmodel/uncertainty/empirical_bayes_sbmlsim.py); the exclusion of indefinite members is checked on pool_update, and the
 fit_pools record test is gone."""
 from __future__ import annotations
 

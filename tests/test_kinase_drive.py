@@ -98,9 +98,9 @@ def test_baseline_extrapolation_decays_to_one_and_hold_is_default():
 def test_simulation_past_last_knot_warns(caplog):
     import logging
 
-    from phoskintime.networkmodel.sim.simulate import _warn_past_last_knot
+    from phoskintime.networkmodel.sim.trajectory import _warn_past_last_knot
 
     sysn = SimpleNamespace(kin=SimpleNamespace(grid=GRID))
-    with caplog.at_level(logging.WARNING, logger="phoskintime.networkmodel.sim.simulate"):
+    with caplog.at_level(logging.WARNING, logger="phoskintime.networkmodel.sim.trajectory"):
         _warn_past_last_knot(sysn, np.array([0.0, 2000.0]))
     assert "drive_extrapolation" in caplog.text

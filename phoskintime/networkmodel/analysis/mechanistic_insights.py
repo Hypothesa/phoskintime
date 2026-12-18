@@ -42,7 +42,7 @@ import pandas as pd
 from scipy.signal import correlate
 
 from phoskintime.networkmodel.model.network import Index, System
-from phoskintime.networkmodel.sim.simulate import simulate_and_measure
+from phoskintime.networkmodel.sim.trajectory import simulate_and_measure
 from phoskintime.config.logconf import setup_logger
 
 logger = setup_logger()

@@ -119,7 +119,7 @@ def test_required_columns_override_checks_sheet_presence_only(tmp_path):
     assert "Gene" not in res.sheets["Estimated"].columns
 
 
-# --------------------------------------------------------------------------- phoskintime/networkmodel/io.py
+# --------------------------------------------------------------------------- phoskintime/networkmodel/data/io.py
 
 @pytest.fixture()
 def nm_io(monkeypatch):

@@ -16,7 +16,7 @@ import json, os
 [os.environ.pop(k) for k in list(os.environ) if k.startswith("PHOSKINTIME_")]
 import phoskintime.networkmodel.run.config as nc
 from phoskintime.networkmodel.uncertainty.steady_state_analysis import STEADY_STATE_SOLVER_SETTINGS
-from phoskintime.networkmodel.sim.simulate import EXPORT_SOLVER_SETTINGS
+from phoskintime.networkmodel.sim.trajectory import EXPORT_SOLVER_SETTINGS
 print(json.dumps({"export": EXPORT_SOLVER_SETTINGS, "steady": STEADY_STATE_SOLVER_SETTINGS,
                   "nc": [nc.ODE_REL_TOL, nc.ODE_ABS_TOL, nc.ODE_MAX_STEPS]}))
 """

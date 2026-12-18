@@ -6,7 +6,7 @@ Main entry points: `export_results` (model_trajectories.csv and the model_parame
 `annotate_parameter_tables`, `export_S_rates` / `plot_s_rates_report`, `export_kinase_activities`,
 `export_dense_diagnostics`, `export_residuals` and `plot_goodness_of_fit`. Depends on
 `phoskintime.networkmodel.run.config`,
-`phoskintime.networkmodel.model.params`, `phoskintime.networkmodel.sim.simulate` and `phoskintime.networkmodel.model.time_bucket`.
+`phoskintime.networkmodel.model.params`, `phoskintime.networkmodel.sim.trajectory` and `phoskintime.networkmodel.model.time_bucket`.
 
 See Also:
     - [SciPy](https://github.com/scipy/scipy) ([Virtanen et al. 2020](https://doi.org/10.1038/s41592-019-0686-2)):
@@ -28,7 +28,7 @@ from matplotlib.backends.backend_pdf import PdfPages
 from scipy.stats import linregress
 
 from phoskintime.networkmodel.run.config import MODEL, RESULTS_DIR
-from phoskintime.networkmodel.sim.simulate import simulate_and_measure
+from phoskintime.networkmodel.sim.trajectory import simulate_and_measure
 from phoskintime.networkmodel.model.time_bucket import build_S_cache_into
 from phoskintime.config.logconf import setup_logger
 
@@ -885,7 +885,7 @@ def export_dense_diagnostics(sys, idx, output_dir, n_points=1001):
         output_dir (str): Run output folder.
         n_points (int): Number of evenly spaced points.
     """
-    from phoskintime.networkmodel.sim.simulate import simulate_trajectory
+    from phoskintime.networkmodel.sim.trajectory import simulate_trajectory
 
     grid = np.asarray(sys.kin.grid, dtype=float)
     t = np.unique(np.concatenate([np.linspace(grid[0], grid[-1], int(n_points)), grid]))

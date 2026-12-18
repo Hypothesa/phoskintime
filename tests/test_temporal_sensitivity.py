@@ -42,12 +42,12 @@ def test_samples_must_be_a_power_of_two():
 
 def _salib_reference(out, n):
     """The former implementation: SALib's Saltelli sample of ck_<kinase> and the TFs' E_i (0.5-1.5 x fitted) and
-    SALib's Sobol estimator on PhosKinTime's own simulation (phoskintime.networkmodel.sim.simulate.simulate_and_measure)."""
+    SALib's Sobol estimator on PhosKinTime's own simulation (phoskintime.networkmodel.sim.trajectory.simulate_and_measure)."""
     from SALib.analyze import sobol
     from SALib.sample import saltelli
 
     from phoskintime.networkmodel.fit.posterior_objective import load_run_system
-    from phoskintime.networkmodel.sim.simulate import simulate_and_measure
+    from phoskintime.networkmodel.sim.trajectory import simulate_and_measure
 
     net = load_run_system(out)
     sys_, idx, df_tf = net.sys, net.idx, net.df_tf_model

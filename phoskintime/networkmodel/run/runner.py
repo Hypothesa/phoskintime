@@ -247,7 +247,7 @@ def build_parser(config_defaults: dict[str, Any]) -> argparse.ArgumentParser:
 
     _add_option_arguments(parser, config_defaults)  # every registered run option (phoskintime.networkmodel.run.options)
     parser.add_argument("--prior-file", default=config_defaults.get("prior_file", ""),
-                        help="Priors file (PRIOR-A, phoskintime/networkmodel/priors.py); relative paths are resolved against the "
+                        help="Priors file (PRIOR-A, phoskintime/networkmodel/fit/priors.py); relative paths are resolved against the "
                              "config file's folder. Default: priors_lognormal.toml (PRIOR-B).")
     parser.add_argument("--lambda-protein", type=float, default=config_defaults["lambda_protein"])
     parser.add_argument("--lambda-rna", type=float, default=config_defaults["lambda_rna"])
@@ -421,7 +421,7 @@ def _record_effective_settings(args, custom_bounds, slices, xl, xu, weight_cfg) 
     import phoskintime.networkmodel.run.config as _nmc
     from phoskintime.networkmodel.data.baselines import DATA_BASELINE_NEAR_ZERO
     from phoskintime.networkmodel.uncertainty.steady_state_analysis import STEADY_STATE_SOLVER_SETTINGS
-    from phoskintime.networkmodel.sim.simulate import EXPORT_SOLVER_SETTINGS
+    from phoskintime.networkmodel.sim.trajectory import EXPORT_SOLVER_SETTINGS
 
     bounds = {}
     for name, sl in slices.items():
@@ -717,7 +717,7 @@ def _import_runtime_dependencies() -> None:
     from phoskintime.networkmodel.model.network import Index, KinaseInput, System
     from phoskintime.networkmodel.model.params import init_raw_params, unpack_params
     from phoskintime.networkmodel.uncertainty.sensitivity import run_sensitivity_analysis
-    from phoskintime.networkmodel.sim.simulate import simulate_and_measure
+    from phoskintime.networkmodel.sim.trajectory import simulate_and_measure
     from phoskintime.networkmodel.utils import _base_idx, calculate_bio_bounds, get_optimized_sets, normalize_fc_to_t0
     from phoskintime.networkmodel.insights import (
         run_network_diagnostics,

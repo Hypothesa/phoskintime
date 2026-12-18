@@ -7,18 +7,18 @@ Contract (sheet -> required columns), derived from what PhosKinTime actually rea
 
 ``kinopt_results.xlsx`` (KinOpt)
     "Alpha Values": Gene, Psite, Kinase, Alpha
-        phoskintime/networkmodel/io.py: kinase->site edge weights (merged on Gene/Psite/Kinase).
+        phoskintime/networkmodel/data/io.py: kinase->site edge weights (merged on Gene/Psite/Kinase).
     "Beta Values":  Kinase, Psite, Beta
-        phoskintime/networkmodel/io.py: kinase priors; rows with an empty Psite are the kinase-level values.
+        phoskintime/networkmodel/data/io.py: kinase priors; rows with an empty Psite are the kinase-level values.
     "Estimated":    Gene, Psite (+ time columns x1..x14)
         phoskintime/networkmodel/analysis/curve_similarity.py (`phoskintime analyze similarity`): fitted phosphosite time courses,
         compared with "Observed" (not a model input since protwise was removed, v0.7.0).
 
 ``tfopt_results.xlsx`` (TFOpt)
     "Alpha Values": mRNA, TF, Value
-        phoskintime/networkmodel/io.py: TF->target edge weights (merged on mRNA/TF).
+        phoskintime/networkmodel/data/io.py: TF->target edge weights (merged on mRNA/TF).
     "Beta Values":  TF, PSite, Value
-        phoskintime/networkmodel/io.py: TF priors; rows with an empty PSite are the TF-level values.
+        phoskintime/networkmodel/data/io.py: TF priors; rows with an empty PSite are the TF-level values.
     "Estimated":    mRNA (+ time columns x1..x9)
         phoskintime/networkmodel/analysis/curve_similarity.py: fitted mRNA time courses (comparison only, as above).
 

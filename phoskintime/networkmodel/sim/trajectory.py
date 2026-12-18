@@ -61,7 +61,7 @@ def _warn_past_last_knot(sys, t_eval):
     t_end = float(np.asarray(t_eval, dtype=float)[-1])
     if t_end > last:
         policy = DRIVE_EXTRAPOLATION + (f" (tau = {DRIVE_BASELINE_TAU:g} min)" if DRIVE_EXTRAPOLATION == "baseline" else "")
-        logging.getLogger("phoskintime.networkmodel.sim.simulate").warning(
+        logging.getLogger("phoskintime.networkmodel.sim.trajectory").warning(
             "[Drive] Simulating to t = %g min, past the last kinase knot (%g min): drive_extrapolation = %s.",
             t_end, last, policy)
 
