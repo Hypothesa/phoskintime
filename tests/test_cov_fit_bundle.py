@@ -96,7 +96,7 @@ def test_posterior_draws_need_chains_and_mark_unsampled_parameters(run):
 def test_the_writer_refuses_a_run_without_its_provenance(run, tmp_path):
     meta = json.loads((run / "metadata.json").read_text())
     (run / "metadata.json").write_text(json.dumps({**meta, "git_commit": None, "code": {}}))
-    with pytest.raises(BundleError, match="records no git commit"):
+    with pytest.raises(BundleError, match="neither a git commit nor a code fingerprint"):
         make_bundle(run, tmp_path / "a.pkt")
     (run / "metadata.json").write_text(json.dumps(meta))
     _gone(run, "config_resolved.yaml")
