@@ -500,8 +500,12 @@ def test_a_busy_simulation_process_is_ended_and_a_fresh_one_warmed(explorer, mon
         monkeypatch.setattr(explorer, "_engine", (proc, None, None))
         explorer._kill_if_running("k1")
         assert proc.calls == expected
-    time.sleep(0.8)                                        # the fresh process is warmed half a second later
-    assert sent and sent[-1][0] == "warm"
+    # the fresh process is warmed half a second after each kill: wait for both, so no timer outlives the test (on a
+    # slow runner one fired after it, when _send was the real one again and the engine still the fake)
+    deadline = time.monotonic() + 10.0
+    while sum(m[0] == "warm" for m in sent) < 2 and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert sum(m[0] == "warm" for m in sent) == 2 and sent[-1][0] == "warm"
     # another key, or a finished job: nothing is ended
     proc = Proc(False)
     monkeypatch.setattr(explorer, "_engine", (proc, None, None))

@@ -125,6 +125,8 @@ pythonpath = ["."]
 python_files = ["test_*.py"]
 python_functions = ["test_*", "verify_*"]
 markers = ["slow: verification runs outside the default suite (also gated by an environment variable)"]
+# Third-party only: nbmake's import parses a date without a year (Python 3.14 deprecation); nothing of ours does.
+filterwarnings = ["ignore:Parsing dates involving a day of month without a year:DeprecationWarning"]
 
 # Moved from .coveragerc (D9). The report covers the library package (fail_under raised from 60 to 90 in v0.7.1); tests, tools,
 # notebooks and docs are not part of it.

@@ -19,7 +19,7 @@ MODELS = [0, 1, 2, 4]
 
 
 def _csv(*a, **k):
-    return pd.read_csv(*a, float_precision="round_trip", **k)
+    return pd.read_csv(*a, **k)  # pandas >= 3.1 parses floats round-trip exactly by default
 
 IDS = ["distributive", "sequential", "combinatorial", "saturation"]
 OBS = {"protein": [0.0, 1.0, 4.0, 16.0], "phospho": [0.0, 0.5, 2.0, 8.0, 16.0], "rna": [1.0, 3.0, 12.0]}

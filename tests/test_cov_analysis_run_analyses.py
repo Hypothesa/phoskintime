@@ -220,6 +220,8 @@ def test_design_rows_equal_the_fit_observables(problem, mode):
     assert fc[0] == pytest.approx(0.0, abs=1e-8)
 
 
+# a huge sd on purpose: exp(1.96 sd) overflows to inf, which labels the parameter as not identifiable (intended)
+@pytest.mark.filterwarnings("ignore:overflow encountered in exp:RuntimeWarning")
 def test_design_scores_skip_and_failure(problem, mode, monkeypatch):
     from phoskintime.networkmodel.uncertainty import experiment_design as ED
 

@@ -200,6 +200,11 @@ Explorer and in every analysis, and their recorded numbers are untouched.
 - `__all__` in `phoskintime.networkmodel.run.api`, `run.example` and `phoskintime.config_loader`, pinned by
   `tests/test_stable_api.py`, and a deprecation policy for the library interface (one minor release with an alias;
   [Library](docs/Documentation/library.md)).
+- **Rust API in the documentation** (API Reference → Rust (cpdust)): the changepoint crate of the Explorer laid out
+  as rustdoc shows it -- crate docs, enums, structs with fields and methods, functions, and the WebAssembly C ABI --
+  generated from the doc comments of `rust/cpdust/src/lib.rs` by `pixi run build-rust-api`
+  (`tools/build_rust_api.py`); `tests/test_rust_api_docs.py` fails when page and source disagree. Every public
+  item now has a doc comment (`cargo doc` with `missing-docs` is clean); no Rust code changed.
 - Configuration reference: how relative paths in config.toml are resolved, and when `steady_state_all` suits an
   inhibitor chase.
 
@@ -262,6 +267,14 @@ Explorer and in every analysis, and their recorded numbers are untouched.
   the end-to-end runs showed 5 to 20 silent minutes in the profile walk. `config.progress.monitoring(log=...)` now
   lends that logger the run logger's handlers (console and `console.log`) while the run is monitored.
 - MCMC (zeus) shows its own progress bar per chain (`progress=True`; it was off).
+- The lent progress handlers are replaced by the next run in the same process (the runner closes its monitoring only
+  at exit): a second in-process run wrote its progress lines into the first run's `console.log`. Found by CI.
+- The test suite's 132 warnings: pandas' deprecated `inplace=` (`run/export.py`, `uncertainty/sensitivity.py`,
+  `processing/cleanup.py`) and `read_csv(float_precision="round_trip")` replaced (pandas 3.1's default parser
+  gives the same values, checked on 400,000 floats); a timer race in an Explorer test that let a warm-up message
+  reach the real engine after the test; nbmake's start-up date-parsing deprecation and one intended `exp`
+  overflow in a test filtered by message. In the sensitivity cloud plot, the rows without a time or a value are
+  still dropped from both the protein and the mRNA frames.
 - `model_inputs.csv` was not written for `tf_data_drive_measurement = "phospho"`: the inputs were read after the
   mechanistic site filter, which drops an orphan TF's own sites. They are read from the table the drive is built
   from.

@@ -69,9 +69,7 @@ def _standardize_merged_fc(df, obs_suffix="_obs", pred_suffix="_pred"):
             f"Columns seen: {list(df.columns)}"
         )
 
-    out = df.copy()
-    out.rename(columns={obs_col: "fc_obs", pred_col: "fc_pred"}, inplace=True)
-    return out
+    return df.rename(columns={obs_col: "fc_obs", pred_col: "fc_pred"})
 
 
 def plot_goodness_of_fit(df_prot_obs, df_prot_pred,
@@ -406,7 +404,7 @@ def export_results(
 
     full_traj = pd.concat([merged_p, merged_r, merged_ph], ignore_index=True)
     full_traj = full_traj[["type", "protein", "psite", "time", "fc_obs", "fc_pred"]]
-    full_traj.sort_values(["type", "protein", "psite", "time"], inplace=True)
+    full_traj = full_traj.sort_values(["type", "protein", "psite", "time"])
 
     full_traj.to_csv(os.path.join(output_dir, "model_trajectories.csv"), index=False)
 
@@ -667,7 +665,7 @@ def plot_s_rates_report(
         )
 
     # sort
-    df.sort_values([protein_col, psite_col, time_col], inplace=True)
+    df = df.sort_values([protein_col, psite_col, time_col])
 
     # compute AUC per (protein, psite) to rank sites
     def _auc(g: pd.DataFrame) -> float:
@@ -696,7 +694,7 @@ def plot_s_rates_report(
         auc_df = pd.DataFrame(rows, columns=[protein_col, psite_col, "AUC"])
 
     auc_df["AUC"] = pd.to_numeric(auc_df["AUC"], errors="coerce").fillna(0.0)
-    auc_df.sort_values(["AUC"], ascending=False, inplace=True)
+    auc_df = auc_df.sort_values(["AUC"], ascending=False)
 
     # early vs late means for global scatter
     tmin = float(df[time_col].min())

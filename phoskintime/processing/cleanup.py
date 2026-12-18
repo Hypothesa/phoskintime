@@ -134,7 +134,7 @@ def process_msgauss():
 
     # Rename time point columns to x1 to x14 and format the Psite column
     new_names = {i: f'x{i + 1}' for i in range(14)}
-    pivot_df.rename(columns=new_names, inplace=True)
+    pivot_df = pivot_df.rename(columns=new_names)
     pivot_df['Psite'] = pivot_df['Psite'].apply(format_site)
 
     # Save the cleaned time series to input1.csv

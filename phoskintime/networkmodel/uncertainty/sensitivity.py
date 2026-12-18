@@ -691,19 +691,22 @@ def _plot_perturbation_cloud(
         else pd.DataFrame(columns=["protein", "psite", "time", "pred_fc", "sim_id"])
     )
 
-    for d in (prot_df, rna_df):
-        if len(d) > 0:
-            d["protein"] = d["protein"].astype(str)
-            d["time"] = pd.to_numeric(d["time"], errors="coerce")
-            d["pred_fc"] = pd.to_numeric(d["pred_fc"], errors="coerce")
-            d.dropna(subset=["time", "pred_fc"], inplace=True)
+    def _clean(d):
+        if len(d) == 0:
+            return d
+        d["protein"] = d["protein"].astype(str)
+        d["time"] = pd.to_numeric(d["time"], errors="coerce")
+        d["pred_fc"] = pd.to_numeric(d["pred_fc"], errors="coerce")
+        return d.dropna(subset=["time", "pred_fc"])
+
+    prot_df, rna_df = _clean(prot_df), _clean(rna_df)
 
     if len(phos_df) > 0:
         phos_df["protein"] = phos_df["protein"].astype(str)
         phos_df["psite"] = phos_df["psite"].astype(str)
         phos_df["time"] = pd.to_numeric(phos_df["time"], errors="coerce")
         phos_df["pred_fc"] = pd.to_numeric(phos_df["pred_fc"], errors="coerce")
-        phos_df.dropna(subset=["time", "pred_fc"], inplace=True)
+        phos_df = phos_df.dropna(subset=["time", "pred_fc"])
 
     def _protein_score(d):
         if len(d) == 0:

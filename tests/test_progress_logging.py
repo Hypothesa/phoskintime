@@ -6,10 +6,37 @@ of a long profile walk (14 minutes in the end-to-end runs).
 """
 import logging
 
+import pytest
 from sbmlsim.progress import activity
 from sbmlsim.progress.reporters import LogReporter
 
 from phoskintime.config.progress import PROGRESS_LOGGER, monitoring
+
+
+@pytest.fixture(autouse=True)
+def _clean_progress_logger():
+    """The sbmlsim.progress logger as a fresh process has it: earlier tests run the runner's main() in this process,
+    and the runner closes its monitoring only at exit. Its propagate flag matters too: pytest attaches its capture
+    handlers to every non-propagating logger at the start of each test phase."""
+    target = logging.getLogger(PROGRESS_LOGGER)
+    saved = (list(target.handlers), target.level, target.propagate, getattr(target, "_phoskintime_lent", None),
+             getattr(target, "_phoskintime_before", None))
+    for h in list(target.handlers):
+        target.removeHandler(h)
+    target._phoskintime_lent = []
+    if hasattr(target, "_phoskintime_before"):
+        del target._phoskintime_before
+    target.setLevel(logging.NOTSET)
+    target.propagate = True
+    yield
+    for h in list(target.handlers):
+        target.removeHandler(h)
+    handlers, target.level, target.propagate, lent, before = saved
+    for h in handlers:
+        target.addHandler(h)
+    target._phoskintime_lent = lent or []
+    if before is not None:
+        target._phoskintime_before = before
 
 
 class _Lines(logging.Handler):
@@ -53,3 +80,23 @@ def _fast_init(init):
         kw["interval"] = 0.0
         init(self, *a, **kw)
     return wrapped
+
+
+def test_a_second_run_in_the_process_replaces_what_the_first_lent(tmp_path):
+    """The runner closes its monitoring at exit only: a second run in one process must not write into the first's
+    log (the CI failure of 7ae959a showed the first run's console.log handler still on the logger)."""
+    first, second = logging.getLogger("test_progress_first"), logging.getLogger("test_progress_second")
+    a, b = _Lines(), _Lines()
+    first.addHandler(a)
+    second.addHandler(b)
+    target = logging.getLogger(PROGRESS_LOGGER)
+    one = monitoring(tmp_path / "one", value="none", log=first)
+    one.__enter__()  # left open, as the runner leaves it until exit
+    assert target.handlers == [a]
+    with monitoring(tmp_path / "two", value="none", log=second):
+        assert target.handlers == [b]
+    assert not target.handlers
+    one.__exit__(None, None, None)  # the first run's late exit undoes nothing of the second's
+    assert not target.handlers
+    first.removeHandler(a)
+    second.removeHandler(b)

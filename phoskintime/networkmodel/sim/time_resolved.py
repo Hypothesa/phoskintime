@@ -164,7 +164,7 @@ def load_run(run_dir) -> RunModel:
         drive_extrapolation=str(eff.get("drive_extrapolation", getattr(kin, "extrapolation", "hold"))),
         drive_tau=float(eff.get("drive_baseline_tau", getattr(kin, "tau", 60.0))),
         obs_times={m: [float(x) for x in v] for m, v in obs.items()},
-        status=pd.read_csv(status_csv, float_precision="round_trip") if status_csv.is_file() else None,
+        status=pd.read_csv(status_csv) if status_csv.is_file() else None,
         metadata=meta, sbml=model_of(sys), fit_reference=(np.asarray(t_fit, dtype=float), np.asarray(Y_fit)))
 
 

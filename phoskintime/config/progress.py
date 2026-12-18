@@ -83,31 +83,46 @@ PROGRESS_LOGGER = "sbmlsim.progress"
 
 
 def _lend_handlers(log: logging.Logger | None):
-    """Give the ``sbmlsim.progress`` logger the handlers of ``log``, unless it has handlers of its own.
+    """Give the ``sbmlsim.progress`` logger the handlers of ``log``, in place of any an earlier run lent it.
+
+    A run in this process that never closed its monitoring (the runner closes it at exit, so a second ``main()`` in
+    one process, as the tests run it) would otherwise keep its handlers there, and the next run's lines would go to
+    the first run's ``console.log``. Handlers the logger has of its own (not lent) are left alone, and then nothing
+    is lent: whoever set them up decides where the lines go.
 
     Returns:
         tuple | None: What `_return_handlers` needs to undo it, or None when nothing was changed.
     """
     target = logging.getLogger(PROGRESS_LOGGER)
+    stale = list(getattr(target, "_phoskintime_lent", ()))
+    for h in stale:
+        target.removeHandler(h)
     if log is None or target.handlers or not log.handlers:
+        target._phoskintime_lent = []
         return None
-    before = (target.level, target.propagate)
-    for h in log.handlers:
+    before = getattr(target, "_phoskintime_before", (target.level, target.propagate))
+    handlers = list(log.handlers)
+    for h in handlers:
         target.addHandler(h)
     target.setLevel(logging.INFO)
     target.propagate = False  # the lines are written here; the root logger would repeat them, if it has handlers
-    return target, list(log.handlers), before
+    target._phoskintime_lent, target._phoskintime_before = handlers, before
+    return target, handlers, before
 
 
 def _return_handlers(lent) -> None:
-    """Undo `_lend_handlers`."""
+    """Undo `_lend_handlers` (if a later run has not replaced what it lent)."""
     if lent is None:
         return
     target, handlers, (level, propagate) = lent
+    if getattr(target, "_phoskintime_lent", None) is not handlers:
+        return
     for h in handlers:
         target.removeHandler(h)
     target.setLevel(level)
     target.propagate = propagate
+    target._phoskintime_lent = []
+    del target._phoskintime_before
 
 
 @contextmanager
