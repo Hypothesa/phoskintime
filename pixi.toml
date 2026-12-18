@@ -159,6 +159,8 @@ check-release = "python tools/check_release.py"
 
 # Publish the bundle contract (contracts/phoskintime/, phoskintime/common/bundle/schema/) and regenerate its docs table.
 build-contract = "python tools/build_contract.py"
+# Rust API page of the docs (docs/Documentation/rust_api.md) from rust/cpdust/src/lib.rs's doc comments
+build-rust-api = "python tools/build_rust_api.py"
 
 # Regenerate the brand marks in docs/assets/brand/ (SVGs; rasters with Inkscape when on PATH).
 build-brand = "python tools/build_brand.py"

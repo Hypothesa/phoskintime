@@ -55,7 +55,10 @@ nav = [
     { "11. Library API and run bundle" = "tutorials/11_library_api_and_run_bundle.md" },
     { "12. Build your own model" = "tutorials/12_build_your_own_model.md" },
   ] },
-  { "API Reference" = "reference.md" },
+  { "API Reference" = [
+    { "Python" = "reference.md" },
+    { "Rust (cpdust)" = "Documentation/rust_api.md" },
+  ] },
   { "Changelog" = "repository/changelog.md" },
   { "Roadmap" = "repository/roadmap.md" },
   { "License" = "license.md" },

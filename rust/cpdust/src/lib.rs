@@ -10,18 +10,23 @@
 //! of means where it could still win lies inside the interval where an older or newer candidate beats it). All three
 //! return the same optimum; the pruning only changes the time.
 
+/// The penalty of a changepoint: β per changepoint, and for MBIC a length term per segment.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Penalty {
+    /// Modified BIC, as R's changepoint package defines it: β = 3 ln n, plus ln(length) per segment.
     Mbic,
+    /// BIC: β = 2 ln n, no length term.
     Bic,
 }
 
+/// Prefix sums of a series and of its squares, so the cost of any segment is O(1).
 pub struct Prefix {
     s1: Vec<f64>,
     s2: Vec<f64>,
 }
 
 impl Prefix {
+    /// The prefix sums of `y` (n + 1 entries each, starting at 0).
     pub fn new(y: &[f64]) -> Self {
         let mut s1 = Vec::with_capacity(y.len() + 1);
         let mut s2 = Vec::with_capacity(y.len() + 1);
@@ -46,6 +51,7 @@ impl Prefix {
     }
 }
 
+/// The optimum a solver found, and how much work its pruning left.
 pub struct Result {
     /// First index (0-based) of each new segment.
     pub changepoints: Vec<usize>,
@@ -248,8 +254,11 @@ fn median(v: &mut [f64]) -> f64 {
 /// `from`..`to` the indices it spans (`from` = `to` = `at` for a single step).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Change {
+    /// The first index after the change.
     pub at: usize,
+    /// The first index the change spans.
     pub from: usize,
+    /// The last index the change spans.
     pub to: usize,
 }
 
@@ -343,6 +352,8 @@ pub extern "C" fn cp_alloc(len: usize) -> *mut f64 {
     p
 }
 
+/// Free a buffer from `cp_alloc`.
+///
 /// # Safety
 /// `p` and `len` must come from `cp_alloc`.
 #[unsafe(no_mangle)]
