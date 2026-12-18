@@ -12,7 +12,7 @@ import numpy as np
 from numba import njit, prange
 
 
-@njit(cache=True, fastmath=True, nogil=True, parallel=True)
+@njit(cache=True, nogil=True, parallel=True)
 def build_S_cache_into(S_out, W_indptr, W_indices, W_data, kin_Kmat, c_k):
     """Fill ``S_out`` in place with the weighted kinase input per site and time bucket.
 
@@ -43,7 +43,7 @@ def build_S_cache_into(S_out, W_indptr, W_indices, W_data, kin_Kmat, c_k):
             S_out[i, b] = s
 
 
-@njit(cache=True, fastmath=True, nogil=True)
+@njit(cache=True, nogil=True)
 def kin_eval_step(t, grid, Kmat):
     """Return the kinase input column of the time bucket that contains ``t`` (step interpolation).
 

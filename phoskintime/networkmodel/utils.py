@@ -233,7 +233,7 @@ def process_and_scale_raw_data(df, time_points, id_cols, scale_method='fc_start'
     return melted[valid_ids + ["time", "fc"]]
 
 
-@njit(cache=True, fastmath=True, nogil=True)
+@njit(cache=True, nogil=True)
 def softplus(x):
     """Apply a numerically stable softplus transform.
 
@@ -255,7 +255,7 @@ def softplus(x):
     return out
 
 
-@njit(cache=True, fastmath=True, nogil=True)
+@njit(cache=True, nogil=True)
 def inv_softplus(y):
     """Apply the inverse softplus transform.
 

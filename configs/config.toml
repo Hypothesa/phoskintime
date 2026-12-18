@@ -107,10 +107,11 @@ tfopt  = "data/tfopt_results.xlsx"
 mechanism = ""
 
 # Edges of the networks that the KinOpt/TFOpt "Alpha Values" sheet does not list (KNOWN_ISSUES N35):
-#   "one" (default until the v0.7.0 freeze decision): alpha = 1.0, above any estimated weight;
-#   "row_mean": the mean alpha of the row's covered edges (a site's kinase edges, a target's TF edges);
+#   "row_mean" (default, owner decision 2026-12-18): the mean alpha of the row's covered edges (a site's kinase
+#     edges, a target's TF edges) -- a missing edge gets a typical share of its row rather than more than all of it;
+#   "one" (the earlier default): alpha = 1.0, above any estimated weight;
 #   "drop": the edge is removed.
-missing_alpha_policy = "one"
+missing_alpha_policy = "row_mean"
 
 # KinOpt alpha/beta: "workbook" (default: the selected start) | "ensemble_mean" (mean over the accepted KinOpt starts
 # with an objective within kinopt_ensemble_tol of the best) | "ensemble_member" (start kinopt_ensemble_member; the

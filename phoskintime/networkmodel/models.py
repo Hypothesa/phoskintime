@@ -19,7 +19,7 @@ from numba import njit
 # -----------------------------------------------------------------------------
 # Helper: Optimized Activation Logic
 # -----------------------------------------------------------------------------
-@njit(fastmath=True, cache=True, nogil=True, inline='always')
+@njit(cache=True, nogil=True, inline='always')
 def calculate_synthesis_rate(Ai, tf_scale, u_raw):
     """Calculate the saturating transcriptional synthesis rate.
 
@@ -55,7 +55,7 @@ def calculate_synthesis_rate(Ai, tf_scale, u_raw):
 # -----------------------------------------------------------------------------
 # Model 4: Saturating (Michaelis-Menten)
 # -----------------------------------------------------------------------------
-@njit(fastmath=True, cache=True, nogil=True)
+@njit(cache=True, nogil=True)
 def saturating_rhs(y, dy, A_i, B_i, C_i, D_i, Dp_i, E_i, tf_scale, TF_inputs, S_all,
                    offset_y, offset_s, n_sites):
     """Evaluate the saturating (Michaelis-Menten) topology right-hand side (MODEL 4).
@@ -140,7 +140,7 @@ def saturating_rhs(y, dy, A_i, B_i, C_i, D_i, Dp_i, E_i, tf_scale, TF_inputs, S_
             dy[idx_P] = trans_rate - prot_deg - sum_S_flux + sum_back
 
 
-@njit(fastmath=True, cache=True, nogil=True)
+@njit(cache=True, nogil=True)
 def distributive_rhs(y, dy, A_i, B_i, C_i, D_i, Dp_i, E_i, tf_scale, TF_inputs, S_all,
                      offset_y, offset_s, n_sites):
     """Evaluate the distributive topology right-hand side (MODEL 0).
@@ -220,7 +220,7 @@ def distributive_rhs(y, dy, A_i, B_i, C_i, D_i, Dp_i, E_i, tf_scale, TF_inputs, 
             dy[idx_P] = Ci * R - (Di + sum_S) * P + sum_back
 
 
-@njit(fastmath=True, cache=True, nogil=True)
+@njit(cache=True, nogil=True)
 def sequential_rhs(y, dy, A_i, B_i, C_i, D_i, Dp_i, E_i, tf_scale, TF_inputs, S_all,
                    offset_y, offset_s, n_sites):
     """Evaluate the sequential topology right-hand side (MODEL 1).
@@ -338,7 +338,7 @@ def _bit_index_from_lsb(lsb):
     return j
 
 
-@njit(fastmath=True, cache=True, nogil=True)
+@njit(cache=True, nogil=True)
 def combinatorial_rhs(
         y, dy,
         A_i, B_i, C_i, D_i, Dp_i, E_i, tf_scale,
