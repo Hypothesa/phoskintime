@@ -103,6 +103,7 @@ condition**, `default`, no column is added, and nothing changes.
 | `duplicate_condition_id` | error | the conditions table declares the same identifier twice (v1.1) |
 | `condition_not_declared` | error | an observation names a condition the conditions table does not declare (v1.1) |
 | `condition_without_data` | warning | a declared condition with no observation (v1.1) |
+| `kinase_value_missing` | error | a kinase of the network with protein data lacks a value at one of the protein time points (per condition): its drive would be 1.0 there, not a measured value (v0.7.1) |
 | `perturbation_target_unknown` | warning | a condition's perturbation names a kinase or gene that is not in the network (v1.1) |
 
 ### Strictness (`[networkmodel] input_strictness`)

@@ -370,6 +370,10 @@
         }
       }
     },
+    "input_strictness": {
+      "enum": ["strict", "lenient"],
+      "description": "Since 1.2. How strictly the inputs were checked ([networkmodel] input_strictness, DATA_SCHEMA.md); absent for the default, legacy (findings reported, nothing refused or dropped)."
+    },
     "portable_paths": {
       "type": "boolean",
       "description": "Since 1.2. True when the bundle's paths are portable (config key portable_paths): paths under the project folder are relative to it, the code folder reads phoskintime==<version> and the home folder ~, in the provenance copies and inputs[].source_path; config_sha256 is then of the rewritten copy. Absent: the paths are as the run recorded them, usually absolute."

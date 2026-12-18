@@ -426,3 +426,12 @@ def test_a_data_driven_regulator_is_prescribed_and_a_state_without_data_unobserv
     assert set(dense["role"]) == {"unobserved"}
     metrics = pd.read_parquet(out / "tables" / "metrics.parquet")
     assert not ((metrics["protein"] == gene) & (metrics["layer"] == "rna")).any(), "a model input is not scored"
+
+
+def test_a_strict_run_says_so_in_the_manifest(run, tmp_path):
+    assert "input_strictness" not in _manifest(make_bundle(run, tmp_path / "a.pkt"))
+    meta = _meta(run)
+    meta.setdefault("effective_settings", {}).setdefault("options", {})["input_strictness"] = "strict"
+    (run / "metadata.json").write_text(json.dumps(meta))
+    m = _manifest(make_bundle(run, tmp_path / "b.pkt"))
+    assert m["input_strictness"] == "strict"

@@ -723,6 +723,13 @@ def portable_text(text: str, roots) -> str:
     return text
 
 
+def _strictness(metadata: dict) -> str:
+    """The run's ``input_strictness`` option (``legacy`` for a run made before it)."""
+    from phoskintime.networkmodel.run.options import from_run
+
+    return str(from_run((metadata.get("effective_settings") or {}))["input_strictness"])
+
+
 def _initial_state(es: dict) -> dict:
     """How the run set its initial state (schema 1.2): the policy and, for ``data``, the phosphorylated fraction.
 
@@ -883,6 +890,8 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
         **({"known_issues_source": issues_source} if issues_source else {}),
         "initial_state": _initial_state(es),
         **({"portable_paths": True} if portable else {}),
+        # how strictly the inputs were checked (DATA_SCHEMA.md); absent for the default, "legacy"
+        **({"input_strictness": strictness} if (strictness := _strictness(metadata)) != "legacy" else {}),
         # the run's conditions table (issue #82), in its order; absent for a run with one implicit condition
         **({"conditions": metadata["conditions"]} if isinstance(metadata.get("conditions"), list) else {}),
         # the config's [provenance] table, unchanged and uninterpreted (schema 1.2); absent without one

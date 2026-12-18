@@ -169,6 +169,33 @@ Explorer and in every analysis, and their recorded numbers are untouched.
 - **The model names its inputs** (`exchange/standards.py`, `_provenance`): the SBML notes list every input the run
   recorded in `metadata.json`, with its SHA-256.
 - `phoskintime export standards --no-uniprot --no-gene-ontology`, threaded through `export()` to `write_bundle`.
+- **Run bundle schema 1.2** (additive; `bundle verify` still checks 1.0 and 1.1, and a 1.2 bundle that uses none of
+  the new options is a valid 1.1 bundle apart from `bundle_schema`; [Run bundle](docs/Documentation/bundle.md)):
+    - manifest `provenance`: a top-level `[provenance]` table of config.toml is copied into `metadata.json` and the
+      manifest unchanged;
+    - `portable_paths` (run option, default `false`; `make_bundle(portable=...)`): the bundle's provenance copies and
+      `inputs[].source_path` lose their absolute paths (`.`, `phoskintime==<version>`, `~`), manifest
+      `portable_paths: true`;
+    - manifest `initial_state` `{policy, max_pho_frac}` and `input_strictness` (when not `legacy`);
+    - `trajectories.role` `observed` | `prescribed` | `unobserved`: run option `prescribed` (`protein:<gene>`,
+      `rna:<gene>`, `phospho:<gene>:<site>`) and the series of data-driven regulators are `prescribed`, a state
+      without any observation is `unobserved`; metrics and the goodness-of-fit plot count observed rows only. The
+      fit is unchanged;
+    - table `trajectories_dense`: run option `dense_trajectory_points` (default `0`, off) writes
+      `model_trajectories_dense.csv`, the fitted model on an even grid plus the observation times;
+    - conditions (#82): a `condition` column in `trajectories`, `trajectories_dense` and `metrics` (null for one
+      implicit condition; metrics pooled and per condition), manifest `conditions`, and `read_results(...)
+      ["conditions"]`. `bundle create --synthetic-fixtures` also writes `network_multicondition.pkt`. A
+      multi-condition input set still cannot be fitted by `phoskintime run` (V49).
+- Run option `max_pho_frac` (default `0.3`, the value that was fixed in the code): the cap on the phosphorylated
+  fraction of the data-built initial state. Owner-approved; the default leaves every run unchanged.
+- Validation rule `kinase_value_missing` (error): a kinase with protein data has no value at a protein time point,
+  so its drive would be 1.0 there. Reported under `legacy`, raised under `strict`.
+- `__all__` in `phoskintime.networkmodel.run.api`, `run.example` and `phoskintime.config_loader`, pinned by
+  `tests/test_stable_api.py`, and a deprecation policy for the library interface (one minor release with an alias;
+  [Library](docs/Documentation/library.md)).
+- Configuration reference: how relative paths in config.toml are resolved, and when `steady_state_all` suits an
+  inhibitor chase.
 
 ### Fixed
 
@@ -224,6 +251,10 @@ Explorer and in every analysis, and their recorded numbers are untouched.
   `fc_pred` to 3e-7 on all 36 sites of a sequential run.
 - A TF weight of exactly 0 is drawn as modulation in the Explorer's SBGN maps, not as inhibition (V46; the standards
   export is unchanged).
+- `git_commit` in `metadata.json` (and the bundle's `producer.git_commit`) is null unless the code runs from a
+  PhosKinTime git checkout. Installed into a virtual environment inside another project's checkout, it recorded that
+  project's HEAD. `git_dirty` follows; `code_fingerprint` is unchanged. A run that records neither a commit nor a
+  fingerprint is still refused by `make_bundle`.
 
 ### Changed
 

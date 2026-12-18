@@ -118,11 +118,41 @@ successful ones is kept. Profiles, the posterior and empirical Bayes run in sbml
 | `normalize_fc_steady` | `false` | re-normalise protein and phospho series to t = 0 after loading |
 | `initial_condition_policy` | `data` | the initial state: `data` (from the baseline observations) \| `steady_state_all` (the pre-stimulus steady state of the parameters) \| `model_defaults` (the fixed default state: mRNA and the unmodified protein 1.0, every other state 0.01) |
 | `drive_extrapolation` | `hold` | kinase drive after the last measured time: `hold` \| `baseline` (decay to 1 with `drive_baseline_tau` minutes) |
+| `max_pho_frac` | `0.3` | v0.7.1. `initial_condition_policy = "data"`: the largest phosphorylated fraction of a protein's initial amount; the site masses at the baseline are scaled to at most this share of the total protein. In (0, 1]. Also the starting guess of the steady-state search under `steady_state_all` |
+| `prescribed` | `""` | v0.7.1. Series that are model inputs, not observations, comma-separated: `protein:<gene>`, `rna:<gene>`, `phospho:<gene>:<site>`. They are marked `prescribed` in the bundle and left out of its metrics and of the goodness-of-fit plot. The fit itself is not changed. The series of a data-driven regulator are marked so without being listed |
+
+**`steady_state_all` and an inhibitor chase.** Under `steady_state_all` every solve starts at the rest point of the
+current parameters with the kinase drives held at their **first** knot value (the drive holds that value before its
+first knot). The data's baseline is not imposed. For a series that starts high -- a cell stimulated before t = 0,
+then chased with an inhibitor -- this is the right start **if** the cell was at rest under the t = 0 drive when the
+chase began: the steady state is then computed under that high drive. It is not right when the pre-treatment had not
+settled (a stimulus a few minutes before t = 0), because the start would be an equilibrium the cell never reached;
+use `data` there, and raise `max_pho_frac` if the measured baseline is mostly phosphorylated (the default caps it at
+30 %). `observable_reference = "control"` requires `steady_state_all`.
 
 `parameterisation` (`softplus` \| `log`) and `steady_state_tol` are also read from `[networkmodel]`; `config.toml`
 leaves them at their defaults (`softplus`, `1e-8`). The loss is the weighted mean squared error per modality and the
 time-point weighting is uniform (KNOWN_ISSUES N3, N4); a fold-change series whose baseline is below 1e-12 in
 magnitude is skipped and counted. These are not configurable.
+
+### Bundle and result files (v0.7.1)
+
+| key | default | meaning |
+|---|---|---|
+| `portable_paths` | `false` | write the run bundle with the absolute paths in its provenance replaced: the project folder by `.`, the code root by `phoskintime==<version>`, the home folder by `~`. The manifest then records `portable_paths: true`. `phoskintime bundle create` and `make_bundle(portable=...)` can override it |
+| `dense_trajectory_points` | `0` | write `model_trajectories_dense.csv`: the fitted model at this many evenly spaced times from the first to the last observation time, plus the observation times; the bundle's `trajectories_dense` table. `0`: not written |
+
+### `[provenance]` (top level)
+
+An optional table of your own, outside `[networkmodel]`: any keys and values (a study name, a sample sheet, a
+protocol id). The run copies it into `metadata.json` and the run bundle's manifest as `provenance`, unchanged; no key
+of it is read by PhosKinTime.
+
+```toml
+[provenance]
+study = "EGF chase"
+operator = "lab A"
+```
 
 ### Profiles
 
