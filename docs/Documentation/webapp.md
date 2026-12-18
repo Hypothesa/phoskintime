@@ -157,6 +157,25 @@ variation** and a small **box** of their spread. They are empty, and stay empty 
 own: `drawn()` hands over the band it drew but not the curves behind it, and a band is a percentile at each time
 --- the parameters of a percentile curve are the parameters of no draw, so no spread can be recovered from one.
 
+## Structural experiments
+
+Inhibition, knockout and knockdown are **values**: a knob scales a parameter and the engine re-simulates. The
+stimulus withdrawal (`pulse`) and a removed edge (`remove_edge`) are not. They rewrite the model's assignment
+rules — a removed edge replaces a driver with `0 * driver`, and a withdrawal simulates to `t_off`, reads the
+kinase drive there, and rewrites `K_<kinase>` to a piecewise that relaxes back to a fold change of 1 with time
+constant tau. No knob can say "the model is now a different model".
+
+So they arrive as **variants of the model**, which a reader switches between in the app
+(`sbmlsim.panel.AppVariant`). The rewrite is `phoskintime.networkmodel.sim.experiments.apply_structure`, the same
+one the Explorer applies, so a variant behaves as the Explorer's own preset does.
+
+!!! note "A variant is a whole model"
+
+    Each one carries its own SBML and its own compiled model: about 6.6 MB of SBML on a 206-gene run, against a
+    26.2 MB bundle with one model. The set is therefore named rather than enumerated — a withdrawal for each of
+    27 kinases would be hundreds of megabytes — and none is shipped unless asked for
+    (`sim.panels_bundle.STRUCTURAL`).
+
 ## The model it simulates
 
 The exported copy also carries one parameter per knob of the Experiment page, with the rules that apply it, so a
