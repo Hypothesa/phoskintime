@@ -35,6 +35,8 @@ def _project(tmp, version="1.2.3", notes="fine", changelog=True):
     (tmp / "pixi.toml").write_text(f'[workspace]\nversion = "{version}"\n')
     (tmp / "pyproject.toml").write_text(f'[project]\nversion = "{version}"\n')
     (tmp / "CITATION.cff").write_text(CFF.replace("1.2.3", version))
+    (tmp / "phoskintime").mkdir()
+    (tmp / "phoskintime" / "__init__.py").write_text(f'__version__ = "{version}"\n')
     build = _load("build_zenodo")
     (tmp / ".zenodo.json").write_text(json.dumps(build.zenodo_from_cff(tmp / "CITATION.cff"), indent=2))
     (tmp / "release-notes").mkdir()
@@ -77,3 +79,9 @@ def test_the_repository_zenodo_matches_its_citation():
     assert (ROOT / ".zenodo.json").is_file()
     assert check.zenodo_mismatches(ROOT) == []
     assert json.loads((ROOT / ".zenodo.json").read_text()) == _load("build_zenodo").zenodo_from_cff(ROOT / "CITATION.cff")
+
+
+def test_a_stale_package_version_blocks_the_tag(tmp_path):
+    _project(tmp_path)
+    (tmp_path / "phoskintime" / "__init__.py").write_text('__version__ = "1.2.2"\n')
+    assert _load("check_release").check(tmp_path, "v1.2.3") == ["phoskintime/__init__.py says 1.2.2, the tag says 1.2.3"]

@@ -257,6 +257,8 @@ Explorer and in every analysis, and their recorded numbers are untouched.
   `fc_pred` to 3e-7 on all 36 sites of a sequential run.
 - A TF weight of exactly 0 is drawn as modulation in the Explorer's SBGN maps, not as inhibition (V46; the standards
   export is unchanged).
+- `phoskintime.__version__` said 0.7.0 (the run records were right: they read the installed package's version).
+  `tools/check_release.py` now checks `phoskintime/__init__.py` too.
 - `git_commit` in `metadata.json` (and the bundle's `producer.git_commit`) is null unless the code runs from a
   PhosKinTime git checkout. Installed into a virtual environment inside another project's checkout, it recorded that
   project's HEAD. `git_dirty` follows; `code_fingerprint` is unchanged. A run that records neither a commit nor a

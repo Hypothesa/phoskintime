@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Check that a release tag can be published: the tag, pixi.toml, pyproject.toml, CITATION.cff and .zenodo.json name the
-same version; .zenodo.json agrees with CITATION.cff in title, creators, licence and keywords; release-notes/<tag>.md
+"""Check that a release tag can be published: the tag, pixi.toml, pyproject.toml, CITATION.cff, .zenodo.json and the
+package's ``__version__`` (phoskintime/__init__.py) name the same version; .zenodo.json agrees with CITATION.cff in
+title, creators, licence and keywords; release-notes/<tag>.md
 exists without TODO; CHANGELOG.md has a section for the version.
 
 Used by the release workflow (.github/workflows/publish.yml) and before tagging:
@@ -42,6 +43,10 @@ def read_versions(root: Path) -> dict:
     versions["CITATION.cff"] = m.group(1) if m else None
     zen = root / ".zenodo.json"
     versions[".zenodo.json"] = json.loads(zen.read_text()).get("version") if zen.exists() else None
+    # phoskintime.__version__: what `import phoskintime` reports (v0.7.1 was nearly tagged with 0.7.0 here)
+    init = root / "phoskintime" / "__init__.py"
+    m = re.search(r"^__version__\s*=\s*[\"']([^\"']+)[\"']", init.read_text(), re.M) if init.exists() else None
+    versions["phoskintime/__init__.py"] = m.group(1) if m else None
     return versions
 
 
