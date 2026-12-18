@@ -280,6 +280,7 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
     sys_obj.observation_model = str(opts["observation_model"])
     sys_obj.noise_sigma = str(opts["noise_sigma"])
     sys_obj.noise_delta = _options.noise_delta(opts)
+    sys_obj.max_pho_frac = float(opts["max_pho_frac"])  # the starting phosphorylated fraction (default 0.3)
 
     if args.use_initial_condition_from_data:
         # With several conditions this System's initial state is the first condition's: every condition builds its

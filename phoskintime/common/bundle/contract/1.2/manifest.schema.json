@@ -341,6 +341,15 @@
         }
       }
     },
+    "initial_state": {
+      "type": "object",
+      "description": "Since 1.2. How the run set its initial state.",
+      "required": ["policy", "max_pho_frac"],
+      "properties": {
+        "policy": {"type": "string", "enum": ["data", "steady_state_all", "model_defaults"], "description": "initial_condition_policy."},
+        "max_pho_frac": {"type": "number", "minimum": 0, "description": "Largest phosphorylated fraction of a protein at the start (config key max_pho_frac, default 0.3); used by the policy data."}
+      }
+    },
     "portable_paths": {
       "type": "boolean",
       "description": "Since 1.2. True when the bundle's paths are portable (config key portable_paths): paths under the project folder are relative to it, the code folder reads phoskintime==<version> and the home folder ~, in the provenance copies and inputs[].source_path; config_sha256 is then of the rewritten copy. Absent: the paths are as the run recorded them, usually absolute."

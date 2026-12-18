@@ -236,6 +236,11 @@ OPTIONS: tuple[Option, ...] = (
          "state; needs initial_condition_policy steady_state_all and scaling_method none).",
          choices=("baseline_time", "control")),
     # --- posterior (Laplace in sbmlsim) and the σ prior -------------------------------------------------------
+    _opt("max_pho_frac", "float", 0.3,
+         "initial_condition_policy = data: the largest phosphorylated fraction of a protein at the start; the "
+         "sites' starting values are scaled so their sum is at most max_pho_frac of the protein "
+         "(model.initial_conditions.build_y0_from_data). 0.3 (legacy) limits one site's fold change to about "
+         "1/0.3 = 3.3.", low=1e-6, high=1.0),
     # --- what a run records (bundle schema 1.2) ----------------------------------------------------------------
     _opt("portable_paths", "bool", False,
          "Bundle paths: false (legacy) writes the run's paths as they are, absolute; true writes paths under the "

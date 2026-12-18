@@ -471,7 +471,8 @@ class System:
             self.idx,
             self._ic_data["df_prot"],
             self._ic_data["df_rna"],
-            self._ic_data["df_pho"]
+            self._ic_data["df_pho"],
+            max_pho_frac=float(getattr(self, "max_pho_frac", 0.3)),  # the run's option (default 0.3)
         )
 
     def rhs(self, t, y):

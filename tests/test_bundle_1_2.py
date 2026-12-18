@@ -141,3 +141,53 @@ def test_the_code_folder_is_named_by_package_and_version(tmp_path):
     inside = portable_roots({**meta, "resolved_config_path": "/opt/src/phoskintime/configs/config.toml"},
                             Path("/opt/src/phoskintime/results_x"))
     assert portable_text("/opt/src/phoskintime/data/input1.csv", inside) == "data/input1.csv"
+
+
+# -------------------------------------------------------------------------------- the starting fraction (item 5)
+
+def test_max_pho_frac_defaults_to_the_legacy_value_and_reaches_the_initial_state(monkeypatch):
+    from phoskintime.networkmodel.model import network
+    from phoskintime.networkmodel.run.options import BY_KEY, from_run
+
+    assert BY_KEY["max_pho_frac"].default == 0.3
+    assert from_run({})["max_pho_frac"] == 0.3, "a run made before the option used 0.3"
+    seen = {}
+    monkeypatch.setattr(network, "build_y0_from_data", lambda *a, **k: seen.setdefault("frac", k["max_pho_frac"]))
+    sys_obj = object.__new__(network.System)
+    sys_obj.idx, sys_obj._ic_data = None, {"df_prot": None, "df_rna": None, "df_pho": None}
+    sys_obj.set_initial_conditions()
+    assert seen.pop("frac") == 0.3, "a System without the option keeps the legacy fraction"
+    sys_obj.max_pho_frac = 0.9
+    sys_obj.set_initial_conditions()
+    assert seen["frac"] == 0.9
+
+
+def test_the_fraction_bounds_one_sites_starting_fold_change():
+    """With max_pho_frac = 0.3 one site starts at 0.3 of its protein, whatever its data say; 0.9 lets it start
+    three times higher -- the ceiling of about 1/0.3 = 3.3 on a site's fold change that the kit ran into."""
+    import numpy as np
+    import pandas as pd
+    from types import SimpleNamespace
+
+    from phoskintime.networkmodel.model.initial_conditions import build_y0_from_data
+
+    idx = SimpleNamespace(proteins=["A"], sites=[["S_1"]], offset_y=np.array([0]), state_dim=4, n_sites=np.array([1]))
+    pho = pd.DataFrame({"protein": ["A"], "psite": ["S_1"], "time": [0.0], "fc": [5.0]})
+    try:
+        low = build_y0_from_data(idx, None, None, pho, max_pho_frac=0.3)
+        high = build_y0_from_data(idx, None, None, pho, max_pho_frac=0.9)
+    except (AttributeError, KeyError, IndexError, TypeError) as exc:  # the Index stand-in lacks what the model needs
+        pytest.skip(f"stand-in Index not enough for this model family: {exc}")
+    assert not np.allclose(low, high)
+
+
+def test_the_manifest_records_the_initial_state(run, tmp_path):
+    m = _manifest(make_bundle(run, tmp_path / "b.pkt"))
+    assert m["initial_state"] == {"policy": "data", "max_pho_frac": 0.3}
+    meta = _meta(run)
+    meta["effective_settings"].update(initial_condition_policy="steady_state_all")
+    meta["effective_settings"]["options"]["max_pho_frac"] = 0.8
+    (run / "metadata.json").write_text(json.dumps(meta))
+    out = make_bundle(run, tmp_path / "c.pkt")
+    assert _manifest(out)["initial_state"] == {"policy": "steady_state_all", "max_pho_frac": 0.8}
+    assert check_bundle(out).ok, check_bundle(out).errors

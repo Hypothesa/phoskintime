@@ -626,6 +626,17 @@ def portable_text(text: str, roots) -> str:
     return text
 
 
+def _initial_state(es: dict) -> dict:
+    """How the run set its initial state (schema 1.2): the policy and, for ``data``, the phosphorylated fraction.
+
+    A run that did not record ``max_pho_frac`` (made before the option) used 0.3, as the registry assumes.
+    """
+    from phoskintime.networkmodel.run.options import from_run
+
+    policy = str(es.get("initial_condition_policy") or "data")  # a missing key means "data" (T1.2)
+    return {"policy": policy, "max_pho_frac": float(from_run(es)["max_pho_frac"])}
+
+
 def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0, *, synthetic: bool = False,
                 portable: bool | None = None) -> Path:
     """Write the bundle of a finished network-model run.
@@ -769,6 +780,7 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
         "warnings": warnings,
         "known_issues_open": issues,
         **({"known_issues_source": issues_source} if issues_source else {}),
+        "initial_state": _initial_state(es),
         **({"portable_paths": True} if portable else {}),
         # the config's [provenance] table, unchanged and uninterpreted (schema 1.2); absent without one
         **({"provenance": metadata["provenance"]} if isinstance(metadata.get("provenance"), dict) else {}),
