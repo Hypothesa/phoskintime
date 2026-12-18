@@ -27,6 +27,11 @@ Explorer and in every analysis, and their recorded numbers are untouched.
   `show_progress=False`.
 - `progressbar2[fast]` bars where sbmlsim is not the one working: the GeneID mapping of `processing/cleanup.py` and
   the Morris samples. `progressbar.streams.wrap_stderr` plus `wrap_logging` keep a logged line above a live bar.
+- A structure picker in the exported web app: an export can carry variants of the model with an interaction
+  removed (`--remove-edge`, `--pulse`, or `PHOSKINTIME_WEBAPP_VARIANTS`), and the page offers a "Structure"
+  select beside the experiment sub-tabs. Switching hands sbmlsim-web its own `variant` prop and re-creates the
+  page's panels; the in-page endpoint resolves the variant and simulates that variant's compiled model. About
+  28 s and 31 MB an extra variant (measured: 51.3 s / 31.2 MB with none, 107.3 s / 92.8 MB with two).
 - `sensitivity_by_observable` (opt-in, off by default): a second Morris analysis through sbmlsim's own design,
   written beside the run's table as `sensitivity_indices_by_observable.csv`, a row per parameter **and**
   observable with mu, mu_star, sigma and mu_star_conf. The run's `sensitivity_indices.csv` keeps its one row per
@@ -98,6 +103,16 @@ Explorer and in every analysis, and their recorded numbers are untouched.
 
 ### Fixed
 
+- **The exported web app could not render at all.** `webapp-shell.js` looped over an undeclared `handles`
+  inside `show_page`, which `mount` calls for its first page, so `mount` raised `ReferenceError` before a single
+  panel existed and the page showed only its error line. A revert had removed the handle map's declaration and
+  left its use behind. Nothing disposed anything, so the loop is gone, and a node test now mounts the shell
+  against a DOM stub so this cannot return unnoticed.
+- A variant of the model was built from the run's SBML rather than the enriched copy the panels run on, so every
+  experiment panel of a variant would have returned null; `seed_ensemble_draws` re-seeded only the default
+  variant's draws, leaving a variant with the independent marginals; `report()["bytes"]` summed a dict keyed by
+  file name, collapsing one `model.wasm` per variant into one entry (92.8 MB reported as 64.7 MB); and the
+  standalone page loaded only the first compiled directory, so a variant's model would have 404'd.
 - **A shared `System` could be updated by one thread and integrated by another.** `System.update` writes the
   parameters in place and rebuilds `W_global`, `tf_mat` and `tf_deg` on the object, so two threads that each update
   and then integrate both read whatever was written last and each returns a trajectory of the other's parameters,
