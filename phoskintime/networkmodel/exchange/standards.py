@@ -101,8 +101,8 @@ def write_bundle(plan, start, out: Path, *, times, name: str = "model", provenan
         dense (int): Points of the dense grid of the timecourse.
         uniprot (bool): Resolve the proteins' UniProt accessions online (pymetadata's web service and cache).
             False: the cache alone, no request.
-        gene_ontology (bool): Download the Gene Ontology to check the GO terms (goatools) when it is missing or
-            stale. False: the cached ontology alone; without one the terms are reported as unchecked.
+        gene_ontology (bool): Check the GO terms against the Gene Ontology (pymetadata/OLS; cached answers are reused).
+            False: the terms are reported as unchecked.
 
     Returns:
         dict: The report (also written as ``<out>/<name>_standards_report.json``); ``report["ok"]`` is False if a
@@ -134,8 +134,8 @@ def write_bundle(plan, start, out: Path, *, times, name: str = "model", provenan
                       "ok": sbml_val["errors"] == 0}
     ann = cb.annotation_report(xml)
     checks["annotations"] = {**ann, "ok": not ann["invalid"]}
-    # identifiers.org says a GO id is well formed; goatools says it is a current biological process of the ontology
-    checks["gene_ontology"] = go.check(go.model_go_ids(xml), download=gene_ontology)
+    # identifiers.org says a GO id is well formed; OLS says it is a current biological process that GO defines
+    checks["gene_ontology"] = go.check(go.model_go_ids(xml), online=gene_ontology)
     report["uniprot"] = {"symbols": len(up.symbols_of(plan)), "annotated": len(accessions), "online": bool(uniprot)}
 
     # R4: equations
