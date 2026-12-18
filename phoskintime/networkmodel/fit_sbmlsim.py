@@ -39,6 +39,7 @@ import numpy as np
 import pandas as pd
 
 from phoskintime.config.logconf import setup_logger
+from phoskintime.config.progress import shown
 
 logger = setup_logger()
 
@@ -229,7 +230,7 @@ def fit(problem_def, theta_start, *, output_dir: Path, eff: dict, n_starts: int,
                     fit_settings(eff)["loss_function"].name.lower(), fit_settings(eff)["residual"].name.lower(),
                     f", timeout {run_options(eff)['timeout']:g} s" if "timeout" in run_options(eff) else "")
         run_optimization(problem, settings, size=int(n_starts), seed=int(seed), n_cores=int(cores),
-                         show_progress=False, runs_dir=runs, indices=missing,
+                         show_progress=shown(eff.get("progress")), runs_dir=runs, indices=missing,
                          **run_options(eff), **lsq_options(eff))
     result = OptimizationResult.from_directory(runs)
     df = result.df_fits.sort_values("run").reset_index(drop=True)
@@ -350,7 +351,8 @@ def fit_once(problem_def, theta_start, folder: Path, *, eff: dict, cores: int = 
     problem, settings = load_sbmlsim(convert(folder / "v1", folder / "v2"))
     settings = replace(settings, objective=ObjectiveType.POSTERIOR if posterior else ObjectiveType.LIKELIHOOD,
                        relative_tolerance=float(rtol), absolute_tolerance=float(atol))
-    run_optimization(problem, settings, size=1, seed=0, n_cores=int(cores), show_progress=False,
+    run_optimization(problem, settings, size=1, seed=0, n_cores=int(cores),
+                     show_progress=shown(eff.get("progress")),
                      runs_dir=folder / "runs", sampling=SamplingType.START, **lsq_options(eff))
     row = OptimizationResult.from_directory(folder / "runs").df_fits.iloc[0]
     theta = _raw_vector(problem_def, {c: row[c] for c in row.index})

@@ -110,6 +110,11 @@ OPTIONS: tuple[Option, ...] = (
          "Backend sbmlsim-core compiles a model with (`sbmlsim.simulator.Simulator(backend=)`): empty for its own "
          "default (native-jit) | native-jit | native-c | native-tiered. Only the speed of a simulation changes.",
          choices=("", "native-jit", "native-c", "native-tiered"), run_default=""),
+    _opt("progress", "choice", "auto",
+         "What a run shows while it works (`sbmlsim.progress.resolve`, overridden by the SBMLSIM_PROGRESS "
+         "environment variable): auto (bars on a console, a line per activity without one) | bar | log | none. "
+         "The events are recorded as progress.jsonl in the run directory whatever is chosen.",
+         choices=("auto", "bar", "log", "none"), run_default="auto"),
     _opt("tf_kinase_input", "choice", "drive",
          "How a TF that is itself a kinase enters its targets' TF input: drive (default since v0.7.0: "
          "its dimensionless drive K, without c_k) | activity (former: its kinase activity c_k*K on a 1-min time "

@@ -154,7 +154,7 @@ def indices(kind: str, result, *, observables=None, conf_level: float = 0.95, nu
 
 
 def run_design(sbml, built, *, end: float, start: float = 0.0, steps: int = 96, keep=None, workers: int | None = None,
-               backend: str | None = None, progress: bool = False, **integrator):
+               backend: str | None = None, progress: str | bool | None = None, **integrator):
     """Evaluate a design and return its ``ScanResult``.
 
     The engine's own threads evaluate the points (`Simulator.run`). Nothing here opens a process pool: a pool of
@@ -169,7 +169,8 @@ def run_design(sbml, built, *, end: float, start: float = 0.0, steps: int = 96, 
         keep (Sequence[str] | None): Variables to keep; None keeps the model's selections.
         workers (int | None): Engine threads; None lets the engine choose.
         backend (str | None): ``native-jit`` | ``native-c`` | ``native-tiered``; None for the engine's default.
-        progress (bool): Show the engine's progress.
+        progress (str | bool | None): What the engine shows while it evaluates the points, see
+            `phoskintime.config.progress.shown`; None follows the run's setting (SBMLSIM_PROGRESS).
         **integrator: Integrator settings, e.g. ``relative_tolerance``.
 
     Returns:
@@ -178,10 +179,12 @@ def run_design(sbml, built, *, end: float, start: float = 0.0, steps: int = 96, 
     from sbmlsim.simulation import Scan, Simulation
     from sbmlsim.simulator import Simulator
 
+    from phoskintime.config.progress import shown
+
     sim = Simulator(n_workers=workers, **({"backend": backend} if backend else {}), **integrator)
     model = sim.load(str(sbml))
     scan = Scan(Simulation(start=float(start), end=float(end), steps=int(steps)), [built])
-    return sim.run(model, scan, keep=list(keep) if keep else None, progress=bool(progress))
+    return sim.run(model, scan, keep=list(keep) if keep else None, progress=shown(progress))
 
 
 def charts(result, observable: str, *, index: str = "mu_star", title: str | None = None) -> dict:

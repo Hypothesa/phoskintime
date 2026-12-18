@@ -750,6 +750,17 @@ def main():
     args = initialize_run_contract(args)
     _import_runtime_dependencies()
 
+    # The monitoring of the run: one sbmlsim reporter for every activity below this point (the fit's own repeats
+    # included) and the events as progress.jsonl in the run directory, which something outside the process can
+    # follow while it works. Entered here, once the run directory exists, rather than wrapped around the body,
+    # which is one long sequence; its exit is registered with atexit like _close_log_handlers, and later than it,
+    # so it runs first and the logging streams are unwrapped before the handlers close.
+    from phoskintime.config.progress import monitoring as _monitoring
+
+    _monitor = _monitoring(args.output_dir, value=getattr(args, "progress", None))
+    _monitor.__enter__()
+    atexit.register(_monitor.__exit__, None, None, None)
+
     # logger.info Arguments
     logger.info("============================================================")
     logger.info("PhosKinTime Global Model")
