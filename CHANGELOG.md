@@ -27,6 +27,15 @@ Explorer and in every analysis, and their recorded numbers are untouched.
   `show_progress=False`.
 - `progressbar2[fast]` bars where sbmlsim is not the one working: the GeneID mapping of `processing/cleanup.py` and
   the Morris samples. `progressbar.streams.wrap_stderr` plus `wrap_logging` keep a logged line above a live bar.
+- The standards archive's global sensitivity is **netCDF** (`sensitivity/global_<method>.nc`) instead of a long
+  CSV. The data is a dense `observable x index x parameter x time` tensor, and the CSV repeated four label
+  columns for all 22 million values: 982,610,180 B became 124,648,112 B while carrying *more* (29,406,720 values
+  including `mu_star_conf`, which the CSV dropped). The archive went from 228.6 to 121.5 MiB and the export from
+  24.4 to 18.5 minutes, the time coming mostly from deleting a 22-million-dict flattening loop rather than from
+  the format. Compressed with gzip rather than sbmlsim's default zstd, both its own options: zstd is HDF5 filter
+  32015 and a reader without `hdf5plugin` cannot open it, while deflate is built into HDF5 — measured, not
+  assumed. `exchange.experiments.global_sensitivity` now returns the `SensitivityResult` and the design;
+  `sensitivity_frame` builds the long table for anyone who wants one.
 - **SED-ML in the standards archive** (`exchange/sedml.py`, new; KNOWN_ISSUES V37): `experiments.sedml`, a
   SED-ML L1V4 document built from the same `Simulation` objects the JSON experiments come from, registered in the
   OMEX manifest with the L1V4 format URI and validated on write and again from the extracted archive. A D5
