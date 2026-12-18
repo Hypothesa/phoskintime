@@ -25,22 +25,23 @@ STANDARD_SUBDIRS = ("tables", "plots", "logs", "reports", "artifacts")
 
 
 def ensure_result_dir(outdir: str | Path) -> dict[str, Path]:
-    """Create the result directory and its standard subfolders.
+    """Create the result directory and name its standard subfolders.
+
+    Only the root is created. Each standard subfolder is created by whatever puts a file in it
+    (`populate_standard_subdirs`, the log handlers of `phoskintime.config.logconf`, the profile plots), so a run
+    leaves no empty folder behind: a networkmodel run writes no HTML report and no pickle, and used to leave
+    ``reports/`` and ``artifacts/`` empty in every result directory.
 
     Args:
         outdir (str | Path): Result directory (``~`` expanded, resolved).
 
     Returns:
-        dict[str, Path]: ``root`` and one entry per name in ``STANDARD_SUBDIRS``.
+        dict[str, Path]: ``root`` and one entry per name in ``STANDARD_SUBDIRS``; the subfolder paths are names,
+        and need not exist yet.
     """
     root = Path(outdir).expanduser().resolve()
     root.mkdir(parents=True, exist_ok=True)
-    paths = {"root": root}
-    for name in STANDARD_SUBDIRS:
-        p = root / name
-        p.mkdir(parents=True, exist_ok=True)
-        paths[name] = p
-    return paths
+    return {"root": root, **{name: root / name for name in STANDARD_SUBDIRS}}
 
 
 def file_sha256(path: str | Path, chunk_size: int = 1024 * 1024) -> str | None:
@@ -456,6 +457,7 @@ def populate_standard_subdirs(outdir: str | Path, *, copy: bool = True) -> None:
         dest = dest_dir / p.name
         if dest.exists():
             continue
+        dest_dir.mkdir(parents=True, exist_ok=True)   # created here, so a folder exists only once it holds a file
         if copy:
             shutil.copy2(p, dest)
         else:

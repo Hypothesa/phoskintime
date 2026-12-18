@@ -22,5 +22,7 @@ or `--output-dir`). Use a new folder for every run. The main files:
 | `<run name>.pkt.zip` | The [run bundle](Documentation/bundle.md): the run's tables, provenance and checksums in the published format that [PhosKinTime-Vis](https://biovisforge.github.io/phoskintime-vis/) reads (`--no-bundle` skips it). |
 | `analysis/<name>/` | Outputs of post-run analyses (`phoskintime analyze`, the app). A finished run is not changed: `profiles`, `design`, `insights` and `temporal` write only here (default) or to an `--out` outside every run folder, each with a `record.json` (inputs, settings, code version, status; `phoskintime/common/posthoc.py`). |
 
-`phoskintime/common/results.py` writes `metadata.json`, `command.txt` and `console.log` and creates the standard folders
-(`tables/`, `plots/`, `logs/`, `reports/`, `artifacts/`).
+`phoskintime/common/results.py` writes `metadata.json`, `command.txt` and `console.log`, and names the standard
+folders (`tables/`, `plots/`, `logs/`, `reports/`, `artifacts/`). A folder is created by whatever puts a file in
+it, so a run leaves none of them empty: a networkmodel run writes no HTML report and no pickle, so `reports/` and
+`artifacts/` are simply absent from its result directory rather than present and empty.

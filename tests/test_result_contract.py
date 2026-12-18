@@ -25,8 +25,11 @@ def test_result_contract_helpers_write_provenance(tmp_path):
     write_resolved_config(outdir, {"alpha": 1, "nested": {"beta": True}})
     write_metadata(outdir, "unit.workflow", args={"outdir": outdir}, inputs=[input_file])
 
+    # The standard subfolders are named, not created: a folder appears when something puts a file in it, so a run
+    # leaves none of them empty (a networkmodel run writes no HTML report and no pickle).
     for name in STANDARD_SUBDIRS:
-        assert paths[name].is_dir()
+        assert paths[name] == outdir / name
+        assert not paths[name].exists(), f"{name} was created before anything was written to it"
     assert (outdir / "command.txt").read_text(encoding="utf-8").startswith("python -m kinopt.local")
     assert (outdir / "config_resolved.yaml").is_file()
 
