@@ -9,6 +9,7 @@ hide:
 <p align="center">
   <a href="https://github.com/bibymaths/phoskintime/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/bibymaths/phoskintime?sort=semver&include_prereleases&color=1f2a44"></a>
   <a href="https://github.com/bibymaths/phoskintime/actions/workflows/tests.yml"><img alt="Tests" src="https://github.com/bibymaths/phoskintime/actions/workflows/tests.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/bibymaths/phoskintime/actions/workflows/tests.yml"><img alt="Coverage" src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/bibymaths/phoskintime/main/docs/assets/badges/coverage.json"></a>
   <a href="https://bibymaths.github.io/phoskintime/"><img alt="Documentation" src="https://github.com/bibymaths/phoskintime/actions/workflows/deploy-docs.yml/badge.svg?branch=main"></a>
   <a href="https://doi.org/10.5281/zenodo.15334702"><img alt="DOI" src="https://zenodo.org/badge/DOI/10.5281/zenodo.15334702.svg"></a>
   <a href="https://github.com/bibymaths/phoskintime/blob/global/LICENSE"><img alt="License: BSD-3-Clause" src="https://img.shields.io/badge/license-BSD--3--Clause-c4692f"></a>

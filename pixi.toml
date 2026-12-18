@@ -134,6 +134,9 @@ test-notebooks = "pytest --nbmake --nbmake-timeout=900 notebooks/*.ipynb"  # per
 # Run tests with coverage reporting.
 test-cov = "pytest --cov=. --cov-report=term-missing --cov-report=xml"
 
+# Measure coverage and write the README/docs badge (docs/assets/badges/coverage.json; tools/build_coverage_badge.py).
+coverage-badge = "pytest --cov=. --cov-report=term --cov-report=json:coverage.json && python tools/build_coverage_badge.py coverage.json"
+
 # Smoke-test core package imports.
 check-import = "python -c \"import phoskintime.networkmodel, phoskintime.networkpruning, phoskintime.common, phoskintime.config, phoskintime.processing; print('project imports ok')\""
 
