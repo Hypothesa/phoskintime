@@ -388,6 +388,11 @@ def _annotations(plan, uniprot: dict[str, str]) -> dict[str, list]:
     return ann
 
 
+#: whether ``validate_sbml`` runs libsbml's unit-consistency category. Off: it costs 650.9 s against 1.08 s for
+#: every other category together, and reports nothing, on a 206-gene model (``validate_sbml``, KNOWN_ISSUES V47).
+UNITS_CONSISTENCY = False
+
+
 def default_creators() -> list:
     """The authors of PhosKinTime's CITATION.cff as pymetadata ``Creator``s (name and ORCID; no email or affiliation
     is recorded there, so none is written). Empty when the file is not available (an installed package)."""
@@ -473,20 +478,43 @@ def write_sbml(plan, sys_obj, path: str | Path, **kwargs) -> dict[str, Any]:
     return validate_sbml(path) | {"path": str(path)}
 
 
-def validate_sbml(path: str | Path) -> dict[str, Any]:
-    """libsbml consistency checks with every category on (units included).
+def validate_sbml(path: str | Path, *, units: bool = UNITS_CONSISTENCY) -> dict[str, Any]:
+    """libsbml consistency checks: every category, with the unit check off by default.
+
+    The unit check is the whole cost of writing a model of this size and it finds nothing. Measured on the
+    6.5 MB SBML of a 206-gene distributive run (448 states, 932 reactions):
+
+    | what | time | messages |
+    |---|---|---|
+    | the other six categories together | 1.08 s | 0 |
+    | ``LIBSBML_CAT_UNITS_CONSISTENCY`` alone | 650.9 s | 0 |
+
+    Eleven minutes to confirm nothing, on every write. It is paid more than once per run: the PEtab export writes
+    the model at θ_start for the fit and again at θ̂, ``verify_rhs`` writes a throwaway copy to check the
+    right-hand side in roadrunner, and ``phoskintime.networkmodel.simulate_sbml`` writes one whenever a System is
+    built -- which is what made the first call of a sensitivity jacobian take minutes. Same measurement as
+    ``KNOWN_ISSUES`` V47, which records it for the Explorer's scenario download.
+
+    Turning it off does not make the model less correct: it stops *checking* one class of error that this
+    writer has never produced. Pass ``units=True`` where that check is worth eleven minutes, e.g. when the
+    writer itself changes.
+
+    Args:
+        path (str | Path): The SBML file.
+        units (bool): Run ``LIBSBML_CAT_UNITS_CONSISTENCY`` as well (``UNITS_CONSISTENCY``).
 
     Returns:
-        dict: ``{"errors", "warnings", "messages": [(severity, id, message)]}``.
+        dict: ``{"errors", "warnings", "messages": [(severity, id, message)], "units_checked"}``.
     """
     import libsbml
 
     doc = libsbml.readSBMLFromFile(str(path))
     for cat in (libsbml.LIBSBML_CAT_GENERAL_CONSISTENCY, libsbml.LIBSBML_CAT_IDENTIFIER_CONSISTENCY,
-                libsbml.LIBSBML_CAT_UNITS_CONSISTENCY, libsbml.LIBSBML_CAT_MATHML_CONSISTENCY,
+                libsbml.LIBSBML_CAT_MATHML_CONSISTENCY,
                 libsbml.LIBSBML_CAT_SBO_CONSISTENCY, libsbml.LIBSBML_CAT_OVERDETERMINED_MODEL,
                 libsbml.LIBSBML_CAT_MODELING_PRACTICE):
         doc.setConsistencyChecks(cat, True)
+    doc.setConsistencyChecks(libsbml.LIBSBML_CAT_UNITS_CONSISTENCY, bool(units))
     doc.checkConsistency()
     msgs, errors, warnings = [], 0, 0
     for i in range(doc.getNumErrors()):
@@ -497,4 +525,4 @@ def validate_sbml(path: str | Path) -> dict[str, Any]:
         elif sev == libsbml.LIBSBML_SEV_WARNING:
             warnings += 1
         msgs.append((e.getSeverityAsString(), e.getErrorId(), e.getMessage().strip()))
-    return {"errors": errors, "warnings": warnings, "messages": msgs}
+    return {"errors": errors, "warnings": warnings, "messages": msgs, "units_checked": bool(units)}

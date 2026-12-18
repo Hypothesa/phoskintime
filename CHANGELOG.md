@@ -98,6 +98,16 @@ Explorer and in every analysis, and their recorded numbers are untouched.
 
 ### Changed
 
+- **Writing the model no longer spends eleven minutes checking units.** `exchange/sbml_model.validate_sbml` ran
+  libSBML's `LIBSBML_CAT_UNITS_CONSISTENCY` on every write. On a 206-gene distributive model that category alone
+  takes **650.9 s and reports nothing**, while the other six together take **1.08 s and report nothing**; the whole
+  call now takes 3.03 s with `units=False` (`UNITS_CONSISTENCY`, still reachable with `units=True`). It was paid
+  more than once per run — the PEtab export writes the model at θ_start for the fit and again at θ̂, `verify_rhs`
+  writes a throwaway copy to check the right-hand side in roadrunner, and every `simulate_sbml` System writes one,
+  which is what made the first call of a sensitivity jacobian take minutes. Nothing about the model changes; one
+  class of check the writer has never failed is no longer run by default. The Explorer's own scenario download
+  runs the same check on another path and is unchanged (`KNOWN_ISSUES` V47).
+
 - **sbmlsim 0.63.0 → 0.81.0 and sbmlsim-core 0.58.0 → 0.93.0**, with sbmlutils 0.24.0, pymetadata 0.10.0,
   python-libsbml 5.22.0, petab 0.11.0 and sbmlode 0.3.4. The two fit together again, so KNOWN_ISSUES V34 is resolved
   upstream. A model is now compiled in the process by a JIT (`native-jit`, with `native-c` and `native-tiered`
