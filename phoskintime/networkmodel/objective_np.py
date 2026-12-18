@@ -24,7 +24,7 @@ LOG2PI = math.log(2.0 * math.pi)
 def _fold(value, base):
     from phoskintime.networkmodel.baselines import model_fold_change
 
-    return model_fold_change(value, base, xp=np)
+    return model_fold_change(value, base)
 
 
 def _observable(Y, off, count, n_sites_p, t, b, *, layer, site, layout, normalise):
@@ -214,19 +214,19 @@ class Objective:
         if self.prior is not None:
             rates = np.asarray(self.P.to_physical_np(theta[: self.n_model]), float)
             if self.prior.mode == "penalty":
-                r = np.asarray(self.prior.residuals(rates, xp=np), float)
+                r = np.asarray(self.prior.residuals(rates), float)
                 ss = float(np.sum(r * r))
                 if self.prior.n_hyper:  # pooling fixed_tau: the pooled term at the fitted exp(mu) (tail of θ)
                     hyper = np.asarray(self.P.to_physical_np(theta[self.n_model:self.n_model + self.prior.n_hyper]),
                                        float)
-                    ss += float(self.prior._pooled(rates, hyper, xp=np))
+                    ss += float(self.prior._pooled(rates, hyper))
                 n = self.prior.n
                 prior_term = self.prior.strength * (ss / n if self.prior.aggregation == "mean" else ss)
             else:
-                prior_term = float(self.prior.neg_log_density(rates, xp=np, strength=self.prior.strength))
+                prior_term = float(self.prior.neg_log_density(rates, strength=self.prior.strength))
             br["prior"] = prior_term
         if sig is not None and not self.prior_off:
-            noise_term = float(self.p.noise.neg_log_prior(sig, xp=np))
+            noise_term = float(self.p.noise.neg_log_prior(sig))
             br["noise_prior"] = noise_term
             prior_term += noise_term
             br["prior"] = prior_term

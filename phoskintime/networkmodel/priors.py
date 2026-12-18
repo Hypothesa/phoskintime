@@ -670,20 +670,18 @@ class Prior:
             out.setdefault(key, []).append(k)
         return out
 
-    def residuals(self, theta_physical, xp=None):
+    def residuals(self, theta_physical):
         """Standardized residuals r (one per non-flat parameter, plus one per hierarchical group).
 
         Members of fixed_tau pools are left out (their term is ``_pooled``).
 
         Args:
             theta_physical (array-like): Physical parameter values in row order.
-            xp (module | None): Array namespace; None uses ``numpy``.
 
         Returns:
             Array: The residuals (empty when every family is flat).
         """
-        xp = np if xp is None else xp
-        th = xp.asarray(theta_physical)
+        th = np.asarray(theta_physical)
         parts = []
         for (fam, scale, _grp), ks in self._groups().items():
             if fam == "flat":
@@ -697,26 +695,25 @@ class Prior:
             elif fam == "normal" and scale == "linear":
                 d = x - c
             elif fam == "hierarchical_lognormal":
-                lx = xp.log(x)
-                m = xp.mean(lx)
+                lx = np.log(x)
+                m = np.mean(lx)
                 d = lx - m
                 hw = float(self.rows[ks[0]]["hyper_width"])
-                parts.append(xp.reshape((m - float(np.mean(np.log(c)))) / hw, (1,)))
+                parts.append(np.reshape((m - float(np.mean(np.log(c)))) / hw, (1,)))
             else:  # lognormal, or normal on the log scale
-                d = xp.log(x) - np.log(c)
+                d = np.log(x) - np.log(c)
             parts.append(d if np.all(w == 1.0) else d / w)
         if not parts:
-            return xp.zeros((0,), dtype=th.dtype)
-        return parts[0] if len(parts) == 1 else xp.concatenate(parts)
+            return np.zeros((0,), dtype=th.dtype)
+        return parts[0] if len(parts) == 1 else np.concatenate(parts)
 
-    def neg_log_density(self, theta_physical, xp=None, strength=1.0):
+    def neg_log_density(self, theta_physical, strength=1.0):
         """−Σ log p(θ_i) with normalized family densities whose widths are w/sqrt(strength) (strength = precision
         multiplier, i.e. pseudo-observations); flat: 0; lognormal and hierarchical_lognormal are the normal density on
         ln θ (no 1/θ Jacobian, V28): the minimiser is the MAP in log coordinates.
 
         Args:
             theta_physical (array-like): Physical parameter values in row order.
-            xp (module | None): Array namespace; None uses ``numpy``.
             strength (float): Precision multiplier.
 
         Returns:
@@ -725,12 +722,11 @@ class Prior:
         Raises:
             NotImplementedError: If the prior has fixed_tau hyperparameters.
         """
-        xp = np if xp is None else xp
         if self.n_hyper:
             raise NotImplementedError("mode 'likelihood' with fixed_tau pooling is not implemented")
-        th = xp.asarray(theta_physical)
-        r = self.residuals(th, xp=xp)
-        total = 0.5 * float(strength) * xp.sum(r * r)
+        th = np.asarray(theta_physical)
+        r = self.residuals(th)
+        total = 0.5 * float(strength) * np.sum(r * r)
         const = 0.0
         ls = 0.5 * math.log(float(strength))
         for (fam, scale, _grp), ks in self._groups().items():
@@ -744,18 +740,16 @@ class Prior:
                 const += math.log(self.rows[ks[0]]["hyper_width"]) - ls + 0.5 * math.log(2.0 * math.pi)
         return total + const
 
-    def _pooled(self, theta_physical, hyper_physical, xp=None):
+    def _pooled(self, theta_physical, hyper_physical):
         """pooling fixed_tau, in penalty units (2 × −log density, constants dropped), summed over the pools:
-        Σ_k ((ln θ_k − mu)/tau)² + ((mu − mu0)/s_mu)²,  mu = ln(hyper), tau fixed (convex: no collapse).
-        ``xp``: array namespace (None: numpy)."""
-        jnp = np if xp is None else xp
+        Σ_k ((ln θ_k − mu)/tau)² + ((mu − mu0)/s_mu)²,  mu = ln(hyper), tau fixed (convex: no collapse)."""
         pools = _pool_members(self.rows, "fixed_tau")
-        th, hyper = jnp.asarray(theta_physical), jnp.asarray(hyper_physical)
+        th, hyper = np.asarray(theta_physical), np.asarray(hyper_physical)
         total = 0.0
         for j, h in enumerate(self.hyper_rows):
             ks = pools[h.get("pool") or h["group"][: -len("_hyper")]]
-            mu, tau = jnp.log(hyper[j]), float(h["hyper_width"])
-            total = total + (jnp.sum(((jnp.log(th[np.asarray(ks)]) - mu) / tau) ** 2)
+            mu, tau = np.log(hyper[j]), float(h["hyper_width"])
+            total = total + (np.sum(((np.log(th[np.asarray(ks)]) - mu) / tau) ** 2)
                              + ((mu - h["center"]) / h["width"]) ** 2)
         return total
 
@@ -786,7 +780,7 @@ class Prior:
                 if self.aggregation == "mean":
                     return self.strength * (float(np.sum(r * r)) / max(self.n_free, 1))
                 return self.strength * float(np.sum(r * r))
-            total = float(np.sum(r * r)) + float(self._pooled(theta_physical, hyper_physical, xp=np))
+            total = float(np.sum(r * r)) + float(self._pooled(theta_physical, hyper_physical))
             return self.strength * (total / max(self.n_free, 1) if self.aggregation == "mean" else total)
         return self.neg_log_density(theta_physical, strength=self.strength)
 

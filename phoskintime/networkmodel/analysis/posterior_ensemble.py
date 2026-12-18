@@ -199,7 +199,7 @@ def fold(value, base):
     """The model fold change of the fit (``baselines.model_fold_change``)."""
     from phoskintime.networkmodel.baselines import model_fold_change
 
-    return model_fold_change(np.asarray(value, dtype=float), np.asarray(base, dtype=float), xp=np)
+    return model_fold_change(np.asarray(value, dtype=float), np.asarray(base, dtype=float))
 
 
 def pca_basis(states, components: int = PCA_COMPONENTS):

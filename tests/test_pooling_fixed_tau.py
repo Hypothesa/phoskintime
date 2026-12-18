@@ -158,7 +158,7 @@ def test_fixed_tau_conditional_mu_minimises_the_pooled_term():
     rng = np.random.default_rng(0)
     th = np.exp(rng.normal(-2.0, 1.0, len(pr.rows)))
     mu_hat = pr.conditional_mu(th)
-    f = lambda m: float(pr._pooled(th, np.asarray([m]), xp=np))  # noqa: E731
+    f = lambda m: float(pr._pooled(th, np.asarray([m])))  # noqa: E731
     lo, hi = pr.hyper_rows[0]["lower"], pr.hyper_rows[0]["upper"]
     grid = np.exp(np.linspace(np.log(lo), np.log(hi), 2001))
     assert f(mu_hat[0]) <= min(f(g) for g in grid) + 1e-12

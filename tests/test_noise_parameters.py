@@ -38,7 +38,7 @@ def test_noise_model_prior_is_lk2s_normal_on_ln_sigma():
     assert nm.index == [7, 8]
     sig = np.array([0.15, 0.05])
     want = -sum(norm.logpdf(math.log(s), math.log(d), 1.5) for s, d in zip(sig, (0.1, 0.2)))
-    assert float(nm.neg_log_prior(sig, xp=np)) == pytest.approx(want, rel=1e-14)
+    assert float(nm.neg_log_prior(sig)) == pytest.approx(want, rel=1e-14)
     lo, hi = nm.bounds_physical()
     np.testing.assert_allclose(lo, [0.1 * math.exp(-5 * 1.5), 0.2 * math.exp(-5 * 1.5)], rtol=1e-15)
     np.testing.assert_allclose(hi, [0.1 * math.exp(5 * 1.5), 0.2 * math.exp(5 * 1.5)], rtol=1e-15)
@@ -106,7 +106,7 @@ def test_log_model_problem_has_sigma_on_the_tail_and_lk2_prior_in_the_prior_term
     br = terms["breakdown"]
     sig = np.asarray([br[f"sigma_{m}"] for m in mods])
     np.testing.assert_allclose(sig, nz.start_physical(), rtol=1e-12)
-    assert br["noise_prior"] == pytest.approx(float(nz.neg_log_prior(sig, xp=np)), rel=1e-12)
+    assert br["noise_prior"] == pytest.approx(float(nz.neg_log_prior(sig)), rel=1e-12)
     assert prob.value(prob.theta_start, prior_off=True) == pytest.approx(terms["data_term"], rel=1e-12)
     spec = pm.read_spec(run)
     assert spec["noise"]["treatment"] == "estimated" and spec["noise"]["parameters"] == nz.names

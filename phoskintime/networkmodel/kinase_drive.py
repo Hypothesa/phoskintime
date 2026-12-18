@@ -122,7 +122,7 @@ class KinaseDrive:
             raise ValueError("Kinase drive knots must be a strictly increasing grid with at least two points.")
         self.slopes = pchip_slopes(self.grid, self.Kmat)
 
-    def evaluate(self, t, xp=np, grid=None, Kmat=None, slopes=None):
+    def evaluate(self, t, grid=None, Kmat=None, slopes=None):
         """Return K(t) for a scalar t (vector over kinases).
 
         Before the first knot the first value is held;
@@ -130,7 +130,6 @@ class KinaseDrive:
 
         Args:
             t (float): Time.
-            xp (module): Array namespace (``numpy``).
             grid (array | None): Knots to use instead of ``self.grid``.
             Kmat (array | None): Values to use instead of ``self.Kmat``.
             slopes (array | None): Slopes to use instead of ``self.slopes``.
@@ -142,10 +141,10 @@ class KinaseDrive:
         K = self.Kmat if Kmat is None else Kmat
         d = self.slopes if slopes is None else slopes
         n = g.shape[0]
-        i = xp.clip(xp.searchsorted(g, t, side="right") - 1, 0, n - 2)
+        i = np.clip(np.searchsorted(g, t, side="right") - 1, 0, n - 2)
         x0, x1 = g[i], g[i + 1]
         h = x1 - x0
-        s = xp.clip((t - x0) / h, 0.0, 1.0)  # hold the end values outside the knot range
+        s = np.clip((t - x0) / h, 0.0, 1.0)  # hold the end values outside the knot range
         h00 = (1.0 + 2.0 * s) * (1.0 - s) ** 2
         h10 = s * (1.0 - s) ** 2
         h01 = s * s * (3.0 - 2.0 * s)
@@ -154,8 +153,8 @@ class KinaseDrive:
         if self.extrapolation == "hold":
             return inside
         last = K[:, n - 1]
-        decay = 1.0 + (last - 1.0) * xp.exp(-xp.maximum(t - g[n - 1], 0.0) / self.tau)
-        return xp.where(t > g[n - 1], decay, inside)
+        decay = 1.0 + (last - 1.0) * np.exp(-np.maximum(t - g[n - 1], 0.0) / self.tau)
+        return np.where(t > g[n - 1], decay, inside)
 
     def evaluate_many(self, times):
         """Return K at many times (NumPy).

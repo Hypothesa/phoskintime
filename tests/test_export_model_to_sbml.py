@@ -211,5 +211,5 @@ def test_sbml_pchip_drive_matches_the_drive(policy):
         got = np.array([eval(code, {"__builtins__": {}}, {"time": float(tt), "piecewise": piecewise,
                                                           "lt": lambda a, b: a < b, "leq": lambda a, b: a <= b,
                                                           "exp": np.exp}) for tt in t])
-        ref = np.array([float(drv.evaluate(float(tt), xp=np, grid=grid, Kmat=K, slopes=drv.slopes)[k]) for tt in t])
+        ref = np.array([float(drv.evaluate(float(tt), grid=grid, Kmat=K, slopes=drv.slopes)[k]) for tt in t])
         assert np.max(np.abs(got - ref)) <= 1e-12 * max(1.0, np.max(np.abs(ref)))

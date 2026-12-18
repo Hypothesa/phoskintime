@@ -43,20 +43,19 @@ def baseline_index(times, layer: str, baseline_times=None):
     return _base_idx(np.asarray(times, dtype=float), float(bt[layer]))
 
 
-def model_fold_change(values, base, xp=np):
-    """Return the model fold change used by the loss and the exports (xp = numpy).
+def model_fold_change(values, base):
+    """Return the model fold change used by the loss and the exports.
 
     Numerator and denominator are both floored at ``FC_FLOOR``: ``max(values, FC_FLOOR) / max(base, FC_FLOOR)``.
 
     Args:
         values (array): Model values.
         base (array): Model values at the baseline time (broadcast against ``values``).
-        xp (module): Array namespace (``numpy``).
 
     Returns:
         array: The fold changes.
     """
-    return xp.maximum(values, FC_FLOOR) / xp.maximum(base, FC_FLOOR)
+    return np.maximum(values, FC_FLOOR) / np.maximum(base, FC_FLOOR)
 
 
 def baseline_times_for(reference: str, time_points: dict, recorded: dict | None = None) -> dict:

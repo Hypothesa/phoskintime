@@ -108,20 +108,17 @@ class NoiseModel:
         return ([float(self.delta[m]) * math.exp(-k) for m in self.modalities],
                 [float(self.delta[m]) * math.exp(k) for m in self.modalities])
 
-    def neg_log_prior(self, sigma, xp=None):
+    def neg_log_prior(self, sigma):
         """−Σ_m log N(ln σ_m; ln δ_m, sd²) (normalized, the density on ln σ_m as LK-2 samples it).
 
         Args:
             sigma (array-like): σ_m of the estimated modalities, in order.
-            xp (module | None): Array namespace; None uses ``numpy``.
 
         Returns:
             Array: The scalar term.
         """
-        if xp is None:
-            xp = np
-        r = (xp.log(xp.asarray(sigma)) - xp.asarray(self.centre())) / self.prior_sd
-        return 0.5 * xp.sum(r * r) + self.n * (math.log(self.prior_sd) + 0.5 * math.log(2.0 * math.pi))
+        r = (np.log(np.asarray(sigma)) - np.asarray(self.centre())) / self.prior_sd
+        return 0.5 * np.sum(r * r) + self.n * (math.log(self.prior_sd) + 0.5 * math.log(2.0 * math.pi))
 
     def record(self) -> dict:
         """The treatment as recorded in model_spec/spec.json and metadata."""
