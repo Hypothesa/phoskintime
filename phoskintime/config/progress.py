@@ -13,8 +13,11 @@ What the library gives, and what is used here:
   ``sbmlsim.progress.activity(kind, label, total=, workers=)`` is how a long operation of ours joins them.
 - ``sbmlsim.events.recording(path)`` appends the events of the process to a file, which is how the
   ``EventReporter``'s ``progress.jsonl`` is written where the run keeps its results.
-- ``progressbar.streams.wrap_logging()`` retargets the stream handlers of the logging module so a line logged
-  while a bar is live is printed above it instead of through it; ``unwrap_logging()`` undoes it. The bars'
+- ``progressbar.streams.wrap_stderr()`` then ``wrap_logging()`` make a line logged while a bar is live print
+  above it instead of through it. Both are needed and in that order: ``wrap_logging`` only retargets a handler
+  onto a stream that is **already** wrapped, so on its own it does nothing -- measured, with the handler left a
+  plain ``TextIOWrapper``; after ``wrap_stderr`` the same handler becomes a ``WrappingIO``. Our console handler
+  is ``logging.StreamHandler()`` (``logconf.py``), which writes to ``sys.stderr``, hence stderr. The bars'
   ``redirect_stdout`` does not cover logging, because a ``StreamHandler`` holds its own stream.
 
 Attributes:
@@ -97,6 +100,7 @@ def monitoring(run_dir=None, *, value: str | bool | None = None, console=None):
     import progressbar
 
     target = resolve(setting(value), console)
+    progressbar.streams.wrap_stderr()      # must come first: wrap_logging only retargets onto a wrapped stream
     progressbar.streams.wrap_logging()
     try:
         with reporter(target):
@@ -109,3 +113,4 @@ def monitoring(run_dir=None, *, value: str | bool | None = None, console=None):
                     yield target
     finally:
         progressbar.streams.unwrap_logging()
+        progressbar.streams.unwrap_stderr()
