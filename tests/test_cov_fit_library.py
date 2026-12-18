@@ -385,13 +385,6 @@ def test_file_logs_are_redirected_and_workers_log_per_process(tmp_path, monkeypa
                 logging.getLogger(n).removeHandler(h)
 
 
-def test_tqdm_output_goes_to_the_logger(caplog):
-    out = logconf.TqdmToLogger(logging.getLogger("cov_fit_tqdm"), logging.WARNING)
-    with caplog.at_level(logging.WARNING, logger="cov_fit_tqdm"):
-        out.write("\r 50% ")
-        out.write("   ")
-        out.flush()
-    assert [r.getMessage() for r in caplog.records] == ["50%"]
 
 
 def _config_with(tmp_path, old, new):

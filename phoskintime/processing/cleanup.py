@@ -20,7 +20,7 @@ import shutil
 import pandas as pd
 import numpy as np
 import mygene, os, concurrent.futures
-from tqdm import tqdm
+import progressbar
 from pathlib import Path
 from phoskintime.config.logconf import setup_logger
 
@@ -283,10 +283,16 @@ def update_gene_symbols(filename):
         """
         return mapping.get(str(geneid), geneid)
 
-    # Use ThreadPoolExecutor with tqdm to parallelize mapping.
+    # The mapping is a dictionary lookup per row: the bar is over a known number of rows, so progressbar2 wraps
+    # the iterator of the pool directly (`max_value` is the row count). `redirect_stdout` keeps anything printed
+    # while the bar is live above it instead of through it.
     with concurrent.futures.ThreadPoolExecutor() as executor:
-        results = list(tqdm(executor.map(map_geneid, df["GeneID"]), total=len(df["GeneID"]),
-                            desc=f"Processing {filename}"))
+        with progressbar.ProgressBar(max_value=len(df["GeneID"]), prefix=f"{Path(filename).name} ",
+                                     redirect_stdout=True) as bar:
+            results = []
+            for value in executor.map(map_geneid, df["GeneID"]):
+                results.append(value)
+                bar.increment()
 
     df["GeneID"] = results
     df.to_csv(filename, index=False)

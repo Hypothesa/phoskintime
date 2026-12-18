@@ -1,7 +1,7 @@
 """Logging setup shared by PhosKinTime: colored console output with an elapsed-time clock and lazily created log files.
 
 Main entry points: ``setup_logger`` (configure a named logger), ``redirect_file_logs`` (move file logs into a run
-folder), ``ColoredFormatter`` and ``TqdmToLogger``.
+folder) and ``ColoredFormatter``.
 """
 import inspect
 import logging
@@ -99,39 +99,6 @@ def redirect_file_logs(new_dir, from_dirs):
             h.close()
             lg.addHandler(new)
     return new_dir
-
-
-class TqdmToLogger:
-    """File-like object that sends tqdm progress output to a logger (pass it as tqdm's ``file``).
-
-    Attributes:
-        logger (logging.Logger): Target logger.
-        level (int): Log level of the messages.
-    """
-
-    def __init__(self, logger, level=logging.INFO):
-        """Store the target logger and level.
-
-        Args:
-            logger (logging.Logger): Target logger.
-            level (int): Log level of the messages.
-        """
-        self.logger = logger
-        self.level = level
-
-    def write(self, message):
-        """Log the stripped message (empty messages are dropped).
-
-        Args:
-            message (str): Text written by tqdm.
-        """
-        message = message.strip()
-        if message:
-            self.logger.log(self.level, message)
-
-    def flush(self):
-        """Do nothing (required by the file interface)."""
-        pass
 
 
 class ColoredFormatter(logging.Formatter):

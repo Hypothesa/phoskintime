@@ -35,7 +35,7 @@ dependencies = [
     "salib>=1.6,<2",
     "networkx>=3.7,<4",
     "mygene>=3.2,<4",
-    "tqdm>=4.70,<5",
+    "progressbar2[fast]>=4.7,<5",
     "typer>=0.29,<1",
     "tomli>=2.5,<3",
     # SBML ecosystem (model creation, validation, metadata, simulation, fitting, identifiability, archives)

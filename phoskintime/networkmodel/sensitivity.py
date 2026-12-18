@@ -33,7 +33,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 from SALib.sample import morris
 from SALib.analyze.morris import analyze
-from tqdm import tqdm
+import progressbar
 
 from phoskintime.networkmodel.config import (
     SENSITIVITY_TRAJECTORIES,
@@ -502,7 +502,9 @@ def run_sensitivity_analysis(sys, idx, fitted_params, output_dir, metric="l2_nor
             for task in tasks
         }
 
-        for fut in tqdm(as_completed(futures), total=len(futures), desc="Sensitivity simulations"):
+        bar = progressbar.ProgressBar(max_value=len(futures), prefix="Sensitivity samples ",
+                                      redirect_stdout=True)
+        for fut in bar(as_completed(futures)):
             sample_id = futures[fut]
 
             try:
