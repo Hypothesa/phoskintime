@@ -121,7 +121,10 @@ OPTIONS: tuple[Option, ...] = (
          "Which exports a finished run writes after its bundle, comma separated: all (default: the COMBINE "
          "archive and the portable web app) | standards | webapp | none. The fitted SBML (model/model.xml) and "
          "the PEtab problems are written by the run itself whatever this says. An export that fails is reported "
-         "and never fails the run.",
+         "and never fails the run. The archive computes a global sensitivity of its own (owner decision, "
+         "2026-12-18: it is self-describing and pays for it), which is the slowest part of an export and is "
+         "independent of the run's own sensitivity_analysis; `phoskintime export standards --sensitivity none` "
+         "writes an archive without it.",
          run_default="none"),
     _opt("progress", "choice", "auto",
          "What a run shows while it works (`sbmlsim.progress.resolve`, overridden by the SBMLSIM_PROGRESS "
