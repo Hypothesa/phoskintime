@@ -4,7 +4,7 @@
 
 | open this | for |
 |---|---|
-| `timeseries_plots/fit_<protein>.png` | data and model per protein |
+| the Explorer (`pixi run app`) or phoskintime-vis | data and model per protein, for any protein, with the measured points and a hover |
 | `goodness_of_fit.png`, `residuals_table.csv` | how far off, point by point |
 | `model_trajectories.csv` | observed (`fc_obs`) and predicted (`fc_pred`) fold change at every measured time |
 | `parameter_status.csv` | **every parameter with the label that says what you may claim** |

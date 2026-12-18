@@ -101,62 +101,13 @@ def plot_steady_state_all(t, Y, sys, idx, output_dir):
         idx (Index): Network index.
         output_dir (str): Output folder.
     """
-    save_dir = os.path.join(output_dir, "steady_state_plots")
-    os.makedirs(save_dir, exist_ok=True)
-    logger.info(f"[Plot] Saving plots for {len(idx.proteins)} proteins to: {save_dir}/")
-
-    # Iterate over every protein to generate individual dynamics plots
-    for i, p_name in enumerate(idx.proteins):
-        st = idx.offset_y[i]
-
-        # Create figure
-        fig, axes = plt.subplots(1, 3, figsize=(20, 6))
-        ax_rna, ax_prot, ax_phos = axes
-
-        # 1. RNA Dynamics (State index: st)
-        ax_rna.plot(t, Y[:, st], color='#1f77b4', linewidth=2)
-        ax_rna.set_title(f"{p_name} RNA")
-        ax_rna.set_ylabel("Conc (a.u.)")
-
-        # 2. Protein & Phospho Dynamics
-        # st + 1 = Unphosphorylated protein
-        # st + 2 ... st + 2 + ns = Phosphorylated states (if any)
-        p_unphos = Y[:, st + 1]
-        ns = idx.n_sites[i]
-
-        if ns > 0:
-            # Sum all phospho states to get total phosphorylated protein
-            p_phos_states = Y[:, st + 2: st + 2 + ns]
-            total_phos = np.sum(p_phos_states, axis=1)
-            total_prot = p_unphos + total_phos
-
-            # Plot Total Phospho and individual site trajectories
-            ax_phos.plot(t, total_phos, color='#d62728', linewidth=2, label="Total Phospho")
-            for j in range(ns):
-                site_name = idx.sites[i][j]
-                ax_phos.plot(t, p_phos_states[:, j], linestyle="--", alpha=0.6, label=site_name)
-            ax_phos.legend(fontsize=6)
-        else:
-            total_prot = p_unphos
-            ax_phos.text(0.5, 0.5, "No Phospho Sites", ha='center', transform=ax_phos.transAxes, fontsize=10)
-
-        # 3. Total Protein Dynamics (Unphos + Sum(Phos))
-        ax_prot.plot(t, total_prot, color='#2ca02c', linewidth=2)
-        ax_prot.set_title(f"{p_name} Protein")
-
-        # Styling
-        for ax in axes:
-            ax.grid(True, alpha=0.3)
-            ax.set_xlabel("Time (min)")
-            if t[-1] > 100:  # Log scale for long times
-                ax.set_xscale("symlog", linthresh=10.0)
-
-        plt.suptitle(f"Dynamics: {p_name}", fontsize=16)
-        plt.tight_layout()
-        plt.savefig(os.path.join(save_dir, f"{p_name}_dynamics.png"), dpi=300)
-        plt.close(fig)
-        logger.info(f"[Plot] Steady-state plot for {p_name} saved to: {save_dir}/")
-
+    # The per-protein dynamics figures are not written any more. There was one per protein under
+    # steady_state_plots/ -- 206 of them on a TNBC run, beside the 206 that timeseries_plots/ already
+    # held under the same <GENE>_dynamics.png name -- and nothing read either set: not the run bundle
+    # (common/bundle/build.py takes only steady_state_protein_summary.csv from here), not the app, not
+    # the result-directory contract, which names no figure at all. The same curves are drawn by the
+    # Explorer and by phoskintime-vis, for any protein, with the observed points and a hover. The
+    # summaries below, which the bundle and the docs do read, are unchanged.
     # ============================================================
     # EXTRA STEADY-STATE SUMMARIES (uses sys)
     # ============================================================

@@ -607,7 +607,7 @@ def _import_runtime_dependencies() -> None:
     global Index, KinaseInput, System
     global init_raw_params, unpack_params, simulate_and_measure, normalize_fc_to_t0, _base_idx
     global calculate_bio_bounds, get_optimized_sets, plot_goodness_of_fit
-    global export_results, save_gene_timeseries_plots, export_S_rates, plot_s_rates_report
+    global export_results, export_S_rates, plot_s_rates_report
     global export_kinase_activities, export_residuals
     global simulate_until_steady, plot_steady_state_all, steady_state_tail_report, detect_data_mode
     global write_scalar_result_tables, frechet_distance, populate_standard_subdirs
@@ -629,7 +629,6 @@ def _import_runtime_dependencies() -> None:
         export_results,
         plot_goodness_of_fit,
         plot_s_rates_report,
-        save_gene_timeseries_plots,
     )
     from phoskintime.networkmodel.io import load_data
     from phoskintime.networkmodel.mode_outputs import write_scalar_result_tables
@@ -1299,23 +1298,11 @@ def main():
     plot_goodness_of_fit(df_prot, dfp, df_rna, dfr, df_pho, dfph, output_dir=args.output_dir)
     logger.info("[Done] Goodness of Fit plot saved.")
 
-    ts_dir = os.path.join(args.output_dir, "timeseries_plots")
-    for g in idx.proteins:
-        save_gene_timeseries_plots(
-            gene=g,
-            df_prot_obs=df_prot,
-            df_prot_pred=dfp,
-            df_rna_obs=df_rna,
-            df_rna_pred=dfr,
-            df_phos_obs=df_pho,
-            df_phos_pred=dfph,
-            output_dir=ts_dir,
-            prot_times=args.time_points_protein,
-            rna_times=args.time_points_rna,
-            filename_prefix="fit"
-        )
-
-    logger.info("[Done] Time series plots saved.")
+    # No per-gene time-course figures. There was one per protein under timeseries_plots/ -- 206 of them on a
+    # TNBC run -- and nothing read them: not the run bundle, not the app, not the result-directory contract,
+    # which names no figure. The Explorer and phoskintime-vis draw the same curves for any gene, with the
+    # observed points and a hover, from model_trajectories.csv and the run's observations. The goodness-of-fit
+    # figures, which the docs show and `plots/` carries, are written above.
 
     logger.info("[Simulate] Running post-optimization dynamics check...")
 

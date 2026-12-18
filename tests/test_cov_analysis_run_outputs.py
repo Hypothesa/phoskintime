@@ -126,29 +126,8 @@ def test_goodness_of_fit_plots(tmp_path, frames):
 
 
 @pytest.mark.parametrize("mode", ["per_psite", "mean"])
-def test_gene_time_series_plot(tmp_path, frames, mode):
-    from phoskintime.networkmodel.export import save_gene_timeseries_plots
-
-    obs, pred = frames
-    path = save_gene_timeseries_plots("A", obs[0], pred[0], obs[1], pred[1], obs[2], pred[2], str(tmp_path),
-                                      prot_times=obs[0]["time"].unique(), rna_times=obs[1]["time"].unique(),
-                                      phos_times=obs[2]["time"].unique(), phos_mode=mode, dpi=40)
-    assert path == str(tmp_path / "ts_A.png")
-    png(tmp_path / "ts_A.png")
 
 
-def test_gene_time_series_edge_cases(tmp_path, frames):
-    from phoskintime.networkmodel.export import save_gene_timeseries_plots
-
-    obs, pred = frames
-    args = (obs[0], pred[0], obs[1], pred[1], obs[2], pred[2], str(tmp_path))
-    assert save_gene_timeseries_plots("nobody", *args) is None
-    assert save_gene_timeseries_plots("A", None, None, None, None, None, None, str(tmp_path)) is None
-    assert save_gene_timeseries_plots("T2", *args, dpi=30).endswith("ts_T2.png")  # no phospho at all
-    with pytest.raises(ValueError, match="phos_mode"):
-        save_gene_timeseries_plots("A", *args, phos_mode="median")
-    with pytest.raises(ValueError, match="pred_fc"):
-        save_gene_timeseries_plots("A", obs[0], obs[0], obs[1], pred[1], obs[2], pred[2], str(tmp_path))
 
 
 def expected_S(sys_, idx):
@@ -261,8 +240,6 @@ def test_steady_state_simulation_and_reports(tmp_path, fitted):
     assert all(r["reached"] and r["rel_tail_change"] == 0 for r in flat)
 
     SSA.plot_steady_state_all(t, Y, sys_, idx, str(tmp_path))
-    for p in idx.proteins:
-        png(tmp_path / "steady_state_plots" / f"{p}_dynamics.png")
     d = tmp_path / "steady_state_summary"
     summary = pd.read_csv(d / "steady_state_protein_summary.csv").set_index("protein")
     assert summary.loc["A", "P_total_ss"] == pytest.approx(rep[0]["final_total_protein"])
