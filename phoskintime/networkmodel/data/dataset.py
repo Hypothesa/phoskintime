@@ -112,6 +112,9 @@ RULES: tuple[Rule, ...] = (
     Rule("weights_without_edge", "warning", "edges", "an α or β row that matches no edge of the network"),
     Rule("network_entity_without_data", "warning", "observations",
          "a kinase without protein data (constant drive), a network site without phospho data, a target without mRNA"),
+    Rule("kinase_value_missing", "error", "observations",
+         "a kinase with protein data has no value at a time of the protein grid: its drive would be 1.0 there "
+         "(model.network.KinaseInput), not a measured value"),
     Rule("data_without_network_role", "info", "observations", "an entity with data and no role in either network"),
     Rule("duplicate_edges_removed", "info", "edges", "exact duplicate network edges (removed by the reader)"),
     Rule("site_level_beta_not_used", "info", "weights",
@@ -549,6 +552,20 @@ def validate(ds: Dataset, *, alpha_tables: Mapping[str, Any] | None = None) -> V
           f"{len(missing_kin)} kinase(s) without protein data (constant drive), {len(missing_sites)} network "
           f"site(s) without phospho data, {len(missing_targets)} target(s) without mRNA",
           [*missing_kin[:4], *[f"{p}:{s}" for p, s in missing_sites[:3]], *missing_targets[:3]])
+    # a blank cell in a kinase's protein row: the drive knot there silently stays 1.0
+    grid = [float(t) for t in ds.spec.time_points.get("protein", ())]
+    if grid and kinases and not ds.protein.empty:
+        prot = ds.protein[ds.protein["protein"].isin(kinases)]
+        by = ["condition"] if "condition" in prot.columns else []
+        holes = []
+        for key, sub in (prot.groupby(by) if by else [((), prot)]):
+            for kin, rows in sub.groupby("protein"):
+                have = {float(t) for t in rows["time"]}
+                where = f"{key[0]}:" if by else ""
+                holes += [f"{where}{kin}@{t:g}" for t in grid if t not in have]
+        _fire(ds, "kinase_value_missing", len(holes),
+              f"{len(holes)} kinase value(s) missing on the protein grid; the drive is 1.0 at each (a measured "
+              "value, or input_strictness = 'legacy' to accept it)", holes[:10])
     roles = kinases | {p for p, _ in net_sites} | targets
     roles |= set(ds.tf_edges["tf"]) if not ds.tf_edges.empty else set()
     idle = sorted((prot_with_data | rna_with_data | {p for p, _ in sites_with_data}) - roles)

@@ -104,6 +104,7 @@ FIXTURES = {
         kinopt_alpha=_append(t["kinopt_alpha"], Gene="Z", Psite="S_9", Kinase="K1", Alpha=1.0)),
     "network_entity_without_data": lambda t: t.update(
         ms={k: [v[i] for i in range(len(v)) if i != 3] for k, v in t["ms"].items()}),  # K2 has no protein data
+    "kinase_value_missing": lambda t: t["ms"].update(x2=[3.0, 2.5, np.nan, 2.4, 3.0, 2.8, 2.6]),  # K1 at t2
     "data_without_network_role": lambda t: t.update(
         ms=_append(t["ms"], GeneID="Q", Psite="", x1=2.0, x2=3.0, x3=4.0)),
     "duplicate_edges_removed": lambda t: t.update(kin=_append(t["kin"], GeneID="A", Psite="S_1", Kinase="{K1}")),
@@ -230,6 +231,24 @@ def test_strict_raises_lenient_drops_legacy_counts(tmp_path):
     assert next(f for f in lenient.report.findings if f.rule == "site_format").dropped == 3
     assert lenient.report.to_dict()["dropped_rows"] == 3
     assert "SER620" not in set(lenient.phospho["psite"])
+
+
+def test_a_missing_kinase_value_stops_a_strict_run_and_is_reported_otherwise(tmp_path):
+    """A blank cell in a kinase's protein row became a drive of 1.0 with only a log line; it is now an error."""
+    from phoskintime.networkmodel.data.dataset import load_dataset
+    from phoskintime.networkmodel.data.io import InputError
+
+    paths = _fixture(tmp_path, "kinase_value_missing")
+    legacy = load_dataset(_spec(paths))
+    finding = next(f for f in legacy.report.findings if f.rule == "kinase_value_missing")
+    assert finding.level == "error" and finding.count == 1 and finding.examples == ["K1@2.5"]
+    with pytest.raises(InputError, match="kinase_value_missing"):
+        load_dataset(_spec(paths, strictness="strict"))
+    lenient = load_dataset(_spec(paths, strictness="lenient"))  # nothing to drop: a missing value is not a row
+    assert next(f for f in lenient.report.findings if f.rule == "kinase_value_missing").dropped == 0
+    # a kinase without any protein data stays the warning it was, not this error
+    none = load_dataset(_spec(_fixture(tmp_path / "n", "network_entity_without_data")))
+    assert "kinase_value_missing" not in none.report.counts()
 
 
 def test_strict_passes_on_a_clean_set_and_an_unknown_mode_is_refused(tmp_path):
