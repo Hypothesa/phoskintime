@@ -41,9 +41,21 @@ A network-model run writes into its own `output_dir` (below), its logs included;
 | `kinopt`, `tfopt` | KinOpt and TFOpt result workbooks (the fixed network weights α and β) |
 | `mechanism` | mechanism file of the model's reactions; empty: `models/<default_model>.toml` ([Mechanism files](mechanisms.md)) |
 
-Relative input paths are read from the working directory (run from the project root); `mechanism` and `prior_file`
-also resolve against the config file's folder. The run records every input with its sha256 in
-`model_spec/spec.json`; a rebuild of the run refuses changed inputs.
+The run records every input with its sha256 in `model_spec/spec.json`; a rebuild of the run refuses changed inputs.
+
+#### How relative paths are resolved
+
+The rules differ by key, and v0.7.1 does not change them (a single rule is planned):
+
+| keys | a relative path is taken from |
+|---|---|
+| `kinase_net`, `tf_net`, `ms`, `rna`, `kinopt`, `tfopt`, `conditions`, `output_dir`, `[paths] data_dir` | the runner's working directory. `phoskintime run` and `phoskintime.networkmodel.run.api.run` start the runner in the **code root** (the folder holding the `phoskintime` package: the checkout, or for an installed package its `site-packages`), not in the folder you call them from |
+| `mechanism`, `prior_file` | the config file's folder first, then the code root (`models/`, `configs/`) |
+
+So the shipped `configs/config.toml` writes `ms = "data/input1.csv"` (from the checkout) but
+`prior_file = "priors_lognormal.toml"` (beside the config). For a project of your own, and for any installed
+PhosKinTime, write the input paths and `output_dir` as **absolute paths**; `phoskintime example` writes them so.
+`phoskintime validate` reports a path it cannot find.
 
 ### Network weights and regulators
 

@@ -104,7 +104,10 @@ def validate_inputs(config=None, extra_args=()) -> ValidationReport:
     the network unbuildable, so the check fails).
 
     Args:
-        config (str | Path | None): config.toml (default: the repository's configs/config.toml).
+        config (str | Path | None): config.toml (default: the repository's configs/config.toml). The runner starts
+            in the code root (``ROOT``), so relative input paths and ``output_dir`` in it are taken from there, while
+            ``mechanism`` and ``prior_file`` are taken from the config's folder first; use absolute paths in a
+            project of your own (docs: Configuration reference, "How relative paths are resolved").
         extra_args (Iterable): Command-line options of the run that override the config (e.g. ``["--kinopt", path]``).
 
     Returns:
@@ -197,7 +200,10 @@ def problem(config=None, extra_args=(), *, work_dir=None):
     with ``phoskintime.networkmodel.fit.problem.load_problem(run_dir)`` instead.
 
     Args:
-        config (str | Path | None): config.toml (default: the repository's configs/config.toml).
+        config (str | Path | None): config.toml (default: the repository's configs/config.toml). The runner starts
+            in the code root (``ROOT``), so relative input paths and ``output_dir`` in it are taken from there, while
+            ``mechanism`` and ``prior_file`` are taken from the config's folder first; use absolute paths in a
+            project of your own (docs: Configuration reference, "How relative paths are resolved").
         extra_args (Iterable): Command-line options of the run that override the config (e.g.
             ``["--mechanism", path]``).
         work_dir (str | Path | None): Folder for the files the prior resolution writes (``priors_resolved.csv``,
@@ -245,7 +251,10 @@ def run(config=None, output_dir=None, extra_args=(), *, log=None) -> Path:
     processes and solver state stay out of the caller.
 
     Args:
-        config (str | Path | None): config.toml (default: the repository's configs/config.toml).
+        config (str | Path | None): config.toml (default: the repository's configs/config.toml). The runner starts
+            in the code root (``ROOT``), so relative input paths and ``output_dir`` in it are taken from there, while
+            ``mechanism`` and ``prior_file`` are taken from the config's folder first; use absolute paths in a
+            project of your own (docs: Configuration reference, "How relative paths are resolved").
         output_dir (str | Path | None): Run folder (default: the config's ``output_dir``, else ``results``, relative
             paths taken from the repository root).
         extra_args (Iterable): Further runner options (``python -m phoskintime.networkmodel.run.runner --help``).
