@@ -41,7 +41,7 @@ are unchanged (see the External tools page). New:
 | `tf_kinase_input` | `drive` (default) \| `activity` | a TF that is a kinase enters its targets' TF input with its dimensionless drive K, or (`activity`, the former default) with its activity c_k·K on a 1-min time scale (KNOWN_ISSUES V33) |
 | `mechanism` | path (default empty) | the mechanism file of the model's reactions ([Mechanism files](../mechanisms.md)); empty: `models/<default_model>.toml` |
 
-`n_starts` repeats run on `cores` processes, with start values drawn log-uniformly in the bounds (a Latin hypercube in
+`n_starts` repeats run on `cores` threads, with start values drawn log-uniformly in the bounds (a Latin hypercube in
 ln θ, seeded with `seed`). Each repeat is scored again with PhosKinTime's objective; the repeat with the lowest objective
 among those the engine reports as successful is kept (`optimization/multistart_summary.csv`, `metadata.json`
 `multistart`). A rerun into the same folder runs only the missing repeats. The former JAX optimizers and their keys

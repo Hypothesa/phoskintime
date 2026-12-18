@@ -238,7 +238,7 @@ them from older config files.
 | keys | why |
 |---|---|
 | `optimizer`, `lbfgsb_*`, `slsqp_*`, `kkt_stationarity_tol`, `max_iter`, `n_gen`, `fit_engine = "jax"` | the JAX backend was removed; the fit runs in sbmlsim or pyPESTO |
-| `multistart_parallel` | sbmlsim runs the repeats on `cores` processes |
+| `multistart_parallel` | sbmlsim runs the repeats on `cores` threads |
 | `hyperparam_scan` | the hyperparameter scan was removed |
 | `posterior_sampling`, `posterior_num_samples`, `posterior_num_warmup`, `bayes_chains`, `bayes_target_accept`, `bayes_max_tree_depth`, `bayes_pooling`, `bayes_tau_scale` | the NUTS posterior was replaced by `[networkmodel.posterior]` |
 | `bayes_sigma_prior_sd` | renamed `sigma_prior_sd` |

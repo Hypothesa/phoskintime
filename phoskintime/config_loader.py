@@ -395,7 +395,7 @@ RETIRED_KEYS = {
     "kkt_stationarity_tol": _JAX_FIT,
     "max_iter": _JAX_FIT + "; its iteration limit is sbmlsim's",
     "n_gen": _JAX_FIT + "; its iteration limit is sbmlsim's",
-    "multistart_parallel": "sbmlsim runs the repeats on `cores` processes",
+    "multistart_parallel": "sbmlsim runs the repeats on `cores` threads",
     "hyperparam_scan": "the hyperparameter scan was removed (PHASE_FINAL_ADD7 item 8)",
     "posterior_num_warmup": _NUTS + " (no warm-up)",
     "posterior_sampling": "use [networkmodel.posterior] method = \"laplace\" | \"mcmc\" (removed in v0.7.0)",
