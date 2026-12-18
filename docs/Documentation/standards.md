@@ -34,7 +34,7 @@ writes one COMBINE archive, `<folder>/phoskintime_model.omex`, with the model of
 | `cellml/model.cellml` | the model in CellML 2.0, with its metadata (`model.rdf`) |
 | `experiments/timecourse.json`, `experiments/d5_*.json` | sbmlsim simulations: the timecourse, and design D5 of the experiment-design report (each kinase's `ck` and each gene's `A` halved, one simulation each) |
 | `experiments.sedml` | the same experiments as a SED-ML Level 1 Version 4 document, for a COMBINE tool that does not know sbmlsim |
-| `sensitivity/global_morris.csv` | a global sensitivity (Morris; `--sensitivity sobol` for Sobol indices) of the species amounts, each rate parameter uniform within ±50 % of its fitted value |
+| `sensitivity/global_morris.nc` (+ `global_morris_design.json`) | a global sensitivity (Morris; `--sensitivity sobol` for Sobol indices) of the species amounts, each rate parameter uniform within ±50 % of its fitted value, as netCDF4 |
 | `petab/` | the PEtab v2 problem of the fit at its fitted values, with the measurements (`--no-petab` leaves it out) |
 | `README.md` | the files, how to run them, and the citations |
 
@@ -64,6 +64,60 @@ result = Simulator().simulate("model.xml", simulation)
 
 The PEtab problem is the standard description of the fit's experiments; sbmlsim turns it into a simulation
 experiment (`sbmlsim.fit.petab_v2.reader.PetabReader`).
+
+**The global sensitivity.** `sensitivity/global_<method>.nc` is the one part of the archive that is bulk numbers
+rather than a description of the model: the Morris (or Sobol) indices of every species amount, a dense rectangle of
+observable x index x parameter x time. On the TNBC model that is 448 x 4 x 1094 x 15 values.
+
+It is written as **netCDF4** (HDF5) by sbmlsim (`SensitivityResult.to_netcdf`), compressed with **gzip** - a filter
+of HDF5 itself, so no plugin is needed to read it. netCDF stores the tensor once with its coordinate labels, where
+the long CSV of the same values repeated the four label columns for every one of them: on the TNBC run, 0.92 GB of
+CSV (and it carried three of the four Morris indices) against 0.12 GB of netCDF, written in seconds instead of
+minutes. There is no CSV of these values in the archive;
+`phoskintime.networkmodel.exchange.experiments.sensitivity_frame` builds the long table in memory for anyone who
+wants one.
+
+What the file holds:
+
+- dimensions `parameter` (the rate parameter varied, labelled with its SBML id) and `time` (the run's observation
+  times, in the model's time unit);
+- one variable per observable and index, `y_<species>.<index>`, over `(parameter, time)`. For Morris: `mu_star` (the
+  mean absolute elementary effect, which ranks influence), `mu` (the mean signed effect), `sigma` (its standard
+  deviation, large where the effect is non-linear or interacting) and `mu_star_conf` (the bootstrap confidence
+  half-width of `mu_star`). For Sobol: `S1`, `ST` and their `_conf`. The first four carry the unit of the
+  observable; the Sobol indices are dimensionless;
+- sbmlsim gathers variables of one shape into one array `_sbmlsim_stack0` over a dimension `_sbmlsim_variable0`
+  whose labels are those names (from eight such variables on, so a small model keeps one named variable each). That
+  is ordinary netCDF either way - an array over a dimension of names - so every reader still reads it;
+- the `sbmlsim` attribute of the file is the result's attributes as JSON: the method, its options, the units and the
+  provenance of the scan. One thing is left out of that provenance - the sampled value of every parameter at every
+  point of the design. sbmlsim writes the attributes as one JSON string, and on the TNBC run those points are 257 MB
+  of it against 124 MB of indices; every reader loads an attribute eagerly, and the design record beside them
+  (`scan.dimensions[].design`, and `sensitivity/global_<method>_design.json`) reproduces the points. The `values`
+  key says so in the file.
+
+Reading it:
+
+```python
+# without sbmlsim: the file is netCDF4 (HDF5), gzip-compressed, read by xarray, netCDF-C, R and MATLAB
+import xarray as xr
+
+ds = xr.open_dataset("sensitivity/global_morris.nc")          # engine="h5netcdf" or "netcdf4"
+si = ds["_sbmlsim_stack0"]                                    # (_sbmlsim_variable0, parameter, time)
+si.sel(_sbmlsim_variable0="y_R_EGFR.mu_star")                 # one index of one observable, over (parameter, time)
+si.sel(_sbmlsim_variable0="y_R_EGFR.mu_star", parameter="ck_EGFR").values   # its values over time
+
+# with sbmlsim: back into the object the analysis produced
+from sbmlsim.sensitivity import SensitivityResult
+
+result = SensitivityResult.from_netcdf("sensitivity/global_morris.nc")
+result.ds["y_R_EGFR.mu_star"]                                 # one variable per observable and index
+```
+
+`ncdump -h sensitivity/global_morris.nc` prints the dimensions, variables and attributes without any Python. R reads
+the file with [ncdf4](https://cran.r-project.org/package=ncdf4) (`nc_open`, `ncvar_get`) or RNetCDF, MATLAB with
+`ncinfo`/`ncread`, Julia with NCDatasets.jl, and any HDF5 library (`h5py`, `h5ls`) reads it as HDF5. The archive's
+own `README.md` carries the same instructions, so the archive explains itself.
 
 **The SED-ML document.** `experiments.sedml` describes the same experiments for a tool that does not know sbmlsim:
 one `model` per experiment (`source` is `./model.xml`, language SBML L3V2; a D5 experiment adds one

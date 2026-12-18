@@ -11,7 +11,7 @@ The archive ``<out>/<name>.omex`` (``phoskintime.networkmodel.exchange.combine``
 | ``./cellml/model.cellml`` (+ ``.rdf``) | the model in CellML | sbml2cellml, libcellml (R5) |
 | ``./experiments/*.json`` | the timecourse at θ̂ and design D5 as sbmlsim simulations | sbmlsim (R6) |
 | ``./experiments.sedml`` | the same experiments as SED-ML L1V4, for a COMBINE tool | libsedml (R6, V37) |
-| ``./sensitivity/global_<method>.csv`` (+ design) | a global sensitivity (Morris or Sobol) of the species | sbmlsim (R6) |
+| ``./sensitivity/global_<method>.nc`` (+ design) | a global sensitivity (Morris or Sobol) of the species | sbmlsim (R6) |
 | ``./petab/`` | the run's PEtab v2 problem at θ̂ (with the measurements) | PEtab, sbmlsim |
 | ``./README.md`` | what the files are, how to run them, the tool versions | |
 
@@ -20,6 +20,14 @@ identifiers.org registry, the SBGN maps (libsbgnpy), the CellML model (libcellml
 and that its references resolve), the archive (read back), and every
 experiment run again in sbmlsim from the extracted archive alone. The checks are written next to the archive,
 ``<out>/<name>_standards_report.json``; the command exits 1 if one fails.
+
+The global sensitivity is the one part of the archive that is bulk numbers rather than a description: a dense
+rectangle of observable x index x parameter x time (448 x 4 x 1094 x 15 values on the TNBC model). It is written as
+compressed netCDF4 (``SensitivityResult.to_netcdf``, ``exchange.experiments.write_sensitivity``), which stores the
+tensor once with its coordinate labels and reads back into sbmlsim (``SensitivityResult.from_netcdf``); on the TNBC
+run that file is 0.12 GB, where the long CSV of the same values (three of the four indices) repeated the four labels
+per value and was 0.92 GB. The archive's ``README.md`` shows how to open it with and without sbmlsim, as does
+``exchange.experiments.SENSITIVITY_SNIPPET``.
 
 The PEtab problem contains the run's measurements: an archive of unpublished data is for local use (``--no-petab``
 leaves it out).
@@ -153,13 +161,18 @@ def write_bundle(plan, start, out: Path, *, times, name: str = "model", provenan
                            "uncovered_times": sed["uncovered"]}
     if sensitivity != "none":
         params = kinetic_parameters(xml)
-        df, design = ex.global_sensitivity(xml, params, times, method=sensitivity, n=sensitivity_n, seed=seed)
+        si, design = ex.global_sensitivity(xml, params, times, method=sensitivity, n=sensitivity_n, seed=seed)
         (root / "sensitivity").mkdir()
-        df.to_csv(root / "sensitivity" / f"global_{sensitivity}.csv", index=False)
+        nc = ex.write_sensitivity(si, root / "sensitivity" / f"global_{sensitivity}.nc")
         (root / "sensitivity" / f"global_{sensitivity}_design.json").write_text(json.dumps(design, indent=1,
                                                                                             default=str))
+        index_names = sorted({str(name).rsplit(".", 1)[-1] for name in si.ds.data_vars})
         report["sensitivity"] = {"method": sensitivity, "n": sensitivity_n, "parameters": len(params), "seed": seed,
-                                 "relative_range": 0.5, "rows": len(df)}
+                                 "relative_range": 0.5, "file": f"./sensitivity/{nc.name}",
+                                 "compression": ex.SENSITIVITY_COMPRESSION, "bytes": nc.stat().st_size,
+                                 "observables": len(si.observables), "indices": index_names,
+                                 "dimensions": {str(k): int(v) for k, v in si.ds.sizes.items()},
+                                 "values": int(sum(v.size for v in si.ds.data_vars.values()))}
 
     if petab_dir is not None:
         shutil.copytree(petab_dir, root / "petab")
@@ -231,7 +244,7 @@ def _petab_check(yaml_file: Path) -> dict[str, Any]:
 def _readme(name: str, sims: dict, sensitivity: str, petab: bool, tools: dict) -> str:
     from phoskintime.networkmodel.exchange.credits import TOOLS as TOOLS_CITED
     from phoskintime.networkmodel.exchange.credits import cite
-    from phoskintime.networkmodel.exchange.experiments import RUN_SNIPPET
+    from phoskintime.networkmodel.exchange.experiments import RUN_SNIPPET, SENSITIVITY_COMPRESSION, SENSITIVITY_SNIPPET
 
     lines = [
         f"# {name}: a PhosKinTime model in the community standards",
@@ -248,11 +261,48 @@ def _readme(name: str, sims: dict, sensitivity: str, petab: bool, tools: dict) -
         "that does not know sbmlsim |",
     ]
     if sensitivity != "none":
-        lines.append(f"| `sensitivity/global_{sensitivity}.csv` | global sensitivity ({sensitivity}) of the species "
-                     "amounts, each rate parameter uniform within ±50 % of its value |")
+        lines.append(f"| `sensitivity/global_{sensitivity}.nc` | global sensitivity ({sensitivity}) of the species "
+                     "amounts, each rate parameter uniform within ±50 % of its value, as netCDF4 |")
     if petab:
         lines.append("| `petab/` | the PEtab v2 problem of the fit at θ̂, with the measurements; sbmlsim reads it "
                      "(`sbmlsim.fit.petab_v2.reader.PetabReader.from_yaml`) |")
+    if sensitivity != "none":
+        lines += [
+            "",
+            "## The global sensitivity",
+            "",
+            f"`sensitivity/global_{sensitivity}.nc` holds the {sensitivity.capitalize()} indices of every species "
+            "amount: a dense rectangle of **observable x index x parameter x time**, written as **netCDF4** (HDF5) "
+            f"with its coordinate labels, compressed with **{SENSITIVITY_COMPRESSION}** (a filter of HDF5 itself, "
+            "so no plugin is needed to read it).",
+            "",
+            "- the dimensions are `parameter` (the rate parameter varied, labelled with its SBML id) and `time` "
+            "(the observation times of the run, in the model's time unit);",
+            "- a variable is named `y_<species>.<index>`: the index of that species' amount over "
+            "`(parameter, time)`. For Morris the indices are `mu_star` (the mean absolute elementary effect - the "
+            "ranking of influence), `mu` (the mean signed effect), `sigma` (its standard deviation, large where the "
+            "effect is non-linear or interacting) and `mu_star_conf` (the bootstrap confidence half-width of "
+            "`mu_star`). For Sobol they are `S1`, `ST` and their `_conf`. `mu`, `mu_star`, `sigma` and "
+            "`mu_star_conf` carry the unit of the observable; `S1` and `ST` are dimensionless;",
+            "- sbmlsim gathers the variables of one shape into one array `_sbmlsim_stack0` over a dimension "
+            "`_sbmlsim_variable0` whose labels are those names (it does this from eight such variables on, so a "
+            "small model keeps one named variable per observable and index). That is ordinary netCDF either way: "
+            "an array over a dimension of names, which every reader reads;",
+            "- the file's `sbmlsim` attribute is the result's own attributes as JSON: the method, its options, the "
+            "units and the provenance of the scan - without the sampled value of every parameter at every point of "
+            "the design, which would be two thirds of the file and which the design record reproduces. "
+            "`sensitivity/global_" + sensitivity + "_design.json` is that record.",
+            "",
+            "```python",
+            SENSITIVITY_SNIPPET.rstrip(),
+            "```",
+            "",
+            "`ncdump -h sensitivity/global_" + sensitivity + ".nc` prints the dimensions, variables and attributes "
+            "without any Python; R reads the file with `ncdf4` (`nc_open`, `ncvar_get`) or `RNetCDF`, MATLAB with "
+            "`ncinfo`/`ncread`, Julia with `NCDatasets.jl`, and any HDF5 library (`h5py`, `h5ls`) reads it as HDF5. "
+            "There is no CSV of these values: the long table repeated the four labels for every one of them and was "
+            "about eight times the size of this file.",
+        ]
     lines += [
         "",
         "## Running an experiment",

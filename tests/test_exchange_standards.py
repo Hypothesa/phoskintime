@@ -5,6 +5,7 @@ import json
 import os
 import sys
 import zipfile
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -88,11 +89,73 @@ def test_design_d5_halves_one_parameter_per_simulation(tmp_path):
 def test_global_sensitivity_gives_indices_per_species_parameter_and_time(tmp_path, method, n):
     _s, _plan, xml = _sbml(tmp_path)
     params = kinetic_parameters(xml)[:4]
-    df, design = E.global_sensitivity(xml, params, TIMES, method=method, n=n)
-    assert set(df["parameter"]) == set(params) and set(df["observable"]) == set(E.species_ids(xml))
+    species = E.species_ids(xml)
+    si, design = E.global_sensitivity(xml, params, TIMES, method=method, n=n)
+    assert si.parameters == params and set(si.observables) == {f"y_{s}" for s in species}
+    assert dict(si.ds.sizes) == {"parameter": len(params), "time": len(TIMES)}
     assert design["method"] == method
+    df = E.sensitivity_frame(si)
+    assert set(df["parameter"]) == set(params) and set(df["observable"]) == set(species)
+    assert len(df) == sum(v.size for v in si.ds.data_vars.values())
     main = df[df["index"] == ("mu_star" if method == "morris" else "ST")]
     assert np.isfinite(main[main["time"] > 0]["value"]).any()
+    # the table is the dataset's values, not a recomputation
+    one = f"y_{species[0]}.{'mu_star' if method == 'morris' else 'ST'}"
+    row = df[(df["observable"] == species[0]) & (df["index"] == one.rsplit(".", 1)[-1])
+             & (df["parameter"] == params[0])].sort_values("time")["value"].to_numpy()
+    assert np.allclose(row, si.ds[one].sel(parameter=params[0]).values, equal_nan=True)
+
+
+def test_the_sensitivity_netcdf_round_trips_and_opens_without_sbmlsim(tmp_path):
+    """The archive's sensitivity payload: the dense tensor as netCDF4 with its coordinate labels. It must come back
+    value for value through sbmlsim (``SensitivityResult.from_netcdf``) and open in a process that has neither
+    sbmlsim nor hdf5plugin - the whole point of netCDF over a bare array dump."""
+    import subprocess
+    import sys as _sys
+
+    import xarray as xr
+    from sbmlsim.sensitivity import SensitivityResult
+
+    _s, _plan, xml = _sbml(tmp_path)
+    params = kinetic_parameters(xml)[:4]
+    si, _design = E.global_sensitivity(xml, params, TIMES, method="morris", n=4)
+    path = E.write_sensitivity(si, tmp_path / "sensitivity" / "global_morris.nc")
+    assert path.is_file() and path.stat().st_size > 0
+
+    back = SensitivityResult.from_netcdf(path)
+    assert back.method == "morris" and back.parameters == params
+    # the provenance is there, minus the sampled points, which the design record reproduces (write_sensitivity)
+    dim = back.ds.attrs["scan"]["dimensions"][0]
+    assert dim["values"] == E.SAMPLED_POINTS_NOTE and dim["design"]["method"] == "morris"
+    assert si.ds.attrs["scan"]["dimensions"][0]["values"] != E.SAMPLED_POINTS_NOTE  # the result itself is untouched
+    assert back.units == si.units and back.ds.attrs["options"] == si.ds.attrs["options"]
+    assert dict(back.ds.sizes) == dict(si.ds.sizes) == {"parameter": len(params), "time": len(TIMES)}
+    assert list(back.ds.data_vars) == list(si.ds.data_vars)
+    for name in si.ds.data_vars:
+        assert np.array_equal(back.ds[name].values, si.ds[name].values, equal_nan=True), name
+
+    # without sbmlsim: plain xarray, the variables gathered into one labelled array (sbmlsim.result.netcdf)
+    with xr.open_dataset(path, engine="h5netcdf") as ds:
+        stack = ds["_sbmlsim_stack0"]
+        assert stack.sizes == {"_sbmlsim_variable0": len(si.ds.data_vars), "parameter": len(params),
+                               "time": len(TIMES)}
+        labels = [str(v) for v in ds["_sbmlsim_variable0"].values]
+        assert labels == list(si.ds.data_vars)
+        for name in labels[:4]:
+            assert np.array_equal(stack.sel(_sbmlsim_variable0=name).values, si.ds[name].values, equal_nan=True)
+
+    # ... and in a process that never imports hdf5plugin: gzip is a filter of HDF5 itself, no plugin needed
+    probe = ("import sys, xarray as xr, numpy as np\n"
+             "ds = xr.open_dataset(sys.argv[1], engine='h5netcdf')\n"
+             "assert 'hdf5plugin' not in sys.modules, 'the probe imported hdf5plugin after all'\n"
+             "a = ds['_sbmlsim_stack0'].values\n"
+             "print(a.shape, float(np.nansum(np.abs(a))))\n")
+    out = subprocess.run([_sys.executable, "-c", probe, str(path)], capture_output=True, text=True, check=False)
+    assert out.returncode == 0, out.stderr[-2000:]
+    total = sum(float(np.nansum(np.abs(v.values))) for v in si.ds.data_vars.values())
+    shape, read = out.stdout.split(") ")
+    assert shape == f"({len(si.ds.data_vars)}, {len(params)}, {len(TIMES)}"
+    assert float(read) == pytest.approx(total, rel=1e-12)
 
 
 SEDML_NS = {"sed": "http://sed-ml.org/sed-ml/level1/version4"}
@@ -183,6 +246,36 @@ def test_libsedml_is_never_imported_in_the_caller_process(tmp_path):
     assert "libsedml" not in sys.modules
 
 
+def _assert_sensitivity_netcdf(root, rep):
+    """The archive's sensitivity payload is the netCDF of the indices, in the manifest with the netCDF media type,
+    and it opens: the dimensions are the ones the report records and the values are the ones the file carries."""
+    import xarray as xr
+    from sbmlsim.sensitivity import SensitivityResult
+
+    fmt = {e["location"]: e["format"] for e in rep["checks"]["omex"]["entries"]}["./sensitivity/global_morris.nc"]
+    assert fmt == "https://purl.org/NET/mediatypes/application/x-netcdf"
+    sens = rep["sensitivity"]
+    assert sens["compression"] == E.SENSITIVITY_COMPRESSION and sens["file"] == "./sensitivity/global_morris.nc"
+    assert sens["indices"] == ["mu", "mu_star", "mu_star_conf", "sigma"]
+
+    path = Path(root) / "sensitivity" / "global_morris.nc"
+    assert path.stat().st_size == sens["bytes"]
+    si = SensitivityResult.from_netcdf(path)
+    assert dict(si.ds.sizes) == sens["dimensions"]
+    assert si.ds.sizes["parameter"] == sens["parameters"] and si.ds.sizes["time"] == len(TIMES)
+    assert len(si.observables) == sens["observables"]
+    assert sum(v.size for v in si.ds.data_vars.values()) == sens["values"]
+    assert si.method == "morris" and np.isfinite(si.ds[f"{si.observables[0]}.mu_star"].values).any()
+    # the file in the archive is the file on disk, byte for byte, and plain xarray opens it
+    with zipfile.ZipFile(Path(rep["archive"])) as zf:
+        assert zf.read("sensitivity/global_morris.nc") == path.read_bytes()
+    with xr.open_dataset(path, engine="h5netcdf") as ds:
+        labels = [str(v) for v in ds["_sbmlsim_variable0"].values]
+        assert labels == list(si.ds.data_vars)
+        assert np.array_equal(ds["_sbmlsim_stack0"].sel(_sbmlsim_variable0=labels[0]).values,
+                              si.ds[labels[0]].values, equal_nan=True)
+
+
 @pytest.mark.parametrize("model", [0, 1, 2, 4])
 def test_the_standards_archive_passes_every_check(tmp_path, model):
     s = Sys(model)
@@ -193,9 +286,11 @@ def test_the_standards_archive_passes_every_check(tmp_path, model):
     locations = {e["location"] for e in rep["checks"]["omex"]["entries"]}
     for loc in ("./model.xml", "./equations.md", "./diagrams/model_pd.sbgn", "./diagrams/model_af.sbgn",
                 "./cellml/model.cellml", "./experiments/timecourse.json", "./experiments.sedml",
-                "./sensitivity/global_morris.csv", "./README.md"):
+                "./sensitivity/global_morris.nc", "./sensitivity/global_morris_design.json", "./README.md"):
         assert loc in locations, loc
+    assert "./sensitivity/global_morris.csv" not in locations
     assert (tmp_path / f"m{model}_standards_report.json").is_file()
+    _assert_sensitivity_netcdf(tmp_path / f"m{model}", rep)
     # V37: the SED-ML is in the manifest with the SED-ML L1V4 format URI, and libsedml found nothing wrong with it
     fmt = {e["location"]: e["format"] for e in rep["checks"]["omex"]["entries"]}["./experiments.sedml"]
     assert fmt == "http://identifiers.org/combine.specifications/sed-ml.level-1.version-4"
