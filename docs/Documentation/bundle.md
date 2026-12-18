@@ -121,6 +121,7 @@ Observed and predicted values per state over time. value_obs and value_pred are 
 | `time` | float64 | no | from manifest |
 | `value_obs` | float64 | yes |  |
 | `value_pred` | float64 | yes |  |
+| `role` | string | no |  |
 
 ### `parameters` (core)
 

@@ -149,6 +149,11 @@
           "source_path": {
             "type": "string",
             "description": "Path of the input as the run recorded it."
+          },
+          "role": {
+            "type": "string",
+            "enum": ["observed", "prescribed"],
+            "description": "Since 1.2. observed (also when absent) or prescribed: the file holds model inputs the user prescribes, not observations. PhosKinTime's own input files mix both, so it marks rows instead (trajectories.role, config key prescribed) and does not write this field; it is for producers whose files have a single role."
           }
         }
       }

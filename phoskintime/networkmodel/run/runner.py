@@ -707,6 +707,26 @@ def initialize_run_contract(args: argparse.Namespace) -> argparse.Namespace:
     return args
 
 
+def observed_rows(df, layer: str, prescribed: set):
+    """``df`` without the rows ``prescribed`` names for ``layer`` (``options.prescribed_keys``).
+
+    Args:
+        df (pd.DataFrame | None): Observations of one layer (``protein``; ``psite`` for phospho).
+        layer (str): "protein", "rna" or "phospho".
+        prescribed (set): ``{(layer, gene, site or None)}``.
+
+    Returns:
+        pd.DataFrame | None: The observed rows (``df`` itself when none is prescribed).
+    """
+    if df is None or df.empty or not any(k[0] == layer for k in prescribed):
+        return df
+    if layer == "phospho":
+        keys = [(layer, g, s) for g, s in zip(df["protein"].astype(str), df["psite"].astype(str))]
+    else:
+        keys = [(layer, g, None) for g in df["protein"].astype(str)]
+    return df[[k not in prescribed for k in keys]]
+
+
 def _import_runtime_dependencies() -> None:
     """Import networkmodel runtime modules only after --conf selected the config file."""
     global np, pd, run_sensitivity_analysis
@@ -1491,7 +1511,13 @@ def main():
 
     logger.info("[Loss] Picked scalar objective breakdown: %s", picked)
 
-    plot_goodness_of_fit(df_prot, dfp, df_rna, dfr, df_pho, dfph, output_dir=args.output_dir)
+    # rows the user prescribes (config key prescribed) are model inputs, not observations: not in R² (the fit is unchanged)
+    from phoskintime.networkmodel.run.options import prescribed_keys as _prescribed_keys
+    _given = _prescribed_keys(getattr(args, "prescribed", ""))
+    _gof = (df_prot, df_rna, df_pho)
+    if _given:
+        _gof = tuple(observed_rows(d, layer, _given) for d, layer in zip(_gof, ("protein", "rna", "phospho")))
+    plot_goodness_of_fit(_gof[0], dfp, _gof[1], dfr, _gof[2], dfph, output_dir=args.output_dir)
     logger.info("[Done] Goodness of Fit plot saved.")
 
     # No per-gene time-course figures. There was one per protein under timeseries_plots/ -- 206 of them on a

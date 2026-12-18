@@ -149,6 +149,11 @@
           "source_path": {
             "type": "string",
             "description": "Path of the input as the run recorded it."
+          },
+          "role": {
+            "type": "string",
+            "enum": ["observed", "prescribed"],
+            "description": "Since 1.2. observed (also when absent) or prescribed: the file holds model inputs the user prescribes, not observations. PhosKinTime's own input files mix both, so it marks rows instead (trajectories.role, config key prescribed) and does not write this field; it is for producers whose files have a single role."
           }
         }
       }
@@ -339,6 +344,15 @@
         "sha256": {
           "$ref": "#/$defs/sha256"
         }
+      }
+    },
+    "initial_state": {
+      "type": "object",
+      "description": "Since 1.2. How the run set its initial state.",
+      "required": ["policy", "max_pho_frac"],
+      "properties": {
+        "policy": {"type": "string", "enum": ["data", "steady_state_all", "model_defaults"], "description": "initial_condition_policy."},
+        "max_pho_frac": {"type": "number", "minimum": 0, "description": "Largest phosphorylated fraction of a protein at the start (config key max_pho_frac, default 0.3); used by the policy data."}
       }
     },
     "portable_paths": {

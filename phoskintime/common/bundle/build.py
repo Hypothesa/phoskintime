@@ -137,6 +137,23 @@ def _nullable_str(v):
 
 # ---------------------------------------------------------------------------------------------- tables
 
+def _prescribed(run: Path) -> set:
+    """The rows the run's ``prescribed`` option names (empty for a run without it)."""
+    from phoskintime.networkmodel.run.options import prescribed_keys
+
+    try:
+        meta = json.loads((run / "metadata.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return set()
+    return prescribed_keys(((meta.get("effective_settings") or {}).get("options") or {}).get("prescribed", ""))
+
+
+def _roles(traj: pd.DataFrame, prescribed: set) -> list:
+    """``observed`` or ``prescribed`` per trajectory row (schema 1.2)."""
+    return ["prescribed" if (lay, p, s if lay == "phospho" else None) in prescribed else "observed"
+            for lay, p, s in zip(traj["layer"], traj["protein"], traj["psite"])]
+
+
 def _trajectories(run: Path, out: BuiltTables):
     """Build ``trajectories`` and ``state_index`` from model_trajectories.csv; unknown layer types are left out."""
     df = _read_csv(run / "model_trajectories.csv")
@@ -156,6 +173,7 @@ def _trajectories(run: Path, out: BuiltTables):
         "state": [_state(lay, p, s) for lay, p, s in zip(layer, df["protein"].astype(str), psite)],
         "time": df["time"].astype(float).to_numpy(),
         "value_obs": df["fc_obs"].astype(float).to_numpy(), "value_pred": df["fc_pred"].astype(float).to_numpy()})
+    traj["role"] = _roles(traj, _prescribed(run))
     out.tables["trajectories"] = traj
     order = traj.drop_duplicates("state")[["state", "layer", "protein", "psite"]].reset_index(drop=True)
     order.insert(0, "index", np.arange(len(order), dtype=np.int64))
@@ -202,6 +220,8 @@ def _metrics(run: Path, traj: pd.DataFrame, out: BuiltTables):
     reference values when the run has them."""
     rows = []
     ok = traj.dropna(subset=["value_obs", "value_pred"])
+    if "role" in ok.columns:  # rows the user prescribes are model inputs, not observations (schema 1.2)
+        ok = ok[ok["role"] != "prescribed"]
     for (layer, protein), g in [((None, None), ok)] + [((lay, None), g) for lay, g in ok.groupby("layer")] + \
             [((lay, p), g) for (lay, p), g in ok.groupby(["layer", "protein"])]:
         r = g["value_pred"] - g["value_obs"]

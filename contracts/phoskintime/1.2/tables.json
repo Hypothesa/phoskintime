@@ -56,6 +56,12 @@
           "name": "value_pred",
           "dtype": "float64",
           "nullable": true
+        },
+        {
+          "name": "role",
+          "dtype": "string",
+          "nullable": false,
+          "description": "Since 1.2. observed, or prescribed for a row the run's prescribed option names: a model input the user prescribes (a drive or a pool), not an observation; metrics leave prescribed rows out."
         }
       ]
     },

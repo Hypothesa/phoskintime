@@ -191,3 +191,53 @@ def test_the_manifest_records_the_initial_state(run, tmp_path):
     out = make_bundle(run, tmp_path / "c.pkt")
     assert _manifest(out)["initial_state"] == {"policy": "steady_state_all", "max_pho_frac": 0.8}
     assert check_bundle(out).ok, check_bundle(out).errors
+
+
+# -------------------------------------------------------------------------------- prescribed rows (item 6)
+
+def test_prescribed_entries_are_parsed_and_bad_ones_refused():
+    from phoskintime.networkmodel.run.options import OptionError, parse_config, prescribed_keys
+
+    assert prescribed_keys("") == set()
+    assert prescribed_keys(" protein:K1, rna:T1 ,phospho:A:S_1") == {("protein", "K1", None), ("rna", "T1", None),
+                                                                      ("phospho", "A", "S_1")}
+    for bad in ("K1", "protein:", "phospho:A", "mrna:T1", "protein:K1:S_1"):
+        with pytest.raises(OptionError, match="prescribed"):
+            prescribed_keys(bad)
+    with pytest.raises(OptionError):
+        parse_config({"prescribed": "drive:K1"})
+    assert parse_config({})["prescribed"] == ""
+
+
+def test_prescribed_rows_are_marked_and_left_out_of_the_metrics(run, tmp_path):
+    import pandas as pd
+
+    plain = make_bundle(run, tmp_path / "plain.pkt")
+    traj = pd.read_parquet(plain / "tables" / "trajectories.parquet")
+    assert set(traj["role"]) == {"observed"}, "without the option every row is observed"
+    m_plain = pd.read_parquet(plain / "tables" / "metrics.parquet")
+
+    gene = traj.loc[traj["layer"] == "protein", "protein"].iloc[0]
+    meta = _meta(run)
+    meta["effective_settings"]["options"]["prescribed"] = f"protein:{gene}"
+    (run / "metadata.json").write_text(json.dumps(meta))
+    out = make_bundle(run, tmp_path / "b.pkt")
+    assert check_bundle(out).ok, check_bundle(out).errors
+    traj = pd.read_parquet(out / "tables" / "trajectories.parquet")
+    marked = traj[traj["role"] == "prescribed"]
+    assert len(marked) and set(marked["protein"]) == {gene} and set(marked["layer"]) == {"protein"}
+    metrics = pd.read_parquet(out / "tables" / "metrics.parquet")
+    n = lambda m: float(m[(m["metric"] == "n_obs") & m["layer"].isna()]["value"].iloc[0])  # noqa: E731
+    assert n(metrics) == n(m_plain) - marked[["value_obs", "value_pred"]].dropna().shape[0]
+    assert not ((metrics["protein"] == gene) & (metrics["layer"] == "protein")).any()
+
+
+def test_the_goodness_of_fit_reads_only_the_observed_rows():
+    import pandas as pd
+
+    from phoskintime.networkmodel.run.runner import observed_rows
+
+    pho = pd.DataFrame({"protein": ["A", "A", "B"], "psite": ["S_1", "S_2", "S_1"], "time": [0, 0, 0], "fc": [1, 2, 3]})
+    given = {("phospho", "A", "S_1"), ("protein", "K1", None)}
+    assert observed_rows(pho, "phospho", given)["psite"].tolist() == ["S_2", "S_1"]
+    assert observed_rows(pho, "rna", given) is pho, "nothing prescribed in a layer leaves it as it was"

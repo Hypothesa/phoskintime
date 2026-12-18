@@ -241,7 +241,12 @@ OPTIONS: tuple[Option, ...] = (
          "sites' starting values are scaled so their sum is at most max_pho_frac of the protein "
          "(model.initial_conditions.build_y0_from_data). 0.3 (legacy) limits one site's fold change to about "
          "1/0.3 = 3.3.", low=1e-6, high=1.0),
-    # --- what a run records (bundle schema 1.2) ----------------------------------------------------------------
+    # --- what a run records (bundle schema 1.2) -------------------------------------------------------------------
+    _opt("prescribed", "str", "",
+         "Rows that are model inputs the user prescribes, not observations: comma-separated protein:<gene>, "
+         "rna:<gene> or phospho:<gene>:<site>. They are still read as they always were (the fit is unchanged); the "
+         "bundle marks them role = prescribed in trajectories and leaves them out of its metrics, and the "
+         "goodness-of-fit R² leaves them out. Empty (the default): every row is observed."),
     _opt("portable_paths", "bool", False,
          "Bundle paths: false (legacy) writes the run's paths as they are, absolute; true writes paths under the "
          "project folder relative to it, the code folder as phoskintime==<version> and the home folder as ~, so a "
@@ -306,6 +311,36 @@ def coerce(opt: Option, value):
     return value
 
 
+PRESCRIBED_LAYERS = ("protein", "rna", "phospho")
+
+
+def prescribed_keys(text) -> set:
+    """The rows ``prescribed`` names: ``{(layer, gene, site or None)}``.
+
+    Args:
+        text (str | None): The option value, e.g. ``"protein:EGFR, phospho:EGFR:Y_1068"``.
+
+    Returns:
+        set: One tuple per entry; an empty set for an empty value.
+
+    Raises:
+        OptionError: An entry with an unknown layer, or a site where none belongs (or none where one does).
+    """
+    out = set()
+    for raw in str(text or "").split(","):
+        item = raw.strip()
+        if not item:
+            continue
+        parts = [p.strip() for p in item.split(":")]
+        layer = parts[0].lower()
+        ok = (layer in ("protein", "rna") and len(parts) == 2) or (layer == "phospho" and len(parts) == 3)
+        if not ok or not all(parts[1:]):
+            raise OptionError(f"[networkmodel] prescribed: {item!r} is not protein:<gene>, rna:<gene> or "
+                              "phospho:<gene>:<site>.")
+        out.add((layer, parts[1], parts[2] if layer == "phospho" else None))
+    return out
+
+
 def parse_config(cfg: dict) -> dict:
     """All registered options from the ``[networkmodel]`` table (defaults where absent), validated.
 
@@ -344,6 +379,7 @@ def check_combinations(values: dict, *, scaling_method: str | None = None,
                           "run folder with General/multistart_params.npz).")
     if values.get("kinopt_alpha_source") == "ensemble_member" and int(values.get("kinopt_ensemble_member", -1)) < 0:
         raise OptionError("[networkmodel] kinopt_alpha_source = 'ensemble_member' needs kinopt_ensemble_member >= 0.")
+    prescribed_keys(values.get("prescribed", ""))
     if values.get("observable_reference") == "control":
         if initial_condition_policy is not None and initial_condition_policy != "steady_state_all":
             raise OptionError("[networkmodel] observable_reference = 'control' needs initial_condition_policy = "
