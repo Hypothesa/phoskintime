@@ -70,7 +70,7 @@ An old key from an earlier release:
 
 ```text
 ValueError: [networkmodel] sets options removed in v0.7.0; delete them from the config file:
-  - max_iter: the fit runs in sbmlsim (least squares on the run's PEtab problem; phoskintime.networkmodel.fit_sbmlsim); its iteration limit is sbmlsim's
+  - max_iter: the fit runs in sbmlsim (least squares on the run's PEtab problem; phoskintime.networkmodel.fit.fit_sbmlsim); its iteration limit is sbmlsim's
 ```
 
 Delete the line.
@@ -137,6 +137,6 @@ value is not determined; see [Read the results](results.md).
 
 ## Still stuck
 
-Search [KNOWN_ISSUES.md](https://github.com/bibymaths/phoskintime/blob/global/KNOWN_ISSUES.md). Then open an issue at
+Search [KNOWN_ISSUES.md](https://github.com/bibymaths/phoskintime/blob/develop/KNOWN_ISSUES.md). Then open an issue at
 [github.com/bibymaths/phoskintime](https://github.com/bibymaths/phoskintime) with: the command, the last 30 lines of
 output, your version (`metadata.json`), and a small synthetic example. Never attach unpublished data.

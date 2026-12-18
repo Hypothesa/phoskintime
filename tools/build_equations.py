@@ -135,6 +135,26 @@ parameters, rules, reactions and ODE system. A run's own equations come from its
 
 The kinase drive K_k(t) is the PCHIP curve through the measured kinase fold changes, written as piecewise cubic
 polynomials; the kinase activity is Kt_k = c_k·K_k.
+
+## States and observed phosphosites
+
+A phosphosite is measured as its occupancy: the amount of the protein that carries the site, in every form that
+carries it. The fit compares the data with the fold change of that sum against its value at the phospho baseline
+time (usually 0), not with a single state. Which states carry site j of a protein depends on the family:
+
+| family | states carrying site j | its occupancy |
+|---|---|---|
+| distributive, saturation | X_j (the site's own form) | X_j |
+| sequential | X_j and every later state of the chain (X_j has sites 1…j modified, so the later states carry site j too) | X_j + X_(j+1) + … + X_n |
+| combinatorial | every pattern M_m whose mask m has the bit of site j | sum of M_m over the masks with bit j |
+
+So in the sequential and combinatorial models a single state is not a site. In the sequential chain the later states
+start near 0, and the fold change of such a state alone can reach 10⁴ to 10⁷ while the site's occupancy changes by a
+few percent. The PEtab export writes these sums as its phospho observables (`phoskintime.networkmodel.exchange.petab`,
+`series_formula`). The app's Experiment Explorer adds them as variables `Xsite_<gene>_<site>` (an assignment rule per
+site, read from the model's phosphorylation reactions; the model's dynamics are unchanged) and shows them, with the
+observed points, as the phosphosites; the raw states stay available as states ("chain state" in the sequential
+model).
 """
     page = out / "index.md"
     page.write_text(text, encoding="utf-8")

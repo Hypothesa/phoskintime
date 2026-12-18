@@ -1,4 +1,4 @@
-"""The run-bundle contract (``contracts/phoskintime/1.1``; 1.0 bundles are still checked) and the bundle check.
+"""The run-bundle contract (``contracts/phoskintime/1.2``; 1.0 and 1.1 bundles are still checked) and the bundle check.
 
 The contract has the format phoskintime-vis reads from ``contracts/<producer>/<version>/`` (and KinOpt/TFOpt publish):
 ``manifest.schema.json`` (JSON Schema 2020-12 for ``manifest.json``) and ``tables.json`` (tables, columns, dtypes,
@@ -20,9 +20,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 #: Version of the bundle schema written and checked by this PhosKinTime version.
-BUNDLE_SCHEMA = "1.1"
+BUNDLE_SCHEMA = "1.2"
 #: Versions this PhosKinTime can check.
-SUPPORTED_SCHEMAS = ("1.0", "1.1")
+SUPPORTED_SCHEMAS = ("1.0", "1.1", "1.2")
 #: Folder of the packaged contract (published copies: contracts/phoskintime/<version> and phoskintime/common/bundle/schema/).
 CONTRACT_DIR = Path(__file__).resolve().parent / "contract" / BUNDLE_SCHEMA
 #: Parquet type names of the contract dtypes.

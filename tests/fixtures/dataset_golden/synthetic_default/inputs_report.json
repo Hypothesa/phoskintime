@@ -1,0 +1,59 @@
+{
+ "kinase_alpha": {
+  "edges": 4,
+  "edges_kept_at_one": 2,
+  "policy": "row_mean",
+  "rows_without_covered_edge": 2,
+  "without_alpha": 2
+ },
+ "kinase_network": {
+  "duplicate_edges_removed": 0,
+  "edges": 4,
+  "rows": 3,
+  "rows_with_empty_cell_dropped": 0
+ },
+ "kinopt": {
+  "alpha_rows": 2,
+  "kinase_level_beta": 2,
+  "site_level_beta_rows_not_used": 1
+ },
+ "ms": {
+  "missing_values_dropped": 1,
+  "non_finite_after_scaling_dropped": 0,
+  "phospho_values": 2,
+  "protein_values": 6,
+  "rows": 3,
+  "time_columns": 3,
+  "values_after_scaling": 8
+ },
+ "rna": {
+  "missing_values_dropped": 0,
+  "non_finite_after_scaling_dropped": 0,
+  "rows": 1,
+  "time_columns": 2,
+  "values_after_scaling": 2
+ },
+ "tf_alpha": {
+  "edges": 3,
+  "edges_kept_at_one": 0,
+  "policy": "row_mean",
+  "rows_without_covered_edge": 0,
+  "without_alpha": 1
+ },
+ "tf_network": {
+  "duplicate_edges_removed": 0,
+  "rows": 3,
+  "rows_with_empty_cell_dropped": 0,
+  "tf_sign_source": "beta"
+ },
+ "tfopt": {
+  "alpha_rows": 2,
+  "negative_tf_level_beta": 1,
+  "site_level_beta_rows_not_used": 1,
+  "tf_level_beta": 2,
+  "tf_level_beta_source": {
+   "mrna": 1,
+   "protein": 1
+  }
+ }
+}

@@ -1,5 +1,5 @@
 """N8: pin the meaning of E_i, Dp_i and D_i in the networkmodel's SBML model (distributive, one protein, one site;
-dy/dt from roadrunner, phoskintime.networkmodel.simulate_sbml; the JAX right-hand side was removed, PHASE_FINAL_ADD6).
+dy/dt from roadrunner, phoskintime.networkmodel.sim.simulate_sbml; the JAX right-hand side was removed, PHASE_FINAL_ADD6).
 E_i returns the phospho form to P; Dp_i removes the phospho form only; D_i removes every state."""
 from types import SimpleNamespace
 
@@ -21,7 +21,7 @@ class _OneSite(SimpleNamespace):
 def one_site_rhs():
     import scipy.sparse as sp
 
-    from phoskintime.networkmodel.simulate_sbml import SbmlModel
+    from phoskintime.networkmodel.sim.simulate_sbml import SbmlModel
 
     idx = SimpleNamespace(N=1, proteins=["P"], kinases=["K"], sites=[["S_1"]], p2i={"P": 0}, k2i={"K": 0},
                           total_sites=1, offset_y=np.array([0]), offset_s=np.array([0]),

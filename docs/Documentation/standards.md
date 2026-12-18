@@ -10,8 +10,10 @@ community. PhosKinTime itself keeps what is specific to it: building the model f
 |---|---|---|
 | the SBML model of a run (units, SBO terms, the PCHIP drive as piecewise functions) | sbmlutils | `phoskintime/networkmodel/exchange/sbml_model.py` |
 | MIRIAM annotations checked against the identifiers.org registry; COMBINE archives | pymetadata | `sbml_model.py`, `phoskintime/networkmodel/exchange/combine.py` |
-| simulation of every evaluation (CVODE) | libRoadRunner | `phoskintime/networkmodel/simulate_sbml.py` |
-| the fit, profile likelihoods, Laplace posterior, empirical Bayes | sbmlsim | `phoskintime/networkmodel/fit_sbmlsim.py`, `profiles_sbmlsim.py`, `posterior_sbmlsim.py` |
+| the proteins' UniProt accessions | pymetadata (UniProtKB) | `phoskintime/networkmodel/exchange/uniprot.py` |
+| the GO terms checked against the Gene Ontology | pymetadata (EBI OLS) | `phoskintime/networkmodel/exchange/gene_ontology.py` |
+| simulation of every evaluation (CVODE) | libRoadRunner | `phoskintime/networkmodel/sim/simulate_sbml.py` |
+| the fit, profile likelihoods, Laplace posterior, empirical Bayes | sbmlsim | `phoskintime/networkmodel/fit/fit_sbmlsim.py`, `profiles_sbmlsim.py`, `posterior_sbmlsim.py` |
 | simulation experiments, global and temporal sensitivity | sbmlsim | `phoskintime/networkmodel/exchange/experiments.py`, `phoskintime/networkmodel/analysis/temporal_sensitivity.py` |
 | SBGN Process Description and Activity Flow maps | libsbgnpy | `phoskintime/networkmodel/exchange/sbgn.py` |
 | the ordinary differential equations of a model | sbmlode | `tools/build_equations.py` (the [model equations](equations/index.md) pages), the standards archive |
@@ -33,7 +35,8 @@ writes one COMBINE archive, `<folder>/phoskintime_model.omex`, with the model of
 | `diagrams/model_pd.sbgn`, `model_af.sbgn` | SBGN Process Description and Activity Flow maps |
 | `cellml/model.cellml` | the model in CellML 2.0, with its metadata (`model.rdf`) |
 | `experiments/timecourse.json`, `experiments/d5_*.json` | sbmlsim simulations: the timecourse, and design D5 of the experiment-design report (each kinase's `ck` and each gene's `A` halved, one simulation each) |
-| `sensitivity/global_morris.csv` | a global sensitivity (Morris; `--sensitivity sobol` for Sobol indices) of the species amounts, each rate parameter uniform within ±50 % of its fitted value |
+| `experiments.sedml` | the same experiments as a SED-ML Level 1 Version 4 document, for a COMBINE tool that does not know sbmlsim |
+| `sensitivity/global_morris.nc` (+ `global_morris_design.json`) | a global sensitivity (Morris; `--sensitivity sobol` for Sobol indices) of the species amounts, each rate parameter uniform within ±50 % of its fitted value, as netCDF4 |
 | `petab/` | the PEtab v2 problem of the fit at its fitted values, with the measurements (`--no-petab` leaves it out) |
 | `README.md` | the files, how to run them, and the citations |
 
@@ -42,13 +45,50 @@ exits with code 1 if one fails:
 
 - the SBML model passes libSBML's consistency checks (all categories, units included) without errors;
 - every annotation is valid in the identifiers.org registry;
+- every GO term the model names is a current `biological_process` that the Gene Ontology itself defines (see
+  [What the annotations carry](#what-the-annotations-carry));
 - the SBGN maps pass libsbgnpy's validation (XSD, specification rules, schematron);
 - the CellML model passes libCellML's validator and analyser without errors;
+- the SED-ML document passes libSEDML's reader without an error and every reference in it resolves (each `modelReference`, `simulationReference`, `taskReference` and `dataReference`, and the model's `source`);
 - the archive reads back: every file is in `manifest.xml` with its format, and the master is the SBML model;
 - every experiment runs again in sbmlsim from the extracted archive alone and gives the same result;
 - sbmlsim reads the archive's PEtab problem (`PetabReader.from_yaml`) and simulates it.
 
-**Simulation experiments.** sbmlsim 0.63 neither reads nor writes SED-ML. The experiments are sbmlsim's own
+### What the annotations carry
+
+Every species, reaction and parameter of the model carries an SBO term, and the model itself carries its taxon
+(`taxonomy:9606`), its licence, the PhosKinTime version and commit that produced it, the versions of the tools that
+built it, and **each input file with its SHA-256** as the run recorded it — so the archive says which data the model
+was fitted to without the run folder beside it.
+
+| element | annotation |
+|---|---|
+| mRNA `R_<gene>` | `BQB_IS_ENCODED_BY` the HGNC gene |
+| protein `P_<gene>` | `BQB_IS` its UniProt entry, `BQB_IS_ENCODED_BY` the HGNC gene |
+| phospho forms `X_<gene>_<site>`, `M_<gene>_<pattern>` | `BQB_IS_VERSION_OF` the protein, `BQB_HAS_PROPERTY` phosphorylated residue (`mod:MOD:00696`) |
+| kinase drive `K_<kinase>` | `BQB_IS_VERSION_OF` the kinase protein |
+| each reaction | `BQB_IS_VERSION_OF` its GO biological process |
+
+**UniProt accessions.** The gene symbols are resolved to UniProt accessions through pymetadata — its HTTP client
+makes the request, its cache keeps the answer, and `UniprotQuery` verifies that the entry is active and lists the
+symbol. pymetadata answers *accession → protein* and has no *symbol → accession* lookup, so the search itself goes
+to UniProtKB, restricted to reviewed (Swiss-Prot) human entries and matched on the exact primary gene name. A
+symbol with more than one such entry is left unresolved rather than guessed, and its protein then carries only its
+HGNC symbol, which is unambiguous.
+
+**GO terms.** identifiers.org only checks that `go/GO:0006351` is *shaped* like a GO term: an id that was
+deprecated, merged into another term, or belongs to `molecular_function` passes that check unchanged. The terms are
+therefore also checked against the Gene Ontology through the EBI's Ontology Lookup Service — the term exists, is not
+obsolete (and if it is, what GO says to use instead), is the primary id and not a secondary one another term
+absorbed, is in `biological_process`, and is defined by GO rather than imported from another ontology.
+
+Neither lookup can fail an export because the network was down. pymetadata reports a term the service does not know
+as a *warning* (the id is wrong) and a service that cannot answer as an *error* (we cannot tell), so an unreachable
+service leaves the terms listed as `unchecked` with the check still passing, while a term that is genuinely wrong
+fails it. Both answer from the on-disk cache once warmed; `--no-uniprot` and `--no-gene-ontology` skip the lookups
+entirely.
+
+**Simulation experiments.** sbmlsim neither reads nor writes SED-ML. The experiments are sbmlsim's own
 simulations (`Simulation.to_dict`), which sbmlsim reads back and runs on the SBML model with no PhosKinTime code:
 
 ```python
@@ -62,6 +102,89 @@ result = Simulator().simulate("model.xml", simulation)
 
 The PEtab problem is the standard description of the fit's experiments; sbmlsim turns it into a simulation
 experiment (`sbmlsim.fit.petab_v2.reader.PetabReader`).
+
+**The global sensitivity.** `sensitivity/global_<method>.nc` is the one part of the archive that is bulk numbers
+rather than a description of the model: the Morris (or Sobol) indices of every species amount, a dense rectangle of
+observable x index x parameter x time. On the TNBC model that is 448 x 4 x 1094 x 15 values.
+
+It is written as **netCDF4** (HDF5) by sbmlsim (`SensitivityResult.to_netcdf`), compressed with **gzip** - a filter
+of HDF5 itself, so no plugin is needed to read it. netCDF stores the tensor once with its coordinate labels, where
+the long CSV of the same values repeated the four label columns for every one of them: on the TNBC run, 0.92 GB of
+CSV (and it carried three of the four Morris indices) against 0.12 GB of netCDF, written in seconds instead of
+minutes. There is no CSV of these values in the archive;
+`phoskintime.networkmodel.exchange.experiments.sensitivity_frame` builds the long table in memory for anyone who
+wants one.
+
+What the file holds:
+
+- dimensions `parameter` (the rate parameter varied, labelled with its SBML id) and `time` (the run's observation
+  times, in the model's time unit);
+- one variable per observable and index, `y_<species>.<index>`, over `(parameter, time)`. For Morris: `mu_star` (the
+  mean absolute elementary effect, which ranks influence), `mu` (the mean signed effect), `sigma` (its standard
+  deviation, large where the effect is non-linear or interacting) and `mu_star_conf` (the bootstrap confidence
+  half-width of `mu_star`). For Sobol: `S1`, `ST` and their `_conf`. The first four carry the unit of the
+  observable; the Sobol indices are dimensionless;
+- sbmlsim gathers variables of one shape into one array `_sbmlsim_stack0` over a dimension `_sbmlsim_variable0`
+  whose labels are those names (from eight such variables on, so a small model keeps one named variable each). That
+  is ordinary netCDF either way - an array over a dimension of names - so every reader still reads it;
+- the `sbmlsim` attribute of the file is the result's attributes as JSON: the method, its options, the units and the
+  provenance of the scan. One thing is left out of that provenance - the sampled value of every parameter at every
+  point of the design. sbmlsim writes the attributes as one JSON string, and on the TNBC run those points are 257 MB
+  of it against 124 MB of indices; every reader loads an attribute eagerly, and the design record beside them
+  (`scan.dimensions[].design`, and `sensitivity/global_<method>_design.json`) reproduces the points. The `values`
+  key says so in the file.
+
+Reading it:
+
+```python
+# without sbmlsim: the file is netCDF4 (HDF5), gzip-compressed, read by xarray, netCDF-C, R and MATLAB
+import xarray as xr
+
+ds = xr.open_dataset("sensitivity/global_morris.nc")          # engine="h5netcdf" or "netcdf4"
+si = ds["_sbmlsim_stack0"]                                    # (_sbmlsim_variable0, parameter, time)
+si.sel(_sbmlsim_variable0="y_R_EGFR.mu_star")                 # one index of one observable, over (parameter, time)
+si.sel(_sbmlsim_variable0="y_R_EGFR.mu_star", parameter="ck_EGFR").values   # its values over time
+
+# with sbmlsim: back into the object the analysis produced
+from sbmlsim.sensitivity import SensitivityResult
+
+result = SensitivityResult.from_netcdf("sensitivity/global_morris.nc")
+result.ds["y_R_EGFR.mu_star"]                                 # one variable per observable and index
+```
+
+`ncdump -h sensitivity/global_morris.nc` prints the dimensions, variables and attributes without any Python. R reads
+the file with [ncdf4](https://cran.r-project.org/package=ncdf4) (`nc_open`, `ncvar_get`) or RNetCDF, MATLAB with
+`ncinfo`/`ncread`, Julia with NCDatasets.jl, and any HDF5 library (`h5py`, `h5ls`) reads it as HDF5. The archive's
+own `README.md` carries the same instructions, so the archive explains itself.
+
+**The SED-ML document.** `experiments.sedml` describes the same experiments for a tool that does not know sbmlsim:
+one `model` per experiment (`source` is `./model.xml`, language SBML L3V2; a D5 experiment adds one
+`changeAttribute` on the perturbed parameter's `@value`), a `uniformTimeCourse` with CVODE (KISAO:0000019) and the
+archive's tolerances, a `task`, and a `report` of time and the species amounts. The manifest lists it as
+`http://identifiers.org/combine.specifications/sed-ml.level-1.version-4`; the master entry stays the SBML model.
+
+Two things SED-ML Level 1 Version 4 cannot say about these experiments. They are written in the document's own notes
+and in the archive's `README.md` rather than encoded as something else:
+
+- **the output grid is uniform.** The experiments output at the run's observation times, and the timecourse on a
+  dense plotting grid as well, which is not a uniform grid. Each `uniformTimeCourse` uses the coarsest uniform grid
+  on `[0, T]` that contains every output time of its experiment - a superset, so no requested time is lost - and says
+  in its notes how many steps that is. Where no such grid is within reach (more than 50 000 steps), the note names
+  the output times the grid omits. `experiments/*.json` stays the exact definition of the output times.
+- **the report is the state, not every column.** It lists time and the species amounts; sbmlsim running the JSON
+  returns libRoadRunner's whole selection, reaction fluxes among them, and a reaction flux has no portable SED-ML
+  target.
+
+The D5 perturbations themselves encode exactly: each is one constant SBML parameter set to a new value before the
+model is initialised, which is what a `changeAttribute` on a model means. The Explorer's structural perturbations
+(`remove_edge`, which zeroes a regulator's term inside an assignment rule, and `pulse`, a time-dependent change) are
+not in this archive and could not be written as a `changeAttribute`; nothing stands in for them.
+
+libSEDML's Python package has libSBML 5.21.1 linked into its extension module while the environment's python-libsbml
+is 5.22.0, and both register their libSBML types in SWIG's single shared type table. Importing libsedml after libsbml
+therefore breaks libsbml's polymorphic downcasts for the rest of the process (`SBase.getListOfAllElements` returns a
+list of `None`, which breaks sbmlode). PhosKinTime never imports libsedml in the process that writes an archive: the
+writer and the validator run `python -m phoskintime.networkmodel.exchange.sedml` as a child process.
 
 **Unpublished data.** The PEtab problem contains the run's measurements. Keep archives of unpublished data local, or
 export with `--no-petab`.
@@ -77,16 +200,17 @@ families.
 
 | tool | version | role in PhosKinTime | licence | citation |
 |---|---|---|---|---|
-| [sbmlutils](https://github.com/matthiaskoenig/sbmlutils) ([König 2026](https://doi.org/10.5281/zenodo.24630290)) | 0.19.1 | SBML model creation (R1) | MIT | König, M. (2026). sbmlutils: Python utilities for SBML (version 0.19.1). https://doi.org/10.5281/zenodo.24630290. all versions: https://doi.org/10.5281/zenodo.597149. |
-| [pymetadata](https://github.com/matthiaskoenig/pymetadata) ([König 2026](https://doi.org/10.5281/zenodo.24630578)) | 0.9.2 | annotations, identifiers.org validation, COMBINE archives (R2) | MIT | König, M. (2026). pymetadata are python utilities for working with metadata (version 0.9.2). https://doi.org/10.5281/zenodo.24630578. all versions: https://doi.org/10.5281/zenodo.5308801. |
+| [sbmlutils](https://github.com/matthiaskoenig/sbmlutils) ([König 2026](https://doi.org/10.5281/zenodo.25298246)) | 0.24.0 | SBML model creation (R1) | MIT | König, M. (2026). sbmlutils: Python utilities for SBML (version 0.24.0). https://doi.org/10.5281/zenodo.25298246. all versions: https://doi.org/10.5281/zenodo.597149. |
+| [pymetadata](https://github.com/matthiaskoenig/pymetadata) ([König 2026](https://doi.org/10.5281/zenodo.25068557)) | 0.10.0 | annotations, identifiers.org validation, COMBINE archives (R2) | MIT | König, M. (2026). pymetadata are python utilities for working with metadata (version 0.10.0). https://doi.org/10.5281/zenodo.25068557. all versions: https://doi.org/10.5281/zenodo.5308801. |
 | [libsbgnpy](https://github.com/matthiaskoenig/libsbgnpy) ([König 2026](https://doi.org/10.5281/zenodo.24564255)) | 0.7.3 | SBGN maps and their validation (R3) | MIT | König, M. (2026). libsbgnpy: python library for SBGN (version 0.7.3). https://doi.org/10.5281/zenodo.24564255. all versions: https://doi.org/10.5281/zenodo.597155. |
-| [sbmlode](https://github.com/matthiaskoenig/sbmlode) ([König 2026](https://doi.org/10.5281/zenodo.24499802)) | 0.3.3 | the models' ordinary differential equations (R4) | MIT | König, M. (2026). sbmlode: ordinary differential equations of SBML models (version 0.3.3). https://doi.org/10.5281/zenodo.24499802. all versions: https://doi.org/10.5281/zenodo.23179199. |
+| [sbmlode](https://github.com/matthiaskoenig/sbmlode) ([König 2026](https://doi.org/10.5281/zenodo.24778724)) | 0.3.4 | the models' ordinary differential equations (R4) | MIT | König, M. (2026). sbmlode: ordinary differential equations of SBML models (version 0.3.4). https://doi.org/10.5281/zenodo.24778724. all versions: https://doi.org/10.5281/zenodo.23179199. |
 | [sbml2cellml](https://github.com/matthiaskoenig/sbml2cellml) ([König 2026](https://doi.org/10.5281/zenodo.24485925)) | 0.6.0 | CellML export (R5) | MIT | König, M. (2026). sbml2cellml: conversion of SBML models to CellML (version 0.6.0). https://doi.org/10.5281/zenodo.24485925. all versions: https://doi.org/10.5281/zenodo.22829187. |
-| [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.24731998)) | 0.63.0 | fit, profiles, Laplace posterior, simulation experiments, sensitivity (R6) | MIT | König, M. (2026). sbmlsim: SBML simulation made easy (version 0.63.0). https://doi.org/10.5281/zenodo.24731998. all versions: https://doi.org/10.5281/zenodo.3597770. |
-| [sbmlsim-core](https://github.com/matthiaskoenig/sbmlsim-core) (König 2026) | 0.58.0 | sbmlsim's simulation engine | MIT (with bundled components under their own licences) | König, M. sbmlsim-core (version 0.58.0). https://github.com/matthiaskoenig/sbmlsim-core (no DOI published). |
+| [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.25298577)) | 0.81.0 | fit, profiles, Laplace posterior, simulation experiments, sensitivity (R6) | MIT | König, M. (2026). sbmlsim: SBML simulation made easy (version 0.81.0). https://doi.org/10.5281/zenodo.25298577. all versions: https://doi.org/10.5281/zenodo.3597770. |
+| [sbmlsim-core](https://github.com/matthiaskoenig/sbmlsim-core) (König 2026) | 0.93.0 | sbmlsim's simulation engine | MIT (with bundled components under their own licences) | König, M. sbmlsim-core (version 0.93.0). https://github.com/matthiaskoenig/sbmlsim-core (no DOI published). |
 | [libRoadRunner](https://github.com/sys-bio/roadrunner) ([Welsh et al. 2023](https://doi.org/10.1093/bioinformatics/btac770)) | 2.12.0.dev757 | SBML simulation (CVODE) | Apache-2.0 | Welsh C, Xu J, Smith L, König M, Choi K, Sauro HM. libRoadRunner 2.0: a high performance SBML simulation and analysis library. Bioinformatics. 2023;39(1):btac770 (version 2.12.0.dev757). https://doi.org/10.1093/bioinformatics/btac770. |
-| [libSBML](https://github.com/sbmlteam/libsbml) ([Bornstein et al. 2008](https://doi.org/10.1093/bioinformatics/btn051); [Bergmann et al. 2026](https://doi.org/10.5281/zenodo.22812584)) | 5.21.2 | SBML reading, writing and consistency checks | LGPL-2.1-or-later | Bergmann F, Hucka M, Beber ME, et al. python-libsbml (version 5.21.2). https://doi.org/10.5281/zenodo.22812584. all versions: https://doi.org/10.5281/zenodo.3975546. |
+| [libSBML](https://github.com/sbmlteam/libsbml) ([Bornstein et al. 2008](https://doi.org/10.1093/bioinformatics/btn051); [Bergmann et al. 2026](https://doi.org/10.5281/zenodo.22812584)) | 5.21.2 | SBML reading, writing and consistency checks | LGPL-2.1-or-later | Bergmann F, Hucka M, Beber ME, et al. python-libsbml (version 5.22.0). all versions: https://doi.org/10.5281/zenodo.3975546. |
 | [libCellML](https://github.com/cellml/libcellml) ([libCellML Contributors 2026](https://doi.org/10.5281/zenodo.23490502)) | 0.7.2 | CellML validation | Apache-2.0 | libCellML Contributors. libCellML (version 0.7.2). https://doi.org/10.5281/zenodo.23490502. all versions: https://doi.org/10.5281/zenodo.6975548. |
+| [libSEDML](https://github.com/fbergmann/libSEDML) (Bergmann) | 2.0.34 | the SED-ML document of the standards archive (R6) | BSD-2-Clause | Bergmann, F. T. libSEDML: a library for reading, writing and manipulating SED-ML files (version 2.0.34). https://github.com/fbergmann/libSEDML (no DOI published). |
 
 Other tools, standards, inputs and methods PhosKinTime runs on (GitHub repository and publication):
 

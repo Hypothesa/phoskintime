@@ -7,7 +7,7 @@ import pytest
 
 
 def test_fisher_summary_finds_the_null_direction():
-    from phoskintime.networkmodel.sensitivity_matrix import fisher_summary
+    from phoskintime.networkmodel.uncertainty.sensitivity_matrix import fisher_summary
 
     rng = np.random.default_rng(0)
     base = rng.normal(size=(30, 2))
@@ -22,7 +22,7 @@ def test_fisher_summary_finds_the_null_direction():
 
 
 def test_prior_precision_regularises_and_labels():
-    from phoskintime.networkmodel.sensitivity_matrix import fisher_summary
+    from phoskintime.networkmodel.uncertainty.sensitivity_matrix import fisher_summary
 
     S = np.column_stack([np.linspace(1, 2, 10) * 10.0, np.zeros(10)])  # parameter 2 has no data influence
     out = fisher_summary(S, prior_precision=np.array([0.0, 1.0]), names=["a", "b"], theta=np.ones(2),

@@ -17,7 +17,8 @@ fitting code. An experiment never defines a model of its own.
 === "Library"
 
     ```python
-    from phoskintime.networkmodel import api, sim
+    from phoskintime.networkmodel.run import api
+    from phoskintime.networkmodel import sim
 
     model = sim.load("results/my_run")            # run folder, run bundle, COMBINE archive or SBML file
     result = api.simulate(model, preset="dose_response", target="MAPK1", out="dose.pke.zip")

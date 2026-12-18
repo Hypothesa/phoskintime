@@ -28,7 +28,7 @@ def _prof(below, above, st_b=None, st_a=None, center=1.0):
 
 # ---------------------------------------------------------------- item 2
 def test_reference_selection_keeps_best_usable_start():
-    from phoskintime.networkmodel.profiles_sbmlsim import select_reference
+    from phoskintime.networkmodel.uncertainty.profiles_sbmlsim import select_reference
 
     recs = [{"start": "theta_hat", "f": 0.50, "status": "not_converged"},
             {"start": "ms1", "f": 0.40, "status": "near_converged"},

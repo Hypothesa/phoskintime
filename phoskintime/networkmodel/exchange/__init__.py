@@ -5,11 +5,11 @@
 - ``petab``: a PEtab v1 problem (SBML, observables, measurements, parameters) for AMICI / pyPESTO
   (validation/petab/compare_amici.py).
 - ``standards``: one COMBINE archive with the SBML model, its equations, SBGN maps, CellML, sbmlsim experiments
-  (timecourse, design D5), a global sensitivity and the PEtab v2 problem, each checked
-  (``phoskintime.networkmodel.exchange.standards``).
+  (timecourse, design D5) and the same experiments as SED-ML, a global sensitivity and the PEtab v2 problem, each
+  checked (``phoskintime.networkmodel.exchange.standards``).
 
 Writers used by them: ``sbml_model`` (sbmlutils), ``combine`` (pymetadata), ``sbgn`` (libsbgnpy), ``cellml``
-(sbml2cellml), ``experiments`` (sbmlsim).
+(sbml2cellml), ``experiments`` (sbmlsim), ``sedml`` (libsedml).
 """
 from __future__ import annotations
 
@@ -18,7 +18,10 @@ EXPORTS = {
     "sbml": ("phoskintime.networkmodel.exchange.sbml", "The fitted model as SBML, checked against its reaction plan."),
     "petab": ("phoskintime.networkmodel.exchange.petab", "A PEtab v1 problem for AMICI/pyPESTO (validation/petab)."),
     "standards": ("phoskintime.networkmodel.exchange.standards",
-                  "One COMBINE archive: SBML, equations, SBGN, CellML, sbmlsim experiments, sensitivity, PEtab."),
+                  "One COMBINE archive: SBML, equations, SBGN, CellML, sbmlsim and SED-ML experiments, "
+                  "sensitivity, PEtab."),
+    "webapp": ("phoskintime.networkmodel.exchange.webapp",
+               "A portable interactive app of the run: a folder that opens in any browser, served statically."),
 }
 
 

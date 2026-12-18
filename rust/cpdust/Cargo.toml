@@ -1,0 +1,22 @@
+# Changepoints in the Explorer (phoskintime/networkmodel/app/static/cpdust.wasm): exact Gaussian mean changes, MBIC,
+# DUST pruning. No dependencies. Rebuild the WebAssembly module after a change:
+#   cargo build --release --target wasm32-unknown-unknown --manifest-path rust/cpdust/Cargo.toml
+#   cp rust/cpdust/target/wasm32-unknown-unknown/release/cpdust.wasm phoskintime/networkmodel/app/static/
+# Tests (the three solvers give the same optimum): cargo test --release --manifest-path rust/cpdust/Cargo.toml
+[package]
+name = "cpdust"
+version = "0.1.0"
+edition = "2024"
+license = "BSD-3-Clause"
+publish = false
+
+[dependencies]
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"

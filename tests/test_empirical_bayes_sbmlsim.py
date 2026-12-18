@@ -1,4 +1,4 @@
-"""Empirical-Bayes pooling with fit_engine "sbmlsim" (phoskintime.networkmodel.empirical_bayes_sbmlsim; PHASE_FINAL_ADD7 item 6).
+"""Empirical-Bayes pooling with fit_engine "sbmlsim" (phoskintime.networkmodel.uncertainty.empirical_bayes_sbmlsim; PHASE_FINAL_ADD7 item 6).
 
 The synthetic network with the D_i group pooled (pooling = "empirical_bayes"): the runner runs the outer loop with
 sbmlsim fits and sbmlsim's Laplace variances, records it in metadata.json["pooling"] (engine sbmlsim, μ and τ per

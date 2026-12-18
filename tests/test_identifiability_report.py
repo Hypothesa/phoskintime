@@ -69,7 +69,7 @@ def _legacy_runner(profile_summary, profile_reference, profile_refinement, param
         _details, _better = {}, []
         _ref_status = str(profile_reference.get("status", ""))
         _th_ref = np.asarray(profile_reference.get("theta_ref", theta_best), dtype=float)
-        from phoskintime.networkmodel import parameterisation as _param2
+        from phoskintime.networkmodel.model import parameterisation as _param2
 
         _sp = lambda _x: _param2.to_physical_np(_x, "logaddexp")  # noqa: E731
         if profile_reference.get("usable", profile_reference.get("converged", False)):
@@ -208,7 +208,7 @@ def test_report_table_and_verdicts():
 def test_runner_uses_the_shared_report():
     from pathlib import Path
 
-    import phoskintime.networkmodel.runner as runner
+    import phoskintime.networkmodel.run.runner as runner
 
     src = Path(runner.__file__).read_text(encoding="utf-8")
     assert "identifiability_report(" in src

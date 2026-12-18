@@ -131,7 +131,7 @@ rate = "{E} * {X} / (1 + {X})"
 **3. Check that it loads:**
 
 ```bash
-pixi run python -c "from phoskintime.networkmodel import mechanism; m = mechanism.load('my-project/mm_dephos.toml'); print(m.name, m.family, len(m.reactions))"
+pixi run python -c "from phoskintime.networkmodel.model import mechanism; m = mechanism.load('my-project/mm_dephos.toml'); print(m.name, m.family, len(m.reactions))"
 ```
 
 ```text
@@ -181,7 +181,7 @@ rearranges what exists. Every species in a rate must be listed in the reaction, 
 reaction with `modifiers = "site_kinases"`. A mistake is refused with a message that names the reaction:
 
 ```text
-phoskintime.networkmodel.mechanism.MechanismError: my-project/bad.toml: [[reactions]] #6 (dephosphorylation): unknown symbol(s) ['Km'] in rate; allowed ['A', 'B', 'C', 'D', 'Dp', 'E', 'P', 'R', 'S', 'X', 'gene', 'prev', 'site', 'synth']
+phoskintime.networkmodel.model.mechanism.MechanismError: my-project/bad.toml: [[reactions]] #6 (dephosphorylation): unknown symbol(s) ['Km'] in rate; allowed ['A', 'B', 'C', 'D', 'Dp', 'E', 'P', 'R', 'S', 'X', 'gene', 'prev', 'site', 'synth']
 ```
 
 Full reference: [Mechanism files](../Documentation/mechanisms.md). Tutorial:

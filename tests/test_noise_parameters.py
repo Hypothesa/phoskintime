@@ -1,6 +1,6 @@
 """log_fc_gaussian: σ_m is a parameter of the problem with LK-2's prior ln σ_m ~ N(ln δ_m, sd) (owner decision
 2026-12-02, PHASE_FINAL_ADD3 "σ as parameters"). One noise treatment per observation model, defined once
-(phoskintime.networkmodel.noise): linear_fc_mse keeps fixed weights; log_fc_gaussian estimates σ_m jointly with θ in the fit, the
+(phoskintime.networkmodel.fit.noise): linear_fc_mse keeps fixed weights; log_fc_gaussian estimates σ_m jointly with θ in the fit, the
 profiles and the PEtab export, and LK-2 samples it. Synthetic data only."""
 from __future__ import annotations
 
@@ -11,11 +11,11 @@ import pytest
 
 
 def test_noise_sigma_option_estimated_replaces_profiled():
-    from phoskintime.networkmodel import options
+    from phoskintime.networkmodel.run import options
 
     opt = next(o for o in options.OPTIONS if o.key == "noise_sigma")
     assert opt.default == "estimated" and set(opt.choices) == {"estimated", "fixed"}
-    from phoskintime.networkmodel.noise import NOISE_SIGMA_MODES
+    from phoskintime.networkmodel.fit.noise import NOISE_SIGMA_MODES
 
     assert "profiled" not in NOISE_SIGMA_MODES
 
@@ -30,7 +30,7 @@ def test_config_documents_the_estimated_noise():
 def test_noise_model_prior_is_lk2s_normal_on_ln_sigma():
     from scipy.stats import norm
 
-    from phoskintime.networkmodel.noise import NoiseModel
+    from phoskintime.networkmodel.fit.noise import NoiseModel
 
     nm = NoiseModel(observation_model="log_fc_gaussian", treatment="estimated", modalities=("protein", "mrna"),
                     offset=7, delta={"protein": 0.1, "mrna": 0.2, "phospho": 0.1}, prior_sd=1.5)
@@ -38,7 +38,7 @@ def test_noise_model_prior_is_lk2s_normal_on_ln_sigma():
     assert nm.index == [7, 8]
     sig = np.array([0.15, 0.05])
     want = -sum(norm.logpdf(math.log(s), math.log(d), 1.5) for s, d in zip(sig, (0.1, 0.2)))
-    assert float(nm.neg_log_prior(sig, xp=np)) == pytest.approx(want, rel=1e-14)
+    assert float(nm.neg_log_prior(sig)) == pytest.approx(want, rel=1e-14)
     lo, hi = nm.bounds_physical()
     np.testing.assert_allclose(lo, [0.1 * math.exp(-5 * 1.5), 0.2 * math.exp(-5 * 1.5)], rtol=1e-15)
     np.testing.assert_allclose(hi, [0.1 * math.exp(5 * 1.5), 0.2 * math.exp(5 * 1.5)], rtol=1e-15)
@@ -46,7 +46,7 @@ def test_noise_model_prior_is_lk2s_normal_on_ln_sigma():
 
 
 def test_linear_model_has_no_noise_parameters():
-    from phoskintime.networkmodel.noise import NoiseModel
+    from phoskintime.networkmodel.fit.noise import NoiseModel
 
     nm = NoiseModel.linear()
     assert nm.n == 0 and nm.names == [] and nm.treatment == "fixed weights"
@@ -63,7 +63,7 @@ def test_minimum_over_sigma_of_the_estimated_likelihood_is_the_former_closed_for
     the former "profiled" value, so the χ² profile threshold keeps its meaning with σ_m as nuisance parameters."""
     from scipy.optimize import minimize_scalar
 
-    from phoskintime.networkmodel.objective_np import log_fc_gaussian
+    from phoskintime.networkmodel.fit.objective_np import log_fc_gaussian
 
     rows = _rows()
     pred = np.ones(12)
@@ -78,7 +78,7 @@ def test_minimum_over_sigma_of_the_estimated_likelihood_is_the_former_closed_for
 
 @pytest.fixture
 def log_problem(tmp_path, monkeypatch):
-    from phoskintime.networkmodel import problem as pm
+    from phoskintime.networkmodel.fit import problem as pm
     from tests.test_problem import build_synthetic
 
     run, prob, _ = build_synthetic(tmp_path, monkeypatch, extra=["--observation-model", "log_fc_gaussian"],
@@ -88,8 +88,8 @@ def log_problem(tmp_path, monkeypatch):
 
 
 def test_log_model_problem_has_sigma_on_the_tail_and_lk2_prior_in_the_prior_term(log_problem):
-    from phoskintime.networkmodel import parameterisation as P
-    from phoskintime.networkmodel import problem as pm
+    from phoskintime.networkmodel.model import parameterisation as P
+    from phoskintime.networkmodel.fit import problem as pm
 
     run, prob, fit = log_problem
     nz = prob.noise
@@ -106,7 +106,7 @@ def test_log_model_problem_has_sigma_on_the_tail_and_lk2_prior_in_the_prior_term
     br = terms["breakdown"]
     sig = np.asarray([br[f"sigma_{m}"] for m in mods])
     np.testing.assert_allclose(sig, nz.start_physical(), rtol=1e-12)
-    assert br["noise_prior"] == pytest.approx(float(nz.neg_log_prior(sig, xp=np)), rel=1e-12)
+    assert br["noise_prior"] == pytest.approx(float(nz.neg_log_prior(sig)), rel=1e-12)
     assert prob.value(prob.theta_start, prior_off=True) == pytest.approx(terms["data_term"], rel=1e-12)
     spec = pm.read_spec(run)
     assert spec["noise"]["treatment"] == "estimated" and spec["noise"]["parameters"] == nz.names

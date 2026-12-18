@@ -141,7 +141,8 @@ def test_the_standards_report_fails_when_the_petab_problem_cannot_be_read(tmp_pa
     assert report["sensitivity"]["parameters"] == len(standards.kinetic_parameters(out / "model" / "model.xml"))
     with zipfile.ZipFile(report["archive"]) as z:
         names = z.namelist()
-    assert "sensitivity/global_sobol.csv" in names and "petab/problem.yaml" in names
+    assert "sensitivity/global_sobol.nc" in names and "petab/problem.yaml" in names
+    assert report["sensitivity"]["indices"] == ["S1", "S1_conf", "ST", "ST_conf"]
     again = standards.write_bundle(plan, s, out, times=TIMES, sensitivity="none", dense=5)  # the folder is replaced
     assert again["ok"] and not (out / "model" / "sensitivity").exists()
 
@@ -177,7 +178,7 @@ def test_negative_drives_are_noted():
 
 
 def test_the_saved_kinase_input_is_checked_and_is_the_fits_drive():
-    from phoskintime.networkmodel.kinase_drive import KinaseDrive
+    from phoskintime.networkmodel.model.kinase_drive import KinaseDrive
 
     grid, matrix = [0.0, 1.0, 5.0], [[1.0, 2.0, 1.5], [1.0, 0.5, 0.7]]
     kin = ex.SavedKinaseInput(grid, matrix)

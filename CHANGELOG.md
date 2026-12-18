@@ -4,22 +4,360 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-16
+
+The Experiment Explorer release: experiments on a fitted model in the app, run bundles opened by drag and drop, SBGN
+maps of a scenario, the run as an sbmlsim-web app, and a correctness fix for the phosphosites of the sequential and
+combinatorial models.
+
+**New fits give different values.** sbmlsim 0.81.0 and sbmlsim-core 0.93.0 replace the solver (a sparse LU of their
+own in place of KLU), the math of the native target and the stopping rule of the trust region, so a fit run on this
+version ends at another point than on v0.7.0. Nothing in PhosKinTime's own model, objective, priors or tolerances
+changed. Runs made with v0.7.0 are **not** refitted (owner decision) and stay readable: they open in the app, in the
+Explorer and in every analysis, and their recorded numbers are untouched.
+
 ### Added
 
+- Monitoring of a run through sbmlsim's own progress (`config/progress.py`, new): `--progress auto|bar|log|none`
+  (run option `progress`, overridden by `SBMLSIM_PROGRESS`) resolves one reporter per run -- bars on a console, a
+  line per phase without one, and in every case the events as `progress.jsonl` in the run directory. PhosKinTime's
+  own phases report into the same tree with `sbmlsim.progress.activity`: the PEtab v1 problem and the v2
+  conversion, the profile walk's refits, the Laplace posterior, the W blocks of the network, a band's ensemble, the
+  steady-state check and the run bundle. `run_optimization` and `Simulator.run` are given the setting instead of
+  `show_progress=False`.
+- `progressbar2[fast]` bars where sbmlsim is not the one working: the GeneID mapping of `processing/cleanup.py` and
+  the Morris samples. `progressbar.streams.wrap_stderr` plus `wrap_logging` keep a logged line above a live bar.
+- **One ingestion path** (#79, `networkmodel/dataset.py`, new): `load_dataset(spec) -> Dataset` replaces the
+  orchestration inside `io.load_data`, which is now a thin wrapper. The readers and their order are untouched, so
+  every table is unchanged value for value -- held by a golden snapshot taken from the pre-refactor code
+  (`tests/fixtures/dataset_golden/`) covering the example project, the synthetic inputs and, as hashes and shapes
+  only, the reference inputs.
+- **A dataset manifest and a validation report.** A run writes `inputs/dataset_manifest.json` (per input role the
+  path, size, sha256, adapter and value kind; the wide files' time grids; the scaling method; the ingestion
+  options; and each external tool's version, sha256 and DOI) and `inputs/validation_report.json` (17 rules, with
+  counts and examples). The manifest's hash covers an identity projection -- roles to sha256, grids, scaling,
+  options -- and deliberately not paths or tool versions, so the same inputs hash the same on another machine.
+  `metadata.json` gains a `dataset` key. New options `input_strictness` (`legacy` default, `strict`, `lenient`)
+  and `dataset_manifest`; `DATA_SCHEMA.md` v1 documents the files, the canonical tables and every rule.
+- **KinOpt and TFOpt run bundles** can be read where their workbook was: `read_kinopt` and `read_tfopt` take a
+  `*.kinopt.zip` or `*.tfopt.zip`, and `common/external_results.read_external_bundle` checks every member it
+  reads against the sha256 the bundle's own manifest records. Nothing from a bundle is imported or executed.
+- The standards archive's global sensitivity is **netCDF** (`sensitivity/global_<method>.nc`) instead of a long
+  CSV. The data is a dense `observable x index x parameter x time` tensor, and the CSV repeated four label
+  columns for all 22 million values: 982,610,180 B became 124,648,112 B while carrying *more* (29,406,720 values
+  including `mu_star_conf`, which the CSV dropped). The archive went from 228.6 to 121.5 MiB and the export from
+  24.4 to 18.5 minutes, the time coming mostly from deleting a 22-million-dict flattening loop rather than from
+  the format. Compressed with gzip rather than sbmlsim's default zstd, both its own options: zstd is HDF5 filter
+  32015 and a reader without `hdf5plugin` cannot open it, while deflate is built into HDF5 — measured, not
+  assumed. `exchange.experiments.global_sensitivity` now returns the `SensitivityResult` and the design;
+  `sensitivity_frame` builds the long table for anyone who wants one.
+- **SED-ML in the standards archive** (`exchange/sedml.py`, new; KNOWN_ISSUES V37): `experiments.sedml`, a
+  SED-ML L1V4 document built from the same `Simulation` objects the JSON experiments come from, registered in the
+  OMEX manifest with the L1V4 format URI and validated on write and again from the extracted archive. A D5
+  perturbation is one constant parameter set before initialisation, so it encodes exactly as `changeAttribute`.
+  Two limits, stated in the document's own notes, the README and the docs: L1V4's only time course is uniform, so
+  each task carries the coarsest uniform grid containing every output time of its experiment (a strict superset,
+  exact `Fraction` arithmetic; the omitted times are named if no grid fits under 50 000 steps), and the report
+  lists time plus species amounts, since a reaction flux has no portable SED-ML target. `python-libsedml` runs in
+  a child process: its extension statically links libSBML 5.21.1 while the environment has 5.22.0, and SWIG's
+  shared type table takes whichever registers last, so importing it in-process breaks libsbml's downcasts.
+- **A finished run writes every export it can**: the COMBINE archive and the portable web app are written after
+  the run bundle, alongside the fitted SBML and the PEtab problems the run already wrote. The run option
+  `exports` takes `all` (default), a comma-separated subset, or `none`; an export that fails is reported and
+  never fails the run.
+- A structure picker in the exported web app: an export can carry variants of the model with an interaction
+  removed (`--remove-edge`, `--pulse`, or `PHOSKINTIME_WEBAPP_VARIANTS`), and the page offers a "Structure"
+  select beside the experiment sub-tabs. Switching hands sbmlsim-web its own `variant` prop and re-creates the
+  page's panels; the in-page endpoint resolves the variant and simulates that variant's compiled model. About
+  28 s and 31 MB an extra variant (measured: 51.3 s / 31.2 MB with none, 107.3 s / 92.8 MB with two).
+- `sensitivity_by_observable` (opt-in, off by default): a second Morris analysis through sbmlsim's own design,
+  written beside the run's table as `sensitivity_indices_by_observable.csv`, a row per parameter **and**
+  observable with mu, mu_star, sigma and mu_star_conf. The run's `sensitivity_indices.csv` keeps its one row per
+  parameter and is not changed: an elementary effect is linear in the observable, so signed effects add exactly,
+  but `mu_star` obeys only a triangle inequality and `sigma` would need the covariance across observables, and
+  sbmlsim exposes the indices rather than the effects -- so per-observable indices cannot be collapsed into that
+  table correctly. The observable of a row is a scalar reduction of a trajectory (`mean` by default, also `max`,
+  `min`, `last`), because an index per time point has no single row to go in.
+- `steady_state_summary/steady_state_convergence.csv`: per protein `reached`, `rel_tail_change` and
+  `final_total_protein` from the post-fit steady-state check, which were previously only log lines.
+- `System.hold()` and `System.private()` (`networkmodel/network.py`): a System is one mutable parameter vector, and
+  `update` writes it in place, so two threads that each update and then integrate both read whichever wrote last.
+  `hold` makes the update and the simulation that reads it one critical section; `private` gives a worker a System
+  of its own, sharing the topology and copying the parameters.
+- **Experiment Explorer** (the app's Explorer step) on a run's fitted SBML model: presets (time course, D5, inhibit,
+  knockout, knockdown, dose response, stimulus withdrawal) and custom experiments, plots of any variable with bands
+  over posterior draws, CSV/NPZ exports and PDF figures. Nothing is written into the run folder.
+- **Uncertain continuation after the last data point**: "follow the trend (fitted to the last points)" and two
+  Gaussian-process options, one with a shared GP for the TF drives (experimental); the band spans drawn
+  continuations.
+- **Changepoints** of every plotted curve: the exact optimum of a Gaussian change-in-mean model with an MBIC penalty,
+  optimal partitioning with DUST pruning, computed in the page by `cpdust.wasm` (built from `rust/cpdust`). Dashed
+  lines, shading and a table in the page, the same changes in the PDF, and Save CSV for all rows. Benchmarked
+  against augurs 0.10.3: more accurate on noisy and smooth series and 6–240 times faster.
+- **Run bundles in the Explorer** (#101): a `.pkt.zip` dropped on the page, or chosen in step 6, opens without a
+  project. The zip is checked (size, compression, schema, every file's sha256) and unpacked into
+  `<workspace>/.explorer_bundles/`. Checked against the same run in a workspace: model info, observed points,
+  baseline times, draws, plot data, exports and figures are identical.
+- **SBGN maps of a scenario** (Save → SBGN of that scenario): the scenario's model as the Explorer simulated it, as
+  an SBGN Process Description and an Activity Flow map, drawn in the page (pan, zoom, search, neighbours) and saved
+  as `.sbgn`. Drawn by the existing writer (`phoskintime.networkmodel.exchange.sbgn`, libsbgnpy), unchanged.
+- **Definitions typeset in LaTeX**: SBML2LaTeX (GPL-3.0, external, built into the user cache by
+  `tools/install_sbml2latex.sh`, never vendored) converts the model once in the background; KaTeX 0.16.47 (MIT) is
+  bundled.
 - Tutorial **12. Build your own model** (`notebooks/12_build_your_own_model.ipynb`): the model files, a `config.toml`,
   a mechanism file with new kinetics, synthetic data from known parameters, fit and identifiability labels, and the
   SBML ecosystem on the result (libSBML, sbmlutils, sbmlode, libroadrunner, sbmlsim scans, in-silico experiments,
   sensitivity, COMBINE/PEtab/SBGN export).
+- `notebooks/analysis/gp_extrapolation.ipynb`.
 
-## [Unreleased]
+- **The run as an sbmlsim-web app** (Save → Web app of the run): the model of a run as interactive panels, built
+  into a static bundle (`panelbundle/8`) with its SBML, the model compiled to WebAssembly, the engine, the renderer
+  and the custom elements of sbmlsim-web, which the installed sbmlsim ships. A page per gene (mRNA, total protein,
+  phosphosites with their observed points), a page of the kinase and TF drives, and an Experiment page whose knobs
+  inhibit a kinase or reduce a gene's transcription by the same arithmetic as the Explorer's presets. Everything is
+  simulated in the page; nothing is fetched from the network and nothing is sent anywhere.
+
+  The app opens in **a tab of its own** (`/webapp`, the toolbar's "Web app ↗"), in the app's own light and dark
+  theme: a style sheet maps the page's colours onto the `--sbmlsim-*` tokens the elements read, with a colour ramp
+  whose dark variant stays legible on a dark card. **Export ↓** downloads the built folder as one zip; every path
+  in it is relative and carries no token, and its solver is WebAssembly, so the unpacked copy simulates exactly as
+  the served page does from any static file server (`phoskintime export webapp` writes the same folder).
+
+  A page lays its panels out by how many it has: three or four abreast, more than that as a matrix, and a page of
+  one panel stacks its knobs above a figure the width of the window. The drives are **one panel per entity** rather
+  than twenty-seven curves in one frame, and only the first few panels of a page simulate by themselves — the rest
+  carry a button, so a page does not queue twenty-seven runs at the engine the moment it opens. The experiments are
+  **a page each** under one tab (inhibit, knockout, knockdown, dose‑response, design D5), every one a single panel
+  of the gene's sites with one set of knobs; dose‑response runs the Explorer's own doses as a scan the reader
+  switches on. Under the panels, a table of what each curve does — peak fold change, time to peak, time to half the
+  response, response area, plateau and settling time — computed in the page from the curves the panels drew, in one
+  pass, with no fit and no extra simulation.
+
+  Curves carry the **band of the fit** where the panel has no knobs: the export writes the converged members of the
+  run's multistart into the bundle as the vectors to draw, so the band is the ensemble's own spread rather than a
+  product of independent marginals, which on a correlated fit was 59 to 120 times too wide. It is the spread of the
+  optimiser's endpoints and not a credible interval; a panel with knobs declares none, because those draws are run
+  once at the knob defaults and the band would not follow a knob (KNOWN_ISSUES V48).
+
+- **Fits across experimental conditions** (#82; `data/conditions.py`, new). An input set may declare its conditions:
+  a conditions table (run option `conditions`, `--conditions`; columns `condition`, `stimulus`, `perturbation`,
+  `dose`, `description`, more kept as given) and a `Condition` column in the MS and RNA files, which `read_ms` and
+  `read_rna` carry through the melt so each condition is scaled by its own first sample (`DATA_SCHEMA.md` v1.1;
+  four new validation rules). `MultiConditionObjective` holds one ordinary `Objective` per condition, each on that
+  condition's own time axis, kinase drive, initial state and declared perturbations (parsed in the one experiment
+  vocabulary, `sim.experiments.Perturbation`), sums the data terms and adds the parameter and sigma priors once.
+  Every kinetic parameter is shared (owner's decision of 2026-12-02): `report()` states
+  `condition_specific_parameters: 0`. Under `linear_fc_mse` each condition contributes its own mean. `objective_np`
+  gains only `Objective.param_hook` (None by default) and `prior_terms`, the prior block of `terms` extracted
+  unchanged. Single-condition input sets are bit-identical, asserted two ways in `tests/test_multicondition.py`:
+  against `tests/fixtures/multicondition_golden/single_condition.json`, recorded before the work and reproduced
+  from a clean checkout of c73019a, and against `Objective` itself. A synthetic two-condition case recovers its 16
+  shared parameters to 1 % from a 25-60 % offset. **The PEtab export refuses a multi-condition problem**, so
+  `phoskintime run` does too (`KNOWN_ISSUES` V49).
+- **UniProt accessions in the exported model** (`exchange/uniprot.py`, new). `build_model` has taken `uniprot=` since
+  R2, but no caller passed one, so no run had written an accession. The symbols are resolved through pymetadata --
+  its HTTP client, its disk cache, and `UniprotQuery` to confirm the entry is active and lists the symbol --
+  against UniProtKB's search, which pymetadata does not wrap, restricted to reviewed human entries and the exact
+  primary gene name. A symbol with several such entries is left unresolved. A symbol UniProt does not know is
+  cached too, so it is asked for once. Verified live: EGFR -> P00533, MAPK1 -> P28482.
+- **GO terms checked against the Gene Ontology** (`exchange/gene_ontology.py`, new; archive check
+  `gene_ontology`). Through pymetadata's `OLSQuery` against EBI OLS4: the term exists, is not obsolete (reporting
+  `term_replaced_by` or `consider`), is not a secondary id (obsolescence reason `IAO_0000227`, terms merged), is a
+  `biological_process`, and `is_defining_ontology`. A term OLS does not know is a warning and fails the check; a
+  service that cannot answer is an error and leaves the term `unchecked` with the check passing. All 8 GO ids in
+  the tree pass.
+- **The model names its inputs** (`exchange/standards.py`, `_provenance`): the SBML notes list every input the run
+  recorded in `metadata.json`, with its SHA-256.
+- `phoskintime export standards --no-uniprot --no-gene-ontology`, threaded through `export()` to `write_bundle`.
+- **Run bundle schema 1.2** (additive; `bundle verify` still checks 1.0 and 1.1, and a 1.2 bundle passes the 1.1
+  contract with its version set to 1.1 -- not the reverse: every 1.2 bundle has `trajectories.role` and
+  `.condition` and has or lists `trajectories_dense`; [Run bundle](docs/Documentation/bundle.md)):
+    - manifest `provenance`: a top-level `[provenance]` table of config.toml is copied into `metadata.json` and the
+      manifest unchanged;
+    - `portable_paths` (run option, default `false`; `make_bundle(portable=...)`): the bundle's provenance copies and
+      `inputs[].source_path` lose their absolute paths (`.`, `phoskintime==<version>`, `~`), manifest
+      `portable_paths: true`;
+    - manifest `initial_state` `{policy, max_pho_frac}` and `input_strictness` (when not `legacy`);
+    - `trajectories.role` `observed` | `prescribed` | `unobserved`: run option `prescribed` (`protein:<gene>`,
+      `rna:<gene>`, `phospho:<gene>:<site>`) and the series of data-driven regulators are `prescribed`, a state
+      without any observation is `unobserved`; metrics and the goodness-of-fit plot count observed rows only. The
+      fit is unchanged;
+    - table `trajectories_dense`: run option `dense_trajectory_points` (default `0`, off) writes
+      `model_trajectories_dense.csv`, the fitted model on an even grid plus the observation times;
+    - conditions (#82): a `condition` column in `trajectories`, `trajectories_dense` and `metrics` (null for one
+      implicit condition; metrics pooled and per condition), manifest `conditions`, and `read_results(...)
+      ["conditions"]`. `bundle create --synthetic-fixtures` also writes `network_multicondition.pkt`. A
+      multi-condition input set still cannot be fitted by `phoskintime run` (V49).
+- Run option `max_pho_frac` (default `0.3`, the value that was fixed in the code): the cap on the phosphorylated
+  fraction of the data-built initial state. Owner-approved; the default leaves every run unchanged.
+- **The data a data-driven TF reads are written** (`model_inputs.csv`: `fc_obs`, and `fc_input`, the drive's knot):
+  in the bundle they replace that TF's own simulated state of the layer as `prescribed` rows with `value_obs` set
+  (an input without a model state, a site under `phospho`, is left out with the warning `input_without_state`).
+  New info rule `driven_tf_data_unused`: the driven TF's data in other layers, which nothing uses (the example's
+  T1 S_9). Reported by phoskintime-vis; `model_trajectories.csv` is unchanged.
+- Validation rule `kinase_value_missing` (error): a kinase with protein data has no value at a protein time point,
+  so its drive would be 1.0 there. Reported under `legacy`, raised under `strict`.
+- `__all__` in `phoskintime.networkmodel.run.api`, `run.example` and `phoskintime.config_loader`, pinned by
+  `tests/test_stable_api.py`, and a deprecation policy for the library interface (one minor release with an alias;
+  [Library](docs/Documentation/library.md)).
+- **Rust API in the documentation** (API Reference → Rust (cpdust)): the changepoint crate of the Explorer laid out
+  as rustdoc shows it -- crate docs, enums, structs with fields and methods, functions, and the WebAssembly C ABI --
+  generated from the doc comments of `rust/cpdust/src/lib.rs` by `pixi run build-rust-api`
+  (`tools/build_rust_api.py`); `tests/test_rust_api_docs.py` fails when page and source disagree. Every public
+  item now has a doc comment (`cargo doc` with `missing-docs` is clean); no Rust code changed.
+- Configuration reference: how relative paths in config.toml are resolved, and when `steady_state_all` suits an
+  inhibitor chase.
+
+### Fixed
+
+- **The web app's Experiment view always showed the first gene.** A gene clicked in the diagram opened the right
+  panels, but the Experiment view went back to the first protein: the export built the experiments of the first gene
+  only, and the page kept no chosen gene. Every gene with phosphosites now gets its experiments
+  (`experiment_<kind>__<gene>`; on the TNBC run, twelve such genes made 60 panels, 0.5 MB of a 10 MB bundle, and the
+  export took no longer). The gene is now one choice shared by every view and kept in the URL (`?gene=`). The
+  Experiment view draws the diagram too, and a click there switches the experiment to that gene. The row of a tab
+  per page (up to 50) is now three lists: **View** (Model, Gene, Drives, Experiment), **Gene** and **Experiment**.
+  An export built before this change still opens, showing the one gene it carries.
+  When no genes are named, the export now takes the genes with phosphosites first (each group in the model's
+  order), because only they have experiments: on the TNBC run all 17 now come before the first gene without.
+
+- **The exported web app could not render at all.** `webapp-shell.js` looped over an undeclared `handles`
+  inside `show_page`, which `mount` calls for its first page, so `mount` raised `ReferenceError` before a single
+  panel existed and the page showed only its error line. A revert had removed the handle map's declaration and
+  left its use behind. Nothing disposed anything, so the loop is gone, and a node test now mounts the shell
+  against a DOM stub so this cannot return unnoticed.
+- A variant of the model was built from the run's SBML rather than the enriched copy the panels run on, so every
+  experiment panel of a variant would have returned null; `seed_ensemble_draws` re-seeded only the default
+  variant's draws, leaving a variant with the independent marginals; `report()["bytes"]` summed a dict keyed by
+  file name, collapsing one `model.wasm` per variant into one entry (92.8 MB reported as 64.7 MB); and the
+  standalone page loaded only the first compiled directory, so a variant's model would have 404'd.
+- **A shared `System` could be updated by one thread and integrated by another.** `System.update` writes the
+  parameters in place and rebuilds `W_global`, `tf_mat` and `tf_deg` on the object, so two threads that each update
+  and then integrate both read whatever was written last and each returns a trajectory of the other's parameters,
+  with nothing raised. Ten call sites update a shared System. `sensitivity_matrix.solve`, `objective_np.trajectory`,
+  the runner's Fréchet and post-fit blocks and `posterior_ensemble`'s per-draw loop now hold the System across the
+  update and the read (`System.hold`); the PEtab and SBML exports take a copy instead (`System.private`), since they
+  read it throughout and the state they left behind was dead. `posterior_ensemble` also reads `W_global` inside the
+  hold, which `update` rebuilds when the fit smooths the weights.
+- **`progressbar.streams.wrap_logging()` on its own does nothing**, so a logged line would still have been written
+  through a live bar: it retargets a handler only onto an already-wrapped stream, so `wrap_stderr()` has to come
+  first. Measured both ways on a handler built as `logging.StreamHandler()`.
+- **The web app rendered nothing at all.** Two independent faults, both browser-only, neither visible to the test
+  suite. The app's `Content-Security-Policy` allowed no inline styles, and sbmlsim-web installs its component CSS
+  as a `<style>` in each shadow root and writes every curve's paint as a `style=` attribute, so the whole app
+  mounted, simulated and painted nothing; `style-src` now allows `'unsafe-inline'` (a hash cannot cover a style
+  attribute without `'unsafe-hashes'`). And the panels asked the engine for `Xsite_<gene>_<site>` selections in the
+  distributive family, whose sites *are* their own states: the engine refuses an unknown selection whole, so every
+  panel of every distributive run returned all-null curves. The panel layer now asks for the id the family actually
+  carries. The model is untouched by both.
+- **A built web-app bundle outlived the code that wrote it.** The cache key is now the run, the gene selection, the
+  point count *and* a fingerprint of the export recipe, so a change to the declaration no longer serves a stale
+  directory for ever; bundles beyond the cache are pruned, newest kept.
+- **The Explorer showed a single state as a phosphosite** in the sequential and combinatorial models. A site is the
+  sum of the states that carry it (sequential: states j..n−1; combinatorial: patterns with bit j), as in the fit and
+  the PEtab export, so sites other than the last reached fold changes of 1e4–1e7. The Explorer now adds
+  `Xsite_<gene>_<site>` assignment rules, read from the model's phosphorylation reactions, shows them with the
+  observed points as the phosphosites, and takes their fold-change reference at the phospho baseline time. The raw
+  states stay available as states. The model's dynamics are unchanged; the values match `model_trajectories.csv`
+  `fc_pred` to 3e-7 on all 36 sites of a sequential run.
+- A TF weight of exactly 0 is drawn as modulation in the Explorer's SBGN maps, not as inhibition (V46; the standards
+  export is unchanged).
+- **A run without a console logged nothing while sbmlsim worked** (the fit's repeats, the profile walk): sbmlsim's
+  `LogReporter` writes to the `sbmlsim.progress` logger, which had no handler, so its line every 30 s was dropped;
+  the end-to-end runs showed 5 to 20 silent minutes in the profile walk. `config.progress.monitoring(log=...)` now
+  lends that logger the run logger's handlers (console and `console.log`) while the run is monitored.
+- MCMC (zeus) shows its own progress bar per chain (`progress=True`; it was off).
+- The lent progress handlers are replaced by the next run in the same process (the runner closes its monitoring only
+  at exit): a second in-process run wrote its progress lines into the first run's `console.log`. Found by CI.
+- The test suite's 132 warnings: pandas' deprecated `inplace=` (`run/export.py`, `uncertainty/sensitivity.py`,
+  `processing/cleanup.py`) and `read_csv(float_precision="round_trip")` replaced (pandas 3.1's default parser
+  gives the same values, checked on 400,000 floats); a timer race in an Explorer test that let a warm-up message
+  reach the real engine after the test; nbmake's start-up date-parsing deprecation and one intended `exp`
+  overflow in a test filtered by message. In the sensitivity cloud plot, the rows without a time or a value are
+  still dropped from both the protein and the mRNA frames.
+- `model_inputs.csv` was not written for `tf_data_drive_measurement = "phospho"`: the inputs were read after the
+  mechanistic site filter, which drops an orphan TF's own sites. They are read from the table the drive is built
+  from.
+- `phoskintime.__version__` said 0.7.0 (the run records were right: they read the installed package's version).
+  `tools/check_release.py` now checks `phoskintime/__init__.py` too.
+- `git_commit` in `metadata.json` (and the bundle's `producer.git_commit`) is null unless the code runs from a
+  PhosKinTime git checkout. Installed into a virtual environment inside another project's checkout, it recorded that
+  project's HEAD. `git_dirty` follows; `code_fingerprint` is unchanged. A run that records neither a commit nor a
+  fingerprint is still refused by `make_bundle`.
 
 ### Changed
 
+- **Breaking: the library interface moved, with no alias.** `phoskintime.networkmodel.api` is now
+  `phoskintime.networkmodel.run.api`, and `phoskintime.networkmodel.example` (with `config_text`) is now
+  `phoskintime.networkmodel.run.example`; the old paths raise `ImportError` (the release notes list every moved
+  module). The library's names are now a declared **stable surface**: `__all__` in `run.api`, `run.example` and
+  `config_loader` (with `shipped_file`), pinned by `tests/test_stable_api.py`. From now on a moved name keeps an
+  alias with a `DeprecationWarning` for one minor release (Library page, "What stays put").
+
+- **`networkmodel/` is organised into subpackages** (40347c5 moves, 6f3abfe imports, 3bacb2b, 1b481ac, 9ad4b0a):
+  `data/`, `model/`, `fit/`, `uncertainty/`, `sim/`, `run/`, with `utils.py` and `insights.py` at the top. The six
+  CamelCase modules are renamed to snake_case with the move, and `sim/simulate.py` became `sim/trajectory.py`,
+  because a submodule `sim.simulate` shadowed the `simulate` function `sim/__init__.py` exports. Moves and edits
+  are separate commits (hard rule 6). No compatibility aliases: old import paths raise `ImportError`. An AST import
+  graph found all 130 modules reachable, so nothing was deleted. Three modules computed the repository root as
+  `Path(__file__).parents[2]`, which the deeper layout broke (`MODELS_DIR`, `api.ROOT` -- the working directory and
+  `PYTHONPATH` of every subprocess -- and `posterior_zeus`'s default config); they now use
+  `config_loader._code_root()`. The `networkmodel`, `time-resolved` and `posterior-mcmc` pixi tasks, the publish
+  workflow's smoke import and seven comments in `configs/config.toml` (comments only, no key or value) were
+  updated.
+- **A run's standards archive makes two network requests** (UniProt, EBI OLS), through pymetadata's cache, and
+  neither can fail the run.
+
+- **Writing the model no longer spends eleven minutes checking units.** `exchange/sbml_model.validate_sbml` ran
+  libSBML's `LIBSBML_CAT_UNITS_CONSISTENCY` on every write. On a 206-gene distributive model that category alone
+  takes **650.9 s and reports nothing**, while the other six together take **1.08 s and report nothing**; the whole
+  call now takes 3.03 s with `units=False` (`UNITS_CONSISTENCY`, still reachable with `units=True`). It was paid
+  more than once per run — the PEtab export writes the model at θ_start for the fit and again at θ̂, `verify_rhs`
+  writes a throwaway copy to check the right-hand side in roadrunner, and every `simulate_sbml` System writes one,
+  which is what made the first call of a sensitivity jacobian take minutes. Nothing about the model changes; one
+  class of check the writer has never failed is no longer run by default.
+
+  The Explorer's "SBML of <scenario>" download ran the same check through `sbmlutils`
+  (`ValidationOptions(units_consistency=False)` now), which is what made it take about eleven minutes on a large
+  model; every other category still runs, so a malformed scenario is still refused. `KNOWN_ISSUES` V47 is fixed on
+  both paths.
+
+- **sbmlsim 0.63.0 → 0.81.0 and sbmlsim-core 0.58.0 → 0.93.0**, with sbmlutils 0.24.0, pymetadata 0.10.0,
+  python-libsbml 5.22.0, petab 0.11.0 and sbmlode 0.3.4. The two fit together again, so KNOWN_ISSUES V34 is resolved
+  upstream. A model is now compiled in the process by a JIT (`native-jit`, with `native-c` and `native-tiered`
+  beside it) instead of to WebAssembly, and `Simulator` takes `backend=` and `parameter_jacobian=`. A profile that
+  finds a better optimum than its fit is classified `not_converged` instead of reporting collapsed intervals, and
+  the engine carries only permissively licensed third-party code.
+- `app/fast_units.py` is removed. It patched libSBML because sbmlsim 0.63.0 read every reaction's derived unit when
+  loading a model, about 130 s on a large network; 0.81.0 no longer makes that call. Loading a sequential model of
+  that size now takes 1.8 s without the patch against 1.7 s with it.
+- Explorer engine: reaction units are read from the model's extent and time units instead of libSBML's whole-model
+  analysis (load 132 s → 3 s on a 1,156-variable network); sbmlsim uses the engine threads it is given; loaded models
+  are kept between experiments.
+- Explorer page: Experiment and Variables in one wide panel, Start/Stop, plots that fill the window, a steps-bar
+  toggle, plain-language help, and PDF figures named `<run>_<family>_<title>_<experiment>`.
 - The documentation deploys from `main` (GitHub lets only `main` publish the site); the test and documentation badges
   show `main`.
+- Documentation: an Experiment Explorer section on the app page, "States and observed phosphosites" in the Model
+  equations overview, and Cite/THIRD_PARTY entries for uPlot, SBML4Humans, scikit-learn, libsbgnpy, SBML2LaTeX,
+  KaTeX and the changepoint methods.
 
 ### Removed
 
+- One figure per gene: `timeseries_plots/<GENE>_dynamics.png` (`networkmodel/export.save_gene_timeseries_plots`) and
+  `steady_state_plots/<GENE>_dynamics.png` (`networkmodel/SteadyStateAnalysis.plot_steady_state_all`), 412 of a run's
+  443 PNGs, written twice over and read by nothing: not the run bundle, not the app, and no figure is named in
+  `docs/result_directory_contract.md`. A run writes 31. The Explorer and phoskintime-vis draw any protein from
+  `model_trajectories.csv` and the run's observations.
+- The elapsed-time column of `config/logconf.ColoredFormatter`, with the width, padding and ANSI-stripping that
+  right-aligned it. It timed its own formatter, one of which is built per module at import, so modules disagreed
+  about the same instant. Phase timings come from the progress activities.
+- `tqdm`, replaced by `progressbar2[fast]`; `config/logconf.TqdmToLogger`, which nothing used.
+- The JAX-era `xp` array-module argument of `Prior.residuals`, `Prior.neg_log_density`, `Prior._pooled`,
+  `NoiseModel.neg_log_prior`, `baselines.model_fold_change` and `KinaseDrive.evaluate`: JAX went in v0.7.0 and every
+  caller passed numpy.
+- `ProcessPoolExecutor` from the Morris sensitivity and `multiprocessing.Pool.map` from `build_W_parallel`'s result
+  collection; the finite-difference Jacobians of the band work, replaced by CVODES forward sensitivities.
 - The `coverage-badge` dependency and the `coverage-badge` and `coverage-all` tasks (the badge generator does not run
   on Python 3.14); `test-cov` reports coverage.
 

@@ -1,4 +1,12 @@
-# Run bundle (schema 1.1)
+# Run bundle (schema 1.2)
+
+Schema 1.2 (PhosKinTime 0.7.1) is additive: a 1.2 bundle passes the 1.1 contract with `bundle_schema` set to
+`"1.1"` (1.1 readers ignore what it adds). The reverse does not hold: every 1.2 bundle has the `trajectories`
+columns `role` and `condition` and has `trajectories_dense` or lists it in `missing`. It adds the manifest fields `provenance`, `portable_paths`, `initial_state`,
+`input_strictness` and `conditions`; the `trajectories` columns `role` (`observed` | `prescribed` | `unobserved`)
+and `condition`; the `metrics` column `condition`; the optional table `trajectories_dense`; and lets
+`producer.git_commit` be null when the code did not run from a PhosKinTime checkout. `bundle verify` checks 1.0, 1.1
+and 1.2 bundles; the published 1.0 and 1.1 contracts are unchanged.
 
 Schema 1.1 (PhosKinTime 0.7.0) adds the identifiability columns of the `parameters` and `profile_likelihood` tables,
 the walk's record (`provenance/profiles/profile_walk.json`) and the fitted model (`provenance/model/model.xml`).
@@ -20,14 +28,15 @@ KinOpt and TFOpt. This page is the reference for developers of readers.
   declared missing, the parameter and state order hashes, and the copied inputs. Plain Python.
 - **Summarised with** `pixi run phoskintime bundle inspect <bundle>`.
 - **Test fixtures:** `pixi run phoskintime bundle create --synthetic-fixtures --out <dir>` writes `network.pkt` and
-  `network.pkt.zip` from a small synthetic run (invented numbers; warning `synthetic`). phoskintime-vis's upstream
+  `network.pkt.zip` from a small synthetic run, and `network_multicondition.pkt` from the same run with three
+  conditions (control, EGF, EGF with K1 inhibited) (invented numbers; warning `synthetic`). phoskintime-vis's upstream
   contract check runs this command.
 - **The contract** is published as
-  [`contracts/phoskintime/1.1/manifest.schema.json`](https://github.com/bibymaths/phoskintime/blob/global/contracts/phoskintime/1.1/manifest.schema.json)
+  [`contracts/phoskintime/1.2/manifest.schema.json`](https://github.com/bibymaths/phoskintime/blob/develop/contracts/phoskintime/1.2/manifest.schema.json)
   (JSON Schema 2020-12) and
-  [`contracts/phoskintime/1.1/tables.json`](https://github.com/bibymaths/phoskintime/blob/global/contracts/phoskintime/1.1/tables.json);
-  the schema is also at `phoskintime/common/bundle/schema/manifest-1.1.schema.json`, where phoskintime-vis's
-  `npm run sync-contracts` reads it. The packaged copy (`phoskintime/common/bundle/contract/1.1/`) is the source;
+  [`contracts/phoskintime/1.2/tables.json`](https://github.com/bibymaths/phoskintime/blob/develop/contracts/phoskintime/1.2/tables.json);
+  the schema is also at `phoskintime/common/bundle/schema/manifest-1.2.schema.json`, where phoskintime-vis's
+  `npm run sync-contracts` reads it. The packaged copy (`phoskintime/common/bundle/contract/1.2/`) is the source;
   `pixi run build-contract` writes the published copies and the table section of this page.
 
 !!! warning "Inputs travel with the bundle"
@@ -54,10 +63,10 @@ KinOpt and TFOpt. This page is the reference for developers of readers.
 
 | field | meaning |
 |---|---|
-| `bundle_schema` | `"1.1"` |
+| `bundle_schema` | `"1.2"` |
 | `bundle_id` | `pkt-` + the first 16 hex digits of the sha256 over the files' sha256s |
 | `created_utc` / `run_created_utc` | when the bundle was written (`YYYY-MM-DDTHH:MM:SSZ`) / the run's timestamp |
-| `producer` | `phoskintime_version`, `git_commit` (the commit of the code that produced the run, from `metadata.json`; required), `git_dirty`, `code_fingerprint`, `repository`, `doi`, `bundle_writer_version` |
+| `producer` | `phoskintime_version`, `git_commit` (the commit of the code that produced the run, from `metadata.json`; null since 1.2 when the code did not run from a PhosKinTime git checkout, e.g. an installed package -- `code_fingerprint` then identifies it; a run with neither is refused), `git_dirty`, `code_fingerprint`, `repository`, `doi`, `bundle_writer_version` |
 | `workflows` | `["networkmodel"]` |
 | `model` | `model_id` (e.g. `distributive`), `variant` (`model_code N`), `description` |
 | `config_sha256` | sha256 of `provenance/config_resolved.yaml` |
@@ -65,10 +74,15 @@ KinOpt and TFOpt. This page is the reference for developers of readers.
 | `state_order_sha256` | sha256 of `state_index.state`, joined with newlines, in index order |
 | `layers` | `rna`, `protein`, `phospho`: label, unit `fold change`, `fold_change_baseline` (time and method from the run's settings) |
 | `parameters`, `parameter_groups` | every best-fit parameter with its group; `label` and `unit` are null (no display labels or units are defined yet) |
-| `inputs` | name, sha256, bytes, `source_path`, `copied`, `path` of the copy |
+| `inputs` | name, sha256, bytes, `source_path`, `copied`, `path` of the copy; 1.2 allows a `role` (`observed` \| `prescribed`), which PhosKinTime does not write: it marks the rows of `trajectories` instead |
 | `files` | every file except `manifest.json`: path, sha256, bytes, kind (`provenance`, `table`, `array`); tables with rows and columns (name, dtype, unit, nullable), arrays with dtype, shape, axes |
 | `missing`, `skipped` | `{artifact, reason, workflow}` for every contract table or array not in the bundle |
-| `warnings` | `{code, message}`, e.g. `input_not_copied`, `posterior_fixed_parameters`, `synthetic` |
+| `warnings` | `{code, message}`, e.g. `input_not_copied`, `posterior_fixed_parameters`, `synthetic`, `input_without_state` |
+| `provenance` | since 1.2: the top-level `[provenance]` table of the run's config.toml, copied unchanged; absent without one |
+| `portable_paths` | since 1.2: `true` when the provenance copies and `inputs[].source_path` had their absolute paths replaced (`.` project folder, `phoskintime==<version>` code root, `~` home); absent otherwise |
+| `initial_state` | since 1.2: `{policy, max_pho_frac}`, the run's `initial_condition_policy` (`data`, `steady_state_all`, `model_defaults`) and phosphorylated-fraction cap |
+| `input_strictness` | since 1.2: `strict` or `lenient` when the run checked its inputs so; absent for the default `legacy` |
+| `conditions` | since 1.2: the run's conditions table, `[{id, stimulus, perturbation, dose, description, ...}]` in its order; the `condition` columns name these ids. Absent for one implicit condition (the columns are then null) |
 | `known_issues_open`, `known_issues_source` | the open entries of `KNOWN_ISSUES.md` at bundling time, and that file's commit and sha256 |
 
 ## Rules and versioning
@@ -121,6 +135,26 @@ Observed and predicted values per state over time. value_obs and value_pred are 
 | `time` | float64 | no | from manifest |
 | `value_obs` | float64 | yes |  |
 | `value_pred` | float64 | yes |  |
+| `condition` | string | yes |  |
+| `role` | string | no |  |
+
+### `trajectories_dense`
+
+Since 1.2. The fitted model's predicted values on a dense time grid (config key dense_trajectory_points: N evenly spaced times from the first to the last observation time, plus the observation times), so that a peak between observations shows. Same columns as trajectories without value_obs. Listed in missing when the run did not ask for it.
+
+| column | dtype | nullable | unit |
+|---|---|---|---|
+| `workflow` | string | no |  |
+| `scenario` | string | no |  |
+| `sample_id` | string | no |  |
+| `layer` | string | no |  |
+| `protein` | string | no |  |
+| `psite` | string | yes |  |
+| `state` | string | no |  |
+| `time` | float64 | no | from manifest |
+| `value_pred` | float64 | yes |  |
+| `condition` | string | yes |  |
+| `role` | string | no |  |
 
 ### `parameters` (core)
 
@@ -167,6 +201,7 @@ Scalar metrics in long form. protein and layer are null for overall metrics.
 |---|---|---|---|
 | `workflow` | string | no |  |
 | `scenario` | string | no |  |
+| `condition` | string | yes |  |
 | `layer` | string | yes |  |
 | `protein` | string | yes |  |
 | `metric` | string | no |  |

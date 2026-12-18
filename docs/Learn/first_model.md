@@ -73,7 +73,10 @@ It took about 45 seconds on 4 cores. Near the middle of the log you see the fit:
 ls my-project/results
 ```
 
-Open the pictures in `my-project/results/timeseries_plots/`, one per protein, and `goodness_of_fit.png`.
+Open `goodness_of_fit.png`. For the fit of a single protein, open the run in the Explorer
+(`pixi run app`) or in phoskintime-vis and pick the protein there: it draws the curve with its measured points,
+and lets you hover a point to read it. A run no longer writes one picture per protein -- there were as many as
+the model has genes, and the Explorer draws any of them on demand from `model_trajectories.csv`.
 
 Here is protein `A` again, drawn with a logarithmic time axis (the small script is in
 [Read the results](results.md#draw-your-own-fit-plot)):

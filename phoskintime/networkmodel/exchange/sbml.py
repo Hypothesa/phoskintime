@@ -4,12 +4,12 @@
 ``make_plan`` describes the model of a System as reactions, species, assignment rules (drives, site drives, TF inputs,
 synthesis) and events for every model family (0 distributive, 1 sequential, 2 combinatorial, 4 saturation); it is the
 model definition the run's SBML model is written from (``phoskintime.networkmodel.exchange.sbml_model``, sbmlutils) and that the
-simulations (``phoskintime.networkmodel.simulate_sbml``), the PEtab problem (``phoskintime.networkmodel.exchange.petab``) and the fit use.
+simulations (``phoskintime.networkmodel.sim.simulate_sbml``), the PEtab problem (``phoskintime.networkmodel.exchange.petab``) and the fit use.
 ``evaluate_reaction_plan_rhs`` is the plan's right-hand side in numpy; ``verify_rhs`` checks a written SBML model in
 roadrunner against it.
 
 ``main`` (``pixi run phoskintime export sbml --run <run folder> [--out <folder>]``) writes the SBML model of a finished
-run at its fitted θ̂: rebuilt from the run's model specification (``phoskintime.networkmodel.problem.load_problem``), written with
+run at its fitted θ̂: rebuilt from the run's model specification (``phoskintime.networkmodel.fit.problem.load_problem``), written with
 sbmlutils and checked in roadrunner.
 
 See Also:
@@ -123,7 +123,7 @@ class ExportPlan:
     rate_rules: dict = field(default_factory=dict)
     parameter_units: dict = field(default_factory=dict)
     drive_time: str | None = None
-    # the mechanism file the reactions come from (phoskintime.networkmodel.mechanism): name, family, path, sha256, ptm name
+    # the mechanism file the reactions come from (phoskintime.networkmodel.model.mechanism): name, family, path, sha256, ptm name
     mechanism: dict = field(default_factory=dict)
 
 
@@ -178,7 +178,7 @@ def num(value: float) -> str:
 
 def piecewise_pchip(times, levels, slopes, extrapolation: str = "hold", tau: float = 60.0) -> str:
     """Exact SBML piecewise cubic of the PCHIP kinase drive (N17; same knots, values and Fritsch–Carlson slopes as
-    phoskintime.networkmodel.kinase_drive.KinaseDrive). One cubic per knot interval in power form about its left knot:
+    phoskintime.networkmodel.model.kinase_drive.KinaseDrive). One cubic per knot interval in power form about its left knot:
     y_i + d_i·u + c2·u² + c3·u³ (u = time − t_i); before the first knot the first value; after the last knot the
     configured extrapolation ("hold": last value; "baseline": 1 + (y_last − 1)·exp(−(time − t_last)/tau)).
 
@@ -256,7 +256,7 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
     ``model_code`` selects the state layout: 0 distributive (species R, P, X_<gene>_<site>), 1 sequential (state j+1 =
     "exactly j+1 sites modified", residue order; species X_<gene>_<site j>), 2 combinatorial (one species
     M_<gene>_<mask> per modification pattern), 4 saturation (the distributive layout). The reactions and their rate
-    laws come from the mechanism (``phoskintime.networkmodel.mechanism``): ``mechanism`` (a Mechanism or a file), else the System's
+    laws come from the mechanism (``phoskintime.networkmodel.model.mechanism``): ``mechanism`` (a Mechanism or a file), else the System's
     ``mechanism`` attribute, else PhosKinTime's own file of the model (``models/<family>.toml``); its family must be
     the model code's.
 
@@ -283,7 +283,7 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
     """
     if model_code not in MODEL_NAMES:
         raise ValueError(f"Unknown model code {model_code}; supported {sorted(MODEL_NAMES)}")
-    from phoskintime.networkmodel import mechanism as _mech
+    from phoskintime.networkmodel.model import mechanism as _mech
 
     mech = mechanism if mechanism is not None else getattr(sys_obj, "mechanism", None)
     mech = mech if isinstance(mech, _mech.Mechanism) else _mech.for_run(str(mech) if mech else "", model_code)
@@ -347,7 +347,7 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
 
     # Observed kinase-input time series are boundary species (not inferred states), encoded as the same PCHIP drive
     # as the fit (N17), with the run's extrapolation policy after the last knot.
-    from phoskintime.networkmodel.kinase_drive import KinaseDrive
+    from phoskintime.networkmodel.model.kinase_drive import KinaseDrive
 
     drive = KinaseDrive(grid, Kmat, extrapolation=drive_extrapolation, tau=drive_baseline_tau)
     plan.drive_extrapolation, plan.drive_tau = str(drive.extrapolation), float(drive.tau)
@@ -457,13 +457,13 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
         add_assignment(tfid, f"({' + '.join(source_terms) if source_terms else '0'}) / ({num(tf_deg[i])})")
         add_assignment(qid, f"{tfid} / (1 + abs({tfid}))")
         add_assignment(sid("Ptotal", gene), " + ".join(protein_states[gene]))
-        # Directly mirrors phoskintime/networkmodel/backend.py::_synth and phoskintime/networkmodel/models.py.
+        # Directly mirrors phoskintime/networkmodel/model/backend.py::_synth and phoskintime/networkmodel/model/models.py.
         synth = (f"piecewise({sid('A',gene)} * (1 + tf_scale * {qid} / "
                  f"(1 + {qid} + 0.000001)), geq({qid}, 0), "
                  f"{sid('A',gene)} / (1 + tf_scale * abs({qid})))")
         add_assignment(sid("synth", gene), synth)
 
-        # The reactions of the mechanism file (phoskintime.networkmodel.mechanism), scope by scope in file order.
+        # The reactions of the mechanism file (phoskintime.networkmodel.model.mechanism), scope by scope in file order.
         base = {"gene": gene, "R": sid("R", gene), "synth": sid("synth", gene),
                 **{s: sid(s, gene) for s in ("A", "B", "C", "D", "E")}}
         if model_code == 2:
@@ -751,7 +751,7 @@ def metadata(plan: ExportPlan, fitting: dict, result_dir: Path, verification: di
 class SavedKinaseInput:
     """Time-series boundary input reconstructed from the original matrix export.
 
-    Its PCHIP evaluation matches phoskintime.networkmodel.network.KinaseInput.eval, but
+    Its PCHIP evaluation matches phoskintime.networkmodel.model.network.KinaseInput.eval, but
     uses the *saved run's* time grid, not whatever config.toml now specifies.
     """
 
@@ -784,7 +784,7 @@ class SavedKinaseInput:
             Kinase-input values at ``t``, one per kinase.
         """
         # Same PCHIP drive as the fit (N17).
-        from phoskintime.networkmodel.kinase_drive import KinaseDrive
+        from phoskintime.networkmodel.model.kinase_drive import KinaseDrive
 
         return KinaseDrive(self.grid, self.Kmat).evaluate(float(t))
 
@@ -795,7 +795,7 @@ def plan_at(problem, theta, eff: dict):
     Sets ``theta`` on the problem's System.
 
     Args:
-        problem: The finalised ``phoskintime.networkmodel.problem.Problem``.
+        problem: The finalised ``phoskintime.networkmodel.fit.problem.Problem``.
         theta (array-like): Raw θ (θ̂ for the fitted model).
         eff (dict): The run's effective settings.
 
@@ -806,12 +806,12 @@ def plan_at(problem, theta, eff: dict):
     Raises:
         RuntimeError: Under "steady_state_all", no accepted steady state at θ.
     """
-    from phoskintime.networkmodel.params import unpack_params
-    from phoskintime.networkmodel.simulate_sbml import _DataStart, _RestStart
+    from phoskintime.networkmodel.model.params import unpack_params
+    from phoskintime.networkmodel.sim.simulate_sbml import _DataStart, _RestStart
 
     n_model = max(int(sl.stop) for sl in problem.slices.values())
     fitted = unpack_params(np.asarray(theta, float)[:n_model], problem.slices)
-    sys_obj = problem.sys
+    sys_obj = problem.sys.private()   # this export reads the System throughout; a copy cannot be raced against
     sys_obj.update(**fitted)
     # the initial amounts of the model are the state the fit starts from
     rest = str(getattr(sys_obj, "ic_policy", "data")) == "steady_state_all"
@@ -832,7 +832,7 @@ def write_fitted_model(problem, theta, run_dir):
         ValueError: If the written model has SBML errors.
     """
     from phoskintime.networkmodel.exchange import sbml_model as sm
-    from phoskintime.networkmodel.run_settings import load_run_settings
+    from phoskintime.networkmodel.run.run_settings import load_run_settings
 
     run_dir = Path(run_dir)
     plan, start, _ = plan_at(problem, theta, load_run_settings(run_dir))
@@ -847,7 +847,7 @@ def write_fitted_model(problem, theta, run_dir):
 def fitted_plan(results):
     """The reaction plan of a finished run at its fitted θ̂ (``make_plan``), rebuilt from its model specification.
 
-    ``phoskintime.networkmodel.problem.load_problem`` rebuilds the run and checks the rebuilt objective at θ̂ against the fit.
+    ``phoskintime.networkmodel.fit.problem.load_problem`` rebuilds the run and checks the rebuilt objective at θ̂ against the fit.
 
     Args:
         results (str | Path): The run folder.
@@ -859,9 +859,9 @@ def fitted_plan(results):
     Raises:
         ModelSpecError: If the fit has not finished.
     """
-    from phoskintime.networkmodel import parameterisation as P
-    from phoskintime.networkmodel.problem import ModelSpecError, load_problem
-    from phoskintime.networkmodel.run_settings import load_run_settings
+    from phoskintime.networkmodel.model import parameterisation as P
+    from phoskintime.networkmodel.fit.problem import ModelSpecError, load_problem
+    from phoskintime.networkmodel.run.run_settings import load_run_settings
 
     results = Path(results)
     P.set_mode_from_run(results)
@@ -875,7 +875,7 @@ def fitted_plan(results):
 def main(argv=None) -> int:
     """Command-line entry point: write the SBML model of a finished run at its fitted θ̂ (every model family).
 
-    The run is rebuilt from its model specification (``phoskintime.networkmodel.problem.load_problem``, which checks the rebuilt
+    The run is rebuilt from its model specification (``phoskintime.networkmodel.fit.problem.load_problem``, which checks the rebuilt
     objective at θ̂ against the fit); the plan at θ̂ is written with sbmlutils (``exchange.sbml_model``, R1/R2:
     units, annotations, provenance) and checked in roadrunner against the plan (``verify_rhs``). Writes
     ``networkmodel_reactions.xml``, ``networkmodel_sbml_manifest.json`` and ``networkmodel_reaction_graph_edges.csv``

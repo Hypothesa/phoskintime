@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import hmac
 import json
+import re
 import shutil
 import sys
 import urllib.parse
@@ -32,8 +33,26 @@ from phoskintime.networkmodel.app.backend import (DEFAULT_MAX_UPLOAD_BYTES, INPU
 
 _STATIC = {"/static/app.js": "application/javascript; charset=utf-8",
            "/static/app.css": "text/css; charset=utf-8",
-           "/static/favicon.svg": "image/svg+xml"}
-_CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; " \
+           "/static/favicon.svg": "image/svg+xml",
+           "/static/explorer.js": "application/javascript; charset=utf-8",
+           "/static/explorer.css": "text/css; charset=utf-8",
+           "/static/sbmlsim-theme.css": "text/css; charset=utf-8",
+           "/static/webapp.js": "application/javascript; charset=utf-8",
+           "/static/webapp-shell.js": "application/javascript; charset=utf-8",
+           "/static/uPlot.iife.min.js": "application/javascript; charset=utf-8",
+           "/static/uPlot.min.css": "text/css; charset=utf-8",
+           "/static/cpdust.wasm": "application/wasm"}
+# worker-src and blob: let the Explorer's sbmlsim-web app run its simulations: sbmlsim-core builds its Web Workers
+# from a blob URL, and connect-src blob: lets a worker read the engine it was handed. Both stay inside the page.
+# style-src 'unsafe-inline': sbmlsim-web cannot style itself without it. Its custom elements install their component
+# stylesheets as <style> in each shadow root (Vue's _applyStyles), and every curve, band, axis and label of a figure
+# carries its paint in a style= attribute written by sbmlsim-core's renderer. Both are inline styles, and CSP refuses
+# both under 'self' alone: the app then mounts and simulates but draws nothing. Hashes are not an option here --
+# the paint is generated per figure, and hashes do not cover style attributes without 'unsafe-hashes' anyway.
+# This relaxes styling only; script-src stays strict, which is what guards the page.
+_CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; " \
+       "style-src 'self' 'unsafe-inline'; " \
+       "img-src 'self' data: blob:; connect-src 'self' blob: data:; " \
        "frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 _TOKEN_HEADER = "X-PhosKinTime-Token"
 _MAX_JSON_BYTES = 1_000_000
@@ -41,7 +60,22 @@ VIS_URL = "https://biovisforge.github.io/phoskintime-vis/"
 
 
 def _static_bytes(name: str) -> bytes:
-    return resources.files("phoskintime.networkmodel.app").joinpath("static", name).read_bytes()
+    return resources.files("phoskintime.networkmodel.app").joinpath("static", *name.split("/")).read_bytes()
+
+
+def _katex_files() -> dict:
+    """The bundled KaTeX (``static/katex``: the script, its style sheet, the woff2 fonts) as served path -> type; a
+    fixed list, read once, so no other path under it can be asked for."""
+    base = resources.files("phoskintime.networkmodel.app").joinpath("static", "katex")
+    out = {"/static/katex/katex.min.js": "application/javascript; charset=utf-8",
+           "/static/katex/katex.min.css": "text/css; charset=utf-8"}
+    for f in base.joinpath("fonts").iterdir():
+        if f.name.endswith(".woff2") and re.fullmatch(r"KaTeX_[A-Za-z0-9-]+\.woff2", f.name):
+            out[f"/static/katex/fonts/{f.name}"] = "font/woff2"
+    return out
+
+
+_KATEX = _katex_files()
 
 
 def _version() -> str:
@@ -153,8 +187,18 @@ class _Handler(BaseHTTPRequestHandler):
             html = (_static_bytes("index.html").replace(b"__PKT_VERSION__", _version().encode())
                     .replace(b"__TOKEN__", urllib.parse.quote(s.token).encode()))
             self._send(200, html, "text/html; charset=utf-8")
+        elif path == "/webapp":
+            # the Explorer's sbmlsim-web app in a window of its own: the shell, which builds the bundle itself
+            html = (_static_bytes("webapp.html").replace(b"__PKT_VERSION__", _version().encode())
+                    .replace(b"__TOKEN__", urllib.parse.quote(s.token).encode()))
+            self._send(200, html, "text/html; charset=utf-8")
         elif path in _STATIC:
             self._send(200, _static_bytes(path.rsplit("/", 1)[1]), _STATIC[path])
+        elif path in _KATEX:  # the Explorer's formulas; the style sheet's font URLs get the session token
+            data = _static_bytes(path[len("/static/"):])
+            if path.endswith(".css"):
+                data = data.replace(b".woff2)", b".woff2?token=" + urllib.parse.quote(s.token).encode() + b")")
+            self._send(200, data, _KATEX[path])
         elif path == "/api/state":
             from phoskintime.networkmodel.analysis import ANALYSES
             self._json(200, {"version": _version(), "workspace": str(s.workspace), "projects": s.projects(),
@@ -184,6 +228,8 @@ class _Handler(BaseHTTPRequestHandler):
             if self.command != "HEAD":
                 with bundle.open("rb") as fh:
                     shutil.copyfileobj(fh, self.wfile)
+        elif path.startswith("/api/explorer/"):
+            self._explorer_get(path, q)
         elif path == "/api/bundle":
             bundle = s.bundle_path(q("project"), q("run"))
             size = bundle.stat().st_size
@@ -192,6 +238,66 @@ class _Handler(BaseHTTPRequestHandler):
             if self.command != "HEAD":
                 with bundle.open("rb") as fh:
                     shutil.copyfileobj(fh, self.wfile)
+        else:
+            self._error(404, "not found")
+
+    # -------------------------------------------------------------------------------------- explorer
+
+    def _download(self, data: bytes, name: str, ctype: str):
+        self._send(200, data, ctype, {"Content-Disposition": f'attachment; filename="{name}"'})
+
+    def _json_gz(self, status, obj):
+        """JSON, gzip-compressed when the browser accepts it (the explorer's series are large)."""
+        body = json.dumps(obj, default=str, allow_nan=False, separators=(",", ":")).encode()
+        if "gzip" in (self.headers.get("Accept-Encoding") or "") and len(body) > 2048:
+            import gzip
+            self._send(status, gzip.compress(body, compresslevel=5), extra={"Content-Encoding": "gzip"})
+        else:
+            self._send(status, body)
+
+    def _binary_gz(self, body: bytes):
+        """A binary message (``Explorer.plot_binary``), gzip-compressed when the browser accepts it."""
+        if "gzip" in (self.headers.get("Accept-Encoding") or "") and len(body) > 2048:
+            import gzip
+            self._send(200, gzip.compress(body, compresslevel=3), "application/octet-stream",
+                       {"Content-Encoding": "gzip"})
+        else:
+            self._send(200, body, "application/octet-stream")
+
+    def _explorer_get(self, path, q):
+        x = self.explorer
+        names = lambda k: [v for v in q(k).split(",") if v]  # noqa: E731
+        if path == "/api/explorer/model":
+            self._json_gz(200, x.model_info(q("project"), q("run"), q("bundle") or None))
+        elif path == "/api/explorer/latex":
+            self._json(200, x.latex(q("project"), q("run"), q("id"), q("bundle") or None))
+        elif path == "/api/explorer/status":
+            self._json(200, x.status())
+        elif path == "/api/explorer/result":
+            self._json(200, x.result_info(q("key")))
+        elif path == "/api/explorer/plot":
+            num = lambda k: float(q(k)) if q(k) not in ("", "null", "undefined") else None  # noqa: E731
+            body = x.plot_binary(q("key"), names("vars"), q("quantity") or "value", names("scenarios"), num("t0"),
+                                 num("t1"), int(num("px") or 1200), observed=q("observed") == "1")
+            self._binary_gz(body)
+        elif path == "/api/explorer/impact":
+            self._json_gz(200, x.impact_json(q("key"), q("scenario"), q("modality") or "mrna"))
+        elif path == "/api/explorer/data":
+            self._download(*x.export_data(q("key"), q("fmt"), names("vars") or None))
+        elif path == "/api/explorer/sbml":
+            self._download(*x.export_sbml(q("key"), q("scenario")))
+        elif path == "/api/explorer/sbgn":
+            self._download(*x.export_sbgn(q("key"), q("scenario"), q("kind") or "pd"))
+        elif path == "/api/explorer/sbgn_view":
+            self._json_gz(200, x.sbgn_view(q("key"), q("scenario"), q("kind") or "pd"))
+        elif path == "/api/explorer/webapp":
+            self._json_gz(200, x.webapp(q("project") or None, q("run"), q("bundle") or None,
+                                        names("genes") or None, int(q("points") or 300)))
+        elif path == "/api/explorer/webapp_archive":
+            self._download(*x.webapp_archive(q("id")))
+        elif path == "/api/explorer/webapp_file":
+            data, ctype = x.webapp_file(q("id"), q("file"))
+            self._send(200, data, ctype)
         else:
             self._error(404, "not found")
 
@@ -210,6 +316,23 @@ class _Handler(BaseHTTPRequestHandler):
             s.check_upload(q("project"), q("role"), q("filename"), length)  # before the body is read
             data = self.rfile.read(length)
             self._json(200, s.save_upload(q("project"), q("role"), q("filename"), data))
+            return
+        if path == "/api/explorer/bundle":  # a run bundle dropped on the page, for the Explorer
+            length = self._length() if self.headers.get("Content-Length") else -1
+            s.check_bundle_upload(q("filename"), length)  # before the body is read
+            target = s.bundle_upload_path()
+            try:
+                with target.open("wb") as fh:
+                    left = length
+                    while left > 0:
+                        chunk = self.rfile.read(min(left, 1 << 20))
+                        if not chunk:
+                            raise ValueError("the upload ended early")
+                        fh.write(chunk)
+                        left -= len(chunk)
+                self._json(200, s.open_bundle(target, q("filename")))
+            finally:
+                target.unlink(missing_ok=True)
             return
         body = self._body_json()
         if path == "/api/project":
@@ -235,6 +358,14 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(200, s.start_analysis(body.get("project"), body.get("run"), body.get("name")))
         elif path == "/api/bundle":
             self._json(200, s.make_bundle(body.get("project"), body.get("run")))
+        elif path == "/api/explorer/simulate":
+            self._json(200, self.explorer.start(body))
+        elif path == "/api/explorer/stop":
+            self._json(200, self.explorer.stop())
+        elif path == "/api/explorer/prepare":
+            self._json(200, self.explorer.prepare(body))
+        elif path == "/api/explorer/figure":
+            self._download(*self.explorer.export_figure(body))
         else:
             self._error(404, "not found")
 
@@ -245,7 +376,9 @@ def make_server(session: Session, port: int = 0) -> ThreadingHTTPServer:
     Returns:
         ThreadingHTTPServer: Call ``serve_forever()``; the port is ``server.server_address[1]``.
     """
-    handler = type("PhosKinTimeHandler", (_Handler,), {"session": session})
+    from phoskintime.networkmodel.app.explorer import Explorer
+
+    handler = type("PhosKinTimeHandler", (_Handler,), {"session": session, "explorer": Explorer(session)})
     httpd = ThreadingHTTPServer(("127.0.0.1", int(port)), handler)
     httpd.daemon_threads = True
     return httpd

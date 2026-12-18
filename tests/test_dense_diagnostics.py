@@ -3,8 +3,8 @@ import inspect
 
 
 def test_dense_diagnostics_exported_by_runner():
-    import phoskintime.networkmodel.export as ex
-    import phoskintime.networkmodel.runner as r
+    import phoskintime.networkmodel.run.export as ex
+    import phoskintime.networkmodel.run.runner as r
 
     assert inspect.signature(ex.export_dense_diagnostics).parameters["n_points"].default >= 1000
     assert "export_dense_diagnostics(sys, idx, args.output_dir)" in inspect.getsource(r.main)

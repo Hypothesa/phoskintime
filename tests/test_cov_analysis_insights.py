@@ -1,5 +1,5 @@
-"""phoskintime.networkmodel.Insights (topology, parameter and trajectory reports) and the pure parts of
-phoskintime.networkmodel.sensitivity and phoskintime.networkmodel.sensitivity_matrix, on a hand-made network."""
+"""phoskintime.networkmodel.insights (topology, parameter and trajectory reports) and the pure parts of
+phoskintime.networkmodel.uncertainty.sensitivity and phoskintime.networkmodel.uncertainty.sensitivity_matrix, on a hand-made network."""
 from __future__ import annotations
 
 import json
@@ -10,9 +10,9 @@ import pandas as pd
 import pytest
 from scipy import sparse
 
-from phoskintime.networkmodel import Insights as I
-from phoskintime.networkmodel import sensitivity as S
-from phoskintime.networkmodel import sensitivity_matrix as SM
+from phoskintime.networkmodel import insights as I
+from phoskintime.networkmodel.uncertainty import sensitivity as S
+from phoskintime.networkmodel.uncertainty import sensitivity_matrix as SM
 
 
 class Idx:
@@ -231,16 +231,8 @@ def test_perturbation_plots(tmp_path):
     assert {p.name for p in (tmp_path / "sensitivity_perturbations").iterdir()} == {"cloud_A_1.png", "cloud_B.png"}
 
 
-def test_process_context_falls_back(monkeypatch):
-    assert S._get_process_context().get_start_method() == "spawn"
-
-    def only_default(method=None):
-        if method:
-            raise ValueError(method)
-        return "default"
-
-    monkeypatch.setattr(S.mp, "get_context", only_default)
-    assert S._get_process_context() == "default"
+# (The sensitivity samples ran in processes and `_get_process_context` chose their start method. They run in threads
+# now -- one `System.private()` per thread -- so there is no start method to choose and no test for one.)
 
 
 # ------------------------------------------------------------------------------------------------ Fisher summary

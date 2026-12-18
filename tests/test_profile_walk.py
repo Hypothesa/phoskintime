@@ -1,11 +1,11 @@
-"""The profile walk with restarts (phoskintime.networkmodel.profile_walk, KNOWN_ISSUES V44), on analytic refits."""
+"""The profile walk with restarts (phoskintime.networkmodel.uncertainty.profile_walk, KNOWN_ISSUES V44), on analytic refits."""
 import json
 import os
 
 import numpy as np
 import pytest
 
-from phoskintime.networkmodel import profile_walk as W
+from phoskintime.networkmodel.uncertainty import profile_walk as W
 
 
 def _two_valleys(tasks):
@@ -98,7 +98,7 @@ def test_one_worker_and_several_give_identical_profiles(tmp_path, monkeypatch):
     nothing."""
     import pandas as pd
 
-    from phoskintime.networkmodel.profiles_sbmlsim import run_profiles
+    from phoskintime.networkmodel.uncertainty.profiles_sbmlsim import run_profiles
     from tests.synthetic_network import run_networkmodel
 
     out, conf, rc = run_networkmodel(tmp_path / "run")

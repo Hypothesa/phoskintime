@@ -25,22 +25,23 @@ STANDARD_SUBDIRS = ("tables", "plots", "logs", "reports", "artifacts")
 
 
 def ensure_result_dir(outdir: str | Path) -> dict[str, Path]:
-    """Create the result directory and its standard subfolders.
+    """Create the result directory and name its standard subfolders.
+
+    Only the root is created. Each standard subfolder is created by whatever puts a file in it
+    (`populate_standard_subdirs`, the log handlers of `phoskintime.config.logconf`, the profile plots), so a run
+    leaves no empty folder behind: a networkmodel run writes no HTML report and no pickle, and used to leave
+    ``reports/`` and ``artifacts/`` empty in every result directory.
 
     Args:
         outdir (str | Path): Result directory (``~`` expanded, resolved).
 
     Returns:
-        dict[str, Path]: ``root`` and one entry per name in ``STANDARD_SUBDIRS``.
+        dict[str, Path]: ``root`` and one entry per name in ``STANDARD_SUBDIRS``; the subfolder paths are names,
+        and need not exist yet.
     """
     root = Path(outdir).expanduser().resolve()
     root.mkdir(parents=True, exist_ok=True)
-    paths = {"root": root}
-    for name in STANDARD_SUBDIRS:
-        p = root / name
-        p.mkdir(parents=True, exist_ok=True)
-        paths[name] = p
-    return paths
+    return {"root": root, **{name: root / name for name in STANDARD_SUBDIRS}}
 
 
 def file_sha256(path: str | Path, chunk_size: int = 1024 * 1024) -> str | None:
@@ -130,13 +131,39 @@ def _git(*args) -> str | None:
         return None
 
 
+def is_phoskintime_checkout(root: Path | None = None) -> bool:
+    """Whether ``root`` (default ``CODE_ROOT``) is a git checkout of PhosKinTime itself.
+
+    True when it holds ``.git`` and a ``pyproject.toml`` whose ``[project] name`` is ``phoskintime``. An installed
+    package lives in a site-packages folder that may sit inside another project's checkout (a virtual environment in
+    a project folder): git would then answer with that project's HEAD, which says nothing about this code.
+
+    Args:
+        root (Path | None): The folder; default ``CODE_ROOT``.
+
+    Returns:
+        bool: True for a PhosKinTime checkout.
+    """
+    import tomllib
+
+    root = Path(root or CODE_ROOT)
+    if not (root / ".git").exists():
+        return False
+    try:
+        with (root / "pyproject.toml").open("rb") as fh:
+            return str(tomllib.load(fh).get("project", {}).get("name", "")).lower() == "phoskintime"
+    except (OSError, tomllib.TOMLDecodeError):
+        return False
+
+
 def git_commit() -> str | None:
-    """HEAD of the git checkout that holds the imported code (None if that folder is not a git checkout).
+    """HEAD of the PhosKinTime checkout that holds the imported code; None when the code is not in one
+    (`is_phoskintime_checkout`: an installed package records None, and ``code_fingerprint`` identifies its code).
 
     Returns:
         str | None: The commit hash, or None.
     """
-    return _git("rev-parse", "HEAD")
+    return _git("rev-parse", "HEAD") if is_phoskintime_checkout() else None
 
 
 def code_fingerprint() -> str:
@@ -172,7 +199,7 @@ def code_provenance() -> dict[str, Any]:
         dict[str, Any]: ``code_root``, ``git_commit``, ``git_dirty`` (None if git is unavailable) and
         ``code_fingerprint``.
     """
-    status = _git("status", "--porcelain", "--untracked-files=no")
+    status = _git("status", "--porcelain", "--untracked-files=no") if is_phoskintime_checkout() else None
     return {"code_root": str(CODE_ROOT), "git_commit": git_commit(),
             "git_dirty": None if status is None else bool(status), "code_fingerprint": code_fingerprint()}
 
@@ -456,6 +483,7 @@ def populate_standard_subdirs(outdir: str | Path, *, copy: bool = True) -> None:
         dest = dest_dir / p.name
         if dest.exists():
             continue
+        dest_dir.mkdir(parents=True, exist_ok=True)   # created here, so a folder exists only once it holds a file
         if copy:
             shutil.copy2(p, dest)
         else:

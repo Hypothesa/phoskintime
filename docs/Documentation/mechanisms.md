@@ -110,7 +110,7 @@ labels.
 
 ### What the loader refuses
 
-`phoskintime.networkmodel.mechanism.load` raises `MechanismError`, naming the file and the reaction, for:
+`phoskintime.networkmodel.model.mechanism.load` raises `MechanismError`, naming the file and the reaction, for:
 
 - an unknown key, a `format` other than `phoskintime-mechanism/1`, or an unknown family;
 - a missing or empty `[ptm]` entry;
@@ -128,7 +128,7 @@ labels.
    reactions' `kind` to match.
 3. Change the rate laws. Each rate may use only the symbols of its scope, and every species it uses must be listed in
    the reaction.
-4. Load it to check it: `python -c "from phoskintime.networkmodel import mechanism; print(mechanism.load('my_model.toml'))"`.
+4. Load it to check it: `python -c "from phoskintime.networkmodel.model import mechanism; print(mechanism.load('my_model.toml'))"`.
 5. Set `mechanism` and `default_model` in the config, then run `phoskintime validate` before the fit.
 
 The site data are compared with the forms of the file's family whatever PTM the file names. For another PTM type, the

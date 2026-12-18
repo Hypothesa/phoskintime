@@ -22,12 +22,12 @@ def test_salib_morris_is_deterministic_for_a_fixed_seed():
 
 
 def test_networkmodel_sensitivity_takes_the_run_seed():
-    import phoskintime.networkmodel.sensitivity as ns
+    import phoskintime.networkmodel.uncertainty.sensitivity as ns
 
     assert "seed" in inspect.signature(ns.run_sensitivity_analysis).parameters
     src = inspect.getsource(ns.run_sensitivity_analysis)
     assert "seed=seed" in src.split("morris.sample(")[1].split("\n    )")[0]
     assert "seed=seed" in src.split("analyze(")[1].split("\n    )")[0]
-    runner_src = inspect.getsource(__import__("phoskintime.networkmodel.runner", fromlist=["main"]).main)
+    runner_src = inspect.getsource(__import__("phoskintime.networkmodel.run.runner", fromlist=["main"]).main)
     call = runner_src.split("run_sensitivity_analysis(")[1].split("\n        )")[0]
     assert "seed=args.seed" in call

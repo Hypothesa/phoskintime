@@ -1,4 +1,4 @@
-"""End-to-end runner helpers on the synthetic example inputs (phoskintime.networkmodel.example; DECISIONS_S6 item 2).
+"""End-to-end runner helpers on the synthetic example inputs (phoskintime.networkmodel.run.example; DECISIONS_S6 item 2).
 
 Network:
 - kinases K1 (also a protein with a site) and K2 (kinase only, measured protein);
@@ -19,7 +19,7 @@ PROTEIN_TIMES = [0.0, 0.5, 0.75, 1.0, 2.0, 4.0, 8.0, 16.0, 30.0, 60.0, 120.0, 24
 RNA_TIMES = [4.0, 8.0, 15.0, 30.0, 60.0, 120.0, 240.0, 480.0, 960.0]
 
 
-from phoskintime.networkmodel.example import write_inputs  # noqa: E402,F401  (the inputs live in the library: phoskintime example)
+from phoskintime.networkmodel.run.example import write_inputs  # noqa: E402,F401  (the inputs live in the library: phoskintime example)
 
 
 def write_config(path: Path, *, model: str = "distributive", n_starts: int = 2, profile: bool = False,
@@ -60,7 +60,7 @@ def run_networkmodel(folder: Path, *, flags=(), model: str = "distributive", fla
     refits take minutes per grid point. The fit's outputs written up to then: network_*.csv, observations_scaled/, optimization/,
     metadata.json (regulators, effective_settings).
 
-    The fit runs in sbmlsim (phoskintime.networkmodel.fit_sbmlsim); ``cores`` > 1 runs its repeats in parallel;
+    The fit runs in sbmlsim (phoskintime.networkmodel.fit.fit_sbmlsim); ``cores`` > 1 runs its repeats in parallel;
     ``profile`` runs the profiles of parameter 0 to the end; ``settings``: further
     config.toml values (``write_config``). ``rerun``: run the same command again on the inputs and configuration
     already in ``folder`` (not rewritten: their bytes, which the model specification records, stay the same; the log
@@ -81,7 +81,7 @@ def run_networkmodel(folder: Path, *, flags=(), model: str = "distributive", fla
         conf = write_config(folder / "config.toml", model=model, profile=until_payload or profile,
                             settings=settings)
     out = folder / "out"
-    cmd = [sys.executable, "-m", "phoskintime.networkmodel.runner", "--conf", str(conf), "--kinase-net", str(p["kinase_net"]),
+    cmd = [sys.executable, "-m", "phoskintime.networkmodel.run.runner", "--conf", str(conf), "--kinase-net", str(p["kinase_net"]),
            "--tf-net", str(p["tf_net"]), "--ms", str(p["ms"]), "--rna", str(p["rna"]),
            "--kinopt", str(p["kinopt"]), "--tfopt", str(p["tfopt"]), "--output-dir", str(out), "--cores", str(cores),
            *flags]
@@ -108,7 +108,7 @@ def run_networkmodel(folder: Path, *, flags=(), model: str = "distributive", fla
 REBUILD_SCRIPT = r'''
 import json, sys
 import numpy as np
-from phoskintime.networkmodel.problem import load_problem
+from phoskintime.networkmodel.fit.problem import load_problem
 
 rebuilt = load_problem(sys.argv[1])  # checks the objective at theta-hat against model_spec/fit.json (P2)
 problem = rebuilt  # the Problem carries sys, loss_data and the objective (value) since the JAX removal
@@ -129,7 +129,7 @@ json.dump({
 
 
 def rebuild(out: Path, conf: Path, dest: Path, timeout: int = 1800) -> dict:
-    """Rebuild the run's problem the way profile/posterior workers do (phoskintime.networkmodel.problem.load_problem) and dump
+    """Rebuild the run's problem the way profile/posterior workers do (phoskintime.networkmodel.fit.problem.load_problem) and dump
     its network."""
     import json
     import os

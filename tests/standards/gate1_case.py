@@ -1,6 +1,6 @@
 """Gate 1 on a finished synthetic run (subprocess of tests/standards/test_sbml_gate1_runs.py).
 
-Rebuilds the run's problem from model_spec/ (phoskintime.networkmodel.problem.load_problem: the System exactly as the run built
+Rebuilds the run's problem from model_spec/ (phoskintime.networkmodel.fit.problem.load_problem: the System exactly as the run built
 it, with its options), writes its SBML with sbmlutils (phoskintime.networkmodel.exchange.sbml_model) at the fitted θ̂, and checks
 it against independent references (the former JAX right-hand side was removed in v0.7.0; the parity with it was
 established on these cases before, and tests/standards/test_sbml_gate1.py keeps the recorded JAX reference):
@@ -12,9 +12,9 @@ established on these cases before, and tests/standards/test_sbml_gate1.py keeps 
 - trajectories in roadrunner and sbmlsim (both rtol 1e-12 / atol 1e-14) vs scipy's Radau on the
   plan's right-hand side at rtol 1e-12 / atol 1e-14, integrated knot interval by knot interval (an independent
   integrator), at the data time points, a dense grid and every PCHIP knot;
-- steady_state_all: the rest point from roadrunner's solver (phoskintime.networkmodel.simulate_sbml.steady_state) vs a scipy root of
+- steady_state_all: the rest point from roadrunner's solver (phoskintime.networkmodel.sim.simulate_sbml.steady_state) vs a scipy root of
   the plan's right-hand side at t0;
-- the fold-change observables of the fit (phoskintime.networkmodel.objective_np.predict_observables) from each trajectory.
+- the fold-change observables of the fit (phoskintime.networkmodel.fit.objective_np.predict_observables) from each trajectory.
 
 Usage: python tests/standards/gate1_case.py <run_dir> <model_code> <out.json>
 """
@@ -36,12 +36,12 @@ def main(run_dir: str, model_code: int, out_path: str) -> None:
 
     import phoskintime.networkmodel.exchange.sbml as ex
     from phoskintime.common.initial_conditions import STEADY_STATE_TOL
-    from phoskintime.networkmodel import parameterisation as P
+    from phoskintime.networkmodel.model import parameterisation as P
     from phoskintime.networkmodel.exchange import sbml_model as sm
-    from phoskintime.networkmodel.objective_np import predict_observables
-    from phoskintime.networkmodel.params import unpack_params
-    from phoskintime.networkmodel.problem import load_problem
-    from phoskintime.networkmodel.simulate_sbml import _DataStart, steady_state
+    from phoskintime.networkmodel.fit.objective_np import predict_observables
+    from phoskintime.networkmodel.model.params import unpack_params
+    from phoskintime.networkmodel.fit.problem import load_problem
+    from phoskintime.networkmodel.sim.simulate_sbml import _DataStart, steady_state
 
     run = Path(run_dir)
     P.set_mode_from_run(run)

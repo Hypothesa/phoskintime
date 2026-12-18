@@ -20,7 +20,7 @@ def test_config_bounds_table_rejected(tmp_path):
 
 
 def test_init_raw_params_requires_all_groups():
-    from phoskintime.networkmodel.params import init_raw_params
+    from phoskintime.networkmodel.model.params import init_raw_params
 
     defaults = {g: np.ones(2) for g in GROUPS}
     defaults["tf_scale"] = np.ones(1)

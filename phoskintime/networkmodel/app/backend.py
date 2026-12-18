@@ -2,15 +2,15 @@
 KinOpt's app backends).
 
 Everything the app does goes through `Session` and calls the functions the command line and the library use
-(``phoskintime.networkmodel.api.write_example``, ``phoskintime.networkmodel.example.config_text``, ``phoskintime.networkmodel.api.validate_inputs``,
-``python -m phoskintime.networkmodel.runner``, ``phoskintime.networkmodel.api.read_results``, ``phoskintime.networkmodel.api.make_bundle`` /
+(``phoskintime.networkmodel.run.api.write_example``, ``phoskintime.networkmodel.run.example.config_text``, ``phoskintime.networkmodel.run.api.validate_inputs``,
+``python -m phoskintime.networkmodel.run.runner``, ``phoskintime.networkmodel.run.api.read_results``, ``phoskintime.networkmodel.run.api.make_bundle`` /
 ``check_bundle``, the analysis and export registries). Nothing here changes the model or its numbers.
 
 Workspace layout::
 
     <workspace>/<project>/config.toml           the project's configuration (written from the repository template)
     <workspace>/<project>/data/                 uploaded inputs (or the example's synthetic inputs)
-    <workspace>/<project>/runs/<run>/           one run folder per run (python -m phoskintime.networkmodel.runner --output-dir)
+    <workspace>/<project>/runs/<run>/           one run folder per run (python -m phoskintime.networkmodel.run.runner --output-dir)
     <workspace>/<project>/runs/<run>/analysis/<name>/   post-run analyses and exports, with their console log
 
 Files are only read from and written to the workspace: names and paths from the browser are resolved against it and
@@ -40,6 +40,7 @@ from datetime import datetime
 from pathlib import Path
 
 from phoskintime.config_loader import shipped_file
+from phoskintime.networkmodel.app import help as APP_HELP
 
 ROOT = Path(__file__).resolve().parents[3]  # the repository root (on PYTHONPATH for every subprocess)
 
@@ -54,13 +55,21 @@ INPUT_LABELS = {"kinase_net": "Kinase-substrate network (CSV: GeneID, Psite, Kin
                 "rna": "RNA data (CSV: GeneID, x1 ...; optional)",
                 "kinopt": "KinOpt result workbook (.xlsx; optional)",
                 "tfopt": "TFOpt result workbook (.xlsx; optional)"}
-#: Settings shown first; the other registered options (phoskintime.networkmodel.options.OPTIONS) are folded away as advanced.
+#: Settings shown first; the other registered options (phoskintime.networkmodel.run.options.OPTIONS) are folded away as advanced.
 MAIN_SETTINGS = ("default_model", "fit_engine", "n_starts", "cores", "seed", "profile_likelihood",
                  "tf_data_drive_measurement", "observation_model")
 #: Model families of [networkmodel.models] default_model (config.toml).
 MODELS = ("distributive", "sequential", "combinatorial", "saturation")
 #: Default upload limit per file (bytes).
 DEFAULT_MAX_UPLOAD_BYTES = 200 * 1024 * 1024
+#: Run bundles opened in the Explorer (dropped on the page): where they are unpacked in the workspace, the largest
+#: accepted zip, and the most its files may hold once unpacked (a zip with more, or packed far tighter than data packs,
+#: is refused before it is read).
+BUNDLE_DIR = ".explorer_bundles"
+DEFAULT_MAX_BUNDLE_BYTES = 1024 * 1024 * 1024
+MAX_BUNDLE_UNPACKED_BYTES = 4 * 1024 * 1024 * 1024
+MAX_BUNDLE_RATIO = 1000
+_BUNDLE_ID = re.compile(r"^[0-9a-f]{12}$")
 #: Name of the app's capture of a subprocess's console output, and of its state record.
 CONSOLE = "app_console.log"
 RUN_RECORD = "app_run.json"
@@ -90,8 +99,8 @@ class BusyError(RuntimeError):
 # ------------------------------------------------------------------------------------- subprocess commands
 
 def runner_command(config: Path, output_dir: Path) -> list[str]:
-    """The command of one network-model run (as ``phoskintime.networkmodel.api.run``); tests replace it."""
-    return [sys.executable, "-m", "phoskintime.networkmodel.runner", "--conf", str(config), "--output-dir", str(output_dir)]
+    """The command of one network-model run (as ``phoskintime.networkmodel.run.api.run``); tests replace it."""
+    return [sys.executable, "-m", "phoskintime.networkmodel.run.runner", "--conf", str(config), "--output-dir", str(output_dir)]
 
 
 def module_command(module: str, argv) -> list[str]:
@@ -111,7 +120,7 @@ def subprocess_env(config: Path | None = None) -> dict:
 
 
 def validation_report(config: Path, timeout: float = 900.0) -> dict:
-    """``phoskintime.networkmodel.api.validate_inputs(config)`` in a subprocess (``phoskintime.networkmodel.app.validate``): the network
+    """``phoskintime.networkmodel.run.api.validate_inputs(config)`` in a subprocess (``phoskintime.networkmodel.app.validate``): the network
     model's modules are configured at import time (from PHOSKINTIME_NETWORKMODEL_CONFIG, as the runner sets it), so
     each validation gets a fresh interpreter with the project's config.
 
@@ -163,7 +172,7 @@ def analysis_argv(name: str, run_dir: Path, out_dir: Path, config: Path) -> list
         "temporal": ["--results-dir", run, "--out", out],
         "ensemble": ["--run", run, "--out", out, "--conf", str(config)],
         "accumulators": ["--trajectories", str(run_dir / "model_trajectories.csv")],
-        "sbml": ["--results", run, "--out", out, "--conf", str(config), "--overwrite"],
+        "sbml": ["--results", run, "--out", out, "--overwrite"],  # rebuilt from the run's own model_spec/
         "petab": ["--run", run, "--out", out, "--overwrite"],
     }[name]
 
@@ -179,7 +188,7 @@ def _registry(name: str):
 
 def settings_schema() -> list[dict]:
     """The editable settings: main ones first, then every registered option that is not a path or a table."""
-    from phoskintime.networkmodel.options import OPTIONS
+    from phoskintime.networkmodel.run.options import OPTIONS
     out = [
         {"key": "default_model", "kind": "choice", "choices": list(MODELS), "default": "distributive",
          "help": "Phosphorylation model family ([networkmodel.models] default_model)."},
@@ -197,6 +206,8 @@ def settings_schema() -> list[dict]:
                         "low": o.low, "high": o.high, "help": o.help})
     for s in out:
         s["main"] = s["key"] in MAIN_SETTINGS
+        short, info = APP_HELP.SETTINGS.get(s["key"], (s.get("help") or "", ""))
+        s["help"], s["info"] = short, info
     order = {k: i for i, k in enumerate(MAIN_SETTINGS)}
     return sorted(out, key=lambda s: (not s["main"], order.get(s["key"], 0)))
 
@@ -204,7 +215,7 @@ def settings_schema() -> list[dict]:
 def _coerce_setting(spec: dict, value):
     """A browser value checked against its setting (type, choices, bounds); raises ValueError."""
     key, kind = spec["key"], spec["kind"]
-    from phoskintime.networkmodel.options import BY_KEY, coerce
+    from phoskintime.networkmodel.run.options import BY_KEY, coerce
     if kind == "int" and (isinstance(value, bool) or not isinstance(value, (int, float))
                           or isinstance(value, float) and not value.is_integer()):
         raise ValueError(f"{key} must be a whole number, got {value!r}")
@@ -240,16 +251,16 @@ def _toml_value(data: dict, key: str):
 
 
 def write_settings(config: Path, values: dict) -> None:
-    """Write settings into a project's config.toml with ``phoskintime.networkmodel.example.config_text`` (which replaces existing
+    """Write settings into a project's config.toml with ``phoskintime.networkmodel.run.example.config_text`` (which replaces existing
     ``key = value`` lines); a registered option the file does not list yet is added to the ``[networkmodel]`` table.
     The result is checked before it replaces the file: valid TOML, every value where the loader reads it, and the
-    option combinations (``phoskintime.networkmodel.options.parse_config``).
+    option combinations (``phoskintime.networkmodel.run.options.parse_config``).
 
     Raises:
         ValueError: The file could not be updated consistently.
     """
-    from phoskintime.networkmodel.example import config_text
-    from phoskintime.networkmodel.options import OptionError, parse_config
+    from phoskintime.networkmodel.run.example import config_text
+    from phoskintime.networkmodel.run.options import OptionError, parse_config
     text = config.read_text(encoding="utf-8")
     for key in values:
         if not re.search(rf"(?m)^{re.escape(key)}\s*=", text):
@@ -340,6 +351,8 @@ class Session:
         self._jobs: dict[str, _Job] = {}
         self._lock = threading.Lock()
         self._start_lock = threading.Lock()
+        self._queue: list = []  # analyses waiting: [(job, cwd, env)]; one analysis runs at a time
+        self._bundle_lock = threading.Lock()
 
     # ------------------------------------------------------------------------------------------ paths
 
@@ -405,9 +418,9 @@ class Session:
         return out
 
     def create_example(self, project) -> dict:
-        """A project from the synthetic example (``phoskintime.networkmodel.api.write_example``): invented curves, for trying the
+        """A project from the synthetic example (``phoskintime.networkmodel.run.api.write_example``): invented curves, for trying the
         app."""
-        from phoskintime.networkmodel import api
+        from phoskintime.networkmodel.run import api
         folder = self.project_dir(project, must_exist=False)
         if folder.exists():
             raise ValueError(f"{project} already exists in the workspace")
@@ -423,7 +436,7 @@ class Session:
             project (str): Name of the project folder.
             files (dict | None): role -> path relative to the workspace (roles: `INPUT_ROLES`).
         """
-        from phoskintime.networkmodel.example import config_text
+        from phoskintime.networkmodel.run.example import config_text
         folder = self.project_dir(project, must_exist=False)
         if folder.exists():
             raise ValueError(f"{project} already exists in the workspace")
@@ -481,6 +494,105 @@ class Session:
         tmp.replace(target)
         return self.set_input(project, role, self.rel(target))
 
+    # ------------------------------------------------------------------------ run bundles (Explorer)
+
+    def check_bundle_upload(self, filename, length) -> None:
+        """Check a run bundle for the Explorer before its body is read.
+
+        Raises:
+            UploadError: Not a ``.zip`` (415) or too large (413).
+        """
+        if not str(filename or "").lower().endswith(".zip"):
+            raise UploadError(f"{filename!r}: a run bundle is a .zip file (phoskintime bundle create --zip)", 415)
+        if length < 0 or length > DEFAULT_MAX_BUNDLE_BYTES:
+            raise UploadError(f"bundle of {length} bytes exceeds the limit of {DEFAULT_MAX_BUNDLE_BYTES} bytes", 413)
+
+    def bundle_upload_path(self) -> Path:
+        """A new file in the workspace to receive a bundle's bytes (``open_bundle`` reads it; the caller deletes it)."""
+        folder = self.workspace / BUNDLE_DIR
+        folder.mkdir(parents=True, exist_ok=True)
+        return folder / f"incoming-{secrets.token_hex(8)}.zip"
+
+    def open_bundle(self, zip_path, filename) -> dict:
+        """Unpack the parts of a run bundle the Explorer reads into a run folder of its own.
+
+        The bundle (a zip from ``phoskintime bundle create --zip``) is checked against its contract
+        (``phoskintime.common.bundle.check_bundle``: schema, every file's sha256). Its model, metadata, observed
+        points and posterior draws are written as the run folder had them (``_unpack_bundle``) to
+        ``<workspace>/.explorer_bundles/<sha256[:12]>/<run>/``; a bundle opened again is not unpacked again.
+
+        Returns:
+            dict: ``bundle`` (the id), ``run``, ``family``, ``draws`` (posterior draws present), ``file``.
+
+        Raises:
+            UploadError: Not a zip, too large unpacked, or not a valid run bundle (422).
+        """
+        import hashlib
+        import zipfile
+
+        zip_path = Path(zip_path)
+        h = hashlib.sha256()
+        with zip_path.open("rb") as fh:
+            for chunk in iter(lambda: fh.read(1 << 20), b""):
+                h.update(chunk)
+        sha = h.hexdigest()
+        bid = sha[:12]
+        base = self.workspace / BUNDLE_DIR / bid
+        with self._bundle_lock:
+            known = _read_json(base / "source.json")
+            if known and known.get("sha256") == sha and (base / str(known.get("run")) / "model" / "model.xml").is_file():
+                return _bundle_record(known)
+            if not zipfile.is_zipfile(zip_path):
+                raise UploadError(f"{filename!r} is not a zip file", 422)
+            with zipfile.ZipFile(zip_path) as z:
+                infos = [i for i in z.infolist() if not i.is_dir()]
+                if sum(i.file_size for i in infos) > MAX_BUNDLE_UNPACKED_BYTES:
+                    raise UploadError(f"{filename!r} holds more than {MAX_BUNDLE_UNPACKED_BYTES} bytes unpacked", 422)
+                if any(i.file_size > (1 << 20) and i.file_size > MAX_BUNDLE_RATIO * max(i.compress_size, 1)
+                       for i in infos):
+                    raise UploadError(f"{filename!r}: a file in it is packed implausibly tightly; not read", 422)
+            from phoskintime.common.bundle.contract import BundleSource, check_bundle
+
+            check = check_bundle(zip_path)
+            if not check.ok:
+                raise UploadError("not a valid PhosKinTime run bundle: " + "; ".join(check.errors[:5]), 422)
+            src = BundleSource(zip_path)
+            run = src.prefix.rstrip("/").rsplit("/", 1)[-1].removesuffix(".pkt") or \
+                Path(str(filename)).name.removesuffix(".zip").removesuffix(".pkt")
+            if not _NAME.match(run):
+                run = re.sub(r"[^A-Za-z0-9._-]", "_", run).lstrip("._-")[:64] or "bundle"
+            tmp = base.parent / f".{bid}.part-{secrets.token_hex(4)}"
+            try:
+                record = _unpack_bundle(src, check.manifest, tmp / run)
+                record.update({"bundle": bid, "sha256": sha, "run": run, "file": Path(str(filename)).name,
+                               "bundle_schema": check.manifest.get("bundle_schema"),
+                               "opened": datetime.now().isoformat(timespec="seconds")})
+                (tmp / "source.json").write_text(json.dumps(record, indent=1), encoding="utf-8")
+                if base.exists():
+                    shutil.rmtree(base)
+                tmp.replace(base)
+            finally:
+                if tmp.exists():
+                    shutil.rmtree(tmp, ignore_errors=True)
+            return _bundle_record(record)
+
+    def bundle_dir(self, bundle) -> tuple[Path, str]:
+        """(run folder, run name) of a bundle opened with ``open_bundle``.
+
+        Raises:
+            KeyError: No such bundle in the workspace.
+        """
+        bid = str(bundle or "")
+        if not _BUNDLE_ID.match(bid):
+            raise PathError(f"bundle {bid!r}: not a bundle id")
+        rec = _read_json(self.workspace / BUNDLE_DIR / bid / "source.json")
+        if not rec or not _NAME.match(str(rec.get("run", ""))):
+            raise KeyError(f"no opened bundle {bid!r} (drop it again)")
+        run_dir = self.workspace / BUNDLE_DIR / bid / rec["run"]
+        if not (run_dir / "model" / "model.xml").is_file():
+            raise KeyError(f"bundle {bid!r} has no model (drop it again)")
+        return run_dir, rec["run"]
+
     def project(self, project) -> dict:
         """A project's inputs, settings and runs."""
         folder = self.project_dir(project)
@@ -491,8 +603,11 @@ class Session:
         for role in INPUT_ROLES:
             raw = str(nm.get(role) or "")
             p = Path(raw) if Path(raw).is_absolute() else folder / raw
-            inputs[role] = {"path": self.rel(p) if raw else "", "exists": bool(raw) and p.is_file(),
-                            "required": role in REQUIRED_INPUTS, "label": INPUT_LABELS[role]}
+            title, short, info = APP_HELP.INPUTS[role]
+            inputs[role] = {"path": self.rel(p) if raw else "", "file": p.name if raw else "",
+                            "exists": bool(raw) and p.is_file(), "required": role in REQUIRED_INPUTS,
+                            "label": INPUT_LABELS[role], "title": title, "short": short, "info": info,
+                            "suffix": INPUT_ROLES[role]}
         values = {}
         for spec in settings_schema():
             v = _toml_value(data, spec["key"])
@@ -519,7 +634,7 @@ class Session:
     # ------------------------------------------------------------------------------------- validation
 
     def validate(self, project) -> dict:
-        """``phoskintime.networkmodel.api.validate_inputs`` on the project's config.toml (errors, warnings, counts)."""
+        """``phoskintime.networkmodel.run.api.validate_inputs`` on the project's config.toml (errors, warnings, counts)."""
         conf = self.project_dir(project) / "config.toml"
         report = validation_report(conf)
         report["errors"] = [self._hide(str(e)) for e in report.get("errors") or []]
@@ -554,6 +669,8 @@ class Session:
             job.finished = time.time()
             job.state = "stopped" if job.stop_requested else ("finished" if code == 0 else "failed")
         _write_json(job.record, job.as_record())
+        if job.kind in ("analysis", "export"):
+            self._next_analysis()
 
     def _running(self, kind=None, key=None) -> list[_Job]:
         with self._lock:
@@ -561,7 +678,7 @@ class Session:
                     and (key is None or j.key == key)]
 
     def start_run(self, project, name=None) -> dict:
-        """Start a network-model run of a project (``python -m phoskintime.networkmodel.runner --conf <config> --output-dir
+        """Start a network-model run of a project (``python -m phoskintime.networkmodel.run.runner --conf <config> --output-dir
         <project>/runs/<name>``); one run at a time.
 
         Raises:
@@ -597,8 +714,8 @@ class Session:
         if self._running(key=f"{project}/{run}"):
             raise BusyError(f"run {run} is still running")
         key = f"{project}/{run}/{name}"
-        if self._running(key=key):
-            raise BusyError(f"{name} is already running for {run}")
+        if self._running(key=key) or any(j.key == key for j, *_ in self._queue):
+            raise BusyError(f"{name} is already running or waiting for {run}")
         missing = [f for f in RUN_ANALYSES[name][1] if not (run_dir / f).exists()]
         if missing:
             raise ValueError(f"{name} needs {', '.join(missing)} in the run folder")
@@ -607,8 +724,33 @@ class Session:
         module = _registry(name)[0]
         job = _Job(key, RUN_ANALYSES[name][0], name, project, run, out,
                    module_command(module, analysis_argv(name, run_dir, out, conf)))
-        self._start(job, out, subprocess_env(conf))
+        with self._start_lock:
+            if self._running("analysis") or self._running("export") or self._queue:
+                job.state = "queued"  # analyses run one after another: several at once can exhaust the machine
+                out.mkdir(parents=True, exist_ok=True)
+                with self._lock:
+                    self._jobs[key] = job
+                    self._queue.append((job, out, subprocess_env(conf)))
+                _write_json(job.record, job.as_record())
+            else:
+                self._start(job, out, subprocess_env(conf))
         return self.job_status(project, run, name)
+
+    def _next_analysis(self) -> None:
+        """Start the next queued analysis when none is running."""
+        with self._start_lock:
+            if self._running("analysis") or self._running("export"):
+                return
+            with self._lock:
+                item = self._queue.pop(0) if self._queue else None
+            if item is not None:
+                job, cwd, env = item
+                job.state, job.started = "running", time.time()
+                try:
+                    self._start(job, cwd, env)
+                except OSError:
+                    job.state = "failed"
+                    _write_json(job.record, job.as_record())
 
     def experiments(self, project, run) -> dict:
         """What in-silico experiments the app can run on a finished run (``phoskintime.networkmodel.sim``): the model's kinases and
@@ -668,6 +810,14 @@ class Session:
     def stop(self, project, run, name="") -> dict:
         """Stop a running run (or analysis) and its worker processes (its process group)."""
         key = "/".join(filter(None, [str(project), str(run), str(name or "")]))
+        with self._lock:
+            queued = [item for item in self._queue if item[0].key == key]
+            for item in queued:  # a waiting analysis: taken off the queue
+                self._queue.remove(item)
+                item[0].state, item[0].finished, item[0].stop_requested = "stopped", time.time(), True
+                _write_json(item[0].record, item[0].as_record())
+        if queued:
+            return self.job_status(project, run, name)
         jobs = self._running(key=key)
         if not jobs:
             raise KeyError(f"nothing running for {key}")
@@ -682,7 +832,9 @@ class Session:
         return self.job_status(project, run, name)
 
     def stop_all(self) -> None:
-        """Stop every running job (when the app stops)."""
+        """Stop every running job (when the app stops); queued analyses are dropped."""
+        with self._lock:
+            self._queue.clear()
         for job in self._running():
             with self._lock:
                 job.stop_requested = True
@@ -765,7 +917,7 @@ class Session:
             ``bundle`` (file name or None) and ``analyses`` (what the app can run on it, with their state).
         """
         import pandas as pd
-        from phoskintime.networkmodel import api
+        from phoskintime.networkmodel.run import api
         run_dir = self._finished(project, run)
         summary = {"objective": _objective(run_dir)}
         ms_path = run_dir / "optimization" / "multistart_summary.csv"
@@ -811,15 +963,16 @@ class Session:
         for name, (kind, needs, writes) in RUN_ANALYSES.items():
             missing = [f for f in needs if not (run_dir / f).exists()]
             st = self.job_status(project, run, name, log_lines=0)
-            out.append({"name": name, "kind": kind, "description": _registry(name)[1], "writes": writes,
-                        "available": not missing, "needs": missing, "state": st["state"],
-                        "exit_code": st["exit_code"]})
+            title, what, why, duration = APP_HELP.ANALYSES.get(name, (name, _registry(name)[1], "", ""))
+            out.append({"name": name, "kind": kind, "title": title, "description": what, "why": why,
+                        "duration": duration, "writes": writes, "available": not missing, "needs": missing,
+                        "state": st["state"], "exit_code": st["exit_code"]})
         return out
 
     def make_bundle(self, project, run) -> dict:
-        """Write the run bundle ``<run>/<run name>.pkt.zip`` if absent (``phoskintime.networkmodel.api.make_bundle``) and check
-        it (``phoskintime.networkmodel.api.check_bundle``)."""
-        from phoskintime.networkmodel import api
+        """Write the run bundle ``<run>/<run name>.pkt.zip`` if absent (``phoskintime.networkmodel.run.api.make_bundle``) and check
+        it (``phoskintime.networkmodel.run.api.check_bundle``)."""
+        from phoskintime.networkmodel.run import api
         run_dir = self._finished(project, run)
         path = api.bundle_path(run_dir)
         if not self._inside(path):
@@ -867,6 +1020,80 @@ def _terminate(proc, grace=10.0) -> None:
                 proc.kill()
         except ProcessLookupError:
             pass
+
+
+def _bundle_record(rec: dict) -> dict:
+    return {k: rec.get(k) for k in ("bundle", "run", "family", "draws", "file")}
+
+
+def _unpack_bundle(src, manifest: dict, run_dir: Path) -> dict:
+    """Write the files of a run folder the Explorer reads, from a run bundle (``BundleSource``), as the run had them:
+
+    - ``model/model.xml`` and ``metadata.json``: the bundle's copies (``provenance/``), byte for byte;
+    - ``model_spec/spec.json``: only ``settings.baseline_times`` (from ``metadata.json``, the same values);
+    - ``observations_scaled/{rna,protein,phospho}.csv``: the observed fold changes of ``tables/trajectories``
+      (``value_obs``), as ``protein, [psite,] time, fc`` (the run's own rows and values);
+    - ``posterior/posterior_samples.csv``: ``arrays/posterior_draws`` when the bundle has it, one row per chain and
+      draw, the parameters in the order of ``provenance/posterior/posterior_summary.csv`` (the run's column order),
+      fixed (empty) parameters left out, as the run's file has them;
+    - ``scalar_objective.csv``: the objective of ``tables/metrics``.
+
+    Returns:
+        dict: ``family`` and ``draws`` (bool).
+    """
+    import io
+
+    import numpy as np
+    import pandas as pd
+
+    names = set(src.names)
+    for need in ("provenance/model/model.xml", "provenance/metadata.json", "tables/trajectories.parquet"):
+        if need not in names:
+            raise UploadError(f"the bundle has no {need}; it cannot be opened in the Explorer", 422)
+    (run_dir / "model").mkdir(parents=True)
+    (run_dir / "model" / "model.xml").write_bytes(src.read("provenance/model/model.xml"))
+    meta_bytes = src.read("provenance/metadata.json")
+    (run_dir / "metadata.json").write_bytes(meta_bytes)
+    es = (json.loads(meta_bytes) or {}).get("effective_settings") or {}
+    if es.get("baseline_times"):
+        (run_dir / "model_spec").mkdir()
+        (run_dir / "model_spec" / "spec.json").write_text(
+            json.dumps({"settings": {"baseline_times": es["baseline_times"]}, "source": "run bundle"}, indent=1),
+            encoding="utf-8")
+    traj = pd.read_parquet(io.BytesIO(src.read("tables/trajectories.parquet")))
+    obs = traj[traj["value_obs"].notna()]
+    (run_dir / "observations_scaled").mkdir()
+    for layer in ("rna", "protein", "phospho"):
+        d = obs[obs["layer"] == layer]
+        cols = ["protein", "psite", "time"] if layer == "phospho" else ["protein", "time"]
+        out = d[cols].astype({"protein": object, **({"psite": object} if layer == "phospho" else {})}).copy()
+        out["fc"] = d["value_obs"].to_numpy(dtype=float)
+        out.sort_values(cols).to_csv(run_dir / "observations_scaled" / f"{layer}.csv", index=False)
+    draws = False
+    if "arrays/posterior_draws.npy" in names and "tables/parameters.parquet" in names:
+        arr = np.load(io.BytesIO(src.read("arrays/posterior_draws.npy")), allow_pickle=False)
+        par = pd.read_parquet(io.BytesIO(src.read("tables/parameters.parquet")))
+        best = [str(n) for n in par.loc[par["sample_id"] == "best", "name"]]
+        if arr.ndim == 3 and arr.shape[2] == len(best) and arr.size:
+            sampled = [k for k in range(len(best)) if not np.isnan(arr[:, :, k]).all()]
+            order = sampled
+            if "provenance/posterior/posterior_summary.csv" in names:  # the run's column order
+                summ = pd.read_csv(io.BytesIO(src.read("provenance/posterior/posterior_summary.csv")))
+                pos = {n: i for i, n in enumerate(summ.get("parameter", pd.Series(dtype=str)).astype(str))}
+                order = sorted(sampled, key=lambda k: (pos.get(best[k], len(pos)), k))
+            rows = arr[:, :, order].reshape(-1, len(order))
+            df = pd.DataFrame(rows, columns=[best[k] for k in order])
+            df.insert(0, "chain", np.repeat(np.arange(arr.shape[0]), arr.shape[1]))
+            (run_dir / "posterior").mkdir()
+            df.to_csv(run_dir / "posterior" / "posterior_samples.csv", index=False)
+            draws = True
+    if "tables/metrics.parquet" in names:
+        met = pd.read_parquet(io.BytesIO(src.read("tables/metrics.parquet")))
+        objective = met.loc[met["metric"] == "objective", "value"]
+        if len(objective):
+            pd.DataFrame({"scalar_objective": [float(objective.iloc[0])]}).to_csv(run_dir / "scalar_objective.csv",
+                                                                                  index=False)
+    return {"family": es.get("model"), "draws": draws}
 
 
 def _bundle_file(run_dir: Path) -> Path:

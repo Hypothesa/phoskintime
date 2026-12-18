@@ -2,7 +2,7 @@
 removed, owner decision 2026-12-02), one shared implementation for the runner and the rebuild. N32 (DECISIONS_WEIGHTS 3): weight smoothing, λ in [0, 1], default 0.
 
 Without JAX (PHASE_FINAL_ADD6): the data-drive check reads the TF input of the run's SBML model (roadrunner,
-phoskintime.networkmodel.simulate_sbml) instead of the removed JAX right-hand side's P_vec."""
+phoskintime.networkmodel.sim.simulate_sbml) instead of the removed JAX right-hand side's P_vec."""
 from __future__ import annotations
 
 import logging
@@ -25,7 +25,7 @@ PHO = pd.DataFrame(columns=["protein", "psite", "time", "fc"])
 
 
 def _apply(policy, **kw):
-    from phoskintime.networkmodel.tf_orphans import apply_orphan_policy
+    from phoskintime.networkmodel.data.tf_orphans import apply_orphan_policy
 
     return apply_orphan_policy(TF, KIN, EMPTY, PHO, RNA, policy=policy, kin_beta_map={"ABL2": 0.5, "MAPK3": 0.2},
                                tf_beta_map={"TP53": 1.0}, **kw)
@@ -72,8 +72,8 @@ def test_unknown_or_removed_policy_and_measurement_raise():
 
 
 def test_index_never_redirects_an_orphan_and_beta_comes_from_the_tf():
-    from phoskintime.networkmodel.BuildMatrix import build_tf_matrix
-    from phoskintime.networkmodel.network import Index
+    from phoskintime.networkmodel.model.build_matrix import build_tf_matrix
+    from phoskintime.networkmodel.model.network import Index
 
     interactions = pd.DataFrame({"protein": ["A", "A", "K1"], "psite": ["S_1", "T_2", "Y_3"],
                                  "kinase": ["K1", "K2", "K2"]})
@@ -87,7 +87,7 @@ def test_index_never_redirects_an_orphan_and_beta_comes_from_the_tf():
 def _tf_inputs(sys, model_id, t, y):
     """TFinput of every protein in the System's SBML model at (t, y), and the model."""
     from phoskintime.networkmodel.exchange.sbml import sid
-    from phoskintime.networkmodel.simulate_sbml import SbmlModel
+    from phoskintime.networkmodel.sim.simulate_sbml import SbmlModel
 
     sm = SbmlModel(sys, model_id)
     sm.rates(sys, t, y)  # sets parameters, time and state
@@ -99,8 +99,8 @@ def test_driven_tf_activity_comes_from_the_data_drive(model_id):
     """The driven TF's activity in the TF input is the PCHIP drive through its data; every other activity (kinase
     drive c_k·K(t) for kinases, total protein otherwise) is unchanged: TFinput = TF @ P_vec / tf_deg."""
     from phoskintime.networkmodel.exchange.sbml import sid
-    from phoskintime.networkmodel.kinase_drive import KinaseDrive
-    from phoskintime.networkmodel.simulate_sbml import PARAM_KEYS
+    from phoskintime.networkmodel.model.kinase_drive import KinaseDrive
+    from phoskintime.networkmodel.sim.simulate_sbml import PARAM_KEYS
     from tests.test_rhs_parity import _make_sys, _random_params
 
     rng = np.random.default_rng(5)
@@ -148,7 +148,7 @@ WTS = np.array([1.0, 0.0, 0.0, 0.25, 0.75, 0.0, 0.0, 1.0, -0.5])
 
 
 def test_smoothing_preserves_row_sums_keeps_zero_edges_and_is_the_identity_at_zero(caplog):
-    from phoskintime.networkmodel.tf_orphans import smooth_rows
+    from phoskintime.networkmodel.data.tf_orphans import smooth_rows
 
     same, stats = smooth_rows(WTS, ROWS, 0.0, zero_rows="keep", what="W")
     assert same is not WTS and np.array_equal(same, WTS) and stats["zero_before"] == stats["zero_after"] == 4
@@ -166,7 +166,7 @@ def test_smoothing_preserves_row_sums_keeps_zero_edges_and_is_the_identity_at_ze
 
 
 def test_all_zero_tf_rows_become_uniform_with_a_warning_when_smoothing_is_on(caplog):
-    from phoskintime.networkmodel.tf_orphans import smooth_rows
+    from phoskintime.networkmodel.data.tf_orphans import smooth_rows
 
     with caplog.at_level(logging.WARNING):
         out, _ = smooth_rows(WTS, ROWS, 0.3, zero_rows="uniform", what="TF")
@@ -180,7 +180,7 @@ def test_all_zero_tf_rows_become_uniform_with_a_warning_when_smoothing_is_on(cap
 
 def test_smooth_networks_changes_only_the_weights(caplog):
     """DECISIONS_S6 3d: an all-zero kinase-site row also gets uniform weights when λ_kin > 0 (one warning each)."""
-    from phoskintime.networkmodel.tf_orphans import smooth_networks
+    from phoskintime.networkmodel.data.tf_orphans import smooth_networks
 
     with caplog.at_level(logging.WARNING):
         kin, tf, record = smooth_networks(KIN, TF.iloc[:4].assign(tf="X"), {"X": 2.0}, lambda_kin=0.5,
@@ -195,7 +195,7 @@ def test_smooth_networks_changes_only_the_weights(caplog):
 
 
 def test_config_keys():
-    import phoskintime.networkmodel.config as nm_config
+    import phoskintime.networkmodel.run.config as nm_config
     from phoskintime.config_loader import load_config_toml
 
     cfg = load_config_toml("configs/config.toml")

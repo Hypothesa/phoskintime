@@ -1,26 +1,28 @@
 """Logging setup shared by PhosKinTime: colored console output with an elapsed-time clock and lazily created log files.
 
 Main entry points: ``setup_logger`` (configure a named logger), ``redirect_file_logs`` (move file logs into a run
-folder), ``ColoredFormatter`` and ``TqdmToLogger``.
+folder) and ``ColoredFormatter``.
 """
-import inspect
 import logging
 import os
-import re
+import sys
 from datetime import datetime
 from logging.handlers import RotatingFileHandler
 
 from phoskintime.config.constants import LOG_DIR
-from phoskintime.common.utils.display import format_duration
+
 
 # Color mapping for console output
 LOG_COLORS = {
-    "DEBUG": "\033[92m",  # Green
-    "INFO": "\033[94m",  # Blue
-    "WARNING": "\033[93m",  # Yellow
-    "ERROR": "\033[91m",  # Red
-    "CRITICAL": "\033[95m",  # Magenta
-    "ELAPSED": "\033[96m",  # Cyan (right-aligned clock)
+    # Muted 256-colour tones, chosen to be read rather than noticed: the bright 90-97 set was the harsh part.
+    # The message itself is never coloured, so a line reads as ordinary text on a light or a dark background.
+    "TIME": "\033[38;5;245m",      # grey, the timestamp recedes
+    "NAME": "\033[38;5;109m",      # soft slate, the logger name
+    "DEBUG": "\033[38;5;244m",     # grey, quieter than info
+    "INFO": "\033[38;5;110m",      # soft blue
+    "WARNING": "\033[38;5;179m",   # soft amber
+    "ERROR": "\033[38;5;167m",     # soft red
+    "CRITICAL": "\033[1;38;5;132m",  # muted purple, bold: the only bold level
     "ENDC": "\033[0m",  # Reset
 }
 
@@ -101,114 +103,54 @@ def redirect_file_logs(new_dir, from_dirs):
     return new_dir
 
 
-class TqdmToLogger:
-    """File-like object that sends tqdm progress output to a logger (pass it as tqdm's ``file``).
-
-    Attributes:
-        logger (logging.Logger): Target logger.
-        level (int): Log level of the messages.
-    """
-
-    def __init__(self, logger, level=logging.INFO):
-        """Store the target logger and level.
-
-        Args:
-            logger (logging.Logger): Target logger.
-            level (int): Log level of the messages.
-        """
-        self.logger = logger
-        self.level = level
-
-    def write(self, message):
-        """Log the stripped message (empty messages are dropped).
-
-        Args:
-            message (str): Text written by tqdm.
-        """
-        message = message.strip()
-        if message:
-            self.logger.log(self.level, message)
-
-    def flush(self):
-        """Do nothing (required by the file interface)."""
-        pass
-
-
 class ColoredFormatter(logging.Formatter):
-    """
-    Custom formatter to add colors to log messages and elapsed time.
-    This formatter uses ANSI escape codes to colorize the log messages based on their severity level.
-    It also includes a right-aligned clock that shows the elapsed time since the logger was initialized.
-    The elapsed time is displayed in a human-readable format (``format_duration``, e.g., "12.34 sec", "2.50 min",
-    "1.20 hr").
-    The formatter is designed to be used with a logger that has a console handler.
-    The elapsed time is calculated from the time the logger was initialized and is displayed in a right-aligned format.
-    The formatter also ensures that the log messages are padded to a specified width, which can be adjusted using the `width` parameter.
-    The `remove_ansi` method is used to strip ANSI escape codes from the log message for accurate padding calculation.
-    The `format` method is overridden to customize the log message format, including the timestamp, logger name, log level, and message.
-    The `setup_logger` function is used to configure the logger with a file handler and a stream handler.
-    The file handler writes log messages to a specified log file, while the stream handler outputs log messages to the console.
-    The logger is set to the specified logging level, and the log file is created in the specified directory.
-    The log file is rotated based on size, and old log files are backed up.
+    """Colour the console line by level, leaving the message itself in the terminal's own colour.
 
-    Attributes:
-        start_time (datetime): When the formatter was created (start of the elapsed-time clock).
-        width (int): Visible width to which messages are padded before the clock.
+    The line is ``<time> - <name> - <level> - <message>``. Only the first three parts are coloured, and in muted
+    tones: the message carries no colour at all, so it reads as ordinary text and stays legible on a light or a
+    dark background. The palette is `LOG_COLORS`.
+
+    Colour is used only when the error stream is a terminal (see ``colour``), so a piped or redirected
+    console reads as plain text rather than escape codes.
+
+    The file handler uses a plain ``logging.Formatter``, so nothing here reaches the log file.
     """
 
-    def __init__(self, fmt=None, datefmt=None, width=200):
-        """Create the formatter and start its clock.
+    def __init__(self, fmt=None, datefmt=None, colour=None):
+        """Create the formatter.
 
         Args:
             fmt (str | None): Passed to ``logging.Formatter`` (the output layout is fixed by ``format``).
             datefmt (str | None): Date format of the timestamp.
-            width (int): Visible width to which messages are padded before the clock.
+            colour (bool | None): Whether to colour at all; None asks the error stream whether it is a terminal,
+                so a redirected console (a pipe, a file, continuous integration) gets plain text instead of
+                escape codes, which are harder to read than no colour at all.
         """
         super().__init__(fmt, datefmt)
-        self.start_time = datetime.now()
-        self.width = width
+        if colour is None:
+            isatty = getattr(sys.stderr, "isatty", None)   # a wrapped stream may not have one
+            try:
+                colour = bool(isatty()) if callable(isatty) else False
+            except (ValueError, OSError):                  # a closed or detached stream
+                colour = False
+        self.colour = bool(colour)
 
     def format(self, record):
-        """
-        Format the log record with colors and elapsed time.
-        This method overrides the default format method to customize the log message format.
-        It includes the timestamp, logger name, log level, and message.
+        """Format the record as a coloured console line.
 
         Args:
             record (logging.LogRecord): Record to format.
 
         Returns:
-            str: ``<time> - <name> - <level> - <message>`` with ANSI colors, padded to ``width`` visible characters,
-            followed by the elapsed time.
+            str: ``<time> - <name> - <level> - <message>``, the message in the terminal's own colour.
         """
-        elapsed = (datetime.now() - self.start_time).total_seconds()
-        elapsed_str = f"{LOG_COLORS['ELAPSED']}⏱ {format_duration(elapsed)}{LOG_COLORS['ENDC']}"
-
-        # Compose colored parts
-        color = LOG_COLORS.get(record.levelname, LOG_COLORS["INFO"])
-        time_str = f"{LOG_COLORS['DEBUG']}{self.formatTime(record)}{LOG_COLORS['ENDC']}"
-        name_str = f"{LOG_COLORS['WARNING']}{record.name}{LOG_COLORS['ENDC']}"
-        level_str = f"{color}{record.levelname}{LOG_COLORS['ENDC']}"
-        msg_str = f"{color}{record.getMessage()}{LOG_COLORS['ENDC']}"
-
-        raw_msg = f"{time_str} - {name_str} - {level_str} - {msg_str}"
-        no_ansi_len = len(self.remove_ansi(raw_msg))
-        padding = max(0, self.width - no_ansi_len)
-        return f"{raw_msg}{' ' * padding}{elapsed_str}"
-
-    @staticmethod
-    def remove_ansi(s):
-        """
-        Remove ANSI escape codes from a string.
-
-        Args:
-            s (str): Text.
-
-        Returns:
-            str: The text without ANSI escape sequences.
-        """
-        ansi_escape = re.compile(r'\x1B\[[0-?]*[ -/]*[@-~]')
-        return ansi_escape.sub('', s)
+        if not self.colour:
+            return f"{self.formatTime(record)} - {record.name} - {record.levelname} - {record.getMessage()}"
+        end = LOG_COLORS["ENDC"]
+        level = LOG_COLORS.get(record.levelname, LOG_COLORS["INFO"])
+        return (f'{LOG_COLORS["TIME"]}{self.formatTime(record)}{end} - '
+                f'{LOG_COLORS["NAME"]}{record.name}{end} - '
+                f'{level}{record.levelname}{end} - {record.getMessage()}')
 
 
 def setup_logger(
@@ -250,9 +192,13 @@ def setup_logger(
     log_dir = _resolve_log_dir(log_dir)
 
     if name is None:
-        frame = inspect.stack()[1]
-        module = inspect.getmodule(frame[0])
-        name = module.__name__ if module else 'phoskintime'
+        # The caller's module name. sys._getframe is what inspect.stack would walk to anyway; inspect.stack
+        # builds a FrameInfo for every frame on the stack and reads source files for their context lines, which
+        # cost 0.78 ms a call here -- paid at import by each module that takes the default name.
+        try:
+            name = sys._getframe(1).f_globals.get("__name__") or "phoskintime"
+        except (AttributeError, ValueError):  # no frame support, or no caller frame
+            name = "phoskintime"
 
     # Only derive a default log file path when there is a log directory;
     # with no log_dir, file logging is disabled below (enable_file = bool(log_dir)).

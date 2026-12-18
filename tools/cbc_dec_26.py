@@ -8,16 +8,16 @@ Usage::
 
 Settings: ``proteins`` (a list or "all"), ``sites`` ("all" or a list of site names as in the run's tables),
 ``dense_points`` (points of the PCHIP curves), ``output`` (folder under the run), ``figures`` ("all" or a list of the
-names in ``FIGURES``) and ``preview_png``. Their defaults are ``phoskintime.networkmodel.sections.CBC_DEC_26`` (the section was
+names in ``FIGURES``) and ``preview_png``. Their defaults are ``phoskintime.networkmodel.run.sections.CBC_DEC_26`` (the section was
 removed from config.toml in v0.7.0); a ``--conf`` file with an ``[analysis.cbc_dec_26]`` section, and then the
 command-line options, override them.
 
 Inputs: only the run's own files. Tables are looked up in ``<run>/tables/`` first and then in the run folder itself
 (both layouts exist); the steady-state tables in ``<run>/steady_state_summary/``, the multistart table in
 ``<run>/optimization/``, the posterior in ``<run>/mcmc/<protein>/`` (MCMC) and ``<run>/posterior/`` (Laplace). The
-steady-state panel rebuilds the run's problem (``phoskintime.networkmodel.problem.load_problem``) and simulates the System's SBML
-model in roadrunner at θ̂ (``phoskintime.networkmodel.simulate_sbml.simulate``) on the grid of
-``phoskintime.networkmodel.SteadyStateAnalysis.simulate_until_steady``; the model's configuration is the run's own config file
+steady-state panel rebuilds the run's problem (``phoskintime.networkmodel.fit.problem.load_problem``) and simulates the System's SBML
+model in roadrunner at θ̂ (``phoskintime.networkmodel.sim.simulate_sbml.simulate``) on the grid of
+``phoskintime.networkmodel.uncertainty.steady_state_analysis.simulate_until_steady``; the model's configuration is the run's own config file
 (``metadata.json`` resolved_config_path), or ``--conf`` when that file is gone.
 
 A figure whose inputs are missing (no ``mcmc/<protein>/`` folder, no multistart table, ...) is skipped; the reason is
@@ -65,7 +65,7 @@ LAYER_STYLE = {"Phosphorylation": ("o", RUST), "Protein": ("s", BLUE), "RNA": ("
 SERIES_COLORS = [RUST, PURPLE, "#287962", "#9a7104", BLUE, "#b76a3b", "#3c3558", "#a62e63", "#007777", "#d0a600"]
 KINASE_COLORS = ["#9a7104", RUST, "#7a5799", BLUE, "#287962", "#b76a3b", "#3c3558", "#8c5137", "#007777", "#a62e63",
                  "#224d26", "#d0a600", "#333333"]
-Z95 = 1.959963984540054  # the Laplace summary's 97.5 % normal quantile (phoskintime.networkmodel.posterior_sbmlsim)
+Z95 = 1.959963984540054  # the Laplace summary's 97.5 % normal quantile (phoskintime.networkmodel.uncertainty.posterior_sbmlsim)
 
 # The 15 figures, in drawing order: {stable name: what it shows}.
 FIGURES = {
@@ -805,11 +805,11 @@ def rebuild(run: Run, model_conf: Path):
         if not p.is_file():
             raise Skip(f"input missing: model_spec/{name} (the run's problem cannot be rebuilt)")
         run.record(p)
-    if "phoskintime.networkmodel.config" not in sys.modules:
+    if "phoskintime.networkmodel.run.config" not in sys.modules:
         os.environ["PHOSKINTIME_NETWORKMODEL_CONFIG"] = str(model_conf)
-    from phoskintime.networkmodel import parameterisation as P
-    from phoskintime.networkmodel.params import unpack_params
-    from phoskintime.networkmodel.problem import ModelSpecError, load_problem
+    from phoskintime.networkmodel.model import parameterisation as P
+    from phoskintime.networkmodel.model.params import unpack_params
+    from phoskintime.networkmodel.fit.problem import ModelSpecError, load_problem
 
     P.set_mode_from_run(run.root)
     try:
@@ -840,8 +840,8 @@ def steady_state(run: Run, t: Tables, protein: str, cfg: dict, model_conf: Path)
     proteins = list(map(str, idx.proteins))
     if protein not in proteins:
         raise Skip(f"{protein} is not a protein of the rebuilt model")
-    from phoskintime.networkmodel import simulate_sbml
-    from phoskintime.networkmodel.config import ODE_ABS_TOL, ODE_MAX_STEPS, ODE_REL_TOL
+    from phoskintime.networkmodel.sim import simulate_sbml
+    from phoskintime.networkmodel.run.config import ODE_ABS_TOL, ODE_MAX_STEPS, ODE_REL_TOL
 
     grid = np.r_[0.0, np.logspace(-3, np.log10(t_end), 999)]  # SteadyStateAnalysis.simulate_until_steady's grid
     Y = simulate_sbml.simulate(prob.sys, grid, rtol=float(ODE_REL_TOL), atol=float(ODE_ABS_TOL),
@@ -994,7 +994,7 @@ def main(argv=None) -> int:
                    help="config file (default: the repository's config.toml); an [analysis.cbc_dec_26] section in it "
                         "overrides the defaults")
     p.add_argument("--proteins", nargs="+", default=None,
-                   help='proteins of the run, or "all" (default: phoskintime.networkmodel.sections.CBC_DEC_26)')
+                   help='proteins of the run, or "all" (default: phoskintime.networkmodel.run.sections.CBC_DEC_26)')
     p.add_argument("--sites", nargs="+", default=None, help='sites, or "all" (default)')
     p.add_argument("--dense-points", type=int, default=None, help="points of the PCHIP curves (default 10000)")
     p.add_argument("--output", default=None, help="folder under the run (default cbc_dec_26)")
@@ -1003,7 +1003,7 @@ def main(argv=None) -> int:
     a = p.parse_args(argv)
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
     log.setLevel(logging.INFO)
-    from phoskintime.networkmodel import sections
+    from phoskintime.networkmodel.run import sections
 
     conf = a.conf or REPO / "configs" / "config.toml"
     cfg = dict(sections.read(conf)["cbc_dec_26"])

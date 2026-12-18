@@ -1,0 +1,372 @@
+"""The network and ``System`` of a run, from its inputs and settings.
+
+Main entry points: ``build_run_system`` (the one path from the inputs and a run's settings to the network and
+``System``), ``live_settings`` (a live run's settings in the recorded form) and ``load_run_system`` (the fitted System of
+a finished run). The estimation problem built on top (loss data, bounds, prior, objective) and its rebuild from the
+run's model specification are ``phoskintime.networkmodel.fit.problem``.
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from types import SimpleNamespace
+
+from phoskintime.networkmodel.run.config import RESULTS_DIR
+
+os.environ.setdefault("OMP_NUM_THREADS", "1")
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+os.environ.setdefault("MKL_NUM_THREADS", "1")
+os.environ.setdefault("VECLIB_MAXIMUM_THREADS", "1")
+os.environ.setdefault("NUMEXPR_NUM_THREADS", "1")
+os.environ.setdefault(
+    "XLA_FLAGS",
+    "--xla_cpu_multi_thread_eigen=false intra_op_parallelism_threads=1",
+)
+
+import numpy as np
+import pandas as pd
+
+from phoskintime.networkmodel.model.build_matrix import build_W_parallel, build_tf_matrix
+from phoskintime.networkmodel.data.io import load_data
+from phoskintime.networkmodel.model.network import KinaseInput, System
+from phoskintime.networkmodel.utils import normalize_fc_to_t0, calculate_bio_bounds
+
+from phoskintime.config.logconf import setup_logger
+
+logger = setup_logger(log_dir=RESULTS_DIR)
+
+
+def live_settings(args) -> dict:
+    """The settings ``build_run_system`` reads, from a live run's arguments (the runner): the same keys a finished run
+    records in metadata.json effective_settings (phoskintime.networkmodel.run.run_settings).
+
+    Args:
+        args (argparse.Namespace): The runner's parsed arguments.
+
+    Returns:
+        dict: scaling_method, time_points (protein, rna, phospho), parameterisation, model_code,
+        initial_condition_policy, steady_state_tol and options.
+    """
+    from phoskintime.networkmodel.run import options as _options
+    from phoskintime.networkmodel.run.config import MODEL, SCALING_METHOD
+
+    return {"scaling_method": getattr(args, "scaling_method", None) or SCALING_METHOD,
+            "time_points": {"protein": [float(x) for x in args.time_points_protein],
+                            "rna": [float(x) for x in args.time_points_rna],
+                            "phospho": [float(x) for x in args.time_points_phospho]},
+            "parameterisation": str(getattr(args, "parameterisation", "softplus")),
+            "model_code": int(getattr(args, "model_code", MODEL)),
+            "initial_condition_policy": str(getattr(args, "initial_condition_policy", "data")),
+            "steady_state_tol": float(getattr(args, "steady_state_tol", 1e-8)),
+            "options": _options.effective(args)}
+
+
+def kinase_network_for_rebuild(df_kin, cfg: dict):
+    """The kinase network a rebuild uses: the pruned network the fit saved (``cfg["preprocessed_kinase_net"]``, when the
+    fit ran network preprocessing), else ``df_kin``.
+
+    Args:
+        df_kin (pd.DataFrame): The kinase network from the inputs.
+        cfg (dict): The run configuration.
+
+    Returns:
+        pd.DataFrame: The kinase network to use.
+
+    Raises:
+        FileNotFoundError: If the saved pruned network is named but missing.
+    """
+    pruned = (cfg or {}).get("preprocessed_kinase_net")
+    if not pruned:
+        return df_kin
+    path = Path(pruned)
+    if not path.is_file():
+        raise FileNotFoundError(f"preprocessed kinase network not found: {path}")
+    return pd.read_csv(path)
+
+
+def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=None):
+    """The run's network and System, built from its inputs and settings: the ONE path from the inputs to the model,
+    used by the fit (runner), the posterior/profile/multistart-worker rebuild and the analysis scripts (DECISIONS_S6
+    3c), so all of them use the same network.
+
+    Steps: data loading and scaling (phoskintime.networkmodel.data.io.load_data, with the run's options), normalize_fc_steady, the
+    mechanistic site filter (phospho rows of (protein, site) pairs without a kinase edge), optional network
+    preprocessing (``preprocess``: the runner's hyperedge pruning; a rebuild passes the pruned network the fit saved,
+    ``cfg["preprocessed_kinase_net"]``), the regulators (tf_orphan_policy, weight smoothing; N31, N32), the
+    observation filters, W and the TF matrix, the kinase/TF drives, the defaults (c_k start per ck_prior_centre) and
+    the initial conditions.
+
+    ``args``: inputs (kinase_net, tf_net, ms, rna, kinopt, tfopt), cores, normalize_fc_steady,
+    use_initial_condition_from_data; ``run_eff``: load_run_settings(run) for a rebuild, live_settings(args) for the
+    fit. Returns a SimpleNamespace (idx, df_kin, df_tf_model, tf_info, df_prot, df_rna, df_pho, df_prot_raw, kin_in,
+    W_global, tf_mat, tf_deg, defaults, sys, kin_beta_map, tf_beta_map, options, report).
+
+    The run's options are set on ``args`` (they drive ``load_data``), as are its scaling method and time grids.
+
+    Args:
+        args (argparse.Namespace | SimpleNamespace): Inputs and switches as above; modified in place.
+        cfg (dict): The run configuration (``preprocessed_kinase_net`` for a rebuild).
+        run_eff (dict): The run's settings.
+        preprocess (Callable | None): The runner's network preprocessing, or None.
+        log (logging.Logger | None): Logger; None uses this module's logger.
+
+    Returns:
+        SimpleNamespace: The fields listed above, plus weight_cfg.
+
+    Raises:
+        ValueError: If the run's model code differs from the loaded configuration's model.
+    """
+    from phoskintime.networkmodel.run import options as _options
+    from phoskintime.networkmodel.model import parameterisation as _param_mode
+
+    log = log or logger
+    _param_mode.set_mode(str(run_eff.get("parameterisation", "softplus")))  # T1.1: the run's own coordinate
+    from phoskintime.networkmodel.run.config import MODEL as _current_model
+
+    if run_eff.get("model_code") is not None and int(run_eff["model_code"]) != int(_current_model):
+        raise ValueError(
+            f"The run used model {run_eff['model_code']} but the loaded configuration selects model {_current_model}; "
+            "rebuild with the run's configuration (--conf / PHOSKINTIME_NETWORKMODEL_CONFIG) (N7, 6a)."
+        )
+    opts = _options.from_run(run_eff)
+    for key, value in opts.items():  # the run's options drive load_data (missing_alpha_policy, signs, KinOpt α)
+        setattr(args, key, value)
+    args.scaling_method = run_eff["scaling_method"]
+    args.time_points_protein = np.asarray(run_eff["time_points"]["protein"], dtype=float)
+    args.time_points_rna = np.asarray(run_eff["time_points"]["rna"], dtype=float)
+    args.time_points_phospho = np.asarray(run_eff["time_points"]["phospho"], dtype=float)
+    report = {}
+
+    df_kin, df_tf, df_prot, df_pho, df_rna, kin_beta_map, tf_beta_map = load_data(args)
+    # Issue #82: the conditions of this input set. Without a conditions table and without a Condition column in the
+    # observation files this is the one implicit condition "default" and nothing below changes.
+    from phoskintime.networkmodel.data import conditions as _conditions
+    from phoskintime.networkmodel.data import io as _nm_io
+
+    _table = getattr(_nm_io.LAST_DATASET, "conditions", None)
+    _observed = [c for df in (df_prot, df_pho, df_rna) if df is not None and "condition" in getattr(df, "columns", ())
+                 for c in df["condition"].astype(str).unique()]
+    conditions = _conditions.conditions_of(_table, observed=_observed)
+    report["conditions"] = {"n": len(conditions), "ids": [c.id for c in conditions],
+                            "declared": _table is not None,
+                            "perturbations": {c.id: [p.kind for p in c.perturbations] for c in conditions
+                                              if c.perturbations}}
+    if len(conditions) > 1:
+        log.info("[Conditions] %d conditions: %s (issue #82: the kinetic parameters are shared; each condition has "
+                 "its own data, drive, initial state and declared perturbations)", len(conditions),
+                 ", ".join(c.id for c in conditions))
+
+    if args.normalize_fc_steady:
+        df_prot = normalize_fc_to_t0(df_prot)
+        df_pho = normalize_fc_to_t0(df_pho)
+        log.info("[Data] Normalized protein and phospho FC to t=0.")
+
+    df_prot_raw = df_prot.copy()
+
+    for _df in (df_kin, df_pho):
+        _df["protein"] = _df["protein"].astype(str).str.strip()
+    df_kin["psite"] = df_kin["psite"].astype(str).str.strip()
+    df_pho["psite"] = df_pho["psite"].astype(str).str.strip()
+
+    # Mechanistic site filter: phospho rows only for (protein, site) pairs with a kinase edge.
+    kin_site_pairs = set(zip(df_kin["protein"].values, df_kin["psite"].values))
+    df_pho_unfiltered = df_pho.copy()  # orphan TFs' own sites, for tf_data_drive_measurement = "phospho" (N31)
+    n_before = len(df_pho)
+    pairs = list(zip(df_pho["protein"].values, df_pho["psite"].values))
+    keep = np.fromiter(((p, s) in kin_site_pairs for (p, s) in pairs), dtype=bool, count=len(pairs))
+    df_pho = df_pho.loc[keep].copy()
+    report["phospho_site_filter"] = {"rows_before": int(n_before), "rows_after": int(len(df_pho))}
+    log.info(f"[Phospho] Mechanistic site filter: {n_before} → {len(df_pho)} (dropped {n_before - len(df_pho)})")
+
+    if preprocess is not None:
+        df_kin = preprocess(df_kin, df_tf, df_prot, df_pho, df_rna)
+    else:
+        df_kin = kinase_network_for_rebuild(df_kin, cfg)
+
+    # N31, N32: the run's own regulator settings.
+    from phoskintime.networkmodel.data.tf_orphans import attach_tf_drive, drop_driven_observations, prepare_regulators
+
+    df_kin, df_tf_model, idx, tf_info = prepare_regulators(
+        df_kin, df_tf, df_prot, df_pho, df_rna, drive_pho=df_pho_unfiltered, kin_beta_map=kin_beta_map,
+        tf_beta_map=tf_beta_map, policy=str(opts["tf_orphan_policy"]),
+        measurement=str(opts["tf_data_drive_measurement"]), fallback=str(opts["data_drive_fallback"]),
+        lambda_kin=float(opts["weight_smoothing_kin"]), lambda_tf=float(opts["weight_smoothing_tf"]),
+        signed=str(opts["weight_smoothing_signed"]), estimate=bool(opts["weight_smoothing_estimate"]), log=log)
+    from phoskintime.networkmodel.data.tf_orphans import driven_inputs
+
+    # model_inputs.csv: what the driven TFs read -- for "phospho" the sites before the mechanistic site filter, which
+    # drops an orphan TF's own sites (not in the kinase network) but is not what the drive is built from (drive_pho)
+    inputs = driven_inputs(tf_info, df_prot, df_rna, df_pho_unfiltered)
+    df_prot, df_rna, df_pho = drop_driven_observations(tf_info, df_prot, df_rna, df_pho, log=log)
+
+    n_counts = (len(df_prot), len(df_rna), len(df_pho))
+    df_prot = df_prot[df_prot["protein"].isin(idx.proteins)].copy()
+    df_rna = df_rna[df_rna["protein"].isin(idx.proteins)].copy()
+    df_pho = df_pho[df_pho["protein"].isin(idx.proteins)].copy()
+    site_ok = np.fromiter((s in set(idx.sites[idx.p2i[p]]) for p, s in zip(df_pho["protein"], df_pho["psite"])),
+                          dtype=bool, count=len(df_pho))
+    report["observations_in_model"] = {
+        "protein": [int(n_counts[0]), int(len(df_prot))], "rna": [int(n_counts[1]), int(len(df_rna))],
+        "phospho": [int(n_counts[2]), int(len(df_pho))],
+        "phospho_rows_of_sites_not_in_the_model": int((~site_ok).sum()),  # ignored by the loss (N18)
+        "note": "[before, after] the restriction to the model's proteins"}
+    log.info(f"[Data] Observation filtering by model index | Protein: {n_counts[0]} → {len(df_prot)}, "
+             f"RNA: {n_counts[1]} → {len(df_rna)}, Phospho: {n_counts[2]} → {len(df_pho)}")
+
+    # The shared System's drive is the first condition's (with one condition: all of the data, as before); every
+    # condition builds its own drive from its own rows (phoskintime.networkmodel.data.conditions.condition_system).
+    df_prot_kin = _conditions.split(df_prot_raw, conditions[0].id)
+    df_prot_kin = df_prot_kin[df_prot_kin["protein"].isin(idx.kinases)].copy()
+    kin_in = KinaseInput(idx.kinases, df_prot_kin, grid=args.time_points_protein)
+
+    weight_cfg = build_weight_functions(
+        method_protein="uniform",  # the only time-point weighting (KNOWN_ISSUES N4)
+        method_rna="uniform",
+        time_grid=args.time_points_protein,
+    )
+    df_prot["w"] = 1.0  # the scalar objective uses global lambdas: uniform per-row weights
+    df_rna["w"] = 1.0
+
+    W_global = build_W_parallel(df_kin, idx, n_cores=int(args.cores))
+    tf_mat = build_tf_matrix(df_tf_model, idx, tf_beta_map=tf_beta_map)
+    tf_deg = np.asarray(np.abs(tf_mat).sum(axis=1)).ravel().astype(np.float64)
+    tf_deg[tf_deg < 1e-12] = 1.0
+
+    defaults = {
+        "c_k": np.array([max(0.01, float(kin_beta_map.get(k, 1.0))) for k in idx.kinases]),
+        "A_i": np.ones(idx.N),
+        "B_i": np.full(idx.N, 0.05),
+        "C_i": np.full(idx.N, 0.5),
+        "D_i": np.full(idx.N, 0.05),
+        "Dp_i": np.full(idx.total_sites, 0.1),
+        "E_i": np.ones(idx.N),
+        "tf_scale": 1.0,
+    }
+    if opts["ck_prior_centre"] == "design" and len(idx.kinases):
+        # c_k starts at the geometric middle of its design box (N38: KinOpt's β is a share, not a scale).
+        bounds = calculate_bio_bounds(idx, df_prot, df_rna, tf_mat, kin_in, time_points={
+            "protein": args.time_points_protein, "rna": args.time_points_rna, "phospho": args.time_points_phospho})
+        lo, hi = bounds["c_k"]
+        defaults["c_k"] = np.full(len(idx.kinases), float(np.sqrt(lo * hi)))
+    if opts["weight_smoothing_estimate"]:
+        defaults["lambda_kin"] = max(float(opts["weight_smoothing_kin"]), LAMBDA_START_MIN)
+        defaults["lambda_tf"] = max(float(opts["weight_smoothing_tf"]), LAMBDA_START_MIN)
+
+    sys_obj = System(idx, W_global, tf_mat, kin_in, defaults, tf_deg)
+    attach_tf_drive(sys_obj, idx, tf_info)
+    if opts["weight_smoothing_estimate"]:  # LK-1: W(λ), TF(λ) blended in the RHS
+        tg = tf_info["smoothing"]["targets"]
+        sys_obj.smoothing_targets = {
+            "W0": W_global.copy(), "TF0": tf_mat.copy(),
+            "W1": build_W_parallel(df_kin.assign(alpha=tg["kin_alpha"]), idx, n_cores=int(args.cores)),
+            "TF1": build_tf_matrix(df_tf_model.assign(alpha=tg["tf_alpha"]), idx, tf_beta_map=tf_beta_map)
+            if df_tf_model is not None and len(df_tf_model) else tf_mat * 0.0}
+
+    # T1.2: the run's own initial-condition policy (missing = "data").
+    # the reactions of the model (phoskintime.networkmodel.model.mechanism): the run's file or PhosKinTime's own file of the model
+    from phoskintime.networkmodel.model import mechanism as _mechanism
+    from phoskintime.networkmodel.run.config import MODEL as _MODEL
+
+    sys_obj.mechanism = _mechanism.for_run(str(opts.get("mechanism", "") or ""),
+                                           int(run_eff.get("model_code", _MODEL)))
+    sys_obj.tf_kinase_input = str(opts["tf_kinase_input"])  # V33: activity (c_k*K x 1 min) | drive (K)
+    # "model_defaults" starts from the fixed default state but solves like "data" (no pre-equilibration)
+    sys_obj.ic_policy = "steady_state_all" if run_eff.get("initial_condition_policy") == "steady_state_all" else "data"
+    sys_obj.steady_state_tol = float(run_eff.get("steady_state_tol", 1e-8))
+    sys_obj.observable_reference = str(opts["observable_reference"])
+    _options.check_combinations(opts, scaling_method=run_eff["scaling_method"],
+                                initial_condition_policy=sys_obj.ic_policy)
+    from phoskintime.networkmodel.data.baselines import baseline_times_for
+
+    sys_obj.baseline_times = baseline_times_for(sys_obj.observable_reference, run_eff["time_points"],
+                                                run_eff.get("baseline_times"))
+    # LK-1: the data term (backend.make_simple_objective reads these from the System).
+    sys_obj.observation_model = str(opts["observation_model"])
+    sys_obj.noise_sigma = str(opts["noise_sigma"])
+    sys_obj.noise_delta = _options.noise_delta(opts)
+    sys_obj.max_pho_frac = float(opts["max_pho_frac"])  # the starting phosphorylated fraction (default 0.3)
+
+    if args.use_initial_condition_from_data:
+        # With several conditions this System's initial state is the first condition's: every condition builds its
+        # own (phoskintime.networkmodel.data.conditions.condition_system), and this one is the fallback the shared
+        # System keeps for the pooled views (bounds, exports).
+        first = conditions[0].id
+        sys_obj.attach_initial_condition_data(df_prot=_conditions.split(df_prot, first),
+                                             df_rna=_conditions.split(df_rna, first),
+                                             df_pho=_conditions.split(df_pho, first))
+        sys_obj.set_initial_conditions()
+
+    return SimpleNamespace(idx=idx, df_kin=df_kin, df_tf_model=df_tf_model, tf_info=tf_info, df_prot=df_prot,
+                           df_rna=df_rna, df_pho=df_pho, df_prot_raw=df_prot_raw, kin_in=kin_in, W_global=W_global,
+                           tf_mat=tf_mat, tf_deg=tf_deg, defaults=defaults, sys=sys_obj, kin_beta_map=kin_beta_map,
+                           tf_beta_map=tf_beta_map, options=opts, report=report, weight_cfg=weight_cfg,
+                           conditions=conditions, driven_inputs=inputs)
+
+
+LAMBDA_START_MIN = 1e-3  # weight_smoothing_estimate: λ starts at max(configured λ, 1e-3) (positive coordinate)
+
+
+def load_run_system(run_dir, *, params_file: str = "fitted_params_picked.json", cores: int = 1):
+    """The fitted System of a finished run (its network per build_run_system, its fitted parameters), from the run's
+    metadata.json (command_arguments) and recorded settings. Input paths are the run's; relative ones resolve against
+    the working directory, as in the run (KNOWN_ISSUES N37).
+
+    The pruned network ``networkpruning/pruned_network_for_workers.csv`` is used when the run enabled network
+    preprocessing and the file exists.
+
+    Args:
+        run_dir (str | Path): The finished run's output folder.
+        params_file (str): JSON file of fitted parameters in ``run_dir``; keys that are defaults of the system are
+            applied.
+        cores (int): Cores for the rebuild.
+
+    Returns:
+        SimpleNamespace: The ``build_run_system`` result with the fitted parameters applied to ``sys`` and
+        ``run_settings`` set.
+    """
+    import json as _json
+
+    from phoskintime.networkmodel.run.run_settings import load_run_settings
+
+    run_dir = Path(run_dir)
+    meta = _json.loads((run_dir / "metadata.json").read_text(encoding="utf-8"))
+    ca = meta["command_arguments"]
+    run_eff = load_run_settings(run_dir)
+    args = SimpleNamespace(**{k: ca.get(k) for k in ("kinase_net", "tf_net", "ms", "rna", "kinopt", "tfopt",
+                                                     "collectri")},
+                           output_dir=str(run_dir), cores=int(cores),
+                           normalize_fc_steady=bool(ca.get("normalize_fc_steady", False)),
+                           use_initial_condition_from_data=bool(ca.get("use_initial_condition_from_data", False)))
+    cfg = {}
+    pruned = run_dir / "networkpruning" / "pruned_network_for_workers.csv"
+    if ca.get("enable_network_preprocessing") and pruned.is_file():
+        cfg["preprocessed_kinase_net"] = str(pruned)
+    net = build_run_system(args, cfg, run_eff)
+    fitted = _json.loads((run_dir / params_file).read_text(encoding="utf-8"))
+    scalars = ("tf_scale", "lambda_kin", "lambda_tf")
+    net.sys.update(**{k: (np.asarray(v, dtype=np.float64) if k not in scalars else float(np.ravel(v)[0]))
+                      for k, v in fitted.items() if k in net.defaults})
+    net.run_settings = run_eff
+    return net
+
+
+def build_weight_functions(method_protein="uniform", method_rna="uniform", time_grid=None):
+    """Validate the weighting methods: only uniform weighting is implemented (KNOWN_ISSUES.md N4).
+
+    Args:
+        method_protein (str): Weighting method for protein observations; must be "uniform".
+        method_rna (str): Weighting method for RNA observations; must be "uniform".
+        time_grid (array-like | None): Time grid, returned unchanged.
+
+    Returns:
+        dict: {"protein": method_protein, "rna": method_rna, "time_grid": time_grid}.
+
+    Raises:
+        ValueError: If a method is not "uniform".
+    """
+    for name, method in (("protein", method_protein), ("rna", method_rna)):
+        if method != "uniform":
+            raise ValueError(f"Weighting method {method!r} for {name} is not supported: only 'uniform' weighting is "
+                             "implemented (see KNOWN_ISSUES.md N4).")
+    return {"protein": method_protein, "rna": method_rna, "time_grid": time_grid}

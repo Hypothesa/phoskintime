@@ -1,6 +1,5 @@
 from pathlib import Path
 import numpy as np
-import numpy as jnp  # the former JAX arrays are numpy arrays now (PHASE_FINAL_ADD7 item 1)
 import pandas as pd
 from phoskintime.networkpruning import NetworkPreprocessingConfig, preprocess_network, preprocess_networkmodel_frames
 from phoskintime.networkpruning.kernels import feed_forward_motifs, identifiability_kernel
@@ -29,8 +28,8 @@ def test_pruning_behavior_and_sparse_tensor_validity():
                                                                min_support_count=1))
     assert res.summary["n_retained"] < res.summary["n_discovered"]
     assert res.theta.indices.shape == (res.summary["n_retained"], 3)
-    assert res.theta.indices.dtype == jnp.int32
-    assert res.theta.values.dtype == jnp.float64
+    assert res.theta.indices.dtype == np.int32
+    assert res.theta.values.dtype == np.float64
     if res.theta.indices.size:
         assert int(res.theta.indices[:, 0].max()) < res.theta.shape[0]
         assert int(res.theta.indices[:, 1].max()) < res.theta.shape[1]
@@ -46,7 +45,7 @@ def test_self_loop_penalty_uses_common_node_namespace():
     })
     non_loop_res = preprocess_network(non_loop,
                                       config=NetworkPreprocessingConfig(prune_self_loops=False, enable_motifs=False))
-    expected_without_penalty = jnp.log1p(jnp.float64(1.0)) + 0.5 * jnp.log1p(jnp.float64(1.0))
+    expected_without_penalty = np.log1p(np.float64(1.0)) + 0.5 * np.log1p(np.float64(1.0))
     assert float(non_loop_res.discovered.score[0]) == float(expected_without_penalty)
 
     true_loop = pd.DataFrame({
@@ -105,8 +104,8 @@ def test_motif_detection_uses_common_node_namespace_positive_control():
 
 
 def test_identifiability_grouping_avoids_legacy_linear_hash_collision():
-    indices = jnp.asarray([[1, 0, 0], [0, 991, 84]], dtype=jnp.int32)
-    values = jnp.ones(2, dtype=jnp.float64)
+    indices = np.asarray([[1, 0, 0], [0, 991, 84]], dtype=np.int32)
+    values = np.ones(2, dtype=np.float64)
 
     _, group_id, _, _ = identifiability_kernel(indices, values)
 
@@ -114,8 +113,8 @@ def test_identifiability_grouping_avoids_legacy_linear_hash_collision():
 
 
 def test_identifiability_grouping_keeps_duplicate_triplets_together():
-    indices = jnp.asarray([[2, 3, 4], [2, 3, 4], [2, 3, 5]], dtype=jnp.int32)
-    values = jnp.ones(3, dtype=jnp.float64)
+    indices = np.asarray([[2, 3, 4], [2, 3, 4], [2, 3, 5]], dtype=np.int32)
+    values = np.ones(3, dtype=np.float64)
 
     _, group_id, _, _ = identifiability_kernel(indices, values)
 
@@ -124,8 +123,8 @@ def test_identifiability_grouping_keeps_duplicate_triplets_together():
 
 
 def test_identifiability_grouping_large_sparse_tensor_is_deterministic():
-    indices = jnp.asarray([[1, 0, 0], [0, 991, 84], [7, 1200, 99], [7, 1200, 99]], dtype=jnp.int32)
-    values = jnp.ones(4, dtype=jnp.float64)
+    indices = np.asarray([[1, 0, 0], [0, 991, 84], [7, 1200, 99], [7, 1200, 99]], dtype=np.int32)
+    values = np.ones(4, dtype=np.float64)
 
     _, group_id_a, _, _ = identifiability_kernel(indices, values)
     _, group_id_b, _, _ = identifiability_kernel(indices, values)
@@ -217,7 +216,7 @@ def test_networkmodel_preprocessing_nonduplicate_input_preserves_rows():
 
 
 def test_runner_parser_disabled_by_default():
-    from phoskintime.networkmodel.runner import _config_defaults, build_parser
+    from phoskintime.networkmodel.run.runner import _config_defaults, build_parser
     class C:
         kinase_net = tf_net = ms_data = rna_data = phospho_data = kinopt_results = tfopt_results = "x.csv";
         results_dir = "out";

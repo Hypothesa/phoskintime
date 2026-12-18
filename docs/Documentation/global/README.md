@@ -10,9 +10,9 @@ Since v0.7.0 the model of a run is an SBML model. PhosKinTime builds it from the
 file ([Mechanism files](../mechanisms.md)), simulates it in libroadrunner, and fits it as a PEtab problem in sbmlsim
 (or with AMICI and pyPESTO). Key points:
 - One model for everything: the fit, the profiles, the posterior, the exports and the analyses all simulate the same
-  SBML model (`phoskintime.networkmodel.simulate_sbml`).
+  SBML model (`phoskintime.networkmodel.sim.simulate_sbml`).
 - Stable, bounded regulation dynamics (saturating transcription/translation modifiers).
-- One objective (`phoskintime.networkmodel.objective_np`): the data term of the observation model plus the prior term.
+- One objective (`phoskintime.networkmodel.fit.objective_np`): the data term of the observation model plus the prior term.
 - Orphan TFs (TFs without phosphosites in the kinase network) are driven by their own measured data (KNOWN_ISSUES N31; see "Orphan TFs" below).
 
 ---
@@ -69,7 +69,7 @@ the running minimum, logged). The observable of site j is the sum of the forms i
 
 An *orphan TF* is a transcription factor in the TF network (`tf_net`) that is not a protein with phosphosites in the
 kinase network (`kinase_net`). `[networkmodel] tf_orphan_policy` has one value since v0.7.0, `"data_drive"` (owner
-decision 2026-12-02); the runner and every rebuild share one implementation (`phoskintime/networkmodel/tf_orphans.py`).
+decision 2026-12-02); the runner and every rebuild share one implementation (`phoskintime/networkmodel/data/tf_orphans.py`).
 
 - The orphan's activity is a monotone-cubic (PCHIP) drive through its **own measured data**, held and extrapolated
   like the kinase drive. `tf_data_drive_measurement` = `"mrna"` (default), `"protein"` or `"phospho"` (mean over
@@ -172,7 +172,7 @@ Phosphorylation dynamics:
 
 ### Reported parameter values
 
-Parameter values of the network model are reported as estimates only when profile likelihoods show that the data bound them on both sides (label "estimate (two-sided)"). Profiles are data-only: the prior is off for the reference optimum (a refit from the fitted values) and for every profile refit. Each side is walked from the reference with adaptive steps in log parameter space; at every point the other parameters are re-optimised from the previous point and from eight jittered copies of it, and the best refit is kept (`profile_walk = "restarts"`; `"legacy"`, sbmlsim's walk from the previous point only, can give intervals that are too narrow, KNOWN_ISSUES V44); only converged refits count. A side is bounded when the data-only objective rises by at least χ²(1, 0.95)·f_ref/n_eff (n_eff = number of residuals) at one of at least two such refits; it is flat (unbounded) when they stay below that and reach the parameter's bound, or when the reference itself sits on that bound; otherwise it is "not assessed". Under the default data term (a sum of modality MSEs) this threshold is approximate (KNOWN_ISSUES N6); with `observation_model = "log_fc_gaussian"` (v0.7.0, the −log likelihood of ln fold changes with per-modality σ) it is the exact likelihood-ratio threshold χ²(1, 0.95)/2 nats. A profile point counts when sbmlsim reports its refit as converged and its objective is finite (`convergence_status` in `profiles/profile_likelihood_summary.csv`). The data-only reference is the best usable refit from the fitted values and the best kept multistart solutions. parameter_status.csv also gives value_fit (the fitted value), value_data_only (the data-only optimum), the profile interval (profile_lower, profile_upper: where the data-only objective crosses the threshold; a flat side extends to its bound) and fit_inside_interval. fit_inside_interval is decided exactly, without the profiles: it is true for every free parameter when the data-only objective at the fit is within the threshold of the data-only reference (data(θ̂_fit) − f_ref ≤ threshold; a profile is a minimum over the other parameters, so each fitted value then lies inside its exact likelihood-ratio interval), and false for every free parameter otherwise; false marks the value "fitted value set by the prior", not a point estimate. Computed profile intervals can be too narrow (profile refits may miss the valley the fit found; KNOWN_ISSUES N30), so the labels are provisional. If a profile point beats the data-only reference by more than 1e-5, the reference is refitted from that point and all profiles are recomputed (at most three rounds); parameters still beaten afterwards are "not assessed (reference unstable)". Every fitted value is listed in `parameter_status.csv` (and in metadata.json `parameter_status`) with its label: "upper limit only", "lower limit only" or "not identifiable (flat)" from a profile; "not assessed" when no profile was run; "below / above resolvable rate" when it sits at a bound set by the sampling design; "not identifiable: no data influence" when the network gives it no effect on the data. Values with any of these labels are model settings that reproduce the fit, not measurements. On the ABL2 subnetwork, 1 to 2 of 15 to 16 interior parameters per model are two-sided estimates (KNOWN_ISSUES N27 in the repository).
+Parameter values of the network model are reported as estimates only when profile likelihoods show that the data bound them on both sides (label "estimate (two-sided)"). Profiles are data-only: the prior is off for the reference optimum (a refit from the fitted values) and for every profile refit. Each side is walked from the reference with adaptive steps in log parameter space; at every point the other parameters are re-optimised from the previous point and from eight jittered copies of it, and the best refit is kept (`profile_walk = "restarts"`; `"legacy"`, sbmlsim's walk from the previous point only, can give intervals that are too narrow, KNOWN_ISSUES V44); only converged refits count. A side is bounded when the data-only objective rises by at least χ²(1, 0.95)·f_ref/n_eff (n_eff = number of residuals) at one of at least two such refits; it is flat (unbounded) when they stay below that and reach the parameter's bound, or when the reference itself sits on that bound; otherwise it is "not assessed". Under the default data term (a sum of modality MSEs) this threshold is approximate (KNOWN_ISSUES N6); with `observation_model = "log_fc_gaussian"` (v0.7.0, the −log likelihood of ln fold changes with per-modality σ) it is the exact likelihood-ratio threshold χ²(1, 0.95)/2 nats. A profile point counts when sbmlsim reports its refit as converged and its objective is finite (`convergence_status` in `profiles/profile_likelihood_summary.csv`). The data-only reference is the best usable refit from the fitted values and the best kept multistart solutions. parameter_status.csv also gives value_fit (the fitted value), value_data_only (the data-only optimum), the profile interval (profile_lower, profile_upper: where the data-only objective crosses the threshold; a flat side extends to its bound) and fit_inside_interval. fit_inside_interval is decided exactly, without the profiles: it is true for every free parameter when the data-only objective at the fit is within the threshold of the data-only reference (data(θ̂_fit) − f_ref ≤ threshold; a profile is a minimum over the other parameters, so each fitted value then lies inside its exact likelihood-ratio interval), and false for every free parameter otherwise; false marks the value "fitted value set by the prior", not a point estimate. Computed profile intervals can be too narrow (profile refits may miss the valley the fit found; KNOWN_ISSUES N30), so the labels are provisional. If a profile point beats the data-only reference by more than 1e-5, the reference is refitted from that point and all profiles are recomputed (at most three rounds); parameters still beaten afterwards are "not assessed (reference unstable)". Every fitted value is listed in `parameter_status.csv` (and in metadata.json `parameter_status`) with its label: "upper limit only", "lower limit only" or "not identifiable (flat)" from a profile; "not assessed" when no profile was run; "below / above resolvable rate" when it sits at a bound set by the sampling design; "not identifiable: no data influence" when the network gives it no effect on the data. Values with any of these labels are model settings that reproduce the fit, not measurements. On the ABL2 subnetwork, 1 to 2 of 15 to 16 interior parameters per model are two-sided estimates.
 
 ## Module Architecture
 
@@ -235,9 +235,9 @@ Practical requirements:
 ## Implementation Notes
 
 Numerical integration:
-- The SBML model is integrated by libroadrunner's CVODE (`phoskintime.networkmodel.simulate_sbml`). The tolerances and the step
+- The SBML model is integrated by libroadrunner's CVODE (`phoskintime.networkmodel.sim.simulate_sbml`). The tolerances and the step
   limit are `[networkmodel.solver]` in `config.toml` (`relative_tolerance`, `absolute_tolerance`, `max_timesteps`).
-- The kinase drive is the PCHIP curve through the observed kinase fold changes (`phoskintime.networkmodel.kinase_drive`), written
+- The kinase drive is the PCHIP curve through the observed kinase fold changes (`phoskintime.networkmodel.model.kinase_drive`), written
   into the SBML model as a piecewise function; after the last knot it follows `drive_extrapolation`.
 
 Performance:
@@ -280,7 +280,7 @@ The model observable is the fold change h(t) / h(base), base t = 0 (protein, pho
 
 The fit's prior term is declared in a priors file, `[networkmodel] prior_file` in `config.toml` (or `--prior-file`;
 relative paths are resolved against the config file's folder). The objective adds the prior only through
-`phoskintime.networkmodel.priors.Prior`; model and objective code hold no centres or widths.
+`phoskintime.networkmodel.fit.priors.Prior`; model and objective code hold no centres or widths.
 
 - **`priors_lognormal.toml` (default since Phase MX, PRIOR-B).** Rates and scales: ln θ ~ N(ln c, s²) with c the
   geometric middle of the parameter's design box and s = (ln max − ln min)/4 (the design bounds at ±2 sd). c_k:
@@ -309,7 +309,7 @@ relative paths are resolved against the config file's folder). The objective add
       N(mean ln design middle, `mu_width`², default the members' mean sd_log)) and τ fixed by the file (`tau`,
       default 1.0 on the ln scale). It appears as `c_k_hyper[mu]` (`<group>_hyper[<subgroup>][mu]`).
     - `"empirical_bayes"`: μ and τ from a Laplace-approximate marginal likelihood, in an outer loop of at most 50
-      iterations around the usual fit (`phoskintime.networkmodel.empirical_bayes`, `phoskintime.networkmodel.empirical_bayes_sbmlsim`). Run 0
+      iterations around the usual fit (`phoskintime.networkmodel.uncertainty.empirical_bayes`, `phoskintime.networkmodel.uncertainty.empirical_bayes_sbmlsim`). Run 0
       fits with the independent prior (`"none"`); each iteration then fits in sbmlsim with (μ, τ) fixed,
       warm-started from the previous optimum, takes the posterior variances V_k of ln θ from sbmlsim's Laplace
       covariance at the optimum, and updates μ = mean(ln θ̂_k) and τ by a MAP step in ln τ on
@@ -325,7 +325,7 @@ relative paths are resolved against the config file's folder). The objective add
       λ_m · noise_var_m / N_m differs between modalities.
 - Why τ is not simply fitted: estimating τ jointly with the group members under point estimation (MAP) was removed.
   The objective then drives τ to its lower bound and pools every member to one value (observed on B5; KNOWN_ISSUES
-  N27/N29). Empirical Bayes is the point-estimate approximation of the hierarchical model; full posterior sampling of
+  the identifiability labels). Empirical Bayes is the point-estimate approximation of the hierarchical model; full posterior sampling of
   that model is not implemented.
 
 Three roles are kept apart: the objective prior (this file), the initialisation (log-uniform multistart starts inside
@@ -367,7 +367,7 @@ runner, or rebuild it later from a finished run folder without refitting:
 
 ```bash
 pixi run time-resolved --run-dir <run folder> [--t-end 1440] [--export-fluxes]
-# = python -m phoskintime.networkmodel.time_resolved --run-dir <run folder> ...
+# = python -m phoskintime.networkmodel.sim.time_resolved --run-dir <run folder> ...
 ```
 
 **Principle.** Every exported quantity is computed by the same functions the right-hand side evaluates, at the
@@ -417,24 +417,24 @@ only; use `time_resolved/` for S at other times.
 
 ## Fit, profiles and posterior
 
-The run (`phoskintime run`, `phoskintime.networkmodel.runner`) writes the problem as PEtab (`problem/petab_v1`,
+The run (`phoskintime run`, `phoskintime.networkmodel.run.runner`) writes the problem as PEtab (`problem/petab_v1`,
 `problem/petab_v2`) and fits it; the analyses after the fit rebuild the same problem from `model_spec/`.
 
 - **Fit** (`fit_engine`): `"sbmlsim"` (default) runs `n_starts` repeats of trust-region reflective least squares in
   sbmlsim from log-uniform Latin hypercube starts in the bounds, seeded with `seed`, on `cores` threads
-  (`phoskintime.networkmodel.fit_sbmlsim`). `"pypesto"` compiles the SBML model with AMICI and runs pyPESTO's fides optimizer
-  with exact gradients (`phoskintime.networkmodel.fit_pypesto`; the `amici` environment). Every repeat is scored again with
+  (`phoskintime.networkmodel.fit.fit_sbmlsim`). `"pypesto"` compiles the SBML model with AMICI and runs pyPESTO's fides optimizer
+  with exact gradients (`phoskintime.networkmodel.fit.fit_pypesto`; the `amici` environment). Every repeat is scored again with
   PhosKinTime's own objective (`final_objective`); the engine's cost differs from it by the PEtab constant. Repeats
   are written to `optimization/sbmlsim_runs/` as they finish, and a rerun into the same folder runs only the missing
   ones. Failed repeats are recorded in `optimization/multistart_summary.csv`.
-- **Profile likelihood** (`profile_likelihood`, `profile_indices`; `phoskintime.networkmodel.profiles_sbmlsim`) first refits the
+- **Profile likelihood** (`profile_likelihood`, `profile_indices`; `phoskintime.networkmodel.uncertainty.profiles_sbmlsim`) first refits the
   data-only objective (prior off) from the fitted values and the best kept multistart solutions
   (`profiles/profile_reference.json`: f_ref, threshold, n_eff), then runs sbmlsim's profile likelihood from that
   reference, re-optimising the other parameters at every point. Deltas are relative to f_ref. Approximate threshold
   under the default data term (N6); exact likelihood-ratio threshold under `observation_model = "log_fc_gaussian"`.
 - **Posterior** (`[networkmodel.posterior] method`; needs `observation_model = "log_fc_gaussian"`): `"laplace"` is
-  sbmlsim's Laplace approximation at the MAP on ℓ = ln θ (`phoskintime.networkmodel.posterior_sbmlsim`); `"mcmc"` runs the
-  Laplace step, then zeus ensemble slice sampling from it per protein (`phoskintime.networkmodel.posterior_zeus`,
+  sbmlsim's Laplace approximation at the MAP on ℓ = ln θ (`phoskintime.networkmodel.uncertainty.posterior_sbmlsim`); `"mcmc"` runs the
+  Laplace step, then zeus ensemble slice sampling from it per protein (`phoskintime.networkmodel.uncertainty.posterior_zeus`,
   `[networkmodel.posterior.mcmc]`). Both use the fit's objective as the density, so the MAP, Laplace and MCMC
   describe one density (KNOWN_ISSUES V28).
 

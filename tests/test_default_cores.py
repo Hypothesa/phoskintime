@@ -5,7 +5,7 @@ from sbmlsim.fit.runner import resolve_n_cores
 def test_profiles_default_to_the_machines_cores():
     import inspect
 
-    from phoskintime.networkmodel.profiles_sbmlsim import resolve_cores, run_profiles
+    from phoskintime.networkmodel.uncertainty.profiles_sbmlsim import resolve_cores, run_profiles
 
     assert inspect.signature(run_profiles).parameters["cores"].default is None
     assert resolve_cores(None) == resolve_n_cores(None)  # all available cores but one
@@ -24,7 +24,7 @@ def test_the_shipped_config_scales_the_run_to_the_machine():
     import tomllib
     from pathlib import Path
 
-    from phoskintime.networkmodel import runner
+    from phoskintime.networkmodel.run import runner
 
     root = Path(__file__).resolve().parents[1]
     assert tomllib.loads((root / "configs" / "config.toml").read_text(encoding="utf-8"))["networkmodel"]["cores"] == 0

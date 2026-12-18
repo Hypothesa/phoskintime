@@ -1,4 +1,4 @@
-"""One in-process run of the runner on the synthetic example inputs (phoskintime.networkmodel.example) and what is read from it:
+"""One in-process run of the runner on the synthetic example inputs (phoskintime.networkmodel.run.example) and what is read from it:
 the sbmlsim fit, the profiles, the Laplace and zeus posteriors, the exports and the post-hoc analyses.
 
 The run uses the LK-1 likelihood (log_fc_gaussian, priors_likelihood.toml), two starts, one profiled parameter with a
@@ -28,7 +28,7 @@ SETTINGS = {"observation_model": '"log_fc_gaussian"', "method": '"mcmc"', "prote
 @pytest.fixture(scope="module")
 def run(tmp_path_factory):
     """The finished run folder; the runtime stays isolated for the whole module (the tests read the run)."""
-    from phoskintime.networkmodel import profile_walk
+    from phoskintime.networkmodel.uncertainty import profile_walk
 
     base = tmp_path_factory.mktemp("cov_fit_run")
     with isolated_runtime(), pytest.MonkeyPatch.context() as mp:
@@ -46,8 +46,8 @@ def meta(run):
 
 @pytest.fixture(scope="module")
 def problem(run):
-    from phoskintime.networkmodel import parameterisation
-    from phoskintime.networkmodel.problem import load_problem
+    from phoskintime.networkmodel.model import parameterisation
+    from phoskintime.networkmodel.fit.problem import load_problem
 
     parameterisation.set_mode_from_run(run["out"])
     return load_problem(run["out"])
@@ -106,8 +106,8 @@ def test_the_run_writes_its_network_and_frechet_outputs(run, problem):
 def test_a_rerun_of_the_fit_takes_every_repeat_from_its_files(run, meta, problem, monkeypatch):
     from sbmlsim.fit import runner as sbml_runner
 
-    from phoskintime.networkmodel import fit_sbmlsim
-    from phoskintime.networkmodel.run_settings import load_run_settings
+    from phoskintime.networkmodel.fit import fit_sbmlsim
+    from phoskintime.networkmodel.run.run_settings import load_run_settings
 
     def _no_fit(*a, **k):
         raise AssertionError("a finished fit must not run a repeat again")
@@ -124,9 +124,9 @@ def test_a_rerun_of_the_fit_takes_every_repeat_from_its_files(run, meta, problem
 
 def test_a_pooled_hyperparameter_is_set_to_its_conditional_optimum(problem):
     """_raw_vector: fitted ln values go to their coordinates, parameters without a value stay at theta_start."""
-    from phoskintime.networkmodel import parameterisation as P
+    from phoskintime.networkmodel.model import parameterisation as P
     from phoskintime.networkmodel.exchange.petab import name_map
-    from phoskintime.networkmodel.fit_sbmlsim import _raw_vector
+    from phoskintime.networkmodel.fit.fit_sbmlsim import _raw_vector
 
     name = problem.parameter_names[0]
     pid = name_map(problem.idx)[name]
@@ -138,7 +138,7 @@ def test_a_pooled_hyperparameter_is_set_to_its_conditional_optimum(problem):
 
 
 def test_score_repeats_raises_when_every_repeat_failed(problem, tmp_path):
-    from phoskintime.networkmodel import fit_sbmlsim
+    from phoskintime.networkmodel.fit import fit_sbmlsim
 
     repeats = [{"start_id": k, "values": {}, "cost": float("nan"), "success": True} for k in (1, 0)]
     with pytest.raises(RuntimeError, match="All 2 sbmlsim repeats failed"):
@@ -149,8 +149,8 @@ def test_score_repeats_raises_when_every_repeat_failed(problem, tmp_path):
 
 
 def test_fit_once_starts_at_theta_start_and_reports_phoskintimes_data_objective(run, problem, tmp_path):
-    from phoskintime.networkmodel import fit_sbmlsim
-    from phoskintime.networkmodel.run_settings import load_run_settings
+    from phoskintime.networkmodel.fit import fit_sbmlsim
+    from phoskintime.networkmodel.run.run_settings import load_run_settings
 
     theta_hat = np.asarray(problem.theta_hat, float)
     folder = tmp_path / "once"
@@ -170,7 +170,7 @@ def test_fit_once_starts_at_theta_start_and_reports_phoskintimes_data_objective(
     (None, "bounds differ"),
 ])
 def test_a_rebuild_with_another_layout_is_refused(run, tmp_path, change, message):
-    from phoskintime.networkmodel import problem as pm
+    from phoskintime.networkmodel.fit import problem as pm
 
     copy = tmp_path / "run"
     shutil.copytree(run["out"], copy, ignore=shutil.ignore_patterns("mcmc", "plots", "*.zip"))
@@ -216,7 +216,7 @@ def test_profile_points_report_phoskintimes_data_term(run, meta, problem):
 def test_post_hoc_legacy_walk_writes_into_its_own_folder(run, problem, tmp_path, monkeypatch):
     from sbmlsim.fit import identifiability
 
-    from phoskintime.networkmodel.profiles_sbmlsim import run_profiles
+    from phoskintime.networkmodel.uncertainty.profiles_sbmlsim import run_profiles
 
     monkeypatch.setattr(identifiability, "ProfileSettings",
                         functools.partial(identifiability.ProfileSettings, max_points=3))
@@ -237,8 +237,8 @@ def test_post_hoc_legacy_walk_writes_into_its_own_folder(run, problem, tmp_path,
 
 
 def test_profiles_refuse_an_unknown_walk_and_a_fixed_parameter(run, problem, tmp_path):
-    from phoskintime.networkmodel import profiles_sbmlsim as ps
-    from phoskintime.networkmodel.run_settings import load_run_settings
+    from phoskintime.networkmodel.uncertainty import profiles_sbmlsim as ps
+    from phoskintime.networkmodel.run.run_settings import load_run_settings
 
     with pytest.raises(ValueError, match="'restarts' or 'legacy'"):
         ps.run_profiles(run["out"], [0], cores=1, out_dir=tmp_path / "a", walk="grid")
@@ -246,7 +246,7 @@ def test_profiles_refuse_an_unknown_walk_and_a_fixed_parameter(run, problem, tmp
     assert fixed, "the synthetic network has a fixed parameter (data-driven TF, N31)"
     reference = json.loads((run["out"] / "profiles" / "profile_reference.json").read_text())
     kw = {"out": tmp_path / "b", "eff": load_run_settings(run["out"]), "rtol": 1e-8, "atol": 1e-10, "cores": 1}
-    from phoskintime.networkmodel.problem import load_problem
+    from phoskintime.networkmodel.fit.problem import load_problem
 
     data_only = load_problem(run["out"], prior_off=True)
     with pytest.raises(RuntimeError, match="None of the requested parameters is estimated"):
@@ -258,7 +258,7 @@ def test_profiles_refuse_an_unknown_walk_and_a_fixed_parameter(run, problem, tmp
 def test_a_failed_reference_refit_is_recorded_and_stops_the_profiles(run, tmp_path, monkeypatch):
     from sbmlsim.fit import runner as sbml_runner
 
-    from phoskintime.networkmodel.profiles_sbmlsim import run_profiles
+    from phoskintime.networkmodel.uncertainty.profiles_sbmlsim import run_profiles
 
     def _boom(*a, **k):
         raise RuntimeError("solver failed")
@@ -273,7 +273,7 @@ def test_a_failed_reference_refit_is_recorded_and_stops_the_profiles(run, tmp_pa
 
 # --------------------------------------------------------------------------------------------------------- posterior
 def test_the_laplace_posterior_is_lognormal_at_the_kept_repeat(run, meta, problem):
-    from phoskintime.networkmodel.posterior_sbmlsim import contraction_label
+    from phoskintime.networkmodel.uncertainty.posterior_sbmlsim import contraction_label
 
     post = run["out"] / "posterior"
     s, d = pd.read_csv(post / "posterior_summary.csv"), json.loads((post / "posterior_diagnostics.json").read_text())
@@ -287,14 +287,14 @@ def test_the_laplace_posterior_is_lognormal_at_the_kept_repeat(run, meta, proble
     assert (s["mean"] >= s["median"]).all() and (draws.iloc[:, 1:] > 0).all().all()
     assert [contraction_label(c) for c in s["contraction"]] == list(s["identifiability"])
     # the median is the MAP: theta-hat (physical)
-    from phoskintime.networkmodel import parameterisation as P
+    from phoskintime.networkmodel.model import parameterisation as P
 
     hat = dict(zip(problem.parameter_names, P.to_physical_np(np.asarray(problem.theta_hat, float))))
     assert np.allclose(s["median"], [hat[n] for n in s["parameter"]], rtol=1e-5)
 
 
 def test_the_laplace_posterior_needs_a_run_fitted_in_sbmlsim(tmp_path):
-    from phoskintime.networkmodel.posterior_sbmlsim import run_posterior
+    from phoskintime.networkmodel.uncertainty.posterior_sbmlsim import run_posterior
 
     with pytest.raises(FileNotFoundError, match="needs the run's sbmlsim fit"):
         run_posterior(tmp_path, tmp_path / "post")
@@ -302,13 +302,13 @@ def test_the_laplace_posterior_needs_a_run_fitted_in_sbmlsim(tmp_path):
 
 
 def _settings(run, **changes):
-    from phoskintime.networkmodel import sections
+    from phoskintime.networkmodel.run import sections
 
     return {**sections.read(run["conf"])["mcmc"], **changes}
 
 
 def test_the_mcmc_samples_the_fits_objective_for_the_proteins_own_parameters(run, meta, problem):
-    from phoskintime.networkmodel import posterior_zeus as pz
+    from phoskintime.networkmodel.uncertainty import posterior_zeus as pz
 
     folder = run["out"] / "mcmc" / "B"
     diag = json.loads((folder / "diagnostics.json").read_text())
@@ -336,7 +336,7 @@ def test_the_mcmc_samples_the_fits_objective_for_the_proteins_own_parameters(run
 
 
 def test_a_resume_continues_the_saved_chains_and_refuses_other_settings(run, tmp_path, monkeypatch):
-    from phoskintime.networkmodel import posterior_zeus as pz
+    from phoskintime.networkmodel.uncertainty import posterior_zeus as pz
 
     monkeypatch.setattr(pz, "corner", lambda *a: [])  # the figures are tested below
 
@@ -359,7 +359,7 @@ def test_a_resume_continues_the_saved_chains_and_refuses_other_settings(run, tmp
 
 
 def test_the_mcmc_job_of_the_whole_network_and_a_corner_per_group(run, problem, tmp_path):
-    from phoskintime.networkmodel import posterior_zeus as pz
+    from phoskintime.networkmodel.uncertainty import posterior_zeus as pz
 
     lay = pz.layout(problem)
     mean, cov = pz.laplace(run["out"], lay, problem)
@@ -395,7 +395,7 @@ def test_the_mcmc_job_of_the_whole_network_and_a_corner_per_group(run, problem, 
 
 
 def test_mcmc_without_a_laplace_posterior_or_with_a_changed_fit_is_refused(run, tmp_path):
-    from phoskintime.networkmodel import posterior_zeus as pz
+    from phoskintime.networkmodel.uncertainty import posterior_zeus as pz
 
     copy = tmp_path / "run"
     shutil.copytree(run["out"], copy, ignore=shutil.ignore_patterns("mcmc"))
@@ -410,7 +410,7 @@ def test_mcmc_without_a_laplace_posterior_or_with_a_changed_fit_is_refused(run, 
 
 
 def test_the_mcmc_command_line_with_a_process_pool(run, tmp_path, capsys, monkeypatch):
-    from phoskintime.networkmodel import posterior_zeus as pz
+    from phoskintime.networkmodel.uncertainty import posterior_zeus as pz
 
     monkeypatch.setattr(pz, "corner", lambda *a: [])
 
@@ -484,7 +484,7 @@ def test_the_standards_archive_of_the_run(run, tmp_path, capsys):
 
 
 def test_the_time_resolved_command_reproduces_the_fit(run, tmp_path, capsys):
-    from phoskintime.networkmodel import time_resolved
+    from phoskintime.networkmodel.sim import time_resolved
 
     assert time_resolved.main(["--run-dir", str(run["out"]), "--out-dir", str(tmp_path / "tr"), "--t-end",
                                "2000"]) == 0
@@ -495,7 +495,7 @@ def test_the_time_resolved_command_reproduces_the_fit(run, tmp_path, capsys):
 
 
 def test_the_run_bundle_and_read_results(run, tmp_path):
-    from phoskintime.networkmodel import api
+    from phoskintime.networkmodel.run import api
 
     path = api.bundle_path(run["out"])
     assert path.is_file()

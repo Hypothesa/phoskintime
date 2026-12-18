@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PhosKinTime web app</title>
+  <link rel="icon" href="/static/favicon.svg?token=__TOKEN__" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/app.css?token=__TOKEN__">
+  <link rel="stylesheet" href="/static/sbmlsim-theme.css?token=__TOKEN__">
+  <script src="/static/webapp-shell.js?token=__TOKEN__" defer></script>
+  <script src="/static/webapp.js?token=__TOKEN__" defer></script>
+  <style>
+    /* The app owns the window here: no dialog, no card, no scroll trap. sbmlsim-web lays its shell out from the
+       width it is given (its grid goes to two columns above about 976px), so it gets the whole viewport. */
+    html, body { height: 100%; }
+    body { margin: 0; background: var(--pkv-bg); color: var(--pkv-ink); display: flex; flex-direction: column; }
+    #bar { display: flex; gap: .6rem; align-items: baseline; padding: .5rem .9rem;
+           border-bottom: 1px solid var(--pkv-border); background: var(--pkv-surface); }
+    #bar b { font-size: .95rem; }
+    #bar .hint { color: var(--pkv-ink-3); font-size: .8rem; }
+    #bar button { margin-left: auto; }
+    #host { flex: 1 1 auto; min-height: 0; overflow: auto; }
+    #msg { padding: 1rem .9rem; color: var(--pkv-ink-2); }
+    #msg.warning { color: var(--pkv-bad-ink); }
+  </style>
+</head>
+<body>
+  <div id="bar">
+    <b id="title">Web app</b>
+    <span class="hint" id="note">the model as interactive panels, simulated in this page</span>
+    <button type="button" id="theme" class="ghost" aria-label="light or dark">◐</button>
+  </div>
+  <div id="msg">building the app of this run (the first time takes about a minute) …</div>
+  <div id="host"></div>
+</body>
+</html>

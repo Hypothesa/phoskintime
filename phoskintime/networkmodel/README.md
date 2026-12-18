@@ -6,9 +6,9 @@ Since v0.7.0 the model of a run is an SBML model. PhosKinTime builds it from the
 file ([Mechanism files](../docs/Documentation/mechanisms.md)), simulates it in libroadrunner, and fits it as a PEtab problem in sbmlsim
 (or with AMICI and pyPESTO). Key points:
 - One model for everything: the fit, the profiles, the posterior, the exports and the analyses all simulate the same
-  SBML model (`phoskintime.networkmodel.simulate_sbml`).
+  SBML model (`phoskintime.networkmodel.sim.simulate_sbml`).
 - Stable, bounded regulation dynamics (saturating transcription/translation modifiers).
-- One objective (`phoskintime.networkmodel.objective_np`): the data term of the observation model plus the prior term.
+- One objective (`phoskintime.networkmodel.fit.objective_np`): the data term of the observation model plus the prior term.
 - Orphan TFs (TFs without phosphosites in the kinase network) are replaced by a proxy, one of their own targets; this is a known defect (KNOWN_ISSUES N31; see "Orphan TFs" below).
 
 ---
@@ -65,7 +65,7 @@ the running minimum, logged). The observable of site j is the sum of the forms i
 
 An *orphan TF* is a transcription factor in the TF network (`tf_net`) that is not a protein with phosphosites in the
 kinase network (`kinase_net`). With the default policy an orphan TF has no state of its own. Before the model index
-is built, the runner (`phoskintime/networkmodel/tf_orphans.py`) does three things:
+is built, the runner (`phoskintime/networkmodel/data/tf_orphans.py`) does three things:
 
 1. It keeps the TF edges whose target is anywhere in the model or the data.
 2. It replaces each orphan TF by one of its **own targets**, the "proxy". It prefers a target that is a kinase and
@@ -114,7 +114,7 @@ this loop.
 ### `tf_orphan_policy`
 
 `[networkmodel] tf_orphan_policy` (`--tf-orphan-policy`) selects how orphan TFs become regulators. The runner and the
-profile rebuild share one implementation (`phoskintime/networkmodel/tf_orphans.py`).
+profile rebuild share one implementation (`phoskintime/networkmodel/data/tf_orphans.py`).
 
 - `"proxy"` (the default of v0.7.0): the behaviour described above, kept so earlier results can be reproduced exactly.
   **It introduces a self-feedback that is not in the network** (N31): an orphan TF is replaced by a proxy kinase of the
@@ -282,9 +282,9 @@ Practical requirements:
 ## Implementation Notes
 
 Numerical integration:
-- The SBML model is integrated by libroadrunner's CVODE (`phoskintime.networkmodel.simulate_sbml`). The tolerances and the step
+- The SBML model is integrated by libroadrunner's CVODE (`phoskintime.networkmodel.sim.simulate_sbml`). The tolerances and the step
   limit are `[networkmodel.solver]` in `config.toml` (`relative_tolerance`, `absolute_tolerance`, `max_timesteps`).
-- The kinase drive is the PCHIP curve through the observed kinase fold changes (`phoskintime.networkmodel.kinase_drive`), written
+- The kinase drive is the PCHIP curve through the observed kinase fold changes (`phoskintime.networkmodel.model.kinase_drive`), written
   into the SBML model as a piecewise function; after the last knot it follows `drive_extrapolation`.
 
 Performance:
@@ -327,7 +327,7 @@ The model observable is the fold change h(t) / h(base), base t = 0 (protein, pho
 
 The fit's prior term is declared in a priors file, `[networkmodel] prior_file` in `config.toml` (or `--prior-file`;
 relative paths are resolved against the config file's folder). The objective adds the prior only through
-`phoskintime.networkmodel.priors.Prior`; model and objective code hold no centres or widths.
+`phoskintime.networkmodel.fit.priors.Prior`; model and objective code hold no centres or widths.
 
 - **`priors_lognormal.toml` (default since Phase MX, PRIOR-B).** Rates and scales: ln θ ~ N(ln c, s²) with c the
   geometric middle of the parameter's design box and s = (ln max − ln min)/4 (the design bounds at ±2 sd). c_k:
@@ -356,7 +356,7 @@ relative paths are resolved against the config file's folder). The objective add
       N(mean ln design middle, `mu_width`², default the members' mean sd_log)) and τ fixed by the file (`tau`,
       default 1.0 on the ln scale). It appears as `c_k_hyper[mu]` (`<group>_hyper[<subgroup>][mu]`).
     - `"empirical_bayes"`: μ and τ from a Laplace-approximate marginal likelihood, in an outer loop of at most 50
-      iterations around the usual fit (`phoskintime.networkmodel.empirical_bayes`, `phoskintime.networkmodel.empirical_bayes_sbmlsim`). Run 0
+      iterations around the usual fit (`phoskintime.networkmodel.uncertainty.empirical_bayes`, `phoskintime.networkmodel.uncertainty.empirical_bayes_sbmlsim`). Run 0
       fits with the independent prior (`"none"`); each iteration then fits in sbmlsim with (μ, τ) fixed,
       warm-started from the previous optimum, takes the posterior variances V_k of ln θ from sbmlsim's Laplace
       covariance at the optimum, and updates μ = mean(ln θ̂_k) and τ by a MAP step in ln τ on
@@ -414,7 +414,7 @@ runner, or rebuild it later from a finished run folder without refitting:
 
 ```bash
 pixi run time-resolved --run-dir <run folder> [--t-end 1440] [--export-fluxes]
-# = python -m phoskintime.networkmodel.time_resolved --run-dir <run folder> ...
+# = python -m phoskintime.networkmodel.sim.time_resolved --run-dir <run folder> ...
 ```
 
 **Principle.** Every exported quantity is computed by the same functions the right-hand side evaluates, at the
@@ -464,24 +464,24 @@ only; use `time_resolved/` for S at other times.
 
 ## Fit, profiles and posterior
 
-The run (`phoskintime run`, `phoskintime.networkmodel.runner`) writes the problem as PEtab (`problem/petab_v1`,
+The run (`phoskintime run`, `phoskintime.networkmodel.run.runner`) writes the problem as PEtab (`problem/petab_v1`,
 `problem/petab_v2`) and fits it; the analyses after the fit rebuild the same problem from `model_spec/`.
 
 - **Fit** (`fit_engine`): `"sbmlsim"` (default) runs `n_starts` repeats of trust-region reflective least squares in
   sbmlsim from log-uniform Latin hypercube starts in the bounds, seeded with `seed`, on `cores` threads
-  (`phoskintime.networkmodel.fit_sbmlsim`). `"pypesto"` compiles the SBML model with AMICI and runs pyPESTO's fides optimizer
-  with exact gradients (`phoskintime.networkmodel.fit_pypesto`; the `amici` environment). Every repeat is scored again with
+  (`phoskintime.networkmodel.fit.fit_sbmlsim`). `"pypesto"` compiles the SBML model with AMICI and runs pyPESTO's fides optimizer
+  with exact gradients (`phoskintime.networkmodel.fit.fit_pypesto`; the `amici` environment). Every repeat is scored again with
   PhosKinTime's own objective (`final_objective`); the engine's cost differs from it by the PEtab constant. Repeats
   are written to `optimization/sbmlsim_runs/` as they finish, and a rerun into the same folder runs only the missing
   ones. Failed repeats are recorded in `optimization/multistart_summary.csv`.
-- **Profile likelihood** (`profile_likelihood`, `profile_indices`; `phoskintime.networkmodel.profiles_sbmlsim`) first refits the
+- **Profile likelihood** (`profile_likelihood`, `profile_indices`; `phoskintime.networkmodel.uncertainty.profiles_sbmlsim`) first refits the
   data-only objective (prior off) from the fitted values and the best kept multistart solutions
   (`profiles/profile_reference.json`: f_ref, threshold, n_eff), then runs sbmlsim's profile likelihood from that
   reference, re-optimising the other parameters at every point. Deltas are relative to f_ref. Approximate threshold
   under the default data term (N6); exact likelihood-ratio threshold under `observation_model = "log_fc_gaussian"`.
 - **Posterior** (`[networkmodel.posterior] method`; needs `observation_model = "log_fc_gaussian"`): `"laplace"` is
-  sbmlsim's Laplace approximation at the MAP on ℓ = ln θ (`phoskintime.networkmodel.posterior_sbmlsim`); `"mcmc"` runs the
-  Laplace step, then zeus ensemble slice sampling from it per protein (`phoskintime.networkmodel.posterior_zeus`,
+  sbmlsim's Laplace approximation at the MAP on ℓ = ln θ (`phoskintime.networkmodel.uncertainty.posterior_sbmlsim`); `"mcmc"` runs the
+  Laplace step, then zeus ensemble slice sampling from it per protein (`phoskintime.networkmodel.uncertainty.posterior_zeus`,
   `[networkmodel.posterior.mcmc]`). Both use the fit's objective as the density, so the MAP, Laplace and MCMC
   describe one density (KNOWN_ISSUES V28).
 

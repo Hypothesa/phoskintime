@@ -37,7 +37,7 @@ LAYER_LABELS = {"rna": "mRNA", "protein": "Protein", "phospho": "Phosphosite"}
 PROVENANCE_FILES = ("metadata.json", "command.txt", "console.log", "config_resolved.yaml", "priors_resolved.csv",
                     "mode_metadata.json", "fitted_params_picked.json", "parameter_status.csv",
                     "profiles/profile_reference.json", "profiles/profile_walk.json", "model/model.xml", "posterior/posterior_diagnostics.json",
-                    "posterior/posterior_summary.csv")
+                    "posterior/posterior_summary.csv", "model_inputs.csv")
 #: Files of each MCMC job (mcmc/<job>/) copied to provenance/mcmc/<job>/ (plus its corner*.png).
 MCMC_FILES = ("posterior_summary.csv", "laplace_vs_mcmc.csv", "diagnostics.json", "state.json")
 NOT_PRODUCED = "not produced by the network model"
@@ -45,6 +45,7 @@ NOT_PRODUCED = "not produced by the network model"
 EXPERIMENTS = "not part of a run: in-silico experiments are written as experiment bundles (phoskintime simulate)"
 #: Units of table columns (written to manifest.files[].columns[].unit; time is in minutes, values are fold changes).
 COLUMN_UNITS = {"trajectories": {"time": "min", "value_obs": "fold change", "value_pred": "fold change"},
+                "trajectories_dense": {"time": "min", "value_pred": "fold change"},
                 "kinase_activity": {"time": "min"},
                 "steady_state": {"time": "min", "value": "model level (not a fold change)"}}
 
@@ -97,7 +98,7 @@ def split_parameter_name(name: str) -> dict:
     ``c_k[MAPK3]``, ``tf_scale``).
 
     ``c_k`` names give the kinase; ``Dp_i`` names are split at the first ``_`` of the entity into protein and psite;
-    the noise parameters ``sigma[<modality>]`` (log_fc_gaussian, phoskintime.networkmodel.noise) give all None; other bracketed
+    the noise parameters ``sigma[<modality>]`` (log_fc_gaussian, phoskintime.networkmodel.fit.noise) give all None; other bracketed
     names give the protein. Names without brackets give all None.
 
     Args:
@@ -137,6 +138,98 @@ def _nullable_str(v):
 
 # ---------------------------------------------------------------------------------------------- tables
 
+#: The data a data-driven regulator is driven by (metadata regulators.data_driven[<tf>].measurement) -> layer.
+_DRIVE_LAYERS = {"mrna": "rna", "rna": "rna", "protein": "protein"}
+
+
+def _prescribed(run: Path) -> set:
+    """The rows that are model inputs, not observations: what the run's ``prescribed`` option names, and the
+    series a data-driven regulator is driven by (``regulators.data_driven``: an orphan TF follows its own mRNA or
+    protein data, and its listed sites); empty for a run with neither."""
+    from phoskintime.networkmodel.run.options import prescribed_keys
+
+    try:
+        meta = json.loads((run / "metadata.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return set()
+    out = set(prescribed_keys(((meta.get("effective_settings") or {}).get("options") or {}).get("prescribed", "")))
+    for tf, how in ((meta.get("regulators") or {}).get("data_driven") or {}).items():
+        if not isinstance(how, dict):
+            continue
+        layer = _DRIVE_LAYERS.get(str(how.get("measurement", "")).lower())
+        if layer:
+            out.add((layer, str(tf), None))
+        out |= {("phospho", str(tf), str(site)) for site in (how.get("psites") or [])}
+    return out
+
+
+def _roles(traj: pd.DataFrame, prescribed: set) -> list:
+    """The role of each trajectory row (schema 1.2): ``prescribed`` (a model input, `_prescribed`), else
+    ``unobserved`` when its state has no observation at any time (in its condition), else ``observed``."""
+    has_obs = "value_obs" in traj.columns
+    keys = list(zip(traj["layer"], traj["protein"], [s if lay == "phospho" else None
+                                                       for lay, s in zip(traj["layer"], traj["psite"])]))
+    seen = set()
+    if has_obs:
+        cond = traj["condition"] if "condition" in traj.columns else pd.Series([None] * len(traj), index=traj.index)
+        seen = {(k, c) for k, c, v in zip(keys, cond, traj["value_obs"]) if pd.notna(v)}
+        conds = list(cond)
+    out = []
+    for i, k in enumerate(keys):
+        if k in prescribed:
+            out.append("prescribed")
+        elif has_obs and (k, conds[i]) not in seen:
+            out.append("unobserved")
+        else:
+            out.append("observed")
+    return out
+
+
+def _with_inputs(run: Path, traj: pd.DataFrame, out: BuiltTables) -> pd.DataFrame:
+    """The data the data-driven TFs read (model_inputs.csv, schema 1.2) on their own series: ``value_obs`` the data,
+    ``value_pred`` the drive's value there (the model's input, not a prediction; the role is ``prescribed``).
+
+    The series replaces the TF's own simulated state of that layer, which drives nothing. A series with no state of
+    its own in the model (the sites of a TF driven by ``phospho``) is left out, so ``state_index`` keeps the model's
+    states only, and is named in a warning ``input_without_state``.
+    """
+    path = _first(run, "model_inputs.csv", "tables/model_inputs.csv")
+    if path is None:
+        return traj
+    inputs = pd.read_csv(path)
+    inputs = inputs[inputs["type"].isin(list(LAYERS))]
+    if inputs.empty:
+        return traj
+    layer = inputs["type"].map(LAYERS)
+    psite = [(_nullable_str(p) if lay == "phospho" else None) for p, lay in zip(inputs["psite"], layer)]
+    states = [_state(lay, str(p), s_) for lay, p, s_ in zip(layer, inputs["protein"], psite)]
+    have = set(traj["state"])
+    keep = [st in have for st in states]
+    lost = sorted({st for st, k in zip(states, keep) if not k})
+    if lost:
+        out.warnings.append({"code": "input_without_state", "message": f"{len(lost)} input series of data-driven "
+                             f"TFs have no state in the model and are not in trajectories: {', '.join(lost[:10])} "
+                             "(provenance/model_inputs.csv has them)"})
+    rows = pd.DataFrame({
+        "workflow": WORKFLOW, "scenario": "fit", "sample_id": "best", "layer": layer.to_numpy(),
+        "protein": inputs["protein"].astype(str).to_numpy(), "psite": psite, "state": states,
+        "time": inputs["time"].astype(float).to_numpy(), "value_obs": inputs["fc_obs"].astype(float).to_numpy(),
+        "value_pred": inputs["fc_input"].astype(float).to_numpy(), "condition": None})[keep]
+    if rows.empty:
+        return traj
+    replaced = traj["state"].isin(set(rows["state"]))
+    return pd.concat([traj[~replaced], rows], ignore_index=True).sort_values(
+        ["layer", "protein", "psite", "time"], na_position="first", kind="stable").reset_index(drop=True)
+
+
+def _conditions(df: pd.DataFrame) -> list:
+    """The experimental condition of each row (schema 1.2): the run file's ``condition`` column, or null for a run
+    without a conditions table (one implicit condition)."""
+    if "condition" not in df.columns:
+        return [None] * len(df)
+    return [None if pd.isna(c) else str(c) for c in df["condition"]]
+
+
 def _trajectories(run: Path, out: BuiltTables):
     """Build ``trajectories`` and ``state_index`` from model_trajectories.csv; unknown layer types are left out."""
     df = _read_csv(run / "model_trajectories.csv")
@@ -156,11 +249,45 @@ def _trajectories(run: Path, out: BuiltTables):
         "state": [_state(lay, p, s) for lay, p, s in zip(layer, df["protein"].astype(str), psite)],
         "time": df["time"].astype(float).to_numpy(),
         "value_obs": df["fc_obs"].astype(float).to_numpy(), "value_pred": df["fc_pred"].astype(float).to_numpy()})
+    traj["condition"] = _conditions(df)
+    traj = _with_inputs(run, traj, out)
+    traj["role"] = _roles(traj, _prescribed(run))
     out.tables["trajectories"] = traj
     order = traj.drop_duplicates("state")[["state", "layer", "protein", "psite"]].reset_index(drop=True)
     order.insert(0, "index", np.arange(len(order), dtype=np.int64))
     out.tables["state_index"] = order
     return traj
+
+
+def _trajectories_dense(run: Path, out: BuiltTables):
+    """Build ``trajectories_dense`` (schema 1.2) from model_trajectories_dense.csv, when the run wrote one."""
+    df = _first(run, "model_trajectories_dense.csv", "tables/model_trajectories_dense.csv")
+    if df is None:
+        out.missing.append({"artifact": "trajectories_dense", "workflow": WORKFLOW,
+                            "reason": "the run did not ask for it (config key dense_trajectory_points = 0)"})
+        return
+    df = pd.read_csv(df)
+    df = df[df["type"].isin(list(LAYERS))]
+    layer = df["type"].map(LAYERS)
+    psite = [(_nullable_str(p) if lay == "phospho" else None) for p, lay in zip(df["psite"], layer)]
+    dense = pd.DataFrame({
+        "workflow": WORKFLOW, "scenario": "fit", "sample_id": "best", "layer": layer.to_numpy(),
+        "protein": df["protein"].astype(str).to_numpy(), "psite": psite,
+        "state": [_state(lay, p, s) for lay, p, s in zip(layer, df["protein"].astype(str), psite)],
+        "time": df["time"].astype(float).to_numpy(), "value_pred": df["fc_pred"].astype(float).to_numpy()})
+    dense["condition"] = _conditions(df)
+    dense["role"] = _roles(dense, _prescribed(run))
+    traj = out.tables.get("trajectories")
+    inputs = _first(run, "model_inputs.csv", "tables/model_inputs.csv")
+    if inputs is not None and traj is not None:
+        # a series a data-driven TF reads: its simulated own state drives nothing; the input is in trajectories
+        replaced = set(traj.loc[traj["role"] == "prescribed", "state"])
+        dense = dense[~dense["state"].isin(replaced)].reset_index(drop=True)
+    if traj is not None:  # the dense table has no observations: a state unobserved there is unobserved here
+        gone = {(st, c) for st, c, r in zip(traj["state"], traj["condition"], traj["role"]) if r == "unobserved"}
+        dense["role"] = ["unobserved" if r == "observed" and (st, c) in gone else r
+                         for st, c, r in zip(dense["state"], dense["condition"], dense["role"])]
+    out.tables["trajectories_dense"] = dense
 
 
 def _parameters(run: Path, out: BuiltTables):
@@ -202,12 +329,21 @@ def _metrics(run: Path, traj: pd.DataFrame, out: BuiltTables):
     reference values when the run has them."""
     rows = []
     ok = traj.dropna(subset=["value_obs", "value_pred"])
-    for (layer, protein), g in [((None, None), ok)] + [((lay, None), g) for lay, g in ok.groupby("layer")] + \
-            [((lay, p), g) for (lay, p), g in ok.groupby(["layer", "protein"])]:
+    if "role" in ok.columns:  # rows the user prescribes are model inputs, not observations (schema 1.2)
+        ok = ok[ok["role"] != "prescribed"]
+    # pooled over the conditions (condition null), and per condition when the run has several (schema 1.2)
+    named = ok["condition"].notna() if "condition" in ok.columns else pd.Series(False, index=ok.index)
+    scopes = [(None, ok)] + ([(c, g) for c, g in ok[named].groupby("condition")] if named.any() else [])
+    groups = []
+    for cond, part in scopes:
+        groups += [((cond, None, None), part)] + [((cond, lay, None), g) for lay, g in part.groupby("layer")] + \
+            [((cond, lay, p), g) for (lay, p), g in part.groupby(["layer", "protein"])]
+    for (cond, layer, protein), g in groups:
         r = g["value_pred"] - g["value_obs"]
         for metric, value in (("rmse", float(np.sqrt(np.mean(r ** 2)))), ("mae", float(np.mean(np.abs(r)))),
                               ("n_obs", float(len(g)))):
-            rows.append({"workflow": WORKFLOW, "scenario": "fit", "layer": layer, "protein": protein,
+            rows.append({"workflow": WORKFLOW, "scenario": "fit", "condition": cond, "layer": layer,
+                         "protein": protein,
                          "metric": metric, "value": value})
     so = _first(run, "scalar_objective.csv", "tables/scalar_objective.csv")
     if so is not None:
@@ -231,7 +367,10 @@ def _metrics(run: Path, traj: pd.DataFrame, out: BuiltTables):
             v = r.get(key)
             rows.append({"workflow": WORKFLOW, "scenario": "fit", "layer": None, "protein": None, "metric": metric,
                          "value": float(v) if v is not None else None})
-    out.tables["metrics"] = pd.DataFrame(rows)
+    metrics = pd.DataFrame(rows)
+    # the run-level metrics (objective, Fréchet, profile reference) belong to no single condition: null
+    metrics["condition"] = [c if isinstance(c, str) else None for c in metrics.get("condition", [None] * len(metrics))]
+    out.tables["metrics"] = metrics
 
 
 def _multistart(run: Path, out: BuiltTables):
@@ -385,6 +524,7 @@ def build_tables(run_dir) -> BuiltTables:
     run = Path(run_dir)
     out = BuiltTables()
     traj = _trajectories(run, out)
+    _trajectories_dense(run, out)
     best_names, _ = _parameters(run, out)
     _metrics(run, traj, out)
     _multistart(run, out)
@@ -573,7 +713,79 @@ def default_output(run_dir, zip: bool = False) -> Path:
     return run / f"{run.name}.pkt{'.zip' if zip else ''}"
 
 
-def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0, *, synthetic: bool = False) -> Path:
+#: Provenance copies whose text may carry the run's paths; rewritten when the bundle is portable.
+_TEXT_SUFFIXES = (".json", ".yaml", ".yml", ".txt", ".log", ".csv", ".xml")
+
+
+def portable_roots(metadata: dict, run: Path) -> list[tuple[str, str]]:
+    """The folder prefixes a portable bundle replaces, longest first: ``(absolute prefix, replacement)``.
+
+    The project folder (the folder relative paths of the config are read from: the config's own folder, or the code
+    root when the config lies inside it, as for the shipped ``configs/config.toml``) becomes relative to itself; the
+    code folder becomes ``phoskintime==<version>``; the home folder becomes ``~``.
+
+    Args:
+        metadata (dict): The run's metadata.json.
+        run (Path): The run folder (resolved).
+
+    Returns:
+        list[tuple[str, str]]: Replacements, applied in this order.
+    """
+    from phoskintime.common.results import code_provenance
+
+    code_root = str((metadata.get("code") or {}).get("code_root") or code_provenance().get("code_root") or "")
+    conf = metadata.get("resolved_config_path")
+    project = Path(conf).parent if conf else run.parent
+    if code_root and (project == Path(code_root) or Path(code_root) in project.parents):
+        project = Path(code_root)
+    version = metadata.get("package_version") or _writer_version()
+    roots = {str(project): "."}
+    if code_root and code_root not in roots:
+        roots[code_root] = f"phoskintime=={version}"
+    home = str(Path.home())
+    if home not in roots and len(home) > 1:
+        roots[home] = "~"
+    return sorted(roots.items(), key=lambda kv: len(kv[0]), reverse=True)
+
+
+def portable_text(text: str, roots) -> str:
+    """``text`` with every root replaced (``<root>/x`` -> ``x`` for the project folder ``.``, else ``<new>/x``).
+
+    Args:
+        text (str): The text of a provenance file.
+        roots: `portable_roots`.
+
+    Returns:
+        str: The rewritten text.
+    """
+    for old, new in roots:
+        if new == ".":
+            text = text.replace(old + "/", "").replace(old, ".")
+        else:
+            text = text.replace(old, new)
+    return text
+
+
+def _strictness(metadata: dict) -> str:
+    """The run's ``input_strictness`` option (``legacy`` for a run made before it)."""
+    from phoskintime.networkmodel.run.options import from_run
+
+    return str(from_run((metadata.get("effective_settings") or {}))["input_strictness"])
+
+
+def _initial_state(es: dict) -> dict:
+    """How the run set its initial state (schema 1.2): the policy and, for ``data``, the phosphorylated fraction.
+
+    A run that did not record ``max_pho_frac`` (made before the option) used 0.3, as the registry assumes.
+    """
+    from phoskintime.networkmodel.run.options import from_run
+
+    policy = str(es.get("initial_condition_policy") or "data")  # a missing key means "data" (T1.2)
+    return {"policy": policy, "max_pho_frac": float(from_run(es)["max_pho_frac"])}
+
+
+def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0, *, synthetic: bool = False,
+                portable: bool | None = None) -> Path:
     """Write the bundle of a finished network-model run.
 
     Args:
@@ -583,6 +795,8 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
         max_input_mb (float): Inputs up to this size are copied to ``provenance/inputs/``; larger ones are referenced
             by sha256 (warning ``input_not_copied``).
         synthetic (bool): Mark the bundle as built from synthetic data (warning ``synthetic``).
+        portable (bool | None): Write paths portable (`portable_roots`): the provenance copies and the inputs'
+            ``source_path``. ``None`` takes the run's ``portable_paths`` option (default false, paths as recorded).
 
     Returns:
         Path: the bundle folder or zip.
@@ -601,8 +815,12 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
     metadata = json.loads(meta_path.read_text(encoding="utf-8"))
     code = metadata.get("code") or {}
     commit = code.get("git_commit") or metadata.get("git_commit")
-    if not commit or not re.fullmatch(r"[0-9a-f]{7,40}", str(commit)):
-        raise BundleError(f"{run}: the run records no git commit of its code; a bundle needs one (producer.git_commit)")
+    if commit and not re.fullmatch(r"[0-9a-f]{7,40}", str(commit)):
+        raise BundleError(f"{run}: the run's git commit {commit!r} is not a commit hash")
+    if not commit and not code.get("code_fingerprint"):
+        # an installed PhosKinTime records no commit (results.git_commit) but always a fingerprint of its code
+        raise BundleError(f"{run}: the run records neither a git commit nor a code fingerprint of its code; a bundle "
+                          "needs one of them (producer.git_commit, producer.code_fingerprint)")
     target = Path(out).resolve() if out else default_output(run, as_zip)
     if target.exists():
         raise BundleError(f"{target} exists; remove it or choose another --out")
@@ -617,11 +835,24 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
     if synthetic:
         warnings.append({"code": "synthetic", "message": "built from a synthetic run folder (test fixture), not data"})
 
+    if portable is None:
+        portable = bool(((metadata.get("effective_settings") or {}).get("options") or {}).get("portable_paths", False))
+    roots = portable_roots(metadata, run) if portable else []
+
+    def _copy(path: Path) -> bytes:
+        data = path.read_bytes()
+        if roots and path.suffix in _TEXT_SUFFIXES:
+            try:
+                data = portable_text(data.decode("utf-8"), roots).encode("utf-8")
+            except UnicodeDecodeError:
+                pass
+        return data
+
     for rel in PROVENANCE_FILES:
         p = run / rel
         if p.is_file():
-            files[f"provenance/{rel}"] = (p.read_bytes(), {"kind": "provenance"})
-    # the MCMC posterior per job (phoskintime.networkmodel.posterior_zeus): summaries, the Laplace comparison, diagnostics and the
+            files[f"provenance/{rel}"] = (_copy(p), {"kind": "provenance"})
+    # the MCMC posterior per job (phoskintime.networkmodel.uncertainty.posterior_zeus): summaries, the Laplace comparison, diagnostics and the
     # corner plots (the draws stay in the run folder; the bundle's posterior_draws are the Laplace draws)
     for p in sorted((run / "mcmc").glob("*/*")) if (run / "mcmc").is_dir() else []:
         if p.is_file() and p.name in MCMC_FILES or (p.is_file() and p.name.startswith("corner") and p.suffix == ".png"):
@@ -635,7 +866,8 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
             continue
         src = Path(item.get("resolved_path") or item.get("path") or "")
         entry = {"name": Path(str(item.get("path") or src)).name, "sha256": item["sha256"],
-                 "bytes": int(item.get("size_bytes") or 0), "source_path": str(item.get("path") or src),
+                 "bytes": int(item.get("size_bytes") or 0),
+                 "source_path": portable_text(str(item.get("path") or src), roots),
                  "copied": False}
         if src.is_file() and src.stat().st_size <= max_input_mb * 2 ** 20:
             data = src.read_bytes()
@@ -675,7 +907,7 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
         "bundle_id": "pkt-" + _sha256("".join(f["sha256"] for f in file_entries).encode())[:16],
         "created_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "run_created_utc": metadata.get("timestamp"),
-        "producer": {"phoskintime_version": str(metadata.get("package_version") or _v), "git_commit": str(commit),
+        "producer": {"phoskintime_version": str(metadata.get("package_version") or _v), "git_commit": str(commit) if commit else None,
                      **({"git_dirty": bool(code["git_dirty"])} if isinstance(code.get("git_dirty"), bool) else {}),
                      **({"code_fingerprint": code["code_fingerprint"]} if code.get("code_fingerprint") else {}),
                      "repository": REPOSITORY, "doi": DOI, "bundle_writer_version": _v},
@@ -683,7 +915,8 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
         "model": {"model_id": str(es.get("model") or "networkmodel"),
                   **({"variant": f"model_code {es['model_code']}"} if es.get("model_code") is not None else {}),
                   "description": "PhosKinTime global network model (signalling and gene-regulatory ODE system)"},
-        "config_sha256": _sha256(cfg.read_bytes()),
+        # of the copy in the bundle (provenance/config_resolved.yaml): the run's own file unless the paths are portable
+        "config_sha256": _sha256(_copy(cfg)),
         "parameter_order_sha256": order_sha256(best["name"]),
         "state_order_sha256": order_sha256(built.tables["state_index"]["state"]),
         "layers": _layers(metadata),
@@ -698,6 +931,14 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
         "warnings": warnings,
         "known_issues_open": issues,
         **({"known_issues_source": issues_source} if issues_source else {}),
+        "initial_state": _initial_state(es),
+        **({"portable_paths": True} if portable else {}),
+        # how strictly the inputs were checked (DATA_SCHEMA.md); absent for the default, "legacy"
+        **({"input_strictness": strictness} if (strictness := _strictness(metadata)) != "legacy" else {}),
+        # the run's conditions table (issue #82), in its order; absent for a run with one implicit condition
+        **({"conditions": metadata["conditions"]} if isinstance(metadata.get("conditions"), list) else {}),
+        # the config's [provenance] table, unchanged and uninterpreted (schema 1.2); absent without one
+        **({"provenance": metadata["provenance"]} if isinstance(metadata.get("provenance"), dict) else {}),
     }
     manifest_bytes = (json.dumps(manifest, indent=2, ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8")
 

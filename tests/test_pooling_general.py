@@ -25,7 +25,7 @@ NAMES = ["c_k[K0]", "c_k[K1]", "c_k[K2]", "D_i[P0]", "D_i[P1]", "D_i[P2]", "tf_s
 
 
 def _spec(groups):
-    from phoskintime.networkmodel.priors import load_spec
+    from phoskintime.networkmodel.fit.priors import load_spec
 
     spec = load_spec(ROOT / "configs" / "priors_lognormal.toml")
     for g, keys in groups.items():
@@ -34,14 +34,14 @@ def _spec(groups):
 
 
 def _small(groups, spec_path=None, fixed=None):
-    from phoskintime.networkmodel.priors import resolve
+    from phoskintime.networkmodel.fit.priors import resolve
 
     return resolve(_spec(groups), NAMES, np.full(7, 1e-4), np.full(7, 10.0), fixed=fixed, kinopt_beta={},
                    pseudo_observation_weight=KAPPA, spec_path=spec_path)
 
 
 def _c_k_prior(K, pooling="empirical_bayes"):
-    from phoskintime.networkmodel.priors import resolve
+    from phoskintime.networkmodel.fit.priors import resolve
 
     spec = _spec({"c_k": {"pooling": pooling, "center": "design_geomean"}})
     spec["group"] = {"c_k": spec["group"]["c_k"]}
@@ -88,7 +88,7 @@ def _problem(d, sigma, informed):
 
 
 def _run(d, sigma, informed, **kw):
-    from phoskintime.networkmodel.empirical_bayes import run_empirical_bayes
+    from phoskintime.networkmodel.uncertainty.empirical_bayes import run_empirical_bayes
 
     prior, _, inner = _problem(d, sigma, informed)
     out = run_empirical_bayes(prior.initial_pool_values(), inner, theta0=np.zeros(len(d)), **kw)
@@ -156,14 +156,14 @@ def test_d_scaling_and_the_laplace_variance_matches_the_closed_form(K):
 
 
 def test_e_group_with_one_member_raises():
-    from phoskintime.networkmodel.priors import PriorSpecError
+    from phoskintime.networkmodel.fit.priors import PriorSpecError
 
     with pytest.raises(PriorSpecError, match="at least two"):
         _small({"c_k": {"pooling": "empirical_bayes"}}, fixed=[False, True, True] + [False] * 4)
 
 
 def test_tf_scale_pooling_is_refused_and_pooling_needs_lognormal():
-    from phoskintime.networkmodel.priors import PriorSpecError
+    from phoskintime.networkmodel.fit.priors import PriorSpecError
 
     with pytest.raises(PriorSpecError, match="single parameter"):
         _small({"tf_scale": {"family": "lognormal", "center": 1.0, "width": 1.0, "pooling": "fixed_tau"}})
@@ -172,7 +172,7 @@ def test_tf_scale_pooling_is_refused_and_pooling_needs_lognormal():
 
 
 def test_fixed_tau_for_another_group_has_its_own_hyperparameter(tmp_path):
-    from phoskintime.networkmodel.priors import Prior
+    from phoskintime.networkmodel.fit.priors import Prior
 
     pr = _small({"D_i": {"pooling": "fixed_tau"}, "c_k": {"pooling": "fixed_tau", "tau": 0.5}})
     assert [h["parameter"] for h in pr.hyper_rows] == ["c_k_hyper[mu]", "D_i_hyper[mu]"]
@@ -198,7 +198,7 @@ def test_group_by_makes_one_pool_per_subgroup(tmp_path):
 
 
 def test_empirical_bayes_values_enter_as_a_fixed_lognormal_and_round_trip(tmp_path):
-    from phoskintime.networkmodel.priors import Prior
+    from phoskintime.networkmodel.fit.priors import Prior
 
     pr = _small({"D_i": {"pooling": "empirical_bayes"}})
     assert pr.n_hyper == 0  # nothing on the tail of theta
@@ -224,7 +224,7 @@ def test_without_pooling_the_resolved_file_is_unchanged(tmp_path):
 
 
 def test_floor_is_a_failure_and_members_without_a_variance_are_left_out_of_tau():
-    from phoskintime.networkmodel.empirical_bayes import pool_update, run_empirical_bayes
+    from phoskintime.networkmodel.uncertainty.empirical_bayes import pool_update, run_empirical_bayes
 
     mu, tau, n_used = pool_update(np.array([-1.0, 1.0, 5.0]), np.array([0.5, 0.5, np.nan]))
     assert math.isclose(mu, 5.0 / 3) and n_used == 2
@@ -237,7 +237,7 @@ def test_floor_is_a_failure_and_members_without_a_variance_are_left_out_of_tau()
 
 
 def test_not_converged_is_reported():
-    from phoskintime.networkmodel.empirical_bayes import run_empirical_bayes
+    from phoskintime.networkmodel.uncertainty.empirical_bayes import run_empirical_bayes
 
     calls = []
 

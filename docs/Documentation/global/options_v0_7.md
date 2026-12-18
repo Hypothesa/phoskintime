@@ -1,15 +1,15 @@
 # Network model options added in v0.7.0
 
-Every option below is declared once in `phoskintime/networkmodel/options.py` (config key in `[networkmodel]`, command-line flag
+Every option below is declared once in `phoskintime/networkmodel/run/options.py` (config key in `[networkmodel]`, command-line flag
 `--<key-with-dashes>`, recorded in `metadata.json` `effective_settings.options`, read back by every rebuild of a run).
 **Every default is the behaviour before v0.7.0**; which defaults change is decided in the v0.7.0 contract freeze.
 
-## Inputs (`phoskintime/networkmodel/io.py`)
+## Inputs (`phoskintime/networkmodel/data/io.py`)
 
 One loader per input: kinase network (input2), TF network (input4), MS (input1: protein rows have an empty Psite,
 phosphosite rows a site), RNA (input3, optional), the KinOpt and TFOpt workbooks, and CollecTRI (only for
 `tf_sign_source = "network"`). The fit, every rebuild (profiles, posterior, multistart workers) and the analysis and
-export scripts build the network through one function, `phoskintime.networkmodel.PosteriorObjective.build_run_system`. Counts of
+export scripts build the network through one function, `phoskintime.networkmodel.fit.posterior_objective.build_run_system`. Counts of
 what was read, dropped or defaulted are in `metadata.json` `inputs_report`; a wide file with more time columns than its
 time grid stops the run. The former `phospho` input key was never read and is ignored with a warning.
 
@@ -22,7 +22,7 @@ time grid stops the run. The former `phospho` input key was never read and is ig
 | `ck_prior_centre` | `kinopt_beta` (default) \| `design` | centre of the c_k prior and c_k's start: KinOpt's kinase-level β, or the geometric middle of the c_k design box (KinOpt's β is a share inside its activity mixture, not a scale; N38) |
 | `kinopt_alpha_source` | `workbook` (default) \| `ensemble_mean` \| `ensemble_member` | KinOpt α/β from the workbook (the selected start), the mean over the accepted starts within `kinopt_ensemble_tol` of the best, or one start (`kinopt_ensemble_member`); per-start results from `kinopt_run_dir` (`General/multistart_params.npz`), checked against the workbook |
 
-## Regulators and weights (`phoskintime/networkmodel/tf_orphans.py`)
+## Regulators and weights (`phoskintime/networkmodel/data/tf_orphans.py`)
 
 `tf_orphan_policy`, `tf_data_drive_measurement`, `data_drive_fallback`, `weight_smoothing_kin`, `weight_smoothing_tf`
 are unchanged (see the External tools page). New:
@@ -36,12 +36,12 @@ are unchanged (see the External tools page). New:
 
 | key | values | meaning |
 |---|---|---|
-| `fit_engine` | `sbmlsim` (default) \| `pypesto` | sbmlsim's least-squares fit (trust-region reflective) on the run's PEtab problem (`phoskintime/networkmodel/fit_sbmlsim.py`), or AMICI forward/adjoint sensitivities with pyPESTO's fides optimizer (`phoskintime/networkmodel/fit_pypesto.py`; the `amici` environment) |
+| `fit_engine` | `sbmlsim` (default) \| `pypesto` | sbmlsim's least-squares fit (trust-region reflective) on the run's PEtab problem (`phoskintime/networkmodel/fit/fit_sbmlsim.py`), or AMICI forward/adjoint sensitivities with pyPESTO's fides optimizer (`phoskintime/networkmodel/fit/fit_pypesto.py`; the `amici` environment) |
 | `fit_tolerance` | `1e-12` (default) | `ftol`, `xtol`, `gtol` of sbmlsim's least squares in every fit; runs made before the option used sbmlsim's default, max(relative_tolerance, 1e-8) (KNOWN_ISSUES V40) |
 | `tf_kinase_input` | `drive` (default) \| `activity` | a TF that is a kinase enters its targets' TF input with its dimensionless drive K, or (`activity`, the former default) with its activity c_k·K on a 1-min time scale (KNOWN_ISSUES V33) |
 | `mechanism` | path (default empty) | the mechanism file of the model's reactions ([Mechanism files](../mechanisms.md)); empty: `models/<default_model>.toml` |
 
-`n_starts` repeats run on `cores` processes, with start values drawn log-uniformly in the bounds (a Latin hypercube in
+`n_starts` repeats run on `cores` threads, with start values drawn log-uniformly in the bounds (a Latin hypercube in
 ln θ, seeded with `seed`). Each repeat is scored again with PhosKinTime's objective; the repeat with the lowest objective
 among those the engine reports as successful is kept (`optimization/multistart_summary.csv`, `metadata.json`
 `multistart`). A rerun into the same folder runs only the missing repeats. The former JAX optimizers and their keys
@@ -56,7 +56,7 @@ refused ([Configuration](../configuration.md#removed-keys)).
 | `noise_sigma` | `estimated` (default) \| `fixed` | `log_fc_gaussian`: σ_m is a parameter of the problem with the prior ln σ_m ~ N(ln δ_m, `sigma_prior_sd`), or σ_m = `noise_delta_<m>` (replaces the former `profiled`) |
 | `noise_delta_protein`, `noise_delta_mrna`, `noise_delta_phospho` | 0.1 | per-modality δ (sd of ln FC): the fixed σ and the centre of the σ prior |
 | `observable_reference` | `baseline_time` (default) \| `control` | data scaled to their first time and the model divided by its value there, or data as fold changes against the control as given (`scaling_method = "none"`) and the model divided by its pre-stimulus steady state (`initial_condition_policy = "steady_state_all"`) |
-| `n_eff_rule` | `rows` (default) \| `autocorrelation` | effective sample size behind the profile threshold; `autocorrelation`: n·(1 − ρ)/(1 + ρ) per modality from the lag-1 autocorrelation of the residuals (GP-smoothed MS means, N36) |
+| `n_eff_rule` | `rows` (default) \| `autocorrelation` | effective sample size behind the profile threshold; `autocorrelation`: n·(1 − ρ)/(1 + ρ) per modality from the lag-1 autocorrelation of the residuals (the MS means are GP-smoothed) |
 
 With `log_fc_gaussian` the observations are z_r = ln obs_r ~ N(ln pred_r, σ_m² / w_r) per modality m (protein, mRNA,
 phospho), over the rows with weight > 0 except baseline rows whose observed fold change is exactly 1:
@@ -65,7 +65,7 @@ priors file must be in mode `likelihood` (`priors_likelihood.toml`: the PRIOR-B 
 densities) or `none`; a penalty-mode file is refused (units). Profile thresholds: the exact likelihood-ratio value
 χ²(1, 0.95)/2 = 1.92 nats (× n/n_eff under `autocorrelation`).
 
-**Noise, one treatment per observation model** (`phoskintime/networkmodel/noise.py`; owner decision 2026-12-02). `linear_fc_mse`
+**Noise, one treatment per observation model** (`phoskintime/networkmodel/fit/noise.py`; owner decision 2026-12-02). `linear_fc_mse`
 has no noise parameter (fixed weights λ_m; PEtab states it as the fixed σ_m = sqrt(N_m / (2 λ_m))). `log_fc_gaussian`
 with `noise_sigma = "estimated"`: σ_m (one per modality with likelihood rows) is a parameter of the problem, appended to
 θ after the model parameters (and any prior hyperparameters) as `sigma[<modality>]`, in the same raw coordinate as the
@@ -83,12 +83,12 @@ Allowed only with `observation_model = "log_fc_gaussian"` and a priors file in m
 the fit's objective on ln θ (normal prior on ln θ, no Jacobian; KNOWN_ISSUES V28), so the MAP, the Laplace approximation
 and MCMC agree by construction.
 
-- `method = "laplace"`: sbmlsim's Laplace approximation at the MAP (`phoskintime/networkmodel/posterior_sbmlsim.py`), with
+- `method = "laplace"`: sbmlsim's Laplace approximation at the MAP (`phoskintime/networkmodel/uncertainty/posterior_sbmlsim.py`), with
   `laplace_draws` independent draws. Outputs in `posterior/`: the draws, a summary with the contraction of ln θ_j
   (1 − Var_post/Var_prior) and its band (> 0.9 data-determined, 0.5–0.9 partly, 0.2–0.5 weakly, < 0.2
   prior-dominated), and `posterior_diagnostics.json`.
 - `method = "mcmc"`: the Laplace step, then the zeus ensemble slice sampler started from it
-  (`phoskintime/networkmodel/posterior_zeus.py`; settings in `[networkmodel.posterior.mcmc]`). Outputs in `mcmc/<protein>/`: the
+  (`phoskintime/networkmodel/uncertainty/posterior_zeus.py`; settings in `[networkmodel.posterior.mcmc]`). Outputs in `mcmc/<protein>/`: the
   summary with ESS, autocorrelation time and split-R̂, `laplace_vs_mcmc.csv`, `diagnostics.json` and a corner plot.
 
 The NUTS sampler of v0.7.0a1 and its keys (`posterior_sampling`, `bayes_*`, `posterior_num_*`) were removed;
@@ -112,5 +112,5 @@ hierarchical pooling has no Laplace form and went with it.
   `validation/petab/README.md`).
 
 Every run writes its model specification `model_spec/` (written once; θ̂ and `fit.json` after the fit), from which
-these tools rebuild the run's problem (`phoskintime.networkmodel.problem.load_problem`; it checks the inputs' sha256 and that the
+these tools rebuild the run's problem (`phoskintime.networkmodel.fit.problem.load_problem`; it checks the inputs' sha256 and that the
 rebuilt objective at θ̂ equals the fit's within 1e-8 relative, else the step fails).

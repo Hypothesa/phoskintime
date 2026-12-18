@@ -107,7 +107,7 @@ def test_draws_replace_only_the_sampled_parameters():
 
 @pytest.mark.parametrize("layout", ["standard", "sequential", "combinatorial"])
 def test_dense_observables_equal_the_fits(layout):
-    from phoskintime.networkmodel.objective_np import _observable
+    from phoskintime.networkmodel.fit.objective_np import _observable
 
     rng = np.random.default_rng(1)
     n_sites = 3

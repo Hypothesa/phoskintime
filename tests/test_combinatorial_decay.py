@@ -19,10 +19,10 @@ def _sys(model, n_sites):
 
 
 class _Model:
-    """The SBML model of the toy system (phoskintime.networkmodel.simulate_sbml) with parameters set per call."""
+    """The SBML model of the toy system (phoskintime.networkmodel.sim.simulate_sbml) with parameters set per call."""
 
     def __init__(self, model, n_sites):
-        from phoskintime.networkmodel.simulate_sbml import SbmlModel
+        from phoskintime.networkmodel.sim.simulate_sbml import SbmlModel
 
         self.sys = _sys(model, n_sites)
         idx = self.sys.idx
@@ -114,7 +114,7 @@ def test_per_state_decay_rate(monkeypatch, kernel):
     if kernel == "sbml":
         dy = np.asarray(_rhs(monkeypatch, 2, 3)(0.5, y, _par(3, D_i=[D], Dp_i=Dp)))
     else:
-        from phoskintime.networkmodel.models import combinatorial_rhs
+        from phoskintime.networkmodel.model.models import combinatorial_rhs
 
         dy = np.zeros_like(y)
         z = np.zeros(1)

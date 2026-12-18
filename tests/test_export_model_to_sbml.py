@@ -160,11 +160,35 @@ def test_real_libsbml_validates_complete_reaction_network(tmp_path):
     assert sum(r.getNumModifiers() for r in parsed.getModel().getListOfReactions()) > 0
 
 
+def test_the_unit_check_is_off_by_default_and_still_reachable(tmp_path):
+    """The unit category costs 650.9 s and reports nothing on a real model; the other six cost 1.08 s.
+
+    Measured on the 6.5 MB SBML of a 206-gene distributive run: units alone 650.9 s / 0 messages, every other
+    category together 1.08 s / 0 messages (`KNOWN_ISSUES` V47 records the same figure for the Explorer). It was
+    paid on every write -- the PEtab export at theta_start and again at theta_hat, the throwaway copy inside
+    `verify_rhs`, and every `simulate_sbml` System -- which is what made a first sensitivity jacobian take
+    minutes. Off by default, still available for when the writer itself changes.
+    """
+    libsbml = pytest.importorskip("libsbml")
+    from phoskintime.networkmodel.exchange import sbml_model as sm
+
+    assert sm.UNITS_CONSISTENCY is False, "the unit check is back on by default: that is 11 minutes a write"
+    sys = FakeSystem()
+    plan = ex.make_plan(sys, sys.p)
+    path = tmp_path / "network.xml"
+    res = sm.write_sbml(plan, sys, path)
+    assert res["errors"] == 0 and res["units_checked"] is False
+    # the other categories still run: a model with a real error is still refused
+    asked = sm.validate_sbml(path, units=True)
+    assert asked["units_checked"] is True
+    assert asked["errors"] == 0, "the small model should pass the unit check too"
+
+
 @pytest.mark.parametrize("policy", ["hold", "baseline"])
 def test_sbml_pchip_drive_matches_the_drive(policy):
-    """B7: the SBML piecewise cubic equals the PCHIP drive (phoskintime.networkmodel.kinase_drive) to <= 1e-12 at >= 1,000
+    """B7: the SBML piecewise cubic equals the PCHIP drive (phoskintime.networkmodel.model.kinase_drive) to <= 1e-12 at >= 1,000
     points, including every knot and points just past the last knot, for both extrapolation policies."""
-    from phoskintime.networkmodel.kinase_drive import KinaseDrive
+    from phoskintime.networkmodel.model.kinase_drive import KinaseDrive
 
     grid = np.array([0.0, 0.5, 0.75, 1.0, 2.0, 4.0, 8.0, 16.0, 30.0, 60.0, 120.0, 240.0, 480.0, 960.0])
     rng = np.random.default_rng(9)
@@ -187,5 +211,5 @@ def test_sbml_pchip_drive_matches_the_drive(policy):
         got = np.array([eval(code, {"__builtins__": {}}, {"time": float(tt), "piecewise": piecewise,
                                                           "lt": lambda a, b: a < b, "leq": lambda a, b: a <= b,
                                                           "exp": np.exp}) for tt in t])
-        ref = np.array([float(drv.evaluate(float(tt), xp=np, grid=grid, Kmat=K, slopes=drv.slopes)[k]) for tt in t])
+        ref = np.array([float(drv.evaluate(float(tt), grid=grid, Kmat=K, slopes=drv.slopes)[k]) for tt in t])
         assert np.max(np.abs(got - ref)) <= 1e-12 * max(1.0, np.max(np.abs(ref)))

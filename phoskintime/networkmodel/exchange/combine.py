@@ -32,6 +32,7 @@ from typing import Any
 FORMATS = {
     ".xml": "SBML_L3V2",
     ".sbgn": "SBGN",
+    ".sedml": "SEDML_L1V4",
     ".cellml": "CELLML",
     ".rdf": "XML",
     ".md": "MARKDOWN",
@@ -43,6 +44,10 @@ FORMATS = {
     ".pdf": "PDF",
     ".yaml": "https://purl.org/NET/mediatypes/application/x-yaml",
     ".json": "https://purl.org/NET/mediatypes/application/json",
+    # netCDF has no COMBINE specification and no IANA registration (the registry has no netcdf type, only the HDF
+    # Group's application/vnd.hdfgroup.hdf5); application/x-netcdf is the media type the MIME databases map .nc to
+    # (freedesktop shared-mime-info, /etc/mime.types) and follows pymetadata's own x- types for CDF and HDF.
+    ".nc": "https://purl.org/NET/mediatypes/application/x-netcdf",
 }
 
 

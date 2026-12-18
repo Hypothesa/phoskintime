@@ -1,0 +1,57 @@
+{
+ "kin": {
+  "columns": [
+   "protein",
+   "psite",
+   "kinase",
+   "alpha"
+  ],
+  "rows": 94,
+  "sha256": "a4d90f4c0dabd79791b3f2be5dd14be87dab1cbdb294d73330226ff8a6ddf147"
+ },
+ "kinase_beta": {
+  "n": 27,
+  "sha256": "094a5cb40359dd7f508efb927efe366d200e3c6fde538b24569620f5f5bd1b1e"
+ },
+ "pho": {
+  "columns": [
+   "protein",
+   "psite",
+   "time",
+   "fc"
+  ],
+  "rows": 45192,
+  "sha256": "616bdfda4d21ed6160f45f05d203eba8a76f4d345d730bd9095a769d3300cff5"
+ },
+ "prot": {
+  "columns": [
+   "protein",
+   "time",
+   "fc"
+  ],
+  "rows": 64456,
+  "sha256": "a550838339afcbba2cbab9df69cbe464d275ac656949fc925be571ebead879d2"
+ },
+ "rna": {
+  "columns": [
+   "protein",
+   "time",
+   "fc"
+  ],
+  "rows": 122283,
+  "sha256": "03e4dec08c632418d16ac59fc0898ab0d140ccfb9feef760d7b6bdd38412b6cd"
+ },
+ "tf": {
+  "columns": [
+   "tf",
+   "target",
+   "alpha"
+  ],
+  "rows": 319,
+  "sha256": "d8c2a3c4c1c57ee35c47fa1f68594fe3a1aeb3d49d443b773d09a37c51b21240"
+ },
+ "tf_beta": {
+  "n": 149,
+  "sha256": "80a114c62b69963055425a21e3be80274d2fc4bf3bf5571281aa97aa907968d6"
+ }
+}

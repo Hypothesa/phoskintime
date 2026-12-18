@@ -85,8 +85,8 @@ def test_fit_engine_jax_is_refused_and_pypesto_accepted(tmp_path):
 def test_fit_tolerance_reaches_sbmlsims_least_squares():
     """Part E (owner decision 2026-12-02): fit_tolerance (default 1e-12) is ftol/xtol/gtol of every sbmlsim fit; runs
     recorded before the option assume sbmlsim's former default 1e-8."""
-    from phoskintime.networkmodel.fit_sbmlsim import lsq_options
-    from phoskintime.networkmodel.options import BY_KEY
+    from phoskintime.networkmodel.fit.fit_sbmlsim import lsq_options
+    from phoskintime.networkmodel.run.options import BY_KEY
 
     assert BY_KEY["fit_tolerance"].default == 1e-12
     assert lsq_options({"options": {"fit_tolerance": 1e-11}}) == {"ftol": 1e-11, "xtol": 1e-11, "gtol": 1e-11}

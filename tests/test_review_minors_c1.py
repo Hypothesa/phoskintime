@@ -19,7 +19,7 @@ def test_model2_bounds_need_n_sites(monkeypatch):
 
 
 def test_kinase_table_has_is_estimate(tmp_path):
-    from phoskintime.networkmodel.export import annotate_parameter_tables
+    from phoskintime.networkmodel.run.export import annotate_parameter_tables
     from tests.test_parameter_status import _case
     from phoskintime.networkmodel.utils import parameter_status
 

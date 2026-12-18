@@ -1,4 +1,4 @@
-"""phoskintime.networkmodel.objective_np (PhosKinTime's objective on the SBML model, without JAX) equals the JAX objective it
+"""phoskintime.networkmodel.fit.objective_np (PhosKinTime's objective on the SBML model, without JAX) equals the JAX objective it
 replaces (PHASE_FINAL_ADD6 A: "replace and reorient when the numbers are checked").
 
 The trajectories come from two integrators at the run's rtol 1e-8, so the objectives agree within integration error
@@ -23,10 +23,10 @@ _CHECK = r"""
 import json, sys
 from pathlib import Path
 import numpy as np
-from phoskintime.networkmodel import parameterisation as P
+from phoskintime.networkmodel.model import parameterisation as P
 run = Path(sys.argv[1]); P.set_mode_from_run(run)
-from phoskintime.networkmodel.problem import load_problem
-from phoskintime.networkmodel.objective_np import Objective
+from phoskintime.networkmodel.fit.problem import load_problem
+from phoskintime.networkmodel.fit.objective_np import Objective
 pb = load_problem(run, check=False)
 lo, hi = np.asarray(pb.lower, float), np.asarray(pb.upper, float)
 rng = np.random.default_rng(1)

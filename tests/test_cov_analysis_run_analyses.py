@@ -1,5 +1,5 @@
 """Post-run analyses on one synthetic fit (tests.cov_analysis_helpers), called in-process: mechanistic insights,
-temporal sensitivity, the experiment-design report with phoskintime.networkmodel.experiment_design and sensitivity_matrix."""
+temporal sensitivity, the experiment-design report with phoskintime.networkmodel.uncertainty.experiment_design and sensitivity_matrix."""
 from __future__ import annotations
 
 import json
@@ -149,7 +149,7 @@ def test_temporal_command_errors(tmp_path, run, capsys):
 # ------------------------------------------------------------------------------------------------ Fisher information
 
 def test_sensitivity_matrix_and_observables(problem, mode):
-    from phoskintime.networkmodel import sensitivity_matrix as SM
+    from phoskintime.networkmodel.uncertainty import sensitivity_matrix as SM
 
     H.at_theta_hat(problem)
     sigma = {"protein": 0.5, "mrna": 0.5, "phospho": 0.5}
@@ -176,8 +176,8 @@ def test_sensitivity_matrix_and_observables(problem, mode):
 
 
 def test_solve_under_the_steady_state_policy(problem, mode, monkeypatch):
-    from phoskintime.networkmodel import sensitivity_matrix as SM
-    from phoskintime.networkmodel import simulate_sbml
+    from phoskintime.networkmodel.uncertainty import sensitivity_matrix as SM
+    from phoskintime.networkmodel.sim import simulate_sbml
 
     H.at_theta_hat(problem)
     monkeypatch.setattr(problem.sys, "ic_policy", "steady_state_all", raising=False)
@@ -190,7 +190,7 @@ def test_solve_under_the_steady_state_policy(problem, mode, monkeypatch):
 
 
 def test_design_rows_equal_the_fit_observables(problem, mode):
-    from phoskintime.networkmodel import experiment_design as ED
+    from phoskintime.networkmodel.uncertainty import experiment_design as ED
 
     H.at_theta_hat(problem)
     grid = np.asarray(problem.solver_times, float)
@@ -206,7 +206,7 @@ def test_design_rows_equal_the_fit_observables(problem, mode):
     with pytest.raises(ValueError, match="D9"):
         ED.extra_rows(problem, "D9")
     # absolute levels are ln of the state values; fold changes at the baseline time are 0 on the log scale
-    from phoskintime.networkmodel.sensitivity_matrix import solve
+    from phoskintime.networkmodel.uncertainty.sensitivity_matrix import solve
 
     i = problem.sys.idx.p2i["A"]
     o = int(problem.sys.idx.offset_y[i])
@@ -220,8 +220,10 @@ def test_design_rows_equal_the_fit_observables(problem, mode):
     assert fc[0] == pytest.approx(0.0, abs=1e-8)
 
 
+# a huge sd on purpose: exp(1.96 sd) overflows to inf, which labels the parameter as not identifiable (intended)
+@pytest.mark.filterwarnings("ignore:overflow encountered in exp:RuntimeWarning")
 def test_design_scores_skip_and_failure(problem, mode, monkeypatch):
-    from phoskintime.networkmodel import experiment_design as ED
+    from phoskintime.networkmodel.uncertainty import experiment_design as ED
 
     H.at_theta_hat(problem)
     sigma = {"protein": 0.2, "mrna": 0.2, "phospho": 0.2}

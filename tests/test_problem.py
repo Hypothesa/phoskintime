@@ -1,5 +1,5 @@
-"""phoskintime.networkmodel.problem: one problem definition for the fit and every rebuild; the model specification written once
-(D1, D2 P2). Synthetic data only (phoskintime.networkmodel.example)."""
+"""phoskintime.networkmodel.fit.problem: one problem definition for the fit and every rebuild; the model specification written once
+(D1, D2 P2). Synthetic data only (phoskintime.networkmodel.run.example)."""
 from __future__ import annotations
 
 import json
@@ -8,7 +8,7 @@ import shutil
 import numpy as np
 import pytest
 
-from phoskintime.networkmodel import problem as pm
+from phoskintime.networkmodel.fit import problem as pm
 
 
 # ---- files ------------------------------------------------------------------------------------------------------------
@@ -76,10 +76,10 @@ def build_synthetic(tmp_path, monkeypatch, *, extra=(), prior_file="priors_logno
     build_problem -> fit_prior -> write_model_spec), inputs inside the run folder. Returns (run, problem, args)."""
     import logging
 
-    from phoskintime.networkmodel.PosteriorObjective import build_run_system, live_settings
-    from phoskintime.networkmodel.example import write_inputs
-    from phoskintime.networkmodel.run_settings import load_run_settings
-    from phoskintime.networkmodel.runner import _record_effective_settings, initialize_run_contract, parse_runtime_args
+    from phoskintime.networkmodel.fit.posterior_objective import build_run_system, live_settings
+    from phoskintime.networkmodel.run.example import write_inputs
+    from phoskintime.networkmodel.run.run_settings import load_run_settings
+    from phoskintime.networkmodel.run.runner import _record_effective_settings, initialize_run_contract, parse_runtime_args
     from tests.synthetic_network import ROOT
 
     monkeypatch.setenv("PHOSKINTIME_NETWORKMODEL_CONFIG", str(ROOT / "configs" / "config.toml"))

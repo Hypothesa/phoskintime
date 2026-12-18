@@ -3,7 +3,7 @@ mu estimated (broad normal hyperprior on the design middle) and tau FIXED by the
 The joint-MAP estimated-tau mode is removed (POOLING_GENERAL 1): its names stop with an error naming empirical_bayes.
 
 Without JAX (PHASE_FINAL_ADD6/ADD7): the no-collapse fit uses the gradient written out in numpy, and the θ seam
-(formerly backend.prior_term_from_theta) is checked on phoskintime.networkmodel.objective_np.Objective."""
+(formerly backend.prior_term_from_theta) is checked on phoskintime.networkmodel.fit.objective_np.Objective."""
 import math
 from pathlib import Path
 
@@ -20,7 +20,7 @@ BETA = {"K0": 0.3, "K1": -1.73}
 
 
 def _spec(pooling, **extra):
-    from phoskintime.networkmodel.priors import load_spec
+    from phoskintime.networkmodel.fit.priors import load_spec
 
     spec = load_spec(ROOT / "configs" / "priors_lognormal.toml")
     spec["group"]["c_k"]["pooling"] = pooling
@@ -29,7 +29,7 @@ def _spec(pooling, **extra):
 
 
 def _resolve(pooling="fixed_tau", fixed=None, **extra):
-    from phoskintime.networkmodel.priors import resolve
+    from phoskintime.networkmodel.fit.priors import resolve
 
     return resolve(_spec(pooling, **extra), NAMES, LO, HI, fixed=fixed, kinopt_beta=BETA, pseudo_observation_weight=1.0)
 
@@ -64,7 +64,7 @@ def test_fixed_tau_does_not_collapse():
     move by at most tau-shrinkage (σ²/(σ²+τ²) ≈ 1 %) towards mu; uninformed members go to mu-hat."""
     from scipy.optimize import minimize
 
-    from phoskintime.networkmodel.priors import resolve
+    from phoskintime.networkmodel.fit.priors import resolve
 
     K = 40
     names = [f"c_k[K{k}]" for k in range(K)]
@@ -104,7 +104,7 @@ def test_fixed_tau_does_not_collapse():
 
 
 def test_removed_estimated_tau_mode_stops_with_an_error_naming_empirical_bayes():
-    from phoskintime.networkmodel.priors import PriorSpecError
+    from phoskintime.networkmodel.fit.priors import PriorSpecError
 
     for name in ("partial", "partial_estimated_tau"):
         with pytest.raises(PriorSpecError, match="empirical_bayes"):
@@ -115,9 +115,9 @@ def test_removed_estimated_tau_mode_stops_with_an_error_naming_empirical_bayes()
 def test_fixed_tau_round_trip_seam_and_adapters(tmp_path):
     from types import SimpleNamespace
 
-    from phoskintime.networkmodel.objective_np import Objective
-    from phoskintime.networkmodel.parameterisation import to_physical_np
-    from phoskintime.networkmodel.priors import Prior
+    from phoskintime.networkmodel.fit.objective_np import Objective
+    from phoskintime.networkmodel.model.parameterisation import to_physical_np
+    from phoskintime.networkmodel.fit.priors import Prior
 
     pr = _resolve(tau=0.8)
     pr.to_csv(tmp_path / "p.csv")
@@ -158,7 +158,7 @@ def test_fixed_tau_conditional_mu_minimises_the_pooled_term():
     rng = np.random.default_rng(0)
     th = np.exp(rng.normal(-2.0, 1.0, len(pr.rows)))
     mu_hat = pr.conditional_mu(th)
-    f = lambda m: float(pr._pooled(th, np.asarray([m]), xp=np))  # noqa: E731
+    f = lambda m: float(pr._pooled(th, np.asarray([m])))  # noqa: E731
     lo, hi = pr.hyper_rows[0]["lower"], pr.hyper_rows[0]["upper"]
     grid = np.exp(np.linspace(np.log(lo), np.log(hi), 2001))
     assert f(mu_hat[0]) <= min(f(g) for g in grid) + 1e-12

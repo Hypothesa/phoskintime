@@ -9,9 +9,10 @@ hide:
 <p align="center">
   <a href="https://github.com/bibymaths/phoskintime/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/bibymaths/phoskintime?sort=semver&include_prereleases&color=1f2a44"></a>
   <a href="https://github.com/bibymaths/phoskintime/actions/workflows/tests.yml"><img alt="Tests" src="https://github.com/bibymaths/phoskintime/actions/workflows/tests.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/bibymaths/phoskintime/actions/workflows/tests.yml"><img alt="Coverage" src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/bibymaths/phoskintime/main/docs/assets/badges/coverage.json"></a>
   <a href="https://bibymaths.github.io/phoskintime/"><img alt="Documentation" src="https://github.com/bibymaths/phoskintime/actions/workflows/deploy-docs.yml/badge.svg?branch=main"></a>
   <a href="https://doi.org/10.5281/zenodo.15334702"><img alt="DOI" src="https://zenodo.org/badge/DOI/10.5281/zenodo.15334702.svg"></a>
-  <a href="https://github.com/bibymaths/phoskintime/blob/global/LICENSE"><img alt="License: BSD-3-Clause" src="https://img.shields.io/badge/license-BSD--3--Clause-c4692f"></a>
+  <a href="https://github.com/bibymaths/phoskintime/blob/develop/LICENSE"><img alt="License: BSD-3-Clause" src="https://img.shields.io/badge/license-BSD--3--Clause-c4692f"></a>
   <br>
   <a href="https://www.python.org/"><img alt="Python 3.14" src="https://img.shields.io/badge/python-3.14-3a8fd6"></a>
   <a href="https://pixi.sh"><img alt="Pixi" src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/prefix-dev/pixi/main/assets/badge/v0.json"></a>
@@ -29,7 +30,7 @@ one coupled ODE system, written as SBML and fitted as a PEtab problem.
 !!! warning "Under active development"
     PhosKinTime is being fixed, tested and validated. Interfaces, configuration defaults and results may change between
     releases, and results of earlier versions may not be reproducible with the current defaults. Open issues are in
-    [KNOWN_ISSUES.md](https://github.com/bibymaths/phoskintime/blob/global/KNOWN_ISSUES.md).
+    [KNOWN_ISSUES.md](https://github.com/bibymaths/phoskintime/blob/develop/KNOWN_ISSUES.md).
 
 ## New to modelling? Start here
 
@@ -89,8 +90,8 @@ All three run the same code on the same files: a `config.toml` and a run folder.
 | way | start | reference |
 |---|---|---|
 | **Command line** | `pixi run phoskintime --help`: `example`, `validate`, `run`, `bundle`, `analyze`, `simulate`, `export`, `app`, `prep`, `clean` | [Command line](Documentation/cli.md) |
-| **App** | `pixi run app`: a guided page in your browser (local only) to set up, run, browse, analyse and experiment, with a video tutorial | [The PhosKinTime app](Documentation/app.md) |
-| **Library** | `from phoskintime.networkmodel import api`: `validate_inputs`, `run`, `read_results`, `make_bundle`, `check_bundle`, `simulate` | [Library](Documentation/library.md) |
+| **App** | `pixi run app`: a guided page in your browser (local only) to set up, run, browse, analyse and experiment; its Experiment Explorer plots any variable of a fitted model, with uncertain drives after the data and changepoints; with a video tutorial | [The PhosKinTime app](Documentation/app.md) |
+| **Library** | `from phoskintime.networkmodel.run import api`: `validate_inputs`, `run`, `read_results`, `make_bundle`, `check_bundle`, `simulate` | [Library](Documentation/library.md) |
 
 ## The model
 
@@ -138,13 +139,13 @@ PEtab exports contain the measurements: keep those of unpublished data local.
   influence. Values with those labels are model settings that reproduce the fit, not measurements.
 - Under the default data term (a sum of modality MSEs) the profile threshold is approximate (KNOWN_ISSUES N6); with
   `observation_model = "log_fc_gaussian"` it is the likelihood-ratio threshold (N30).
-- On the ABL2 subnetwork only 1 to 2 of 15 to 16 interior parameters per model were two-sided estimates (N27).
+- On the ABL2 subnetwork only 1 to 2 of 15 to 16 interior parameters per model were two-sided estimates.
 - **Input weights (N38):** KinOpt workbooks written before KinOpt 0.11.0 build each kinase's activity from another
   protein's series, so every α and β in them is suspect; use KinOpt 0.11.0 or later and TFOpt 0.2.0 or later.
 - KinOpt and TFOpt solutions can sit on simplex vertices, which removes edges in effect
   ([N32](Documentation/global/README.md)).
 
-All known scientific and modelling issues: [KNOWN_ISSUES.md](https://github.com/bibymaths/phoskintime/blob/global/KNOWN_ISSUES.md).
+All known scientific and modelling issues: [KNOWN_ISSUES.md](https://github.com/bibymaths/phoskintime/blob/develop/KNOWN_ISSUES.md).
 
 ## Design principle
 
@@ -186,9 +187,9 @@ Standards, methods and the full reference list: [Cite](Documentation/cite.md).
 
 ## Cite and licence
 
-Cite PhosKinTime with [CITATION.cff](https://github.com/bibymaths/phoskintime/blob/global/CITATION.cff): [doi:10.5281/zenodo.15334702](https://doi.org/10.5281/zenodo.15334702).
+Cite PhosKinTime with [CITATION.cff](https://github.com/bibymaths/phoskintime/blob/develop/CITATION.cff): [doi:10.5281/zenodo.15334702](https://doi.org/10.5281/zenodo.15334702).
 Please also cite the tools your run used: [how to cite PhosKinTime and the works it runs on](Documentation/cite.md).
-Code: [BSD-3-Clause](license.md); documentation: [CC BY 4.0](https://github.com/bibymaths/phoskintime/blob/global/LICENSE-docs.md);
+Code: [BSD-3-Clause](license.md); documentation: [CC BY 4.0](https://github.com/bibymaths/phoskintime/blob/develop/LICENSE-docs.md);
 [terms of use](repository/terms_of_use.md).
 
 ---

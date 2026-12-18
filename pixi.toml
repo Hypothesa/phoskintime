@@ -1,6 +1,6 @@
 [workspace]
 name = "phoskintime"
-version = "0.7.0"
+version = "0.7.1"
 description = "PhosKinTime: ODE-based modeling of phosphorylation kinetics and transcriptional time-series."
 authors = ["Abhinav Mishra <mishraabhinav36@gmail.com>"]
 channels = ["conda-forge", "bioconda"]
@@ -22,6 +22,8 @@ pandas = "==3.1.2"
 pyarrow = "==26.0.0"
 scipy = "==1.18.1"
 numba = "==0.68.1"
+# sbmlsim 0.81.0 needs pyyaml >= 6.0.4; without this the conda solve pins the 6.0.3 another package pulls in.
+pyyaml = ">=6.0.4,<7"
 
 # Plotting, visualization, and file I/O
 matplotlib = "==3.11.2"
@@ -47,7 +49,6 @@ openmpi = "==5.0.11"
 mygene = "==3.2.2"
 
 # CLI/config/runtime utilities
-tqdm = "==4.70.1"
 typer = "==0.29.3"
 jinja2 = "==3.1.6"
 tomli = "==2.5.0"
@@ -58,16 +59,19 @@ tabulate = "==0.10.0"
 # SBML ecosystem (owner decision PHASE_FINAL_ADD4): model creation, validation, metadata, simulation, fitting,
 # identifiability, experiments, archives. PyPI packages; libroadrunner from the roadrunner-wheels develop builds.
 [pypi-dependencies]
-python-libsbml = "==5.21.2"
-sbmlutils = "==0.19.1"
-pymetadata = "==0.9.2"
+# Progress bars: the `fast` extra adds the C iterator of the `speedups` package, which counts natively and calls
+# back into Python only for a redraw (about 3.6 ns an iteration against 26 ns without).
+progressbar2 = { version = "==4.7.1", extras = ["fast"] }
+python-libsbml = "==5.22.0"
+python-libsedml = "==2.0.34"
+sbmlutils = "==0.24.0"
+pymetadata = "==0.10.0"
 libsbgnpy = "==0.7.3"
-sbmlode = "==0.3.3"
+sbmlode = "==0.3.4"
 sbml2cellml = "==0.6.0"
-sbmlsim = "==0.63.0"
-# sbmlsim 0.63.0 writes the fit-problem field variable_step_size that sbmlsim-core 0.59.0 and later refuse (KNOWN_ISSUES V34):
-# the newest core that fits with sbmlsim 0.63.0.
-sbmlsim-core = "==0.58.0"
+sbmlsim = "==0.81.0"
+# sbmlsim 0.81.0 requires sbmlsim-core >= 0.93.0; the version conflict of KNOWN_ISSUES V34 is resolved upstream.
+sbmlsim-core = "==0.93.0"
 libcellml = "==0.7.2"
 libroadrunner = "==2.12.0.dev757"
 
@@ -128,7 +132,12 @@ test = "pytest"
 test-notebooks = "pytest --nbmake --nbmake-timeout=900 notebooks/*.ipynb"  # per cell, as tools/build_tutorials.py
 
 # Run tests with coverage reporting.
-test-cov = "pytest --cov=. --cov-report=term-missing --cov-report=xml"
+# NUMBA_DISABLE_JIT: coverage.py cannot trace numba-compiled code, so @njit bodies would count as missed although
+# the tests run them; with the JIT off they run as the Python they are and are measured.
+test-cov = { cmd = "pytest --cov=. --cov-report=term-missing --cov-report=xml", env = { NUMBA_DISABLE_JIT = "1" } }
+
+# Measure coverage and write the README/docs badge (docs/assets/badges/coverage.json; tools/build_coverage_badge.py).
+coverage-badge = { cmd = "pytest --cov=. --cov-report=term --cov-report=json:coverage.json && python tools/build_coverage_badge.py coverage.json", env = { NUMBA_DISABLE_JIT = "1" } }
 
 # Smoke-test core package imports.
 check-import = "python -c \"import phoskintime.networkmodel, phoskintime.networkpruning, phoskintime.common, phoskintime.config, phoskintime.processing; print('project imports ok')\""
@@ -139,25 +148,27 @@ prep = "python -m phoskintime.processing.cleanup"
 # Run the network model: pixi run run --conf configs/config.toml (or: pixi run phoskintime run ...).
 run = "python -m phoskintime.config.cli run"
 # Former name of `run`.
-networkmodel = "python -m phoskintime.networkmodel.runner"
+networkmodel = "python -m phoskintime.networkmodel.run.runner"
 
 # Run bundles (<run>.pkt / .pkt.zip) for phoskintime-vis: create / verify / inspect.
 bundle = "python -m phoskintime.config.cli bundle"
 
-# Write .zenodo.json from CITATION.cff; before tagging: pixi run check-release v0.7.0 (versions, Zenodo metadata, notes).
+# Write .zenodo.json from CITATION.cff; before tagging: pixi run check-release v0.7.1 (versions, Zenodo metadata, notes).
 build-zenodo = "python tools/build_zenodo.py"
 check-release = "python tools/check_release.py"
 
 # Publish the bundle contract (contracts/phoskintime/, phoskintime/common/bundle/schema/) and regenerate its docs table.
 build-contract = "python tools/build_contract.py"
+# Rust API page of the docs (docs/Documentation/rust_api.md) from rust/cpdust/src/lib.rs's doc comments
+build-rust-api = "python tools/build_rust_api.py"
 
 # Regenerate the brand marks in docs/assets/brand/ (SVGs; rasters with Inkscape when on PATH).
 build-brand = "python tools/build_brand.py"
 
 # Time-resolved export of a finished networkmodel run (no refit): --run-dir <dir> [--t-end] [--export-fluxes].
-time-resolved = "python -m phoskintime.networkmodel.time_resolved"
-# zeus MCMC on a finished fit over MPI (MCMC_NP processes; phoskintime.networkmodel.posterior_zeus)
-posterior-mcmc = "mpiexec -n ${MCMC_NP:-4} python -m phoskintime.networkmodel.posterior_zeus"
+time-resolved = "python -m phoskintime.networkmodel.sim.time_resolved"
+# zeus MCMC on a finished fit over MPI (MCMC_NP processes; phoskintime.networkmodel.uncertainty.posterior_zeus)
+posterior-mcmc = "mpiexec -n ${MCMC_NP:-4} python -m phoskintime.networkmodel.uncertainty.posterior_zeus"
 # dense posterior ensemble, phase portraits, flux, smoothing and equations ([analysis.ensemble])
 ensemble = "python -m phoskintime.config.cli analyze ensemble"
 # the CBC Dec 2026 poster figures for the proteins of [analysis.cbc_dec_26]
@@ -169,6 +180,8 @@ phoskintime = "python -m phoskintime.config.cli"
 
 # The guided app in the browser (set up, validate, run, results and bundle): pixi run app [--port 8765].
 app = "python -m phoskintime.config.cli app"
+# SBML2LaTeX (GPL-3.0, external) into the user cache: the Explorer typesets the formulas from it (needs git, a JDK, Ant)
+install-sbml2latex = "bash tools/install_sbml2latex.sh"
 
 # Serve documentation locally (pixi run -e docs docs-serve): generates the equation pages and executes the tutorials first.
 docs-serve = "python tools/build_equations.py && python tools/build_tutorials.py && zensical serve"
@@ -191,7 +204,7 @@ cxx-compiler = "==2.0.0"
 amici = "==1.2.0"
 pypesto = "==0.8.0"
 fides = "==0.8.2"
-petab = "==0.10.0"
+petab = "==0.11.0"
 
 [environments]
 default = { solve-group = "default" }

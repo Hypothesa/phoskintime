@@ -1,13 +1,13 @@
 """SBML model of a PhosKinTime network, built with sbmlutils (R1, owner decision PHASE_FINAL_ADD4).
 
 The reactions come from ``phoskintime.networkmodel.exchange.sbml.make_plan``, which mirrors the right-hand side of
-``phoskintime.networkmodel.backend`` term by term for the model families 0 (distributive), 1 (sequential), 2 (combinatorial,
+``phoskintime.networkmodel.model.backend`` term by term for the model families 0 (distributive), 1 (sequential), 2 (combinatorial,
 fully expanded) and 4 (saturation). This module writes that plan as a flat SBML Level 3 Version 2 model with
 sbmlutils' model factory (``sbmlutils.factory.create_model``):
 
 - units on every quantity: time in minutes, amounts and the substance unit dimensionless (fold changes), rate
   constants in 1/min; every numeric literal of a rate law or rule carries its unit;
-- the PCHIP kinase drive (Fritsch-Carlson, ``phoskintime.networkmodel.kinase_drive``; KNOWN_ISSUES N17) as piecewise cubic
+- the PCHIP kinase drive (Fritsch-Carlson, ``phoskintime.networkmodel.model.kinase_drive``; KNOWN_ISSUES N17) as piecewise cubic
   Hermite polynomials in the normalised time s = (t - t_i) / h_i of each knot interval, so the coefficients are
   dimensionless; held (or relaxed to the baseline) after the last knot as the fit configures it;
 - the kinase drive K (dimensionless, a boundary species so that reactions can name it as a modifier) and the kinase
@@ -75,7 +75,7 @@ def drive_formula(times, levels, slopes, extrapolation: str = "hold", tau: float
 
     Interval i (t_i <= t < t_{i+1}, the last one closed): y_i + a1 s + a2 s^2 + a3 s^3 with s = (t - t_i) / h_i,
     h_i = t_{i+1} - t_i, a1 = d_i h_i, a2 = c2_i h_i^2, a3 = c3_i h_i^3 (the cubic Hermite of knots y_i, y_{i+1} and
-    slopes d_i, d_{i+1}; identical to phoskintime.networkmodel.kinase_drive.KinaseDrive up to rounding). Before the first knot the
+    slopes d_i, d_{i+1}; identical to phoskintime.networkmodel.model.kinase_drive.KinaseDrive up to rounding). Before the first knot the
     first value; after the last knot "hold" (the last value) or "baseline" (1 + (y_last - 1) exp(-(t - t_last)/tau)).
 
     Args:
@@ -143,7 +143,7 @@ def _with_units(formula: str, unit: str = "dimensionless") -> str:
 def _kinase_drives(plan, sys_obj) -> dict[str, str]:
     """Kinase species id -> unit-correct PCHIP formula of its drive (the plan's knots, slopes and extrapolation)."""
     from phoskintime.networkmodel.exchange.sbml import sid
-    from phoskintime.networkmodel.kinase_drive import KinaseDrive
+    from phoskintime.networkmodel.model.kinase_drive import KinaseDrive
 
     grid = np.asarray(plan.raw_kinase_grid, dtype=float)
     Kmat = np.asarray(plan.raw_kinase_matrix, dtype=float)
@@ -285,7 +285,7 @@ def build_model(plan, sys_obj, *, model_id: str | None = None, notes: str | None
         formula = r.formula
         for k in plan.kinases:
             formula = _replace_symbol(formula, sid("K", k), sid("Kt", k))
-        # the mechanism file's SBO term and GO process of the reaction (phoskintime.networkmodel.mechanism); the built-in tables
+        # the mechanism file's SBO term and GO process of the reaction (phoskintime.networkmodel.model.mechanism); the built-in tables
         # for plans without them
         go = [(_bqb().IS_VERSION_OF, f"go/{r.go}")] if getattr(r, "go", None) else _GO.get(kind)
         reactions.append(Reaction(r.id, equation=f"{lhs} {arrow} {rhs}{mods}".strip(),
@@ -388,6 +388,11 @@ def _annotations(plan, uniprot: dict[str, str]) -> dict[str, list]:
     return ann
 
 
+#: whether ``validate_sbml`` runs libsbml's unit-consistency category. Off: it costs 650.9 s against 1.08 s for
+#: every other category together, and reports nothing, on a 206-gene model (``validate_sbml``, KNOWN_ISSUES V47).
+UNITS_CONSISTENCY = False
+
+
 def default_creators() -> list:
     """The authors of PhosKinTime's CITATION.cff as pymetadata ``Creator``s (name and ORCID; no email or affiliation
     is recorded there, so none is written). Empty when the file is not available (an installed package)."""
@@ -473,20 +478,43 @@ def write_sbml(plan, sys_obj, path: str | Path, **kwargs) -> dict[str, Any]:
     return validate_sbml(path) | {"path": str(path)}
 
 
-def validate_sbml(path: str | Path) -> dict[str, Any]:
-    """libsbml consistency checks with every category on (units included).
+def validate_sbml(path: str | Path, *, units: bool = UNITS_CONSISTENCY) -> dict[str, Any]:
+    """libsbml consistency checks: every category, with the unit check off by default.
+
+    The unit check is the whole cost of writing a model of this size and it finds nothing. Measured on the
+    6.5 MB SBML of a 206-gene distributive run (448 states, 932 reactions):
+
+    | what | time | messages |
+    |---|---|---|
+    | the other six categories together | 1.08 s | 0 |
+    | ``LIBSBML_CAT_UNITS_CONSISTENCY`` alone | 650.9 s | 0 |
+
+    Eleven minutes to confirm nothing, on every write. It is paid more than once per run: the PEtab export writes
+    the model at θ_start for the fit and again at θ̂, ``verify_rhs`` writes a throwaway copy to check the
+    right-hand side in roadrunner, and ``phoskintime.networkmodel.sim.simulate_sbml`` writes one whenever a System is
+    built -- which is what made the first call of a sensitivity jacobian take minutes. Same measurement as
+    ``KNOWN_ISSUES`` V47, which records it for the Explorer's scenario download.
+
+    Turning it off does not make the model less correct: it stops *checking* one class of error that this
+    writer has never produced. Pass ``units=True`` where that check is worth eleven minutes, e.g. when the
+    writer itself changes.
+
+    Args:
+        path (str | Path): The SBML file.
+        units (bool): Run ``LIBSBML_CAT_UNITS_CONSISTENCY`` as well (``UNITS_CONSISTENCY``).
 
     Returns:
-        dict: ``{"errors", "warnings", "messages": [(severity, id, message)]}``.
+        dict: ``{"errors", "warnings", "messages": [(severity, id, message)], "units_checked"}``.
     """
     import libsbml
 
     doc = libsbml.readSBMLFromFile(str(path))
     for cat in (libsbml.LIBSBML_CAT_GENERAL_CONSISTENCY, libsbml.LIBSBML_CAT_IDENTIFIER_CONSISTENCY,
-                libsbml.LIBSBML_CAT_UNITS_CONSISTENCY, libsbml.LIBSBML_CAT_MATHML_CONSISTENCY,
+                libsbml.LIBSBML_CAT_MATHML_CONSISTENCY,
                 libsbml.LIBSBML_CAT_SBO_CONSISTENCY, libsbml.LIBSBML_CAT_OVERDETERMINED_MODEL,
                 libsbml.LIBSBML_CAT_MODELING_PRACTICE):
         doc.setConsistencyChecks(cat, True)
+    doc.setConsistencyChecks(libsbml.LIBSBML_CAT_UNITS_CONSISTENCY, bool(units))
     doc.checkConsistency()
     msgs, errors, warnings = [], 0, 0
     for i in range(doc.getNumErrors()):
@@ -497,4 +525,4 @@ def validate_sbml(path: str | Path) -> dict[str, Any]:
         elif sev == libsbml.LIBSBML_SEV_WARNING:
             warnings += 1
         msgs.append((e.getSeverityAsString(), e.getErrorId(), e.getMessage().strip()))
-    return {"errors": errors, "warnings": warnings, "messages": msgs}
+    return {"errors": errors, "warnings": warnings, "messages": msgs, "units_checked": bool(units)}

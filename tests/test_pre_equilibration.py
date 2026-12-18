@@ -2,7 +2,7 @@
 the pre-stimulus drive (held at its first knot) before t = 0. Option [networkmodel] initial_condition_policy =
 "steady_state_all"; default "data" (unchanged).
 
-Without JAX (PHASE_FINAL_ADD6/ADD7): the rest point is the SBML model's (phoskintime.networkmodel.simulate_sbml.steady_state,
+Without JAX (PHASE_FINAL_ADD6/ADD7): the rest point is the SBML model's (phoskintime.networkmodel.sim.simulate_sbml.steady_state,
 roadrunner's Newton solve accepted with PhosKinTime's residual, positivity and stability rule). The JAX Newton solve
 phoskintime.common.initial_conditions.nonlinear_steady_state with implicit gradients, and steady_state_report, were removed, so
 their tests (implicit gradient vs finite differences, the toy acceptance cases) are gone."""
@@ -17,7 +17,7 @@ from tests.test_rhs_parity import _make_sys, _random_params
 @pytest.mark.parametrize("model_id", [0, 1, 2, 4], ids=["distributive", "sequential", "combinatorial", "saturation"])
 def test_network_steady_state_is_a_rest_point_of_the_model(model_id):
     from phoskintime.common.initial_conditions import STEADY_STATE_TOL
-    from phoskintime.networkmodel.simulate_sbml import PARAM_KEYS, SbmlModel
+    from phoskintime.networkmodel.sim.simulate_sbml import PARAM_KEYS, SbmlModel
 
     rng = np.random.default_rng(7 + model_id)
     sys = _make_sys(2 if model_id == 2 else 0, rng)
@@ -41,7 +41,7 @@ def test_network_steady_state_is_a_rest_point_of_the_model(model_id):
 
 def test_config_key_and_default():
     from phoskintime.config_loader import load_config_toml
-    import phoskintime.networkmodel.config as nm_config
+    import phoskintime.networkmodel.run.config as nm_config
 
     cfg = load_config_toml("configs/config.toml")
     assert cfg.initial_condition_policy == "data" and cfg.steady_state_tol == 1e-8
@@ -62,7 +62,7 @@ def test_config_rejects_an_unknown_policy(tmp_path):
 
 
 def test_system_y0_follows_the_policy():
-    from phoskintime.networkmodel.network import System
+    from phoskintime.networkmodel.model.network import System
 
     class Stub:
         idx = None

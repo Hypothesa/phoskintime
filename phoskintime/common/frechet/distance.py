@@ -13,13 +13,13 @@ import numpy.typing as npt
 FloatArray = npt.NDArray[np.float64]
 
 
-@njit("f8(f8[:, ::1], f8[:, ::1])", fastmath=True, parallel=True)
+@njit("f8(f8[:, ::1], f8[:, ::1])", parallel=True)
 def frechet_distance(true_coords: FloatArray, pred_coords: FloatArray) -> float:
     """
     Compute the discrete Fréchet distance between two curves.
 
     Point distances are Euclidean; the coupling is found by dynamic programming over all point pairs. The function is
-    compiled eagerly for C-contiguous float64 arrays of shape (n_points, n_dims) (``fastmath=True``, parallel
+    compiled eagerly for C-contiguous float64 arrays of shape (n_points, n_dims) (parallel
     distance matrix).
 
     Args:

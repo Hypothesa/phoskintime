@@ -7,23 +7,31 @@
   <title>PhosKinTime app</title>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?token=__TOKEN__">
   <link rel="stylesheet" href="/static/app.css?token=__TOKEN__">
+  <link rel="stylesheet" href="/static/uPlot.min.css?token=__TOKEN__">
+  <link rel="stylesheet" href="/static/explorer.css?token=__TOKEN__">
+  <link rel="stylesheet" href="/static/sbmlsim-theme.css?token=__TOKEN__">
   <script src="/static/app.js?token=__TOKEN__" defer></script>
+  <script src="/static/uPlot.iife.min.js?token=__TOKEN__" defer></script>
+  <script src="/static/explorer.js?token=__TOKEN__" defer></script>
 </head>
 <body>
 <div class="shell">
   <header class="top">
+    <button id="side-toggle" class="ghost" type="button" title="Hide the steps (1–6)" aria-label="Hide the steps"
+      aria-controls="side-nav" aria-expanded="true">☰</button>
     <span class="brand"><img src="/static/favicon.svg?token=__TOKEN__" alt="">PhosKinTime <span class="ver">__PKT_VERSION__</span></span>
     <span class="hint">network model, guided</span>
     <div class="right"><span id="project-chip"></span><span id="run-chip"></span>
       <button id="theme" type="button" title="Light or dark">Theme</button></div>
   </header>
-  <nav class="side" aria-label="Steps">
+  <nav class="side" id="side-nav" aria-label="Steps">
     <ol id="steps">
       <li><button type="button" data-step="project"><span class="num">1</span>Project</button></li>
-      <li><button type="button" data-step="setup"><span class="num">2</span>Inputs and settings</button></li>
-      <li><button type="button" data-step="validation"><span class="num">3</span>Validation</button></li>
-      <li><button type="button" data-step="run"><span class="num">4</span>Run</button></li>
-      <li><button type="button" data-step="results"><span class="num">5</span>Results and bundle</button></li>
+      <li><button type="button" data-step="setup"><span class="num">2</span>Data and settings</button></li>
+      <li><button type="button" data-step="validation"><span class="num">3</span>Check the data</button></li>
+      <li><button type="button" data-step="run"><span class="num">4</span>Run the model</button></li>
+      <li><button type="button" data-step="results"><span class="num">5</span>Results</button></li>
+      <li><button type="button" data-step="explorer"><span class="num">6</span>Explorer</button></li>
     </ol>
     <div class="workdir">Workspace<br><code id="workspace"></code></div>
   </nav>
@@ -31,124 +39,142 @@
 
     <section data-panel="project">
       <h1>1. Project</h1>
-      <p class="lead">A project is a folder of the workspace with a <code>config.toml</code>, its inputs
-        (<code>data/</code>) and its runs (<code>runs/</code>). Nothing is read or written outside the workspace.</p>
+      <p class="lead">A project holds one data set, its settings and every model run made from it. Choose a project
+        to continue, or start a new one.</p>
       <div class="card">
-        <h2>Projects in the workspace</h2>
+        <h2>Projects</h2>
         <div class="list" id="projects"></div>
-        <p class="hint" id="no-projects" hidden>No project yet: create one below.</p>
+        <p class="hint" id="no-projects" hidden>No project yet: start one below.</p>
       </div>
       <div class="card">
         <h2>New project</h2>
-        <div class="row">
-          <label class="hint" for="new-name">Name</label>
-          <input type="text" id="new-name" value="example" maxlength="64" aria-label="Project name">
-          <button type="button" id="new-example">From the synthetic example</button>
-          <button type="button" id="new-own">For my own files</button>
+        <div class="field-row">
+          <label for="new-name">Name</label>
+          <input type="text" id="new-name" value="example" maxlength="64" aria-describedby="name-hint">
+          <span class="hint" id="name-hint">letters, digits, ".", "_" and "-"</span>
         </div>
-        <p class="hint">The example (<code>phoskintime example</code>) holds invented curves for trying the app, never a
-          result. A project for your own files gets a <code>config.toml</code> from the repository's template; you add
-          the inputs in the next step.</p>
+        <div class="choices">
+          <div class="choice">
+            <h3>Try the example</h3>
+            <p>Creates a small, invented network (a few kinases, their target sites and transcription factors) with
+              made-up time courses and ready settings. A run takes about a minute, so every step of the app can be
+              tried at once. Its numbers mean nothing biologically.</p>
+            <button type="button" class="primary" id="new-example">Create the example project</button>
+          </div>
+          <div class="choice">
+            <h3>Use your own data</h3>
+            <p>Creates an empty project with the default settings. In the next step you upload your networks
+              (kinase → site and TF → gene), your mass-spectrometry time course and, if you have them, RNA data and the
+              KinOpt/TFOpt results; then you check them, run the model and look at the results.</p>
+            <button type="button" id="new-own">Create an empty project</button>
+          </div>
+        </div>
       </div>
       <div id="project-msg"></div>
     </section>
 
     <section data-panel="setup" hidden>
-      <h1>2. Inputs and settings</h1>
-      <p class="lead">Upload each input, or give a path inside the workspace. The settings are written to the project's
-        <code>config.toml</code> (<code>[networkmodel]</code>); every other value keeps the template's.</p>
+      <h1>2. Data and settings</h1>
+      <p class="lead">Add the data of this project and choose how the model is built and fitted. Hover over or click
+        an <span class="info-demo">i</span> for an explanation.</p>
       <div class="card">
-        <h2>Inputs</h2>
-        <div class="grid-inputs" id="inputs"></div>
+        <h2>Data files</h2>
+        <p class="hint">Three files are required; the other three make the model more complete. Files are copied into
+          the project, so the originals are never changed.</p>
+        <div class="input-cards" id="inputs"></div>
       </div>
       <div class="card">
-        <h2>Main settings</h2>
-        <div class="grid-settings" id="basic"></div>
-        <details class="advanced"><summary>Advanced options (phoskintime.networkmodel.options)</summary>
-          <div class="grid-settings" id="advanced"></div></details>
+        <h2>Settings</h2>
+        <div class="settings" id="basic"></div>
+        <details class="advanced"><summary>Advanced settings</summary>
+          <p class="hint">The defaults suit most data sets; change these only for a specific reason.</p>
+          <div class="settings" id="advanced"></div></details>
         <div class="actions"><button class="primary" type="button" id="save">Save the settings</button>
-          <button type="button" id="revert">Revert</button></div>
+          <button type="button" id="revert">Undo changes</button></div>
       </div>
       <div id="setup-msg"></div>
-      <details class="card"><summary>config.toml (read-only)</summary><pre class="log config" id="config-text"></pre></details>
+      <details class="card"><summary>Settings file (config.toml, read-only)</summary><pre class="log config" id="config-text"></pre></details>
       <div class="actions"><button type="button" data-goto="project">Back</button>
-        <button class="primary" type="button" data-goto="validation">Validate</button></div>
+        <button class="primary" type="button" data-goto="validation">Next: check the data</button></div>
     </section>
 
     <section data-panel="validation" hidden>
-      <h1>3. Validation</h1>
-      <p class="lead">The checks of <code>phoskintime validate</code>: the inputs exist and parse, the KinOpt and TFOpt
-        workbooks meet the file contract, the time grids match, and the network can be built. No fit is run (it
-        takes up to a minute).</p>
-      <div class="actions"><button class="primary" type="button" id="validate">Check the inputs</button>
+      <h1>3. Check the data</h1>
+      <p class="lead">Before a run, the app checks that every file can be read, that the KinOpt and TFOpt results
+        match the networks, that the time points line up, and that a model can be built from all of it. Nothing is
+        fitted, so this takes up to a minute.</p>
+      <div class="actions"><button class="primary" type="button" id="validate">Check the data</button>
         <span class="hint" id="validate-busy"></span></div>
       <div id="validation-msg"></div>
-      <div class="card" id="errors-card" hidden><h2>Errors</h2><ul class="plain" id="errors"></ul></div>
-      <div class="card" id="warnings-card" hidden><h2>Warnings</h2><ul class="plain" id="warnings"></ul></div>
-      <div class="card" id="counts-card" hidden><h2>What a run would read</h2><div id="counts"></div></div>
+      <div class="card" id="errors-card" hidden><h2>Problems to fix</h2><ul class="plain" id="errors"></ul></div>
+      <div class="card" id="warnings-card" hidden><h2>Worth knowing</h2><ul class="plain" id="warnings"></ul></div>
+      <div class="card" id="counts-card" hidden><h2>What a run would use</h2><div id="counts"></div></div>
       <div class="actions"><button type="button" data-goto="setup">Back</button>
-        <button class="primary" type="button" data-goto="run">Go to the run</button></div>
+        <button class="primary" type="button" data-goto="run">Next: run the model</button></div>
     </section>
 
     <section data-panel="run" hidden>
-      <h1>4. Run</h1>
-      <p class="lead">One network-model run (<code>python -m phoskintime.networkmodel.runner</code>) with the project's
-        <code>config.toml</code>, into <code>runs/&lt;name&gt;/</code>. One run at a time; closing the app stops it.</p>
+      <h1>4. Run the model</h1>
+      <p class="lead">A run builds the network model from the data, fits it many times from different starting
+        values, keeps the best fit and writes its tables, the fitted model and a shareable bundle. Depending on the
+        network size and the settings it takes minutes to hours. One run at a time; closing the app stops it.</p>
       <div class="card">
-        <div class="row"><label class="hint" for="run-name">Run name (optional)</label>
-          <input type="text" id="run-name" maxlength="64" placeholder="run-YYYYmmdd-HHMMSS" aria-label="Run name">
+        <div class="field-row"><label for="run-name">Run name</label>
+          <input type="text" id="run-name" maxlength="64" placeholder="optional, e.g. first-fit">
           <button class="primary" type="button" id="start">Start the run</button></div>
+        <p class="hint">Without a name the run is named after the date and time.</p>
       </div>
-      <div class="card">
-        <div class="row"><span class="badge" id="run-state"></span><span id="run-text" class="hint"></span></div>
+      <div class="card run-status">
+        <div class="row"><span class="badge" id="run-state"></span><span id="run-text"></span><span class="hint" id="run-elapsed"></span></div>
         <div class="actions"><button type="button" id="stop" disabled>Stop the run</button>
           <button class="primary" type="button" id="to-results" disabled>See the results</button></div>
       </div>
       <div id="run-msg"></div>
-      <div class="card"><h2>Console log</h2><pre class="log" id="log"></pre></div>
+      <div class="card"><h2>Progress</h2>
+        <p class="hint">What the run is doing, as it writes it.</p>
+        <pre class="log flow" id="log"></pre></div>
     </section>
 
     <section data-panel="results" hidden>
-      <h1>5. Results and bundle</h1>
-      <p class="note">Plots are not part of this app: open the run bundle (<code>.pkt.zip</code>) in
-        <a id="vis-link" href="https://biovisforge.github.io/phoskintime-vis/" target="_blank" rel="noopener noreferrer">phoskintime-vis</a>,
-        which reads it as its input.</p>
-      <div class="card"><h2>Runs of the project</h2><div class="list" id="runs"></div>
+      <h1>5. Results</h1>
+      <p class="lead">The finished runs of this project: how well each fit, its tables, a bundle to share, and further
+        analyses. Interactive plots of a run are in
+        <a id="vis-link" href="https://biovisforge.github.io/phoskintime-vis/" target="_blank" rel="noopener noreferrer">phoskintime-vis</a>
+        (it opens the bundle); experiments on the fitted model are in step 6.</p>
+      <div class="card"><h2>Runs</h2><div class="list" id="runs"></div>
         <p class="hint" id="no-runs" hidden>No run yet.</p></div>
       <div id="results-msg"></div>
       <div id="results-body" hidden>
-        <div class="card"><h2>Summary</h2><div class="stats" id="summary"></div></div>
-        <div class="card"><h2>Run bundle</h2>
-          <p class="hint">The versioned, checksummed export of the run (<code>phoskintime bundle create</code>):
-            tables, provenance and inputs. It is checked after it is written.</p>
+        <div class="card"><h2>How the fit went</h2><div class="stats" id="summary"></div></div>
+        <div class="card"><h2>Bundle</h2>
+          <p class="hint">One file with the run's tables, fitted model, inputs and settings, checksummed so it can be
+            shared and opened in phoskintime-vis exactly as it was made.</p>
           <div class="actions"><button type="button" id="make-bundle">Create and check the bundle</button>
             <a id="download" href="#" class="badge ok" download hidden>Download</a></div>
           <div id="bundle-msg"></div></div>
         <div class="card"><h2>Tables</h2><div class="tabs" id="tabs" role="tablist"></div><div id="table"></div></div>
-        <div class="card"><h2>Experiments</h2>
-          <p class="hint">What happens if a kinase is inhibited, a gene knocked down or the stimulus withdrawn? Each
-            runs as <code>phoskintime simulate run</code> on the fitted model and writes an experiment bundle to
-            <code>experiments/</code>.</p>
-          <div id="experiment-form" class="row">
-            <label>Experiment <select id="experiment-preset"></select></label>
-            <label id="experiment-target-box">Target <select id="experiment-target"></select></label>
-            <label id="experiment-fraction-box">Fraction <input id="experiment-fraction" type="number" min="0" max="1" step="0.05" value="0.5"></label>
-            <label id="experiment-toff-box">Withdraw at (min) <input id="experiment-toff" type="number" min="1" step="1" value="30"></label>
-            <label id="experiment-bands-box"><input id="experiment-bands" type="checkbox"> Bands over the posterior</label>
-            <button type="button" class="primary" id="experiment-run">Run the experiment</button></div>
-          <div id="experiment-msg"></div>
-          <ul class="plain" id="experiment-bundles"></ul>
-        </div>
         <div class="card"><h2>Analyses and exports</h2>
-          <p class="hint">Each runs in the background as <code>phoskintime analyze &lt;name&gt;</code> /
-            <code>phoskintime export &lt;format&gt;</code> would, with its options filled from this run; its log is in
-            <code>analysis/&lt;name&gt;/</code>. <span id="cli-only"></span></p>
-          <div id="analyses"></div>
+          <p class="hint">Further questions to ask of this run. Each runs in the background and writes into the run's
+            <code>analysis</code> folder without changing the run. Several can be started: they run one after another,
+            so the machine is never overloaded.</p>
+          <div class="analysis-cards" id="analyses"></div>
+          <p class="hint" id="cli-only"></p>
           <h2 class="spaced-top" id="analysis-log-title" hidden></h2>
           <div class="actions" id="analysis-ctl" hidden><button type="button" id="analysis-stop">Stop</button></div>
-          <pre class="log" id="analysis-log" hidden></pre>
+          <pre class="log flow" id="analysis-log" hidden></pre>
         </div>
       </div>
+    </section>
+
+    <section data-panel="explorer" hidden>
+      <h1>6. Explorer</h1>
+      <p class="lead">Experiments on the fitted SBML model of the selected run (<code>model/model.xml</code>): perturb
+        parameters, remove interactions, simulate on a dense grid, plot any state or drive, and save data and figures.
+        Nothing is written into the run.</p>
+      <p class="hint xp-bundle-open">Or open a run bundle (<code>.pkt.zip</code>): drop it anywhere on this page, or
+        <label class="linklike">choose a file<input type="file" id="bundle-file" accept=".zip" hidden></label>.</p>
+      <div id="xp-bundle-msg"></div>
+      <div id="explorer-root"></div>
     </section>
 
   </main>

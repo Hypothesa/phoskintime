@@ -13,6 +13,64 @@ Copyright (c) 2026, BioVisForge, licensed under BSD-3-Clause (same terms as Phos
 redistribution with the copyright notice, the conditions and the disclaimer; no endorsement by the copyright holder's
 name).
 
+## uPlot and SBML4Humans (the app)
+
+`phoskintime/networkmodel/app/static/uPlot.iife.min.js` and `uPlot.min.css` are [uPlot](https://github.com/leeoniya/uPlot)
+1.6.32, Copyright (c) 2022 Leon Sorokin, MIT License (the full text: `static/uPlot.LICENSE`); they are redistributed
+unchanged and draw the app's plots. The Experiment Explorer's variable details (definitions with linked symbols,
+references, scoped search) follow [SBML4Humans](https://github.com/matthiaskoenig/sbml4humans), Copyright (c) 2021-2026
+Matthias König, MIT License; no code of it is copied. `static/cpdust.wasm` is built from PhosKinTime's own
+`rust/cpdust/` (BSD-3-Clause), which has no dependencies.
+
+`phoskintime/networkmodel/app/static/katex/` is [KaTeX](https://github.com/KaTeX/KaTeX) 0.16.47 (`katex.min.js`, and
+`katex.min.css` with only its woff2 font sources kept, and the woff2 fonts), Copyright (c) 2013-2020 Khan Academy and
+other contributors, MIT License (the full text: `static/katex/KaTeX.LICENSE`); it typesets the Explorer's formulas.
+KaTeX notes in its sources that some of its glyphs derive from fonts under the SIL Open Font License 1.1.
+
+[SBML2LaTeX](https://github.com/draeger-lab/SBML2LaTeX) (Dräger et al. 2009, GPL-3.0) makes those formulas. It is not
+part of PhosKinTime and not distributed with it: `tools/install_sbml2latex.sh` builds it from its own repository into
+the user's cache, and the app runs it as a separate program.
+
+The Explorer's web app of a run (`phoskintime/networkmodel/sim/panels_bundle.py`) is drawn by the custom elements of
+[sbmlsim-web](https://github.com/matthiaskoenig/sbmlsim-web) 0.16.0, which the installed sbmlsim ships
+(`sbmlsim/resources/web/sbmlsim-web/`). They are copied beside each built app and served by the app itself; nothing
+is vendored into this repository and nothing is loaded from a content delivery network. Its licence, which every
+built app carries beside the elements:
+
+```text
+MIT License
+
+Copyright (c) 2026 Matthias König
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+The Explorer's SBGN maps (`phoskintime/networkmodel/app/sbgn.py`, drawn by `phoskintime.networkmodel.exchange.sbgn`) are
+written and validated with [libsbgnpy](https://github.com/matthiaskoenig/libsbgnpy) 0.7.3 (imported, not
+redistributed; listed below). Its notice, which every map the app writes also carries in its `<notes>` and the
+Explorer shows with the map:
+
+```text
+Copyright (c) 2025 Matthias König
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
+rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit
+persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the
+Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
 ## SBML ecosystem (imported, not redistributed)
 
 PhosKinTime describes, simulates and fits its models with these libraries ([Standards and tools](docs/Documentation/standards.md)).
@@ -22,16 +80,17 @@ on Crossref and Zenodo. All references and how to cite them: [Cite](docs/Documen
 
 | tool | version | role in PhosKinTime | licence | citation |
 |---|---|---|---|---|
-| [sbmlutils](https://github.com/matthiaskoenig/sbmlutils) ([König 2026](https://doi.org/10.5281/zenodo.24630290)) | 0.19.1 | SBML model creation (R1) | MIT | König, M. (2026). sbmlutils: Python utilities for SBML (version 0.19.1). https://doi.org/10.5281/zenodo.24630290. all versions: https://doi.org/10.5281/zenodo.597149. |
-| [pymetadata](https://github.com/matthiaskoenig/pymetadata) ([König 2026](https://doi.org/10.5281/zenodo.24630578)) | 0.9.2 | annotations, identifiers.org validation, COMBINE archives (R2) | MIT | König, M. (2026). pymetadata are python utilities for working with metadata (version 0.9.2). https://doi.org/10.5281/zenodo.24630578. all versions: https://doi.org/10.5281/zenodo.5308801. |
+| [sbmlutils](https://github.com/matthiaskoenig/sbmlutils) ([König 2026](https://doi.org/10.5281/zenodo.25298246)) | 0.24.0 | SBML model creation (R1) | MIT | König, M. (2026). sbmlutils: Python utilities for SBML (version 0.24.0). https://doi.org/10.5281/zenodo.25298246. all versions: https://doi.org/10.5281/zenodo.597149. |
+| [pymetadata](https://github.com/matthiaskoenig/pymetadata) ([König 2026](https://doi.org/10.5281/zenodo.25068557)) | 0.10.0 | annotations, identifiers.org validation, COMBINE archives (R2) | MIT | König, M. (2026). pymetadata are python utilities for working with metadata (version 0.10.0). https://doi.org/10.5281/zenodo.25068557. all versions: https://doi.org/10.5281/zenodo.5308801. |
 | [libsbgnpy](https://github.com/matthiaskoenig/libsbgnpy) ([König 2026](https://doi.org/10.5281/zenodo.24564255)) | 0.7.3 | SBGN maps and their validation (R3) | MIT | König, M. (2026). libsbgnpy: python library for SBGN (version 0.7.3). https://doi.org/10.5281/zenodo.24564255. all versions: https://doi.org/10.5281/zenodo.597155. |
-| [sbmlode](https://github.com/matthiaskoenig/sbmlode) ([König 2026](https://doi.org/10.5281/zenodo.24499802)) | 0.3.3 | the models' ordinary differential equations (R4) | MIT | König, M. (2026). sbmlode: ordinary differential equations of SBML models (version 0.3.3). https://doi.org/10.5281/zenodo.24499802. all versions: https://doi.org/10.5281/zenodo.23179199. |
+| [sbmlode](https://github.com/matthiaskoenig/sbmlode) ([König 2026](https://doi.org/10.5281/zenodo.24778724)) | 0.3.4 | the models' ordinary differential equations (R4) | MIT | König, M. (2026). sbmlode: ordinary differential equations of SBML models (version 0.3.4). https://doi.org/10.5281/zenodo.24778724. all versions: https://doi.org/10.5281/zenodo.23179199. |
 | [sbml2cellml](https://github.com/matthiaskoenig/sbml2cellml) ([König 2026](https://doi.org/10.5281/zenodo.24485925)) | 0.6.0 | CellML export (R5) | MIT | König, M. (2026). sbml2cellml: conversion of SBML models to CellML (version 0.6.0). https://doi.org/10.5281/zenodo.24485925. all versions: https://doi.org/10.5281/zenodo.22829187. |
-| [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.24731998)) | 0.63.0 | fit, profiles, Laplace posterior, simulation experiments, sensitivity (R6) | MIT | König, M. (2026). sbmlsim: SBML simulation made easy (version 0.63.0). https://doi.org/10.5281/zenodo.24731998. all versions: https://doi.org/10.5281/zenodo.3597770. |
-| [sbmlsim-core](https://github.com/matthiaskoenig/sbmlsim-core) (König 2026) | 0.58.0 | sbmlsim's simulation engine | MIT (with bundled components under their own licences) | König, M. sbmlsim-core (version 0.58.0). https://github.com/matthiaskoenig/sbmlsim-core (no DOI published). |
+| [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.25298577)) | 0.81.0 | fit, profiles, Laplace posterior, simulation experiments, sensitivity (R6) | MIT | König, M. (2026). sbmlsim: SBML simulation made easy (version 0.81.0). https://doi.org/10.5281/zenodo.25298577. all versions: https://doi.org/10.5281/zenodo.3597770. |
+| [sbmlsim-core](https://github.com/matthiaskoenig/sbmlsim-core) (König 2026) | 0.93.0 | sbmlsim's simulation engine | MIT (with bundled components under their own licences) | König, M. sbmlsim-core (version 0.93.0). https://github.com/matthiaskoenig/sbmlsim-core (no DOI published). |
 | [libRoadRunner](https://github.com/sys-bio/roadrunner) ([Welsh et al. 2023](https://doi.org/10.1093/bioinformatics/btac770)) | 2.12.0.dev757 | SBML simulation (CVODE) | Apache-2.0 | Welsh C, Xu J, Smith L, König M, Choi K, Sauro HM. libRoadRunner 2.0: a high performance SBML simulation and analysis library. Bioinformatics. 2023;39(1):btac770 (version 2.12.0.dev757). https://doi.org/10.1093/bioinformatics/btac770. |
-| [libSBML](https://github.com/sbmlteam/libsbml) ([Bornstein et al. 2008](https://doi.org/10.1093/bioinformatics/btn051); [Bergmann et al. 2026](https://doi.org/10.5281/zenodo.22812584)) | 5.21.2 | SBML reading, writing and consistency checks | LGPL-2.1-or-later | Bergmann F, Hucka M, Beber ME, et al. python-libsbml (version 5.21.2). https://doi.org/10.5281/zenodo.22812584. all versions: https://doi.org/10.5281/zenodo.3975546. |
+| [libSBML](https://github.com/sbmlteam/libsbml) ([Bornstein et al. 2008](https://doi.org/10.1093/bioinformatics/btn051); [Bergmann et al. 2026](https://doi.org/10.5281/zenodo.22812584)) | 5.21.2 | SBML reading, writing and consistency checks | LGPL-2.1-or-later | Bergmann F, Hucka M, Beber ME, et al. python-libsbml (version 5.22.0). all versions: https://doi.org/10.5281/zenodo.3975546. |
 | [libCellML](https://github.com/cellml/libcellml) ([libCellML Contributors 2026](https://doi.org/10.5281/zenodo.23490502)) | 0.7.2 | CellML validation | Apache-2.0 | libCellML Contributors. libCellML (version 0.7.2). https://doi.org/10.5281/zenodo.23490502. all versions: https://doi.org/10.5281/zenodo.6975548. |
+| [libSEDML](https://github.com/fbergmann/libSEDML) (Bergmann) | 2.0.34 | the SED-ML document of the standards archive (R6) | BSD-2-Clause | Bergmann, F. T. libSEDML: a library for reading, writing and manipulating SED-ML files (version 2.0.34). https://github.com/fbergmann/libSEDML (no DOI published). |
 
 Other tools, standards, inputs and methods PhosKinTime runs on (GitHub repository and publication):
 
@@ -65,6 +124,17 @@ Other tools, standards, inputs and methods PhosKinTime runs on (GitHub repositor
 | [OmniPath](https://github.com/saezlab/omnipath) ([Türei et al. 2016](https://doi.org/10.1038/nmeth.4077); [Türei et al. 2021](https://doi.org/10.15252/msb.20209923)) | enzyme-substrate data (an archived developer tool) | [docs](https://omnipath.readthedocs.io/en/latest/), [tutorial](https://omnipath.readthedocs.io/en/latest/api.html) |
 | [KinOpt](https://github.com/bibymaths/KinOpt) ([Mishra 2026](https://doi.org/10.5281/zenodo.24676890)) | kinase-phosphosite weights (external) | [docs](https://bibymaths.github.io/KinOpt/) |
 | [TFOpt](https://github.com/bibymaths/TFOpt) ([Normann and Mishra 2026](https://doi.org/10.5281/zenodo.24690567)) | TF-target weights (external) | [docs](https://bibymaths.github.io/TFOpt/) |
+| [sbmlsim-core](https://github.com/matthiaskoenig/sbmlsim-core) (König 2026) | 0.58.0 | sbmlsim's simulation engine | MIT (with bundled components under their own licences) | König, M. sbmlsim-core (version 0.58.0). https://github.com/matthiaskoenig/sbmlsim-core (no DOI published). |
+| [scikit-learn](https://github.com/scikit-learn/scikit-learn) ([Pedregosa et al. 2011](https://jmlr.org/papers/v12/pedregosa11a.html)) | Gaussian processes of the app's Explorer | [docs](https://scikit-learn.org/stable/modules/gaussian_process.html) |
+| Gaussian processes ([Rasmussen and Williams 2006](https://doi.org/10.7551/mitpress/3206.001.0001)) | uncertain drives after the data (Explorer) | [docs](https://gaussianprocess.org/gpml/) |
+| Optimal partitioning ([Jackson et al. 2005](https://doi.org/10.1109/LSP.2001.838216)) | changepoints (Explorer, `rust/cpdust`) | [docs](https://arxiv.org/abs/math/0309285) |
+| PELT ([Killick et al. 2012](https://doi.org/10.1080/01621459.2012.737745)) | changepoints: the reference the pruning is tested against | [docs](https://arxiv.org/abs/1101.1438) |
+| DUST ([Runge et al. 2025](https://doi.org/10.48550/arXiv.2507.02467)) | changepoints: the pruning | [docs](https://github.com/vrunge/dust) |
+| MBIC ([Zhang and Siegmund 2007](https://doi.org/10.1111/j.1541-0420.2006.00662.x)) | changepoints: the penalty | [docs](https://cran.r-project.org/package=changepoint) |
+| M4 ([Jugel et al. 2014](https://doi.org/10.14778/2732951.2732953)) | plot decimation in the Explorer | — |
+| [SBML2LaTeX](https://github.com/draeger-lab/SBML2LaTeX) ([Dräger et al. 2009](https://doi.org/10.1093/bioinformatics/btp170)) | the Explorer's formulas in LaTeX (external, GPL-3.0) | [docs](https://github.com/draeger-lab/SBML2LaTeX#readme) |
+| [KaTeX](https://github.com/KaTeX/KaTeX) | typesetting the Explorer's formulas (bundled, MIT) | [docs](https://katex.org/docs/supported.html) |
+| [sbmlsim-web](https://github.com/matthiaskoenig/sbmlsim-web) | the Explorer's web app of a run (bundled with sbmlsim, MIT) | [docs](https://matthiaskoenig.github.io/sbmlsim-web/) |
 
 ## Documentation site (loaded from a CDN, not distributed)
 

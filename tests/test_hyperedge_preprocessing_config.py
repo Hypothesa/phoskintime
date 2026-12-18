@@ -51,7 +51,7 @@ def test_hyperedge_preprocessing_defaults_are_disabled_for_missing_section(tmp_p
 def test_hyperedge_preprocessing_explicit_enablement_flows_to_runner_defaults(tmp_path):
     pytest.importorskip("numpy")
     from phoskintime.config_loader import load_config_toml
-    from phoskintime.networkmodel import runner
+    from phoskintime.networkmodel.run import runner
 
     conf = tmp_path / "network.toml"
     _base_network_config(

@@ -1,7 +1,7 @@
 """The ``phoskintime`` command line (``pixi run phoskintime <command>``, i.e. ``python -m phoskintime.config.cli``).
 
 PhosKinTime is used three ways: this command line, the guided app (``phoskintime app``) and the library
-(``phoskintime.networkmodel.api``). KinOpt and TFOpt are separate tools; their result workbooks are inputs here (see the External
+(``phoskintime.networkmodel.run.api``). KinOpt and TFOpt are separate tools; their result workbooks are inputs here (see the External
 tools page).
 
     phoskintime example my-project                  # a synthetic example project (config.toml, inputs, workbooks)
@@ -63,7 +63,7 @@ def prep():
 @app.command(context_settings=PASS_THROUGH)
 def run(ctx: typer.Context):
     """Run the network model: phoskintime run --conf config.toml <runner options>. Every option goes to
-    python -m phoskintime.networkmodel.runner (phoskintime run --help lists them). The run ends by writing its bundle
+    python -m phoskintime.networkmodel.run.runner (phoskintime run --help lists them). The run ends by writing its bundle
     <run>/<run name>.pkt.zip (--no-bundle skips it).\f
 
     Args:
@@ -72,7 +72,7 @@ def run(ctx: typer.Context):
     Raises:
         typer.Exit: With the runner's exit code.
     """
-    raise typer.Exit(code=_run(["phoskintime.networkmodel.runner", *ctx.args]))
+    raise typer.Exit(code=_run(["phoskintime.networkmodel.run.runner", *ctx.args]))
 
 
 @app.command(context_settings=PASS_THROUGH, hidden=True)
@@ -85,7 +85,7 @@ def networkmodel(ctx: typer.Context):
     Raises:
         typer.Exit: With the runner's exit code.
     """
-    raise typer.Exit(code=_run(["phoskintime.networkmodel.runner", *ctx.args]))
+    raise typer.Exit(code=_run(["phoskintime.networkmodel.run.runner", *ctx.args]))
 
 
 @app.command(context_settings={"allow_extra_args": True, "ignore_unknown_options": True})
@@ -108,7 +108,7 @@ def validate(ctx: typer.Context,
     """
     import json
 
-    from phoskintime.networkmodel.api import validate_inputs
+    from phoskintime.networkmodel.run.api import validate_inputs
 
     res = validate_inputs(conf, ctx.args)
     for w in res.warnings:
@@ -137,7 +137,7 @@ def example(folder: Path = typer.Argument(..., help="New (or empty) project fold
     Raises:
         typer.Exit: With code 2 if ``write_example_project`` refuses the folder (``FileExistsError``).
     """
-    from phoskintime.networkmodel.example import write_example_project
+    from phoskintime.networkmodel.run.example import write_example_project
 
     try:
         conf = write_example_project(folder, n_starts=n_starts, cores=cores)
@@ -238,7 +238,7 @@ def bundle_create(
                                               help="Folder of a finished network-model run."),
         out: Path | None = typer.Option(None, "--out", help="Bundle folder or, with --zip, zip file "
                                         "(default: <run>/<run name>.pkt[.zip]); with --synthetic-fixtures the folder "
-                                        "for network.pkt and network.pkt.zip."),
+                                        "for network.pkt, network.pkt.zip and network_multicondition.pkt."),
         as_zip: bool = typer.Option(False, "--zip", help="Write <name>.pkt.zip instead of a folder."),
         max_input_mb: float = typer.Option(50.0, "--max-input-mb", help="Copy inputs up to this size; larger ones "
                                            "are referenced by sha256."),

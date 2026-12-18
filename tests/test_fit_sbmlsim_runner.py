@@ -1,4 +1,4 @@
-"""The runner's main fit in sbmlsim (fit_engine "sbmlsim", phoskintime.networkmodel.fit_sbmlsim; owner decision PHASE_FINAL_ADD4).
+"""The runner's main fit in sbmlsim (fit_engine "sbmlsim", phoskintime.networkmodel.fit.fit_sbmlsim; owner decision PHASE_FINAL_ADD4).
 
 On the synthetic network (tests/synthetic_network):
 
@@ -88,13 +88,13 @@ def test_the_runner_fits_a_data_drive_run_with_sbmlsim(tmp_path):
 
 
 def test_the_runner_profiles_with_sbmlsim(tmp_path):
-    """profile_likelihood with fit_engine "sbmlsim" (phoskintime.networkmodel.profiles_sbmlsim): the profile files the
+    """profile_likelihood with fit_engine "sbmlsim" (phoskintime.networkmodel.uncertainty.profiles_sbmlsim): the profile files the
     identifiability report and the bundle read; the threshold rule of the run (linear_fc_mse: chi2(1, .95) f_ref /
     n_eff); every point's objective is PhosKinTime's data term at the point's parameters; each profiled parameter
     gets a label; sbmlsim's own result is kept."""
     from scipy.stats import chi2
 
-    from phoskintime.networkmodel.problem import load_problem
+    from phoskintime.networkmodel.fit.problem import load_problem
 
     out, _conf, rc = run_networkmodel(tmp_path, cores=4, profile=True,
                                       settings={"n_starts": 3, "profile_indices": '"0,1,5"'}, flags=["--seed", "3"])
@@ -171,7 +171,7 @@ def test_log_model_fit_profiles_and_laplace_posterior_in_sbmlsim(tmp_path):
     assert sorted(samples["chain"].unique()) == [0] and len(samples) == 100  # laplace_draws independent draws
     # the median of the Laplace log-normal is the MAP (the kept repeat)
     theta_hat = np.load(out / "model_spec" / "theta_hat.npy")
-    from phoskintime.networkmodel import parameterisation as P
+    from phoskintime.networkmodel.model import parameterisation as P
 
     P.set_mode_from_run(out)
     phys = dict(zip(names, np.asarray(P.to_physical_np(theta_hat), float)))
@@ -227,3 +227,33 @@ def test_the_runner_fits_fixed_tau_pooling_with_sbmlsim(tmp_path):
     assert len(ok) >= 1
     offset = (ok["sbmlsim_cost"] - ok["final_objective"]).to_numpy()
     assert np.ptp(offset) <= 1e-5 * max(1.0, float(np.abs(offset).max())), offset
+
+
+def test_the_fit_levers_come_from_the_run_options():
+    """sbmlsim's own optimizer, sampling, timeout, loss and residual, exposed rather than hard-coded.
+
+    `timeout` is the one that bounds a multistart's long tail: a repeat out of time keeps the parameters it
+    reached and is recorded as not converged, so it costs the coverage of one start instead of hours of the fit.
+    A 64-start fit of a 206-gene model took 45 h with no limit.
+    """
+    from phoskintime.networkmodel.fit.fit_sbmlsim import fit_settings, lsq_options, run_options
+
+    plain = run_options({})
+    assert plain["algorithm"].name == "LEAST_SQUARE"
+    assert plain["sampling"].name == "LOGUNIFORM_LHS"
+    assert plain["serial"] is False
+    assert "timeout" not in plain, "no limit unless one is asked for"
+    assert fit_settings({})["loss_function"].name == "LINEAR"
+    assert fit_settings({})["residual"].name == "ABSOLUTE"
+
+    asked = {"fit_algorithm": "differential_evolution", "fit_sampling": "uniform", "fit_timeout": 1800.0,
+             "fit_serial": True, "fit_loss": "soft_l1", "fit_residual": "normalized_to_baseline"}
+    got = run_options(asked)
+    assert got["algorithm"].name == "DIFFERENTIAL_EVOLUTION"
+    assert got["sampling"].name == "UNIFORM"
+    assert got["timeout"] == 1800.0 and got["serial"] is True
+    assert fit_settings(asked)["loss_function"].name == "SOFT_L1"
+    assert fit_settings(asked)["residual"].name == "NORMALIZED_TO_BASELINE"
+    # differential evolution takes no least-squares tolerances
+    assert lsq_options(asked) == {}
+    assert set(lsq_options({})) == {"ftol", "xtol", "gtol"}

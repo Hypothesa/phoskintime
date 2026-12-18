@@ -1,8 +1,9 @@
 # External tools: KinOpt and TFOpt
 
 KinOpt and TFOpt are standalone tools. PhosKinTime does not import, install or vendor
-them. It only reads their **result workbooks** (Excel files), checks them against the file
-contract on this page, and records where they came from.
+them. It only reads their **result workbooks** (Excel files) and their **run bundles**
+(`*.kinopt.zip`, `*.tfopt.zip`), checks them against the file contract on this page, and
+records where they came from.
 
 | Tool | Repository | Status |
 |---|---|---|
@@ -27,16 +28,16 @@ only what PhosKinTime actually reads.
 
 | Sheet | Required columns | Read by | Used for |
 |---|---|---|---|
-| `Alpha Values` | `Gene`, `Psite`, `Kinase`, `Alpha` | `phoskintime/networkmodel/io.py` | Kinase→site edge weights (merged on Gene/Psite/Kinase). |
-| `Beta Values` | `Kinase`, `Psite`, `Beta` | `phoskintime/networkmodel/io.py` | Kinase priors. Rows with an empty `Psite` are the kinase-level values. |
+| `Alpha Values` | `Gene`, `Psite`, `Kinase`, `Alpha` | `phoskintime/networkmodel/data/io.py` | Kinase→site edge weights (merged on Gene/Psite/Kinase). |
+| `Beta Values` | `Kinase`, `Psite`, `Beta` | `phoskintime/networkmodel/data/io.py` | Kinase priors. Rows with an empty `Psite` are the kinase-level values. |
 | `Estimated` | `Gene`, `Psite` (+ time columns `x1`..`x14`) | `phoskintime analyze similarity` (`phoskintime/networkmodel/analysis/curve_similarity.py`) | Fitted phosphosite time courses, compared with `Observed` (not a model input). |
 
 ### TFOpt: `tfopt_results.xlsx`
 
 | Sheet | Required columns | Read by | Used for |
 |---|---|---|---|
-| `Alpha Values` | `mRNA`, `TF`, `Value` | `phoskintime/networkmodel/io.py` | TF→target edge weights (merged on mRNA/TF). |
-| `Beta Values` | `TF`, `PSite`, `Value` | `phoskintime/networkmodel/io.py` | TF priors. Rows with an empty `PSite` are the TF-level values. |
+| `Alpha Values` | `mRNA`, `TF`, `Value` | `phoskintime/networkmodel/data/io.py` | TF→target edge weights (merged on mRNA/TF). |
+| `Beta Values` | `TF`, `PSite`, `Value` | `phoskintime/networkmodel/data/io.py` | TF priors. Rows with an empty `PSite` are the TF-level values. |
 | `Estimated` | `mRNA` (+ time columns `x1`..`x9`) | `phoskintime analyze similarity` | Fitted mRNA time courses, compared with `Observed` (not a model input). |
 
 Notes:
@@ -80,6 +81,36 @@ KinOpt run folder, the sha256 of its per-start files and the starts used (`per_s
 a KinOpt/TFOpt file, it records the file as absent with `priors: none`. With `tf_sign_source = "network"` the
 CollecTRI file is recorded the same way (tool `CollecTRI`, path, sha256).
 
+## Run bundles (`*.kinopt.zip`, `*.tfopt.zip`)
+
+KinOpt 0.11.0 and TFOpt 0.2.0 also publish a **run bundle**: one zip with the run's tables, arrays and provenance.
+PhosKinTime reads a bundle only as data, through `phoskintime/common/external_results.py`
+(`KINOPT_BUNDLE`, `TFOPT_BUNDLE`, `read_external_bundle`, `bundle_contract_for`); it still does not import, install
+or run the tools. A `kinopt` / `tfopt` path that ends in `.kinopt.zip` or `.tfopt.zip` is read as a bundle, every
+other path as the result workbook above.
+
+Layout (one root folder, e.g. `run.kinopt/`):
+
+| Member | Contents |
+|---|---|
+| `manifest.json` | `bundle_schema` (PhosKinTime reads major version 1), `bundle_id`, `producer` (`kinopt_version` / `tfopt_version`, `git_commit`, `doi`), `model`, `config`, `config_sha256`, `parameter_order_sha256`, `seeds`, `selected_start`, `inputs` (the input files of the run, each with its sha256), `files` (every member with its sha256, size and kind), `missing`, `skipped`, `warnings`. |
+| `tables/edge_weights.parquet` | The α of the run: `protein`, `psite`, `kinase`, `alpha` (KinOpt) or `mrna`, `tf`, `alpha` (TFOpt) -- the `Alpha Values` sheet in tidy form. **Required.** |
+| `tables/regulator_weights.parquet` | The β of the run: `kinase` / `tf`, `component`, `beta` (TFOpt also `source`). The regulator-level row is the one whose `component` is **null**, as the workbook's is the row with an empty `Psite`; the other rows are site-level β. **Required.** |
+| `provenance/kinopt_results.xlsx`, `provenance/tfopt_results.xlsx` | The run's own result workbook, so a bundle can also be read with the workbook reader (`ExternalBundle.extract_workbook`). |
+| `provenance/inputs/*.csv`, `provenance/logs/*`, `provenance/run_config.json`, `tables/*`, `arrays/`, `resim/` | Everything else the tools publish. Not part of this contract; PhosKinTime does not read it. |
+
+Checks: the archive has one root folder with a `manifest.json` of a supported `bundle_schema`; every member that is
+read is checked against the SHA-256 the manifest records for it; the two tables must have the columns above. A
+failure raises `ExternalResultsError` naming the bundle and the member.
+
+Provenance of a bundle (`metadata.json` `external_results`) adds `form: "bundle"` and, under `metadata`, the tool
+version, the DOI, the `bundle_id`, the `bundle_schema`, the producer's `git_commit`, the `selected_start` and the
+`parameter_order_sha256`, plus the tables read, the members verified and the `inputs` the tool's run used. The run's
+own `inputs/dataset_manifest.json` records the bundle with the adapter `kinopt_bundle` / `tfopt_bundle`.
+
+The α and β of a bundle and of the workbook it carries are the same values; `tests/test_external_bundles.py` reads
+both ways and compares them (on a synthetic bundle, and on real bundles when a checkout has them).
+
 ### Per-start results (KinOpt run folder)
 
 KinOpt's α are not uniquely determined (vertex solutions, KNOWN_ISSUES N32): different starts reach different α with
@@ -103,6 +134,9 @@ All in `config.toml` (the repository's: `configs/config.toml`). Relative paths a
 | `[networkmodel] kinopt` | KinOpt | networkmodel (priors) | `data/kinopt_results.xlsx` |
 | `[networkmodel] tfopt` | TFOpt | networkmodel (priors) | `data/tfopt_results.xlsx` |
 
+Either key may name the tool's result workbook or its run bundle (`*.kinopt.zip`, `*.tfopt.zip`); the suffix decides
+which reader is used.
+
 The same paths can be given on the command line: `--kinopt` / `--tfopt`.
 
 What happens when a file is missing:
@@ -117,7 +151,7 @@ What happens when a file is missing:
 | Error | Base class | Meaning |
 |---|---|---|
 | `ExternalResultsMissing` | `FileNotFoundError` | No path is configured, or the file does not exist. |
-| `ExternalResultsError` | `ValueError` | The file exists but cannot be read as an Excel workbook, or a required sheet or column is missing. The message names the file, the sheet and the missing columns. |
+| `ExternalResultsError` | `ValueError` | The file exists but cannot be read as an Excel workbook or a run bundle, a required sheet, table or column is missing, the bundle's schema is not supported, or a bundle member does not match the SHA-256 its manifest records. The message names the file and what is wrong. |
 
 Both messages point back to this page.
 

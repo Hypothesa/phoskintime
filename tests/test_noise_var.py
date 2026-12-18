@@ -15,7 +15,7 @@ N_OBS = {"protein": 28, "mrna": 18, "phospho": 56}
 
 
 def _spec():
-    from phoskintime.networkmodel.priors import load_spec
+    from phoskintime.networkmodel.fit.priors import load_spec
 
     return load_spec(ROOT / "configs" / "priors_lognormal.toml")
 
@@ -26,7 +26,7 @@ def test_default_file_uses_the_design_delta_rule():
 
 
 def test_design_delta_rule_and_lambda_weighted_kappa():
-    from phoskintime.networkmodel.priors import pseudo_observation_weight, resolve_noise_var
+    from phoskintime.networkmodel.fit.priors import pseudo_observation_weight, resolve_noise_var
     from phoskintime.networkmodel.utils import DESIGN_DELTA_ASSUMED
 
     nv = resolve_noise_var(_spec())
@@ -44,7 +44,7 @@ def test_design_delta_rule_and_lambda_weighted_kappa():
 
 
 def test_explicit_table_and_the_removed_pilot_rule():
-    from phoskintime.networkmodel.priors import PriorSpecError, resolve_noise_var
+    from phoskintime.networkmodel.fit.priors import PriorSpecError, resolve_noise_var
 
     spec = _spec()
     spec["global"]["noise_var"] = {"protein": 0.02, "mrna": 0.03, "phospho": 0.01}
@@ -73,7 +73,7 @@ def test_n_eff_per_modality_sums_to_n_eff():
 
 
 def test_calibration_is_recorded(tmp_path):
-    from phoskintime.networkmodel.priors import Prior, resolve
+    from phoskintime.networkmodel.fit.priors import Prior, resolve
 
     names = ["c_k[K0]", "A_i[P0]", "tf_scale"]
     cal = {"noise_var_rule": "design_delta", "noise_var": {"protein": 0.01, "mrna": 0.01, "phospho": 0.01},

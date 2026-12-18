@@ -24,7 +24,7 @@ KEEP = [
     "networkmodel/sub/nested.egg-info/PKG-INFO",
     "networkmodel/build/keep.txt",
     "scripts/dist/keep.txt",
-    "phoskintime/networkmodel/backend.py",
+    "phoskintime/networkmodel/model/backend.py",
     "data/input1.csv",
 ]
 

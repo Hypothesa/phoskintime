@@ -1,16 +1,17 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/bibymaths/phoskintime/global/docs/assets/brand/wordmark-dark.svg">
-    <img alt="PhosKinTime: signalling and gene-regulation network dynamics" src="https://raw.githubusercontent.com/bibymaths/phoskintime/global/docs/assets/brand/wordmark-light.svg" width="580">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/bibymaths/phoskintime/develop/docs/assets/brand/wordmark-dark.svg">
+    <img alt="PhosKinTime: signalling and gene-regulation network dynamics" src="https://raw.githubusercontent.com/bibymaths/phoskintime/develop/docs/assets/brand/wordmark-light.svg" width="580">
   </picture>
 </p>
 
 <p align="center">
   <a href="https://github.com/bibymaths/phoskintime/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/bibymaths/phoskintime?sort=semver&include_prereleases&color=1f2a44"></a>
   <a href="https://github.com/bibymaths/phoskintime/actions/workflows/tests.yml"><img alt="Tests" src="https://github.com/bibymaths/phoskintime/actions/workflows/tests.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/bibymaths/phoskintime/actions/workflows/tests.yml"><img alt="Coverage" src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/bibymaths/phoskintime/main/docs/assets/badges/coverage.json"></a>
   <a href="https://bibymaths.github.io/phoskintime/"><img alt="Documentation" src="https://github.com/bibymaths/phoskintime/actions/workflows/deploy-docs.yml/badge.svg?branch=main"></a>
   <a href="https://doi.org/10.5281/zenodo.15334702"><img alt="DOI" src="https://zenodo.org/badge/DOI/10.5281/zenodo.15334702.svg"></a>
-  <a href="https://github.com/bibymaths/phoskintime/blob/global/LICENSE"><img alt="License: BSD-3-Clause" src="https://img.shields.io/badge/license-BSD--3--Clause-c4692f"></a>
+  <a href="https://github.com/bibymaths/phoskintime/blob/develop/LICENSE"><img alt="License: BSD-3-Clause" src="https://img.shields.io/badge/license-BSD--3--Clause-c4692f"></a>
   <br>
   <a href="https://www.python.org/"><img alt="Python 3.14" src="https://img.shields.io/badge/python-3.14-3a8fd6"></a>
   <a href="https://pixi.sh"><img alt="Pixi" src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/prefix-dev/pixi/main/assets/badge/v0.json"></a>
@@ -28,15 +29,15 @@ one coupled ODE system, written as SBML and fitted as a PEtab problem.
 **[Documentation](https://bibymaths.github.io/phoskintime/)** ·
 [Tutorials](https://bibymaths.github.io/phoskintime/tutorials/index.html) ·
 [API reference](https://bibymaths.github.io/phoskintime/reference.html) ·
-[Changelog](https://github.com/bibymaths/phoskintime/blob/global/CHANGELOG.md) ·
-[Known issues](https://github.com/bibymaths/phoskintime/blob/global/KNOWN_ISSUES.md) ·
-[Roadmap](https://github.com/bibymaths/phoskintime/blob/global/ROADMAP.md) ·
-[Cite](https://github.com/bibymaths/phoskintime/blob/global/CITATION.cff)
+[Changelog](https://github.com/bibymaths/phoskintime/blob/develop/CHANGELOG.md) ·
+[Known issues](https://github.com/bibymaths/phoskintime/blob/develop/KNOWN_ISSUES.md) ·
+[Roadmap](https://github.com/bibymaths/phoskintime/blob/develop/ROADMAP.md) ·
+[Cite](https://github.com/bibymaths/phoskintime/blob/develop/CITATION.cff)
 
 > [!IMPORTANT]
 > **Under active development.** PhosKinTime is being fixed, tested and validated. Interfaces, configuration defaults
 > and results may change between releases, and results of earlier versions may not be reproducible with the current
-> defaults. Open issues are in [KNOWN_ISSUES.md](https://github.com/bibymaths/phoskintime/blob/global/KNOWN_ISSUES.md).
+> defaults. Open issues are in [KNOWN_ISSUES.md](https://github.com/bibymaths/phoskintime/blob/develop/KNOWN_ISSUES.md).
 
 ## New to modelling? Start here
 
@@ -95,8 +96,8 @@ All three run the same code on the same files: a `config.toml` and a run folder.
 | way | start | reference |
 |---|---|---|
 | **Command line** | `pixi run phoskintime --help`: `example`, `validate`, `run`, `bundle`, `analyze`, `simulate`, `export`, `app`, `prep`, `clean` | [Command line](https://bibymaths.github.io/phoskintime/Documentation/cli.html) |
-| **App** | `pixi run app`: a guided page in your browser (local only) to set up, run, browse, analyse and experiment, with a video tutorial | [The PhosKinTime app](https://bibymaths.github.io/phoskintime/Documentation/app.html) |
-| **Library** | `from phoskintime.networkmodel import api`: `validate_inputs`, `run`, `read_results`, `make_bundle`, `check_bundle`, `simulate` | [Library](https://bibymaths.github.io/phoskintime/Documentation/library.html) |
+| **App** | `pixi run app`: a guided page in your browser (local only) to set up, run, browse, analyse and experiment; its Experiment Explorer plots any variable of a fitted model, with uncertain drives after the data and changepoints; with a video tutorial | [The PhosKinTime app](https://bibymaths.github.io/phoskintime/Documentation/app.html) |
+| **Library** | `from phoskintime.networkmodel.run import api`: `validate_inputs`, `run`, `read_results`, `make_bundle`, `check_bundle`, `simulate` | [Library](https://bibymaths.github.io/phoskintime/Documentation/library.html) |
 
 ## The model
 
@@ -150,14 +151,14 @@ PEtab exports contain the measurements: keep those of unpublished data local.
 - KinOpt and TFOpt solutions can sit on simplex vertices, which removes edges in effect
   ([N32](https://bibymaths.github.io/phoskintime/Documentation/global/index.html)).
 
-All known scientific and modelling issues: [KNOWN_ISSUES.md](https://github.com/bibymaths/phoskintime/blob/global/KNOWN_ISSUES.md).
+All known scientific and modelling issues: [KNOWN_ISSUES.md](https://github.com/bibymaths/phoskintime/blob/develop/KNOWN_ISSUES.md).
 
 ## Design principle
 
 PhosKinTime is meant to be agnostic to data, disease and condition. Its core is the models, the solver and the
 optimiser. Every study-specific fact (files, identifiers, time points, value kind, reference, conditions) is meant to
 enter through the inputs, never as a constant in the code (KNOWN_ISSUES N37; the input refactor on the
-[roadmap](https://github.com/bibymaths/phoskintime/blob/global/ROADMAP.md)).
+[roadmap](https://github.com/bibymaths/phoskintime/blob/develop/ROADMAP.md)).
 
 ## Ecosystem
 
@@ -198,20 +199,20 @@ pixi run build-contract         # publish the run-bundle contract and regenerate
 pixi run build-brand            # regenerate the logo and wordmarks
 ```
 
-Contributing: [CONTRIBUTING.md](https://github.com/bibymaths/phoskintime/blob/global/CONTRIBUTING.md). AMICI/pyPESTO cross-validation of the exported PEtab problems has
-its own environment: [validation/petab](https://github.com/bibymaths/phoskintime/blob/global/validation/petab/README.md).
+Contributing: [CONTRIBUTING.md](https://github.com/bibymaths/phoskintime/blob/develop/CONTRIBUTING.md). AMICI/pyPESTO cross-validation of the exported PEtab problems has
+its own environment: [validation/petab](https://github.com/bibymaths/phoskintime/blob/develop/validation/petab/README.md).
 
 ## Citation
 
-Cite PhosKinTime with the metadata in [CITATION.cff](https://github.com/bibymaths/phoskintime/blob/global/CITATION.cff):
+Cite PhosKinTime with the metadata in [CITATION.cff](https://github.com/bibymaths/phoskintime/blob/develop/CITATION.cff):
 [doi:10.5281/zenodo.15334702](https://doi.org/10.5281/zenodo.15334702).
 Please also cite the tools your run used: [how to cite PhosKinTime and the works it runs on](https://bibymaths.github.io/phoskintime/Documentation/cite.html).
 
 ## License
 
-Code: BSD-3-Clause, see [LICENSE](https://github.com/bibymaths/phoskintime/blob/global/LICENSE). Documentation: CC BY 4.0, see [LICENSE-docs.md](https://github.com/bibymaths/phoskintime/blob/global/LICENSE-docs.md);
-third-party material: [THIRD_PARTY.md](https://github.com/bibymaths/phoskintime/blob/global/THIRD_PARTY.md). Research use and no warranty:
-[TERMS_OF_USE.md](https://github.com/bibymaths/phoskintime/blob/global/TERMS_OF_USE.md). Reporting vulnerabilities: [SECURITY.md](https://github.com/bibymaths/phoskintime/blob/global/SECURITY.md).
+Code: BSD-3-Clause, see [LICENSE](https://github.com/bibymaths/phoskintime/blob/develop/LICENSE). Documentation: CC BY 4.0, see [LICENSE-docs.md](https://github.com/bibymaths/phoskintime/blob/develop/LICENSE-docs.md);
+third-party material: [THIRD_PARTY.md](https://github.com/bibymaths/phoskintime/blob/develop/THIRD_PARTY.md). Research use and no warranty:
+[TERMS_OF_USE.md](https://github.com/bibymaths/phoskintime/blob/develop/TERMS_OF_USE.md). Reporting vulnerabilities: [SECURITY.md](https://github.com/bibymaths/phoskintime/blob/develop/SECURITY.md).
 
 ---
 

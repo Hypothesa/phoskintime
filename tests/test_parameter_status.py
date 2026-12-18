@@ -52,7 +52,7 @@ def test_status_and_labels():
 
 
 def test_exported_tables_carry_the_labels(tmp_path):
-    from phoskintime.networkmodel.export import annotate_parameter_tables
+    from phoskintime.networkmodel.run.export import annotate_parameter_tables
     from phoskintime.networkmodel.utils import parameter_status
 
     d, names, slices, th, xl, xu = _case()
@@ -78,7 +78,7 @@ def test_exported_tables_carry_the_labels(tmp_path):
 
 def test_ck_label_is_a_time_constant_and_prefix_collision():
     """Review D-4 (c_k wording) and D-5 (protein X vs X_2 in the Dp flags)."""
-    from phoskintime.networkmodel.export import annotate_parameter_tables
+    from phoskintime.networkmodel.run.export import annotate_parameter_tables
     from phoskintime.networkmodel.utils import parameter_status
 
     d, names, slices, th, xl, xu = _case()

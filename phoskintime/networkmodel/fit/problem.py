@@ -1,0 +1,859 @@
+"""The PhosKinTime problem definition: one builder for the fit's objective and for every rebuild (D1, D2 P2).
+
+A :class:`Problem` holds what defines the estimation problem of one networkmodel run: the network and ``System`` (ODE
+model, kinase/TF drives, initial-condition policy, observation model), the loss data with its baselines, the
+parameter layout (names, raw bounds, the zero-influence mask, the start θ), the parameterisation mode, the prior, the
+noise model and the objective built from them. It is created by the same code for the fit (``build_problem`` with the
+runner's live settings, then ``fit_prior``) and for every rebuild (``load_problem``: the run's recorded settings,
+inputs and resolved priors), so the PEtab problem the fit, the profiles, the Laplace posterior and the empirical-Bayes
+loop give to sbmlsim (``phoskintime.networkmodel.exchange.petab.export_problem``), the T1.6 design report and the exports all
+evaluate the objective the fit minimised.
+
+The objective is the run's SBML model's (:meth:`Problem.numpy_objective`, ``phoskintime.networkmodel.fit.objective_np``): the one
+place PhosKinTime evaluates it (``value``, ``terms``).
+
+The model specification ``<run>/model_spec/`` (written ONCE; a write never replaces a file with other content):
+
+- before the fit (``write_model_spec``): ``spec.json`` (the input files with their sha256, the run's recorded
+  effective settings and options, parameterisation, observation and noise model, lambdas, seed, the priors file and ``priors_resolved.csv`` with their sha256, the parameter
+  names), ``lower.npy``, ``upper.npy``, ``fixed_mask.npy`` (zero-influence coordinates and other fixed ones) and
+  ``theta_start.npy`` (the first start of the fit);
+- after the fit (``write_fit``): ``theta_hat.npy``, ``fit.json`` (objective total, data term and prior term at θ̂)
+  and, with a multistart, ``multistart_solutions.npy`` (the best kept solutions, the profile reference starts).
+
+Paths in ``spec.json`` that point into the run folder are stored relative to it, so a copied or moved run folder is
+rebuilt from its own files (this supersedes the V27 fix). A rebuild verifies every recorded sha256 and fails with
+:class:`ModelSpecError` if an input changed, and (P2) checks that the rebuilt objective at θ̂ equals ``fit.json``
+(relative tolerance ``phoskintime.networkmodel.utils.REBUILD_TOLERANCE_REL`` = 1e-8 of max(1, |f|)); a mismatch raises.
+
+A run folder with ``posterior_payload/`` but no ``model_spec/`` (made before this module) is refused with a clear
+message: re-run the fit.
+"""
+from __future__ import annotations
+
+import io
+import json
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import numpy as np
+
+SPEC_DIR = "model_spec"
+SPEC_FILE = "spec.json"
+FIT_FILE = "fit.json"
+SPEC_FORMAT = "phoskintime.model_spec/1"
+INPUT_KEYS = ("kinase_net", "tf_net", "ms", "rna", "kinopt", "tfopt", "collectri", "conditions", "mechanism")
+ARRAY_FILES = {"lower": "lower.npy", "upper": "upper.npy", "fixed_mask": "fixed_mask.npy",
+               "theta_start": "theta_start.npy"}
+THETA_HAT_FILE = "theta_hat.npy"
+SOLUTIONS_FILE = "multistart_solutions.npy"
+PAYLOAD_DIR_OLD = "posterior_payload"
+
+
+class ModelSpecError(RuntimeError):
+    """A model specification that cannot be written (another content exists) or rebuilt (missing, changed inputs, a
+    different layout, or a rebuilt objective that differs from the fit's)."""
+
+
+# ----------------------------------------------------------------------------------------------------------------------
+# files
+# ----------------------------------------------------------------------------------------------------------------------
+def spec_dir(run_dir) -> Path:
+    """``<run_dir>/model_spec``.
+
+    Args:
+        run_dir (str | Path): The run folder.
+
+    Returns:
+        Path: The model specification folder.
+    """
+    return Path(run_dir) / SPEC_DIR
+
+
+def write_once(path, data: bytes) -> bool:
+    """Write ``data`` to ``path`` unless the file exists; an existing file must hold exactly ``data``.
+
+    A resumed run in the same folder writes the same bytes again, which is accepted (nothing is replaced). The write
+    goes to a temporary file in the same folder first, which is then renamed onto ``path``.
+
+    Args:
+        path (str | Path): Target file.
+        data (bytes): Content.
+
+    Returns:
+        bool: True if the file was written, False if it existed with the same content.
+
+    Raises:
+        ModelSpecError: If the file exists with other content.
+    """
+    path = Path(path)
+    if path.exists():
+        if path.read_bytes() == data:
+            return False
+        raise ModelSpecError(f"{path} exists with other content; the model specification is written once and never "
+                             "replaced (use a new output folder, or remove the old run's model_spec/).")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    tmp.write_bytes(data)
+    os.replace(tmp, path)
+    return True
+
+
+def _npy_bytes(array) -> bytes:
+    """The ``.npy`` bytes of ``array``."""
+    buf = io.BytesIO()
+    np.save(buf, np.asarray(array))
+    return buf.getvalue()
+
+
+def _json_bytes(obj) -> bytes:
+    """Indented, key-sorted JSON bytes (deterministic, so a resumed run writes the same bytes)."""
+    return (json.dumps(obj, indent=2, sort_keys=True, default=_jsonable) + "\n").encode("utf-8")
+
+
+def _jsonable(value):
+    """JSON form of numpy scalars and arrays (``json.dumps`` default)."""
+    if isinstance(value, np.ndarray):
+        return value.tolist()
+    if isinstance(value, np.generic):
+        return value.item()
+    if isinstance(value, Path):
+        return value.as_posix()
+    raise TypeError(f"not JSON serialisable: {type(value).__name__}")
+
+
+def sha256(path) -> str | None:
+    """SHA-256 of a file (``phoskintime.common.results.file_sha256``), None if it is not a file."""
+    from phoskintime.common.results import file_sha256
+
+    return file_sha256(path)
+
+
+def relative_to_run(path, run_dir) -> str:
+    """The path as stored in spec.json: relative to the run folder when it points into it, else absolute.
+
+    Args:
+        path (str | Path): A file path (relative ones resolve against the working directory, as in the run).
+        run_dir (str | Path): The run folder.
+
+    Returns:
+        str: POSIX path.
+    """
+    p = Path(path).expanduser().resolve()
+    root = Path(run_dir).expanduser().resolve()
+    try:
+        return p.relative_to(root).as_posix()
+    except ValueError:
+        return p.as_posix()
+
+
+def resolve_in_run(entry: str, run_dir) -> Path:
+    """The file a spec.json path names: relative paths are relative to the run folder.
+
+    Args:
+        entry (str): Stored path.
+        run_dir (str | Path): The run folder.
+
+    Returns:
+        Path: The file path.
+    """
+    p = Path(entry)
+    return p if p.is_absolute() else Path(run_dir) / p
+
+
+def _file_record(path, run_dir) -> dict:
+    """``{"path": stored path, "sha256": digest}`` of one file."""
+    return {"path": relative_to_run(path, run_dir), "sha256": sha256(path)}
+
+
+def verify_files(spec: dict, run_dir) -> dict[str, Path]:
+    """Check every file recorded in ``spec`` (inputs, the pruned kinase network, the priors files) against its sha256.
+
+    Args:
+        spec (dict): The parsed spec.json.
+        run_dir (str | Path): The run folder.
+
+    Returns:
+        dict[str, Path]: Input key -> resolved path (the inputs only).
+
+    Raises:
+        ModelSpecError: Listing every file that is missing or changed.
+    """
+    bad, inputs = [], {}
+    records = [(f"input {k}", k, r) for k, r in (spec.get("inputs") or {}).items()]
+    if spec.get("preprocessed_kinase_net"):
+        records.append(("preprocessed_kinase_net", None, spec["preprocessed_kinase_net"]))
+    for label in ("file", "resolved"):
+        rec = (spec.get("prior") or {}).get(label)
+        if rec:
+            records.append((f"prior {label}", None, rec))
+    for label, key, rec in records:
+        path = resolve_in_run(rec["path"], run_dir)
+        if key is not None:
+            inputs[key] = path
+        got = sha256(path)
+        if rec.get("sha256") is None:
+            continue
+        if got is None:
+            bad.append(f"{label}: {path} is missing")
+        elif got != rec["sha256"]:
+            bad.append(f"{label}: {path} changed (sha256 {got[:12]}…, recorded {rec['sha256'][:12]}…)")
+    if bad:
+        raise ModelSpecError("The run cannot be rebuilt, its recorded files differ: " + "; ".join(bad))
+    return inputs
+
+
+def read_spec(run_dir) -> dict:
+    """The parsed ``<run>/model_spec/spec.json``.
+
+    Args:
+        run_dir (str | Path): The run folder.
+
+    Returns:
+        dict: The specification.
+
+    Raises:
+        ModelSpecError: If the run has only the old ``posterior_payload/`` (made before the model specification).
+        FileNotFoundError: If the run has no model specification at all.
+    """
+    path = spec_dir(run_dir) / SPEC_FILE
+    if not path.is_file():
+        if (Path(run_dir) / PAYLOAD_DIR_OLD).is_dir():
+            raise ModelSpecError(
+                f"{run_dir} has posterior_payload/ but no {SPEC_DIR}/: the run was made before the model "
+                "specification (phoskintime.networkmodel.fit.problem) and cannot be rebuilt by this version; re-run its fit.")
+        raise FileNotFoundError(f"{path} not found: no model specification (every fit writes {SPEC_DIR}/).")
+    spec = json.loads(path.read_text(encoding="utf-8"))
+    if spec.get("format") != SPEC_FORMAT:
+        raise ModelSpecError(f"{path}: unknown format {spec.get('format')!r} (expected {SPEC_FORMAT}).")
+    return spec
+
+
+def read_fit(run_dir) -> dict | None:
+    """``fit.json`` of the run, None before the fit has finished.
+
+    Args:
+        run_dir (str | Path): The run folder.
+
+    Returns:
+        dict | None: objective, data_term, prior_term (and the breakdown) at θ̂.
+    """
+    path = spec_dir(run_dir) / FIT_FILE
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
+
+
+def read_arrays(run_dir) -> dict[str, np.ndarray]:
+    """The arrays of the model specification: lower, upper, fixed_mask, theta_start and (after the fit) theta_hat and
+    multistart_solutions.
+
+    Args:
+        run_dir (str | Path): The run folder.
+
+    Returns:
+        dict[str, np.ndarray]: The arrays present.
+    """
+    d = spec_dir(run_dir)
+    out = {k: np.load(d / f) for k, f in ARRAY_FILES.items() if (d / f).is_file()}
+    for k, f in (("theta_hat", THETA_HAT_FILE), ("multistart_solutions", SOLUTIONS_FILE)):
+        if (d / f).is_file():
+            out[k] = np.load(d / f)
+    return out
+
+
+# ----------------------------------------------------------------------------------------------------------------------
+# the problem
+# ----------------------------------------------------------------------------------------------------------------------
+def parameter_names(slices, idx) -> list[str]:
+    """Parameter names in θ order: ``c_k[kinase]``, ``Dp_i[protein_site]``, the scalars by name, the other groups as
+    ``<group>[protein]``.
+
+    Args:
+        slices (dict): {parameter group: slice of θ}.
+        idx: The model index (kinases, proteins, sites).
+
+    Returns:
+        list[str]: One name per model parameter.
+    """
+    n = max((int(sl.stop) for sl in slices.values()), default=0)
+    names = np.empty(n, dtype=object)
+    for name, sl in slices.items():
+        if name == "c_k":
+            labels = [f"c_k[{k}]" for k in idx.kinases]
+        elif name == "Dp_i":
+            labels = [f"Dp_i[{p}_{s}]" for p, sites in zip(idx.proteins, idx.sites) for s in sites]
+        elif name in ("tf_scale", "lambda_kin", "lambda_tf"):
+            labels = [name]
+        else:
+            labels = [f"{name}[{p}]" for p in idx.proteins]
+        names[sl] = labels
+    return names.tolist()
+
+
+@dataclass
+class Problem:
+    """One estimation problem (see the module docstring). Built by ``build_problem``; ``finalize`` adds the prior's
+    fitted hyperparameters to the θ layout; ``numpy_objective`` is the one objective.
+
+    Attributes:
+        net (SimpleNamespace): ``PosteriorObjective.build_run_system``'s result (network, data frames, System).
+        settings (dict): The settings the problem was built from (live for the fit, recorded for a rebuild).
+        loss_data (dict): The loss arrays (with the baseline indices).
+        solver_times (np.ndarray): The solve's time grid.
+        data_mode: The fitted modalities (DataMode).
+        slices (dict): {parameter group: slice of θ}.
+        custom_bounds (dict): The physical design bounds per group (``utils.calculate_bio_bounds``).
+        design_lower (np.ndarray): Raw design bounds before the zero-influence mask (model block).
+        design_upper (np.ndarray): Raw design bounds before the zero-influence mask (model block).
+        lower (np.ndarray): Raw lower bounds of θ (mask applied; tails included after ``finalize``).
+        upper (np.ndarray): Raw upper bounds of θ.
+        fixed_mask (np.ndarray): Coordinates fixed at their start value (zero data influence, N24).
+        theta_start (np.ndarray): The first start of the fit (raw).
+        parameter_names (list[str]): Names in θ order.
+        zero_influence (dict): ``utils.zero_influence_parameters`` record (and ``names``: the fixed parameters).
+        lambdas (dict): The weights "protein", "rna", "phospho", "prior" (floats).
+        optimizer (str): Label of the fit (recorded in model_spec; the fit is sbmlsim's least squares).
+        max_iter (int): Recorded in model_spec (0: sbmlsim's own iteration limit applies).
+        tol (float): Optimizer tolerance.
+        seed (int): Base seed.
+        parameterisation (str): Raw ↔ physical transform ("softplus" or "log"), explicit from the settings.
+        observation_model (str): "linear_fc_mse" or "log_fc_gaussian".
+        prior: The ``phoskintime.networkmodel.fit.priors.Prior`` (None before ``finalize`` / without a prior).
+        noise: The ``phoskintime.networkmodel.fit.noise.NoiseModel`` (set by ``finalize``; the estimated σ_m on the tail of θ).
+        finalized (bool): ``finalize`` has run (the θ layout is fixed).
+        theta_hat (np.ndarray | None): The fitted θ (a rebuild after the fit).
+        fit (dict | None): ``fit.json`` (a rebuild after the fit).
+        run_dir (Path | None): The run folder of a rebuild.
+        spec (dict | None): spec.json (a rebuild).
+        multistart_solutions (np.ndarray | None): The kept multistart solutions (a rebuild after the fit).
+        prior_file: The priors file (the fit).
+        prior_record (dict): Extra metadata of the fit's prior (n_obs, pseudo-observation weight, c_k centre).
+    """
+    net: Any
+    settings: dict
+    loss_data: dict
+    solver_times: np.ndarray
+    data_mode: Any
+    slices: dict
+    custom_bounds: dict
+    design_lower: np.ndarray
+    design_upper: np.ndarray
+    lower: np.ndarray
+    upper: np.ndarray
+    fixed_mask: np.ndarray
+    theta_start: np.ndarray
+    parameter_names: list
+    zero_influence: dict
+    lambdas: dict
+    optimizer: str
+    max_iter: int
+    tol: float
+    seed: int
+    parameterisation: str
+    observation_model: str
+    prior: Any = None
+    noise: Any = None
+    finalized: bool = False
+    theta_hat: np.ndarray | None = None
+    fit: dict | None = None
+    run_dir: Path | None = None
+    spec: dict | None = None
+    multistart_solutions: np.ndarray | None = None
+    prior_file: Any = None
+    prior_record: dict = field(default_factory=dict)
+    _objectives: dict = field(default_factory=dict, repr=False)
+
+    # ---- views ---------------------------------------------------------------------------------------------------
+    @property
+    def sys(self):
+        """The model ``System``."""
+        return self.net.sys
+
+    @property
+    def idx(self):
+        """The model index."""
+        return self.net.idx
+
+    @property
+    def n_model(self) -> int:
+        """Number of model (ODE) parameters: the head of θ covered by the slices."""
+        return max(int(sl.stop) for sl in self.slices.values())
+
+    @property
+    def n_hyper(self) -> int:
+        """Number of fitted prior hyperparameters on the tail of θ (pooling fixed_tau)."""
+        return int(getattr(self.prior, "n_hyper", 0) or 0) if self.finalized else 0
+
+    # ---- the objective -------------------------------------------------------------------------------------------
+    def set_prior(self, prior) -> None:
+        """Replace the prior after ``finalize`` without changing the θ layout (the empirical-Bayes outer loop).
+
+        Args:
+            prior: The new ``phoskintime.networkmodel.fit.priors.Prior`` (same hyperparameter count).
+        """
+        if int(getattr(prior, "n_hyper", 0) or 0) != self.n_hyper:
+            raise ValueError("set_prior: the new prior changes the θ layout")
+        self.prior = prior
+        self._objectives.pop(("numpy", False), None)
+
+    def numpy_unsupported(self) -> list[str]:
+        """Settings the objective (``phoskintime.networkmodel.fit.objective_np``) does not define; empty when it covers the problem.
+        Only pooling fixed_tau outside mode 'penalty' (never defined) is left."""
+        why = []
+        if self.n_hyper and self.prior is not None and self.prior.mode != "penalty":
+            why.append("fitted prior hyperparameters (pooling fixed_tau) outside mode 'penalty'")
+        return why
+
+    @property
+    def conditions(self) -> tuple:
+        """The experimental conditions of the input set (issue #82); one implicit condition for an input set that
+        declares none."""
+        from phoskintime.networkmodel.data.conditions import conditions_of
+
+        return tuple(getattr(self.net, "conditions", None) or conditions_of(None))
+
+    def numpy_objective(self, *, prior_off: bool = False):
+        """The objective on the SBML model, built once each.
+
+        One condition -- every input set without a conditions table -- gives
+        ``phoskintime.networkmodel.fit.objective_np.Objective``, unchanged. Several conditions give
+        ``phoskintime.networkmodel.data.conditions.MultiConditionObjective``: the same objective per condition, on that
+        condition's own time axis, drive, initial state and declared perturbations, summed, with the prior added
+        once (issue #82; the kinetic parameters are shared, so θ is the same either way).
+
+        Args:
+            prior_off (bool): The data-only objective.
+
+        Returns:
+            The objective (``Objective`` or ``MultiConditionObjective``).
+        """
+        from phoskintime.networkmodel.fit.objective_np import Objective
+
+        key = ("numpy", bool(prior_off))
+        if key not in self._objectives:
+            conditions = self.conditions
+            if len(conditions) > 1:
+                from phoskintime.networkmodel.data.conditions import MultiConditionObjective
+
+                self._objectives[key] = MultiConditionObjective(self, conditions, prior_off=prior_off)
+            else:
+                self._objectives[key] = Objective(self, prior_off=prior_off)
+        return self._objectives[key]
+
+    def value(self, theta, *, prior_off: bool = False) -> float:
+        """The objective at raw ``theta`` on the run's SBML model (``phoskintime.networkmodel.fit.objective_np``).
+
+        Args:
+            theta (array-like): Raw θ.
+            prior_off (bool): The data-only objective.
+
+        Returns:
+            float: The value.
+        """
+        return self.numpy_objective(prior_off=prior_off).value(theta)
+
+    def terms(self, theta) -> dict:
+        """Objective total, data term and prior term at raw ``theta`` (the prior-on objective's breakdown).
+
+        Args:
+            theta (array-like): Raw θ.
+
+        Returns:
+            dict: objective, data_term, prior_term and breakdown (floats).
+        """
+        r = self.numpy_objective().terms(theta)
+        r["breakdown"] = {k: float(v) for k, v in r["breakdown"].items()}
+        return {k: (float(v) if k != "breakdown" else v) for k, v in r.items()}
+
+    # ---- likelihood pieces (LK-2, PEtab) ------------------------------------------------------------------------
+    def likelihood_rows(self) -> dict:
+        """The rows of the log_fc_gaussian likelihood per modality (``backend.likelihood_rows``)."""
+        from phoskintime.networkmodel.model.backend import likelihood_rows
+
+        return likelihood_rows(self.loss_data, self.data_mode, {k: self.lambdas[k] for k in ("protein", "rna",
+                                                                                              "phospho")})
+
+    def finalize(self, prior) -> "Problem":
+        """Fix the prior and with it the θ layout: fitted prior hyperparameters (pooling fixed_tau, exp(mu)) and then
+        the estimated σ_m of the observation model (``phoskintime.networkmodel.fit.noise``: log_fc_gaussian with noise_sigma
+        "estimated"; start δ_m, bounds δ_m e^(∓5 sd), names ``sigma[<modality>]``) are appended to θ in the
+        parameterisation's raw coordinate, with their bounds and names.
+
+        Args:
+            prior: The ``phoskintime.networkmodel.fit.priors.Prior`` (None: no prior).
+
+        Returns:
+            Problem: ``self``.
+        """
+        from phoskintime.networkmodel.model import parameterisation as P
+        from phoskintime.networkmodel.fit.noise import NoiseModel
+
+        if self.finalized:
+            raise ModelSpecError("Problem.finalize ran twice")
+        self.prior = prior
+        self.finalized = True
+        n_hyper = int(getattr(prior, "n_hyper", 0) or 0)
+        if n_hyper:
+            hl, hu = prior.hyper_bounds()
+            self.theta_start = np.concatenate([np.asarray(self.theta_start, float), P.to_raw_np(prior.hyper_init())])
+            self.lower = np.concatenate([np.asarray(self.lower, float), P.to_raw_np(hl)])
+            self.upper = np.concatenate([np.asarray(self.upper, float), P.to_raw_np(hu)])
+            self.fixed_mask = np.concatenate([np.asarray(self.fixed_mask, bool), np.zeros(n_hyper, bool)])
+            self.parameter_names = list(self.parameter_names) + [h["parameter"] for h in prior.hyper_rows]
+        opts = self.settings.get("options") or {}
+        self.noise = NoiseModel.from_options(opts, self.likelihood_rows() if self.observation_model ==
+                                             "log_fc_gaussian" else (), offset=len(self.lower))
+        if self.noise.n:
+            lo, hi = self.noise.bounds_physical()
+            self.theta_start = np.concatenate([np.asarray(self.theta_start, float),
+                                               P.to_raw_np(np.asarray(self.noise.start_physical()))])
+            self.lower = np.concatenate([np.asarray(self.lower, float), P.to_raw_np(np.asarray(lo))])
+            self.upper = np.concatenate([np.asarray(self.upper, float), P.to_raw_np(np.asarray(hi))])
+            self.fixed_mask = np.concatenate([np.asarray(self.fixed_mask, bool), np.zeros(self.noise.n, bool)])
+            self.parameter_names = list(self.parameter_names) + self.noise.names
+        return self
+
+
+def build_problem(net, settings: dict, *, lambdas: dict, optimizer: str, max_iter: int, tol: float = 1e-6,
+                  seed: int = 0, log=None) -> Problem:
+    """Build the problem of a run from its network (``build_run_system``) and settings: loss data and baselines, the
+    design bounds, the zero-influence mask, the start θ and the parameter names. The same code runs for the fit (live
+    settings) and every rebuild (recorded settings). ``Problem.finalize(prior)`` completes it.
+
+    Args:
+        net (SimpleNamespace): ``PosteriorObjective.build_run_system``'s result.
+        settings (dict): The run's settings (``live_settings`` or the recorded effective settings).
+        lambdas (dict): The weights "protein", "rna", "phospho", "prior".
+        optimizer (str): Label of the fit (recorded in model_spec; the fit is sbmlsim's least squares).
+        max_iter (int): Recorded in model_spec (0: sbmlsim's own iteration limit applies).
+        tol (float): Optimizer tolerance.
+        seed (int): Base seed.
+        log (logging.Logger | None): Logger for the data-mode detection.
+
+    Returns:
+        Problem: The problem without prior (call ``finalize``).
+    """
+    from phoskintime.networkmodel.model.backend import detect_data_mode
+    from phoskintime.networkmodel.data.baselines import baseline_index
+    from phoskintime.networkmodel.data.cache import prepare_fast_loss_data
+    from phoskintime.networkmodel.model.params import init_raw_params
+    from phoskintime.networkmodel.utils import apply_zero_influence_mask, calculate_bio_bounds, zero_influence_parameters
+
+    idx, sys_obj = net.idx, net.sys
+    tp = settings["time_points"]
+    t_prot, t_rna, t_pho = (np.asarray(tp[k], dtype=float) for k in ("protein", "rna", "phospho"))
+    solver_times = np.unique(np.concatenate([t_prot, t_rna, t_pho]))
+    loss_data = prepare_fast_loss_data(idx, net.df_prot, net.df_rna, net.df_pho, solver_times)
+    loss_data["prot_base_idx"] = baseline_index(solver_times, "protein", sys_obj.baseline_times)
+    loss_data["rna_base_idx"] = baseline_index(solver_times, "rna", sys_obj.baseline_times)
+    loss_data["pho_base_idx"] = baseline_index(solver_times, "phospho", sys_obj.baseline_times)
+    scaling = str(settings.get("observable_scaling", "fold_change"))
+    if scaling != "fold_change":  # runs made with T1.3 before its removal
+        raise ValueError(f"this run used observable_scaling = {scaling!r}, which was removed in v0.7.0 (owner decision "
+                         "2026-12-02); it cannot be rebuilt by this version.")
+
+    custom_bounds = calculate_bio_bounds(idx, net.df_prot, net.df_rna, net.tf_mat, net.kin_in,
+                                         time_points={"protein": t_prot, "rna": t_rna, "phospho": t_pho})
+    theta0, slices, xl, xu = init_raw_params(net.defaults, custom_bounds=custom_bounds)
+    # N24 (P3 decision 4): parameters without data influence are fixed at their start value.
+    st = getattr(sys_obj, "smoothing_targets", None)  # fitted λ: an edge counts if it has weight at λ = 0 or λ = 1
+    zi = zero_influence_parameters(idx, net.W_global if st is None else (abs(st["W0"]) + abs(st["W1"])),
+                                   net.tf_mat if st is None else (abs(st["TF0"]) + abs(st["TF1"])),
+                                   edge_kinases=set(net.df_kin["kinase"]))
+    if net.tf_info["driven"]:
+        zi["data_driven"] = sorted(net.tf_info["driven"])
+    design_lower, design_upper = np.array(xl, dtype=float, copy=True), np.array(xu, dtype=float, copy=True)
+    xl, xu, mask, zi_names = apply_zero_influence_mask(zi, idx, slices, theta0, xl, xu)
+    zi["names"] = list(zi_names)
+    if "alpha" in slices or "beta" in slices:
+        raise ValueError("alpha/beta are fixed network weights and must not be optimized")
+    mode = detect_data_mode(loss_data=loss_data, logger_obj=log)
+    opts = settings.get("options") or {}
+    return Problem(net=net, settings=settings, loss_data=loss_data, solver_times=solver_times, data_mode=mode,
+                   slices=slices, custom_bounds=custom_bounds, design_lower=design_lower, design_upper=design_upper,
+                   lower=np.asarray(xl, dtype=float), upper=np.asarray(xu, dtype=float),
+                   fixed_mask=np.asarray(mask, dtype=bool), theta_start=np.asarray(theta0, dtype=float),
+                   parameter_names=parameter_names(slices, idx), zero_influence=zi,
+                   lambdas={k: float(lambdas[k]) for k in ("protein", "rna", "phospho", "prior")},
+                   optimizer=str(optimizer), max_iter=int(max_iter), tol=float(tol), seed=int(seed),
+                   parameterisation=str(settings.get("parameterisation", "softplus")),
+                   observation_model=str(opts.get("observation_model", getattr(sys_obj, "observation_model",
+                                                                                 "linear_fc_mse"))))
+
+
+# ----------------------------------------------------------------------------------------------------------------------
+# the fit's prior (PRIOR-A/B), resolved once and written to priors_resolved.csv
+# ----------------------------------------------------------------------------------------------------------------------
+def fit_prior(problem: Problem, args, *, output_dir, log) -> Any:
+    """Resolve the fit's prior from the priors file (PRIOR-A) against the design bounds, write priors_resolved.csv and
+    the metadata "priors" record, and finalise the problem with it.
+
+    The pseudo-observation strength (PRIOR-B, ``strength = "pseudo_observation"``) uses the noise-variance rule of the
+    priors file (design_delta or a table).
+
+    Args:
+        problem (Problem): The problem from ``build_problem`` (not finalised).
+        args (argparse.Namespace): The runner's arguments (prior_file, resolved_config_path, ck_prior_centre).
+        output_dir (str | Path): The run folder.
+        log (logging.Logger): Logger.
+
+    Returns:
+        Prior: The resolved prior (also ``problem.prior``).
+    """
+    from phoskintime.networkmodel.model import parameterisation as P
+    from phoskintime.networkmodel.fit.priors import load_spec, pseudo_observation_weight, resolve
+    from phoskintime.networkmodel.fit.priors import resolve_noise_var, resolve_prior_path, with_ck_centre
+
+    loss_data, mode, lambdas = problem.loss_data, problem.data_mode, problem.lambdas
+    prior_path = resolve_prior_path(getattr(args, "prior_file", ""), getattr(args, "resolved_config_path", None))
+    sp_np = lambda x: P.to_physical_np(x, "logaddexp")  # noqa: E731  raw -> physical (T1.1-aware)
+    spec = with_ck_centre(load_spec(prior_path), str(getattr(args, "ck_prior_centre", "kinopt_beta")))
+    # PRIOR-B: one pseudo-observation weighs what one data point weighs (kappa_1 = mean_m noise_var_m / N_m).
+    n_obs = {"protein": int(np.sum(loss_data.get("w_prot", []))) if mode.fit_protein else 0,
+             "mrna": int(np.sum(loss_data.get("w_rna", []))) if mode.fit_mrna else 0,
+             "phospho": int(np.sum(loss_data.get("w_pho", []))) if mode.fit_phospho else 0}
+    lam = {"protein": float(lambdas["protein"]), "mrna": float(lambdas["rna"]), "phospho": float(lambdas["phospho"])}
+    pow_, calib = None, {}
+    if (spec.get("global") or {}).get("strength") == "pseudo_observation":
+        # DECISIONS_S2 item 2: noise_var rule (design_delta default | table); kappa_1 includes lambda_m.
+        nv = resolve_noise_var(spec)
+        nv_values = nv["values"]
+        pow_ = pseudo_observation_weight(nv_values, n_obs, lam)
+        calib = {"noise_var_rule": nv["rule"], "noise_var": nv_values, "delta": nv["delta"],
+                 "n_obs": n_obs, "lambdas": lam, "kappa_1": pow_}
+    prior = resolve(spec, problem.parameter_names, sp_np(problem.design_lower), sp_np(problem.design_upper),
+                    fixed=problem.fixed_mask, kinopt_beta=problem.net.kin_beta_map,
+                    regularization_lambda=float(lambdas["prior"]), pseudo_observation_weight=pow_,
+                    spec_path=prior_path, calibration=calib)
+    problem.finalize(prior)
+    problem.prior_file = prior_path
+    problem.prior_record = {"n_obs": n_obs, "pseudo_observation_weight": pow_,
+                            "ck_prior_centre": str(getattr(args, "ck_prior_centre", "kinopt_beta"))}
+    write_resolved_prior(problem, output_dir)
+    log.info("[Prior] %s: mode %s, strength %g, aggregation %s, %d parameters + %d hyperparameters "
+             "(priors_resolved.csv); design-middle c_k centres: %s", prior_path, prior.mode, prior.strength,
+             prior.aggregation, prior.n, prior.n_hyper, ", ".join(prior.fallback_entities()) or "none")
+    return prior
+
+
+def write_resolved_prior(problem: Problem, output_dir, *, with_centre: bool = True) -> str:
+    """Write ``priors_resolved.csv`` and the metadata "priors" record of the problem's current prior.
+
+    Args:
+        problem (Problem): The finalised problem.
+        output_dir (str | Path): The run folder.
+        with_centre (bool): Record ``ck_prior_centre`` (the first write).
+
+    Returns:
+        str: The sha256 of priors_resolved.csv.
+    """
+    from phoskintime.common.results import update_metadata
+
+    sha = problem.prior.to_csv(os.path.join(output_dir, "priors_resolved.csv"))
+    rec = dict(getattr(problem, "prior_record", {}) or {})
+    if not with_centre:
+        rec.pop("ck_prior_centre", None)
+    update_metadata(output_dir, {"priors": {**problem.prior.metadata(sha), **rec}})
+    return sha
+
+
+# ----------------------------------------------------------------------------------------------------------------------
+# the model specification
+# ----------------------------------------------------------------------------------------------------------------------
+def write_model_spec(problem: Problem, run_dir, *, inputs: dict, switches: dict, settings: dict,
+                     preprocessed_kinase_net=None, prior_file=None, cores: int = 1,
+                     objective_at_start: float | None = None) -> Path:
+    """Write ``<run>/model_spec/`` before the fit (see the module docstring). Written once.
+
+    Args:
+        problem (Problem): The finalised problem of the fit.
+        run_dir (str | Path): The run folder.
+        inputs (dict): Input key -> path (``INPUT_KEYS``; empty values are left out).
+        switches (dict): normalize_fc_steady, use_initial_condition_from_data.
+        settings (dict): The run's recorded effective settings (metadata.json; what a rebuild uses).
+        preprocessed_kinase_net (str | Path | None): The pruned kinase network the fit used.
+        prior_file (str | Path | None): The priors file.
+        cores (int): The run's cores (informational).
+        objective_at_start (float | None): The objective at θ_start; a rebuild before the fit (multistart workers)
+            checks it.
+
+    Returns:
+        Path: The model_spec folder.
+
+    Raises:
+        ModelSpecError: If the folder holds another run's specification.
+    """
+    run_dir = Path(run_dir)
+    d = spec_dir(run_dir)
+    d.mkdir(parents=True, exist_ok=True)
+    rec_inputs = {k: _file_record(v, run_dir) for k, v in inputs.items() if k in INPUT_KEYS and v}
+    pr = Path(run_dir) / "priors_resolved.csv"
+    eff = {k: v for k, v in settings.items() if k != "output_dir"}  # the run folder is wherever spec.json is
+    spec = {
+        "format": SPEC_FORMAT,
+        "inputs": rec_inputs,
+        "preprocessed_kinase_net": _file_record(preprocessed_kinase_net, run_dir) if preprocessed_kinase_net else None,
+        "switches": {k: bool(v) for k, v in switches.items()},
+        "settings": eff,
+        "parameterisation": problem.parameterisation,
+        "model_code": eff.get("model_code"),
+        "observation_model": problem.observation_model,
+        "noise": noise_record(problem),
+        "optimizer": problem.optimizer,
+        "optimizer_criteria": eff.get("optimizer_criteria"),
+        "lambdas": dict(problem.lambdas),
+        "tol": problem.tol,
+        "max_iter": problem.max_iter,
+        "seed": problem.seed,
+        "cores": int(cores),
+        "prior": {"file": _file_record(prior_file, run_dir) if prior_file else None,
+                  "resolved": _file_record(pr, run_dir) if pr.is_file() else None,
+                  "n_hyper": problem.n_hyper},
+        "parameter_names": list(problem.parameter_names),
+        "n_model": problem.n_model,
+        "data_mode": str(getattr(problem.data_mode, "data_mode", "")),
+        "arrays": dict(ARRAY_FILES),
+        "objective_at_theta_start": None if objective_at_start is None else float(objective_at_start),
+        "rebuild_tolerance": "relative 1e-8 of max(1, |f|) (phoskintime.networkmodel.utils.REBUILD_TOLERANCE_REL)",
+    }
+    write_once(d / ARRAY_FILES["lower"], _npy_bytes(np.asarray(problem.lower, dtype=np.float64)))
+    write_once(d / ARRAY_FILES["upper"], _npy_bytes(np.asarray(problem.upper, dtype=np.float64)))
+    write_once(d / ARRAY_FILES["fixed_mask"], _npy_bytes(np.asarray(problem.fixed_mask, dtype=bool)))
+    write_once(d / ARRAY_FILES["theta_start"], _npy_bytes(np.asarray(problem.theta_start, dtype=np.float64)))
+    write_once(d / SPEC_FILE, _json_bytes(spec))
+    return d
+
+
+def noise_record(problem: Problem) -> dict:
+    """The noise treatment of the problem's observation model (``phoskintime.networkmodel.fit.noise``), as recorded in spec.json.
+
+    Args:
+        problem (Problem): The finalised problem.
+
+    Returns:
+        dict: observation_model, treatment and, for estimated σ_m, their names, θ indices, prior and bounds.
+    """
+    return problem.noise.record()
+
+
+def write_fit(problem: Problem, run_dir, theta_hat, *, solutions=None) -> dict:
+    """Write θ̂, ``fit.json`` (objective, data term and prior term at θ̂) and the kept multistart solutions, once.
+
+    Args:
+        problem (Problem): The fitted problem (its prior-on objective evaluates the terms).
+        run_dir (str | Path): The run folder.
+        theta_hat (array-like): The fitted raw θ.
+        solutions (array-like | None): The best kept multistart solutions (profile reference starts).
+
+    Returns:
+        dict: The content of fit.json.
+    """
+    d = spec_dir(run_dir)
+    theta_hat = np.asarray(theta_hat, dtype=np.float64)
+    rec = problem.terms(theta_hat)
+    rec["note"] = ("objective = data_term + prior_term at theta_hat (prior-on objective); a rebuild must reproduce "
+                   "objective (prior on) or data_term (prior off) within 1e-8 relative of max(1, |f|)")
+    write_once(d / THETA_HAT_FILE, _npy_bytes(theta_hat))
+    if solutions is not None and len(solutions):
+        write_once(d / SOLUTIONS_FILE, _npy_bytes(np.asarray(solutions, dtype=np.float64)))
+    write_once(d / FIT_FILE, _json_bytes(rec))
+    problem.theta_hat = theta_hat
+    problem.fit = json.loads(_json_bytes(rec))
+    return problem.fit
+
+
+# ----------------------------------------------------------------------------------------------------------------------
+# rebuild
+# ----------------------------------------------------------------------------------------------------------------------
+def check_rebuild(value: float, recorded: float, *, what: str) -> None:
+    """P2: the rebuilt objective must equal the fit's within ``utils.REBUILD_TOLERANCE_REL`` (1e-8) of max(1, |f|).
+
+    Args:
+        value (float): The rebuilt value.
+        recorded (float): The fit's recorded value.
+        what (str): What was compared (for the message).
+
+    Raises:
+        ModelSpecError: On a mismatch or a non-finite value.
+    """
+    from phoskintime.networkmodel.utils import REBUILD_TOLERANCE_REL, REBUILD_TOLERANCE_TEXT
+
+    value, recorded = float(value), float(recorded)
+    if not (np.isfinite(value) and np.isfinite(recorded)
+            and abs(value - recorded) <= REBUILD_TOLERANCE_REL * max(1.0, abs(recorded))):
+        raise ModelSpecError(f"Rebuild check failed: {what} is {value!r} after the rebuild but {recorded!r} in the "
+                             f"fit (tolerance {REBUILD_TOLERANCE_TEXT}); the rebuilt problem is not the fitted one.")
+
+
+def load_problem(run_dir, *, prior_off: bool = False, check: bool = True, cores: int = 1, log=None) -> Problem:
+    """Rebuild the problem of a run from ``<run>/model_spec/`` (see the module docstring).
+
+    Steps: read spec.json, verify the sha256 of every recorded file, rebuild the network with the recorded settings
+    (``build_run_system``), ``build_problem``, ``finalize`` with the run's priors_resolved.csv, compare the parameter
+    names and the raw bounds with the recorded ones (exactly), then (``check``) evaluate the objective at θ̂ and compare
+    it with fit.json: the prior-on total, or the data term with ``prior_off`` (P2). Before the fit (no fit.json) a
+    recorded ``objective_at_theta_start`` is checked at θ_start instead (prior on).
+
+    Args:
+        run_dir (str | Path): The run folder.
+        prior_off (bool): The check uses the data-only objective (profiles).
+        check (bool): Run the P2 check.
+        cores (int): Cores for the network build.
+        log (logging.Logger | None): Logger.
+
+    Returns:
+        Problem: The finalised problem with theta_hat and fit set when the fit has finished.
+
+    Raises:
+        ModelSpecError: Old run (posterior_payload only), changed inputs, another layout, or a failed rebuild check.
+        FileNotFoundError: No model specification.
+    """
+    from phoskintime.networkmodel.fit.posterior_objective import build_run_system
+    from phoskintime.networkmodel.fit.priors import Prior
+
+    run_dir = Path(run_dir).resolve()
+    spec = read_spec(run_dir)
+    inputs = verify_files(spec, run_dir)
+    settings = dict(spec["settings"])
+    args = SimpleNamespace(**{k: str(inputs[k]) if k in inputs else "" for k in INPUT_KEYS},
+                           output_dir=str(run_dir), cores=int(cores),
+                           normalize_fc_steady=bool(spec["switches"].get("normalize_fc_steady", False)),
+                           use_initial_condition_from_data=bool(spec["switches"].get("use_initial_condition_from_data",
+                                                                                     False)))
+    cfg = {}
+    if spec.get("preprocessed_kinase_net"):
+        cfg["preprocessed_kinase_net"] = str(resolve_in_run(spec["preprocessed_kinase_net"]["path"], run_dir))
+    net = build_run_system(args, cfg, settings, log=log)
+    problem = build_problem(net, settings, lambdas=spec["lambdas"], optimizer=spec["optimizer"],
+                            max_iter=spec["max_iter"], tol=spec["tol"], seed=spec["seed"], log=log)
+    resolved = (spec.get("prior") or {}).get("resolved")
+    prior = Prior.from_csv(resolve_in_run(resolved["path"], run_dir)) if resolved else None
+    problem.finalize(prior)
+    arrays = read_arrays(run_dir)
+    if list(problem.parameter_names) != list(spec["parameter_names"]):
+        raise ModelSpecError("Rebuilt parameter names differ from the model specification's.")
+    if prior is not None:
+        names = [r["parameter"] for r in prior.rows] + [h["parameter"] for h in prior.hyper_rows]
+        if names != list(problem.parameter_names)[:len(problem.parameter_names) - problem.noise.n]:
+            raise ModelSpecError("priors_resolved.csv parameters do not match the rebuilt parameter layout.")
+    for key in ("lower", "upper"):
+        if not np.array_equal(np.asarray(getattr(problem, key)), arrays[key]):
+            raise ModelSpecError(f"Rebuilt raw {key} bounds differ from the model specification's ({key}.npy).")
+    problem.fixed_mask = np.asarray(arrays["fixed_mask"], dtype=bool)
+    problem.theta_start = np.asarray(arrays["theta_start"], dtype=np.float64)
+    problem.theta_hat = arrays.get("theta_hat")
+    problem.fit = read_fit(run_dir)
+    problem.run_dir = run_dir
+    problem.spec = spec
+    problem.multistart_solutions = arrays.get("multistart_solutions")
+    if check:
+        if problem.fit is not None and problem.theta_hat is not None:
+            key = "data_term" if prior_off else "objective"
+            check_rebuild(problem.value(problem.theta_hat, prior_off=prior_off), problem.fit[key],
+                          what=f"the {'data-only objective' if prior_off else 'objective'} at theta_hat")
+        elif spec.get("objective_at_theta_start") is not None:
+            check_rebuild(problem.value(problem.theta_start), spec["objective_at_theta_start"],
+                          what="the objective at theta_start")
+    return problem

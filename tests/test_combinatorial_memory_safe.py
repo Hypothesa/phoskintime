@@ -2,8 +2,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from phoskintime.networkmodel.models import iter_random_transitions_for_sites, build_random_transitions
-from phoskintime.networkmodel.simulate import combinatorial_site_signals_streaming
+from phoskintime.networkmodel.model.models import iter_random_transitions_for_sites, build_random_transitions
+from phoskintime.networkmodel.sim.trajectory import combinatorial_site_signals_streaming
 
 
 def _dense_transitions(n_sites):
@@ -65,7 +65,7 @@ def test_tiny_combinatorial_smoke_signals():
 
 
 def test_memory_guard_message(monkeypatch):
-    import phoskintime.networkmodel.network as network
+    import phoskintime.networkmodel.model.network as network
 
     monkeypatch.setattr(network, "MODEL", 2)
     monkeypatch.setattr(network, "COMBINATORIAL_MAX_STATES_PER_PROTEIN", 4)

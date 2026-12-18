@@ -1,5 +1,5 @@
 """TIME_RESOLVED_EXPORT §5 b-f (+ flux completeness and the check against the fit's solve) for
-phoskintime.networkmodel.time_resolved.
+phoskintime.networkmodel.sim.time_resolved.
 
 Small synthetic systems (the S1 parity fixtures: 5 proteins, 3 kinases, knots 0..16) for models 0/1/2/4; gated
 (PHOSKINTIME_E2E=1): the export of finished synthetic runs (data_drive, every family through its own process).
@@ -19,7 +19,7 @@ MODELS = [0, 1, 2, 4]
 
 
 def _csv(*a, **k):
-    return pd.read_csv(*a, float_precision="round_trip", **k)
+    return pd.read_csv(*a, **k)  # pandas >= 3.1 parses floats round-trip exactly by default
 
 IDS = ["distributive", "sequential", "combinatorial", "saturation"]
 OBS = {"protein": [0.0, 1.0, 4.0, 16.0], "phospho": [0.0, 0.5, 2.0, 8.0, 16.0], "rna": [1.0, 3.0, 12.0]}
@@ -30,7 +30,7 @@ SOLVER = {"rtol": 1e-8, "atol": 1e-8, "max_steps": 200000}
 
 def _sbml(model):
     """The toy model's SBML model (rebuilt after a change of the System)."""
-    from phoskintime.networkmodel.simulate_sbml import SbmlModel
+    from phoskintime.networkmodel.sim.simulate_sbml import SbmlModel
 
     return SbmlModel(model.sys, model.model_id, drive_extrapolation=model.drive_extrapolation,
                      drive_baseline_tau=model.drive_tau)
@@ -41,8 +41,8 @@ def _solve(model, t):
 
 
 def _model(model_id, seed=11, extrapolation="hold", tau=60.0):
-    from phoskintime.networkmodel.kinase_drive import KinaseDrive
-    from phoskintime.networkmodel.time_resolved import PARAM_ORDER, RunModel, state_names_of
+    from phoskintime.networkmodel.model.kinase_drive import KinaseDrive
+    from phoskintime.networkmodel.sim.time_resolved import PARAM_ORDER, RunModel, state_names_of
 
     rng = np.random.default_rng(seed + model_id)
     sys = _make_sys(2 if model_id == 2 else 0, rng)
@@ -66,13 +66,13 @@ def _model(model_id, seed=11, extrapolation="hold", tau=60.0):
 
 
 def _export(model, tmp_path, **kw):
-    from phoskintime.networkmodel.time_resolved import export_model
+    from phoskintime.networkmodel.sim.time_resolved import export_model
 
     return export_model(model, tmp_path / "time_resolved", **kw)
 
 
 def test_time_sets_labels_and_union():
-    from phoskintime.networkmodel.time_resolved import time_sets
+    from phoskintime.networkmodel.sim.time_resolved import time_sets
 
     k, lab, c, t_end = time_sets(KIN_GRID, OBS)
     assert t_end == KIN_GRID[-1]
@@ -89,7 +89,7 @@ def test_S_at_knots_equals_S_rates_picked(model_id, tmp_path, monkeypatch):
     """§5b: S at the knot times equals export_S_rates (S_rates_picked.csv); model 2 via build_S_cache_into."""
     import scipy.sparse as sp
 
-    import phoskintime.networkmodel.export as nm_export
+    import phoskintime.networkmodel.run.export as nm_export
 
     model = _model(model_id)
     out = _export(model, tmp_path)
@@ -141,7 +141,7 @@ def test_states_at_observation_times_match_the_fit_solve(model_id, tmp_path):
     """States at the observation times agree with the fit's own solve (on the fit grid) to solver accuracy:
     max |dy| <= FIT_AGREEMENT_REL = 5e-8 of the largest state (owner decision 2026-12-02; formerly Q0, 2e-7
     absolute, which the combinatorial toy missed at 2.06e-7)."""
-    from phoskintime.networkmodel.time_resolved import FIT_AGREEMENT_REL
+    from phoskintime.networkmodel.sim.time_resolved import FIT_AGREEMENT_REL
 
     model = _model(model_id)
     out = _export(model, tmp_path)
@@ -173,7 +173,7 @@ def test_baseline_extrapolation_decays_to_one(tmp_path):
 @pytest.mark.parametrize("model_id", MODELS, ids=IDS)
 def test_fluxes_are_complete(model_id, tmp_path):
     """§2d: the per-reaction fluxes (the SBML model's reaction rates) add up to dy/dt (inflows - outflows)."""
-    from phoskintime.networkmodel.time_resolved import dydt_from_fluxes
+    from phoskintime.networkmodel.sim.time_resolved import dydt_from_fluxes
 
     model = _model(model_id)
     out = _export(model, tmp_path, export_fluxes=True)
@@ -192,7 +192,7 @@ def test_fluxes_off_by_default(tmp_path):
 
 def test_the_check_against_the_fits_solve(tmp_path):
     """The export compares its states with the fit's own solve at the fit's times; a mismatch stops it."""
-    from phoskintime.networkmodel.time_resolved import FIT_AGREEMENT_REL
+    from phoskintime.networkmodel.sim.time_resolved import FIT_AGREEMENT_REL
 
     model = _model(0)
     t_fit = np.unique(np.concatenate([np.asarray(v) for v in OBS.values()]))
@@ -207,7 +207,7 @@ def test_the_check_against_the_fits_solve(tmp_path):
 
 EXPORT_SCRIPT = r"""
 import json, sys
-from phoskintime.networkmodel.time_resolved import export_time_resolved
+from phoskintime.networkmodel.sim.time_resolved import export_time_resolved
 out = export_time_resolved(sys.argv[1], export_fluxes=True)
 print("TR=" + json.dumps({"out": str(out), **json.loads((out / "metadata.json").read_text())["fit_check"]}))
 """
@@ -221,7 +221,7 @@ def test_export_of_a_finished_run(tmp_path, model):
     import subprocess
     import sys
 
-    from phoskintime.networkmodel.time_resolved import dydt_from_fluxes
+    from phoskintime.networkmodel.sim.time_resolved import dydt_from_fluxes
     from tests.synthetic_network import ROOT, run_networkmodel
 
     out, conf, rc = run_networkmodel(tmp_path / "run", model=model)
@@ -248,11 +248,11 @@ def test_export_of_a_finished_run(tmp_path, model):
 
 
 def test_cli_parser_and_runner_flags():
-    from phoskintime.networkmodel.time_resolved import build_parser
+    from phoskintime.networkmodel.sim.time_resolved import build_parser
 
     a = build_parser().parse_args(["--run-dir", "x"])
     assert a.t_end is None and a.export_fluxes is False and a.out_dir is None
-    import phoskintime.networkmodel.runner as runner
+    import phoskintime.networkmodel.run.runner as runner
 
     src = Path(runner.__file__).read_text()
     assert '"--export-time-resolved"' in src and '"--export-fluxes"' in src

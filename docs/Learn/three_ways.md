@@ -52,7 +52,7 @@ For your own files, also check the time points in the project's `config.toml`. M
 Save as `my_workflow.py` in the `phoskintime` folder:
 
 ```python
-from phoskintime.networkmodel import api
+from phoskintime.networkmodel.run import api
 
 
 def main():

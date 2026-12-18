@@ -1,7 +1,7 @@
 # Configuration reference
 
 One file, `config.toml` (the repository's is `configs/config.toml`), configures a network-model run. `phoskintime run --conf <file>` reads it, and so do
-`phoskintime validate`, `phoskintime example`, the library (`phoskintime.networkmodel.api`) and every rebuild of a finished run.
+`phoskintime validate`, `phoskintime example`, the library (`phoskintime.networkmodel.run.api`) and every rebuild of a finished run.
 The comments in the repository's `configs/config.toml` explain each key; this page lists them by section.
 
 ## How the file is read
@@ -9,9 +9,9 @@ The comments in the repository's `configs/config.toml` explain each key; this pa
 - **`phoskintime/config_loader.py`** parses and checks the `[networkmodel]` table (`load_config_toml`). It refuses keys that were
   removed in v0.7.0 (see [Removed keys](#removed-keys)) and warns about a known key placed in a sub-table, where it is
   never read.
-- **`phoskintime/networkmodel/config.py`** exposes the parsed values as module constants. The runner points it at the run's file
+- **`phoskintime/networkmodel/run/config.py`** exposes the parsed values as module constants. The runner points it at the run's file
   through the environment variable `PHOSKINTIME_NETWORKMODEL_CONFIG`.
-- **`phoskintime/networkmodel/options.py`** declares every run option added in v0.7.0 once: key, type, allowed values, default and
+- **`phoskintime/networkmodel/run/options.py`** declares every run option added in v0.7.0 once: key, type, allowed values, default and
   help. The command-line flag of an option is `--<key-with-dashes>`. The values used are recorded in `metadata.json`
   `effective_settings`, and a rebuild of the run reads them back from there.
 - **`[analysis.*]`** sections are read by the analyses on a finished run (`phoskintime analyze ...`).
@@ -41,9 +41,21 @@ A network-model run writes into its own `output_dir` (below), its logs included;
 | `kinopt`, `tfopt` | KinOpt and TFOpt result workbooks (the fixed network weights α and β) |
 | `mechanism` | mechanism file of the model's reactions; empty: `models/<default_model>.toml` ([Mechanism files](mechanisms.md)) |
 
-Relative input paths are read from the working directory (run from the project root); `mechanism` and `prior_file`
-also resolve against the config file's folder. The run records every input with its sha256 in
-`model_spec/spec.json`; a rebuild of the run refuses changed inputs.
+The run records every input with its sha256 in `model_spec/spec.json`; a rebuild of the run refuses changed inputs.
+
+#### How relative paths are resolved
+
+The rules differ by key, and v0.7.1 does not change them (a single rule is planned):
+
+| keys | a relative path is taken from |
+|---|---|
+| `kinase_net`, `tf_net`, `ms`, `rna`, `kinopt`, `tfopt`, `conditions`, `output_dir`, `[paths] data_dir` | the runner's working directory. `phoskintime run` and `phoskintime.networkmodel.run.api.run` start the runner in the **code root** (the folder holding the `phoskintime` package: the checkout, or for an installed package its `site-packages`), not in the folder you call them from |
+| `mechanism`, `prior_file` | the config file's folder first, then the code root (`models/`, `configs/`) |
+
+So the shipped `configs/config.toml` writes `ms = "data/input1.csv"` (from the checkout) but
+`prior_file = "priors_lognormal.toml"` (beside the config). For a project of your own, and for any installed
+PhosKinTime, write the input paths and `output_dir` as **absolute paths**; `phoskintime example` writes them so.
+`phoskintime validate` reports a path it cannot find.
 
 ### Network weights and regulators
 
@@ -57,6 +69,9 @@ also resolve against the config file's folder. The run records every input with 
 | `tf_sign_source` | `beta` | `beta` \| `network` (CollecTRI) \| `none` |
 | `tf_sign_policy_missing` | `activating` | `activating` \| `drop` \| `error` |
 | `collectri` | `processing/raw/CollecTRI.csv` | CollecTRI file for `tf_sign_source = "network"` |
+| `conditions` | `""` | conditions table of a multi-condition input set (`condition`, `stimulus`, `perturbation`, `dose`, `description`); empty means the observations form one implicit condition ([DATA_SCHEMA.md](https://github.com/bibymaths/phoskintime/blob/develop/DATA_SCHEMA.md) v1.1, [#82](https://github.com/bibymaths/phoskintime/issues/82)) |
+| `input_strictness` | `legacy` | `legacy` \| `strict` \| `lenient`: what the input rules of [DATA_SCHEMA.md](https://github.com/bibymaths/phoskintime/blob/develop/DATA_SCHEMA.md) do when they fire (count only, stop the run, or drop and count the offending rows) |
+| `dataset_manifest` | `""` | a dataset manifest to read the input set from instead of the six input keys; the run records its hash |
 | `ck_prior_centre` | `kinopt_beta` | `kinopt_beta` \| `design` |
 | `tf_orphan_policy` | `data_drive` | `data_drive`, the only policy since v0.7.0 (KNOWN_ISSUES N31) |
 | `data_drive_fallback` | `state` | `state` \| `drop`: a TF without the chosen data becomes its own state or loses its edges |
@@ -93,7 +108,7 @@ successful ones is kept. Profiles, the posterior and empirical Bayes run in sbml
 | `observable_reference` | `baseline_time` | `baseline_time` \| `control` |
 | `lambda_protein`, `lambda_rna`, `lambda_phospho` | `1.0` | weight of each modality; `0` leaves it out (under `log_fc_gaussian` they only select modalities) |
 | `lambda_prior` | `0.1` | strength of the prior when the priors file says `strength = "regularization_lambda"` |
-| `prior_file` | `priors_lognormal.toml` | priors file (schema in `phoskintime/networkmodel/priors.py`); `log_fc_gaussian` needs one in mode `likelihood` (`priors_likelihood.toml`) or `none` |
+| `prior_file` | `priors_lognormal.toml` | priors file (schema in `phoskintime/networkmodel/fit/priors.py`); `log_fc_gaussian` needs one in mode `likelihood` (`priors_likelihood.toml`) or `none` |
 
 ### Data handling
 
@@ -103,11 +118,41 @@ successful ones is kept. Profiles, the posterior and empirical Bayes run in sbml
 | `normalize_fc_steady` | `false` | re-normalise protein and phospho series to t = 0 after loading |
 | `initial_condition_policy` | `data` | the initial state: `data` (from the baseline observations) \| `steady_state_all` (the pre-stimulus steady state of the parameters) \| `model_defaults` (the fixed default state: mRNA and the unmodified protein 1.0, every other state 0.01) |
 | `drive_extrapolation` | `hold` | kinase drive after the last measured time: `hold` \| `baseline` (decay to 1 with `drive_baseline_tau` minutes) |
+| `max_pho_frac` | `0.3` | v0.7.1. `initial_condition_policy = "data"`: the largest phosphorylated fraction of a protein's initial amount; the site masses at the baseline are scaled to at most this share of the total protein. In (0, 1]. Also the starting guess of the steady-state search under `steady_state_all` |
+| `prescribed` | `""` | v0.7.1. Series that are model inputs, not observations, comma-separated: `protein:<gene>`, `rna:<gene>`, `phospho:<gene>:<site>`. They are marked `prescribed` in the bundle and left out of its metrics and of the goodness-of-fit plot. The fit itself is not changed. The series of a data-driven regulator are marked so without being listed |
+
+**`steady_state_all` and an inhibitor chase.** Under `steady_state_all` every solve starts at the rest point of the
+current parameters with the kinase drives held at their **first** knot value (the drive holds that value before its
+first knot). The data's baseline is not imposed. For a series that starts high -- a cell stimulated before t = 0,
+then chased with an inhibitor -- this is the right start **if** the cell was at rest under the t = 0 drive when the
+chase began: the steady state is then computed under that high drive. It is not right when the pre-treatment had not
+settled (a stimulus a few minutes before t = 0), because the start would be an equilibrium the cell never reached;
+use `data` there, and raise `max_pho_frac` if the measured baseline is mostly phosphorylated (the default caps it at
+30 %). `observable_reference = "control"` requires `steady_state_all`.
 
 `parameterisation` (`softplus` \| `log`) and `steady_state_tol` are also read from `[networkmodel]`; `config.toml`
 leaves them at their defaults (`softplus`, `1e-8`). The loss is the weighted mean squared error per modality and the
 time-point weighting is uniform (KNOWN_ISSUES N3, N4); a fold-change series whose baseline is below 1e-12 in
 magnitude is skipped and counted. These are not configurable.
+
+### Bundle and result files (v0.7.1)
+
+| key | default | meaning |
+|---|---|---|
+| `portable_paths` | `false` | write the run bundle with the absolute paths in its provenance replaced: the project folder by `.`, the code root by `phoskintime==<version>`, the home folder by `~`. The manifest then records `portable_paths: true`. `phoskintime bundle create` and `make_bundle(portable=...)` can override it |
+| `dense_trajectory_points` | `0` | write `model_trajectories_dense.csv`: the fitted model at this many evenly spaced times from the first to the last observation time, plus the observation times; the bundle's `trajectories_dense` table. `0`: not written |
+
+### `[provenance]` (top level)
+
+An optional table of your own, outside `[networkmodel]`: any keys and values (a study name, a sample sheet, a
+protocol id). The run copies it into `metadata.json` and the run bundle's manifest as `provenance`, unchanged; no key
+of it is read by PhosKinTime.
+
+```toml
+[provenance]
+study = "EGF chase"
+operator = "lab A"
+```
 
 ### Profiles
 
@@ -119,7 +164,7 @@ magnitude is skipped and counted. These are not configurable.
 | `profile_walk` | `restarts` | `restarts`: every profile step is re-optimised from the previous point and from jittered copies of it (V44) \| `legacy`: sbmlsim's walk, previous point only (intervals can be too narrow) |
 | `profile_restarts` | `8` | jittered restarts per step (sd 0.5, 2, 6 in ln θ) |
 
-The profiles (`phoskintime.networkmodel.profiles_sbmlsim`) choose their own steps; the refits run in parallel over parameters and
+The profiles (`phoskintime.networkmodel.uncertainty.profiles_sbmlsim`) choose their own steps; the refits run in parallel over parameters and
 restarts, and the results do not depend on the number of workers.
 
 ### Sensitivity analysis
@@ -131,6 +176,7 @@ restarts, and the results do not depend on the number of workers.
 | `sensitivity_trajectories` | `100` | Morris trajectories |
 | `sensitivity_levels` | `40` | Morris grid levels |
 | `sensitivity_metric` | `l2_norm` | `total_signal` \| `mean` \| `variance` \| `l2_norm` |
+| `sensitivity_by_observable` | `false` | also run sbmlsim's own Morris design over the kinase scales and write `sensitivity_indices_by_observable.csv` (a row per parameter and observable); a second set of simulations, and `sensitivity_indices.csv` is unchanged |
 
 ### Metadata
 
@@ -238,7 +284,7 @@ them from older config files.
 | keys | why |
 |---|---|
 | `optimizer`, `lbfgsb_*`, `slsqp_*`, `kkt_stationarity_tol`, `max_iter`, `n_gen`, `fit_engine = "jax"` | the JAX backend was removed; the fit runs in sbmlsim or pyPESTO |
-| `multistart_parallel` | sbmlsim runs the repeats on `cores` processes |
+| `multistart_parallel` | sbmlsim runs the repeats on `cores` threads |
 | `hyperparam_scan` | the hyperparameter scan was removed |
 | `posterior_sampling`, `posterior_num_samples`, `posterior_num_warmup`, `bayes_chains`, `bayes_target_accept`, `bayes_max_tree_depth`, `bayes_pooling`, `bayes_tau_scale` | the NUTS posterior was replaced by `[networkmodel.posterior]` |
 | `bayes_sigma_prior_sd` | renamed `sigma_prior_sd` |

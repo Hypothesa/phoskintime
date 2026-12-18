@@ -2,7 +2,7 @@
 
 A run folder is final once the runner has finished (the fit and the in-run steps its configuration asked for:
 profiles, LK-2, the time-resolved export, the bundle). Every later analysis of it (``phoskintime analyze <name>``,
-``phoskintime export sbml|petab``, ``python -m phoskintime.networkmodel.time_resolved``, ``networkmodel.bayes_run.run_posterior``
+``phoskintime export sbml|petab``, ``python -m phoskintime.networkmodel.sim.time_resolved``, ``networkmodel.bayes_run.run_posterior``
 called after the run) writes only under ``<run>/analysis/<name>/`` or under a folder the user chose outside every run
 folder. Nothing of the run (``profiles/``, ``parameter_status.csv``, ``metadata.json``, ``model_spec/``, the bundle,
 ...) is changed; what such an analysis used to add to ``metadata.json`` goes to its own ``record.json``.

@@ -187,7 +187,7 @@ pixi run phoskintime export sbml --run my-project/results --out sbml_export
 ## Cite
 
 Cite PhosKinTime and the tools your run used: [How to cite](../Documentation/cite.md). The metadata of PhosKinTime is
-in [CITATION.cff](https://github.com/bibymaths/phoskintime/blob/global/CITATION.cff), and every run records its
+in [CITATION.cff](https://github.com/bibymaths/phoskintime/blob/develop/CITATION.cff), and every run records its
 version in `metadata.json`.
 
 Next: [App, command line or Python](three_ways.md).

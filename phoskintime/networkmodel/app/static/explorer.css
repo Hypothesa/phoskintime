@@ -1,0 +1,154 @@
+/* Explorer step only: every rule is scoped to its section; colours come from the app's --pkv-* variables. */
+section[data-panel="explorer"] { min-width: 0; }
+section[data-panel="explorer"] .xp { position: relative; min-width: 0; }
+
+/* the frosted top bar: experiment and variables buttons, status, view controls, save menu */
+section[data-panel="explorer"] .xp-bar {
+  position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+  padding: 8px 12px; margin: 0 0 12px; border: 1px solid var(--pkv-border); border-radius: 10px;
+  background: color-mix(in srgb, var(--pkv-surface) 72%, transparent);
+  -webkit-backdrop-filter: blur(12px) saturate(1.3); backdrop-filter: blur(12px) saturate(1.3);
+  box-shadow: var(--pkv-shadow);
+}
+section[data-panel="explorer"] .xp-tools { display: contents; }
+section[data-panel="explorer"] .xp-bar label { display: inline-flex; gap: 4px; align-items: center; font-size: .9rem; }
+section[data-panel="explorer"] .xp-chip { flex: 1 1 220px; min-width: 0; font-size: .85rem; color: var(--pkv-ink); opacity: .85;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+section[data-panel="explorer"] .xp-chip.error { color: var(--pkv-bad-ink); opacity: 1; }
+section[data-panel="explorer"] .xp-chip.warning { color: var(--pkv-warn-ink); opacity: 1; }
+section[data-panel="explorer"] .xp-scen { max-width: 14em; }
+section[data-panel="explorer"] .xp-menu { position: relative; }
+section[data-panel="explorer"] .xp-menu > summary { list-style: none; cursor: pointer; padding: 4px 10px; border: 1px solid var(--pkv-border-strong);
+  border-radius: 6px; background: var(--pkv-surface); }
+section[data-panel="explorer"] .xp-menu > summary::-webkit-details-marker { display: none; }
+section[data-panel="explorer"] .xp-menu-body { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; min-width: 360px;
+  display: grid; gap: 8px; padding: 10px 12px; box-shadow: var(--pkv-shadow-pop); }
+section[data-panel="explorer"] .xp-menu-body button { margin: 2px 4px 2px 0; }
+
+/* overlay panels over a blurred page */
+section[data-panel="explorer"] .xp-scrim { position: fixed; inset: 0; z-index: 40;
+  background: color-mix(in srgb, var(--pkv-bg) 35%, transparent); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+section[data-panel="explorer"] .xp-drawer { position: fixed; top: 12px; bottom: 12px; left: 50%; transform: translateX(-50%); z-index: 50;
+  width: min(560px, calc(100vw - 24px)); overflow: auto; padding: 14px 18px; border-radius: 12px; box-shadow: var(--pkv-shadow-pop);
+  background: color-mix(in srgb, var(--pkv-surface) 92%, transparent); animation: xp-in .14s ease-out; }
+section[data-panel="explorer"] #xp-drawer { width: min(1100px, calc(100vw - 48px)); padding-bottom: 0; }
+/* the panel's tabs: Experiment | Variables */
+section[data-panel="explorer"] .xp-tabs { display: flex; gap: 4px; }
+section[data-panel="explorer"] .xp-tabs button { font-size: 1.05rem; font-weight: 600; padding: 6px 14px; border-radius: 8px 8px 0 0;
+  border: 1px solid transparent; border-bottom: 2px solid transparent; background: none; color: var(--pkv-ink); opacity: .65; }
+section[data-panel="explorer"] .xp-tabs button[aria-selected="true"] { opacity: 1; border-bottom-color: var(--pkv-accent); }
+section[data-panel="explorer"] .xp-panel { padding-top: 6px; }
+/* Start (green when the experiment is complete) and Stop (red), at the foot of the panel on both tabs */
+section[data-panel="explorer"] .xp-actions { position: sticky; bottom: 0; display: flex; align-items: center; gap: 10px; margin: 12px -18px 0;
+  padding: 10px 18px; border-top: 1px solid var(--pkv-border); background: color-mix(in srgb, var(--pkv-surface) 96%, transparent); }
+section[data-panel="explorer"] .xp-start { min-width: 7em; font-weight: 600; }
+section[data-panel="explorer"] .xp-start.ready { background: #1e8e3e; border-color: #1e8e3e; color: #fff; }
+section[data-panel="explorer"] .xp-start.ready:hover { background: #18773a; }
+section[data-panel="explorer"] .xp-stop { min-width: 5em; color: #c62828; border-color: #c62828; }
+@keyframes xp-in { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+section[data-panel="explorer"] .xp-drawer-head { display: flex; justify-content: space-between; align-items: center; }
+section[data-panel="explorer"] .xp-drawer-head h2 { margin: 0; }
+section[data-panel="explorer"] .xp-close { font-size: 1.3rem; line-height: 1; padding: 2px 10px; }
+section[data-panel="explorer"] .xp-drawer label { display: block; margin: 6px 0; }
+section[data-panel="explorer"] .xp-drawer select, section[data-panel="explorer"] .xp-drawer input[type="search"] { width: 100%; box-sizing: border-box; }
+section[data-panel="explorer"] .xp-row { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 6px 0; }
+section[data-panel="explorer"] .xp-row label { display: inline-flex; gap: 6px; align-items: center; margin: 0; }
+section[data-panel="explorer"] .xp-row input[type="number"] { width: 6.5em; }
+section[data-panel="explorer"] .xp-row select { width: auto; }
+section[data-panel="explorer"] .xp-control { border: 1px solid var(--pkv-border); border-radius: 6px; padding: 4px 8px; margin: 6px 0; }
+section[data-panel="explorer"] .xp-control summary { cursor: pointer; font-weight: 600; }
+section[data-panel="explorer"] .xp-scale { width: 9em; }
+section[data-panel="explorer"] .xp-scale-num { width: 5em; }
+section[data-panel="explorer"] .xp-control[data-dir="below"] .xp-scale-num { border-color: #14667d; }
+section[data-panel="explorer"] .xp-control[data-dir="above"] .xp-scale-num { border-color: #a34c23; }
+section[data-panel="explorer"] .xp-control[data-dir="blocked"] .xp-scale-num { border-color: #8a1414; border-width: 2px; }
+section[data-panel="explorer"] .xp-control[data-dir="below"] > summary::after { content: " ↓"; color: #14667d; }
+section[data-panel="explorer"] .xp-control[data-dir="above"] > summary::after { content: " ↑"; color: #a34c23; }
+section[data-panel="explorer"] .xp-control[data-dir="blocked"] > summary::after { content: " ⊘"; color: #8a1414; }
+section[data-panel="explorer"] .xp-reset { padding: 0 6px; margin-left: 4px; }
+
+/* plots: two per row */
+section[data-panel="explorer"] .xp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+section[data-panel="explorer"] .xp-grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+section[data-panel="explorer"] .xp-card { min-width: 0; padding: 8px 10px; }
+section[data-panel="explorer"] .xp-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+section[data-panel="explorer"] .xp-card-head h3 { margin: 0; font-size: 1rem; }
+section[data-panel="explorer"] .xp-abbr { margin-left: 8px; padding: 1px 6px; border-radius: 4px; font-size: .78rem; font-weight: 600;
+  background: var(--pkv-accent-soft); color: var(--pkv-accent); }
+section[data-panel="explorer"] .xp-regs { font-size: .74rem; opacity: .75; margin-top: 2px; }
+section[data-panel="explorer"] .xp-card-head button { margin-left: 4px; }
+section[data-panel="explorer"] .xp-plot { width: 100%; min-height: 260px; }
+section[data-panel="explorer"] .xp-caption { font-size: .76rem; margin: 2px 0; }
+section[data-panel="explorer"] .xp-res { font-size: .74rem; margin: 2px 0; }
+section[data-panel="explorer"] .xp-def { margin-top: 6px; font-size: .85rem; }
+section[data-panel="explorer"] .xp-def code { display: block; white-space: pre-wrap; word-break: break-word; padding: 6px; border-radius: 4px; background: var(--pkv-bg); }
+section[data-panel="explorer"] .xp-sym { text-decoration: none; border-bottom: 1px dotted currentColor; }
+section[data-panel="explorer"] .xp-varlist { max-height: 60vh; overflow: auto; margin-top: 6px; }
+section[data-panel="explorer"] .xp-var { display: block; font-size: .88rem; margin: 2px 0 2px 6px; }
+section[data-panel="explorer"] .xp-chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+section[data-panel="explorer"] .xp-chips .badge { cursor: pointer; border: 0; }
+section[data-panel="explorer"] .xp-credit { margin-top: 16px; }
+section[data-panel="explorer"] table { border-collapse: collapse; }
+section[data-panel="explorer"] th, section[data-panel="explorer"] td { padding: 2px 10px; text-align: left; border-bottom: 1px solid var(--pkv-border); }
+section[data-panel="explorer"] .u-legend { font-size: .78rem; }
+section[data-panel="explorer"] .u-select { background: color-mix(in srgb, var(--pkv-accent) 18%, transparent); }
+@media (max-width: 1100px) { section[data-panel="explorer"] .xp-grid, section[data-panel="explorer"] .xp-grid2 { grid-template-columns: 1fr; } }
+section[data-panel="explorer"] .u-over { cursor: grab; }
+section[data-panel="explorer"] .xp-stop:not(:disabled) { background: #c62828; border-color: #c62828; color: #fff; font-weight: 600; }
+section[data-panel="explorer"] .xp-stop[hidden] { display: none; }
+
+/* changepoints: the summary over the plotted variables (which changed when) and the note under each plot */
+section[data-panel="explorer"] .xp-cps { margin: 8px 0 12px; }
+section[data-panel="explorer"] .xp-cps > summary { cursor: pointer; padding: 2px 0; }
+section[data-panel="explorer"] .xp-cps-body { max-height: 320px; overflow: auto; margin-top: 8px; }
+section[data-panel="explorer"] .xp-cps-row { cursor: pointer; }
+section[data-panel="explorer"] .xp-cps-row:hover td { background: var(--pkv-surface-2); }
+section[data-panel="explorer"] .xp-cps-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; vertical-align: middle; }
+section[data-panel="explorer"] .xp-cpnote { margin: 2px 0 0; }
+
+/* a plot in full screen: its card on the page's surface, the plot resized to the screen (fitFull) */
+/* a card covering the page's window (⛶): above everything, scrolls inside; the page behind does not scroll */
+section[data-panel="explorer"] .xp-card.xp-max { position: fixed; inset: 0; z-index: 900; margin: 0; max-width: none;
+  border-radius: 0; overflow: auto; padding: 16px 20px; box-sizing: border-box; background: var(--pkv-surface);
+  color: var(--pkv-ink); }
+body.xp-has-max { overflow: hidden; }
+section[data-panel="explorer"] .xp-full { padding: 0 8px; font-size: 1rem; line-height: 1.6; }
+section[data-panel="explorer"] .xp-cps-actions { margin: 6px 0 0; }
+
+/* a definition typeset in LaTeX (SBML2LaTeX, KaTeX); its plottable symbols are links */
+section[data-panel="explorer"] .xp-tex { overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+section[data-panel="explorer"] .xp-tex .katex-display { margin: .4em 0; text-align: left; }
+section[data-panel="explorer"] .xp-tex .katex-display > .katex { text-align: left; }
+section[data-panel="explorer"] .xp-tex .xp-sym { cursor: pointer; color: var(--pkv-accent); }
+section[data-panel="explorer"] .xp-tex .xp-sym:hover { text-decoration: underline; }
+section[data-panel="explorer"] .xp-tex-by { margin: 0 0 4px; font-size: .78rem; }
+section[data-panel="explorer"] .xp-defmath[data-note]::after { content: attr(data-note); display: block; margin-top: 4px;
+  font-size: .82rem; color: var(--pkv-ink-3); }
+
+/* SBGN map of a scenario (sbgnView): fills the window, drawn as SVG in the writer's grid layout */
+.xp-sbgn { position: fixed; inset: 0; z-index: 950; margin: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
+  border-radius: 0; background: var(--pkv-surface); }
+.xp-sbgn-bar { display: flex; flex-wrap: wrap; gap: var(--pkv-space-2, 8px); align-items: center; padding: 8px 12px;
+  border-bottom: 1px solid var(--pkv-border); }
+.xp-sbgn-bar input[type=search] { min-width: 14em; }
+.xp-sbgn-canvas { position: relative; overflow: hidden; }
+.xp-sbgn-svg { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; user-select: none; }
+.xp-sbgn-svg:active { cursor: grabbing; }
+.xp-sbgn-info { padding: 6px 12px; border-top: 1px solid var(--pkv-border); min-height: 1.6em; }
+.xp-sbgn-svg .sg-g > rect, .xp-sbgn-svg .sg-g > path, .xp-sbgn-svg .sg-g > ellipse, .xp-sbgn-svg .sg-g circle,
+.xp-sbgn-svg .sg-g line { fill: var(--pkv-surface); stroke: var(--pkv-ink); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.xp-sbgn-svg .sg-nucleic-acid-feature > path { fill: var(--pkv-accent-soft); }
+.xp-sbgn-svg .sg-sub { fill: var(--pkv-surface); stroke: var(--pkv-ink-2); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.xp-sbgn-svg text { fill: var(--pkv-ink); font: 12px system-ui, sans-serif; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.xp-sbgn-svg .sg-sublabel { font-size: 9px; fill: var(--pkv-ink-2); }
+.xp-sbgn-svg .sg-arc { stroke: var(--pkv-ink-3); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.xp-sbgn-svg .sg-arc.sg-pos { stroke: #117733; }
+.xp-sbgn-svg .sg-arc.sg-neg { stroke: #cc3311; }
+.xp-sbgn-svg marker .sg-fill { fill: var(--pkv-ink-3); stroke: none; }
+.xp-sbgn-svg marker .sg-open { fill: var(--pkv-surface); stroke: var(--pkv-ink-3); stroke-width: 1.2; }
+.xp-sbgn-svg .sg-on > rect, .xp-sbgn-svg .sg-on > path, .xp-sbgn-svg .sg-on > ellipse { stroke: var(--pkv-accent); stroke-width: 3; }
+.xp-sbgn-svg .sg-arc.sg-on { stroke: var(--pkv-accent); stroke-width: 2.5; }
+section[data-panel="explorer"] .xp-credit { margin: 6px 0 0; font-size: 0.85em; }
+
+/* The sbmlsim-web app of a run no longer mounts here: it opens in a window of its own (static/webapp.html), which
+   is what its px-based layout expects. Its design tokens are in static/sbmlsim-theme.css, shared by both pages. */

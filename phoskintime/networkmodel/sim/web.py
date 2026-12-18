@@ -84,6 +84,8 @@ def compile_web(model, out) -> Path:
     (out / "model.json").write_text(compiled.description, encoding="utf-8")
     (out / "engine.wasm").write_bytes(runtime["engine"])
     (out / "mathlib.wasm").write_bytes(runtime["mathlib"])
+    # the renderer of the panels: without it sbmlsim-web waits for a renderer and draws nothing
+    (out / "plot.wasm").write_bytes(sbmlsim_core.plot_wasm())
     (out / "sbmlsim-core.js").write_text(web.script(), encoding="utf-8")
     notices = getattr(sbmlsim_core, "THIRD_PARTY", None)
     if notices:

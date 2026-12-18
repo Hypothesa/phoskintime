@@ -17,7 +17,7 @@ from tests.test_identifiability_report import CASES, NAMES, _inputs, _legacy_run
 
 
 def _run_folder(tmp_path, i, *, write_refinement=True, write_picked=True):
-    from phoskintime.networkmodel.problem import SPEC_FORMAT
+    from phoskintime.networkmodel.fit.problem import SPEC_FORMAT
 
     run = tmp_path / "run"
     (run / "model_spec").mkdir(parents=True)
@@ -77,8 +77,8 @@ def test_milestone_without_the_fit_record_fails_the_rebuild_check(tmp_path):
 
 
 def test_milestone_main_writes_the_report_table_and_verdicts(tmp_path, monkeypatch):
-    import phoskintime.networkmodel.profiles_sbmlsim as ps
-    from phoskintime.networkmodel import parameterisation as P
+    import phoskintime.networkmodel.uncertainty.profiles_sbmlsim as ps
+    from phoskintime.networkmodel.model import parameterisation as P
     from phoskintime.networkmodel.analysis import milestone_profiles as mp
 
     i = _inputs(**CASES["unstable parameter"])

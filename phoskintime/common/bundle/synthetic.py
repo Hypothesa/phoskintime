@@ -1,7 +1,7 @@
 """A small synthetic network-model run folder, for bundle tests and phoskintime-vis's upstream fixtures.
 
 The numbers are invented (smooth deterministic curves, no data, no model fit); the folder has the file layout of a
-finished ``phoskintime.networkmodel.runner`` run so that `make_bundle` exercises every mapping. Bundles built from it carry the
+finished ``phoskintime.networkmodel.run.runner`` run so that `make_bundle` exercises every mapping. Bundles built from it carry the
 warning ``synthetic``.
 
 Entry points: ``write_synthetic_run`` and ``write_synthetic_fixtures``.
@@ -27,12 +27,25 @@ def _curve(t, a, tau):
     return 1.0 + a * (t / tau) * np.exp(1.0 - t / tau)
 
 
-def write_synthetic_run(folder, git_commit: str | None = None) -> Path:
+#: The conditions of the multi-condition fixture (issue #82): a control, a stimulus, and the stimulus under an
+#: inhibitor; invented, as everything here.
+CONDITIONS = (
+    {"id": "ctrl", "stimulus": "none", "description": "unstimulated control"},
+    {"id": "egf", "stimulus": "EGF", "dose": 10.0, "description": "EGF 10 ng/ml"},
+    {"id": "egf_inh", "stimulus": "EGF", "perturbation": "inhibit:K1@0.8", "dose": 10.0,
+     "description": "EGF with K1 inhibited to 20 %"},
+)
+
+
+def write_synthetic_run(folder, git_commit: str | None = None, conditions=None) -> Path:
     """Write the synthetic run folder.
 
     Args:
         folder: Where to write (created; must not exist or be empty).
         git_commit: Commit recorded as the run's code (default: the HEAD of this checkout).
+        conditions (Sequence[dict] | None): Write a multi-condition run (schema 1.2): one set of trajectories per
+            condition (``condition`` column, the curves scaled per condition) and the conditions in metadata.json,
+            as a run with a conditions table records them. ``CONDITIONS`` is the fixture's set.
 
     Returns:
         Path: the run folder.
@@ -54,7 +67,18 @@ def write_synthetic_run(folder, git_commit: str | None = None) -> Path:
             obs[3] = np.nan  # one missing observation: value_obs null, never 0
             rows += [{"type": "Phosphorylation", "protein": g, "psite": s, "time": t, "fc_obs": o, "fc_pred": p}
                      for t, o, p in zip(TIMES, obs, pred)]
-    pd.DataFrame(rows).to_csv(run / "model_trajectories.csv", index=False)
+    traj = pd.DataFrame(rows)
+    if conditions:
+        parts = []
+        for ci, cond in enumerate(conditions):
+            part = traj.copy()
+            scale = (0.25, 1.0, 0.55)[ci % 3]  # the control barely moves; the inhibitor halves the response
+            for col in ("fc_obs", "fc_pred"):
+                part[col] = 1.0 + scale * (part[col] - 1.0)
+            part.insert(0, "condition", cond["id"])
+            parts.append(part)
+        traj = pd.concat(parts, ignore_index=True)
+    traj.to_csv(run / "model_trajectories.csv", index=False)
 
     params = []
     for g in GENES:
@@ -132,12 +156,15 @@ def write_synthetic_run(folder, git_commit: str | None = None) -> Path:
                                    "options": {"observable_reference": "baseline_time"}},
             "inputs": [{"path": "inputs/synthetic_ms.csv", "resolved_path": str((inp / "synthetic_ms.csv").resolve()),
                         "sha256": hashlib.sha256(data).hexdigest(), "size_bytes": len(data)}]}
+    if conditions:
+        meta["conditions"] = [dict(c) for c in conditions]
     (run / "metadata.json").write_text(json.dumps(meta, indent=2) + "\n")
     return run
 
 
 def write_synthetic_fixtures(out_dir) -> list[Path]:
-    """``<out>/network.pkt`` and ``<out>/network.pkt.zip`` from a synthetic run (phoskintime-vis upstream fixtures).
+    """``<out>/network.pkt`` and ``<out>/network.pkt.zip`` from a synthetic run, and
+    ``<out>/network_multicondition.pkt`` from a synthetic run with ``CONDITIONS`` (phoskintime-vis upstream fixtures).
 
     The synthetic run folder is written to a temporary directory and removed afterwards.
 
@@ -145,7 +172,7 @@ def write_synthetic_fixtures(out_dir) -> list[Path]:
         out_dir (str | Path): Output folder (created); the two bundles must not exist yet.
 
     Returns:
-        list[Path]: the two bundles.
+        list[Path]: the three bundles.
     """
     import tempfile
 
@@ -155,5 +182,7 @@ def write_synthetic_fixtures(out_dir) -> list[Path]:
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         run = write_synthetic_run(Path(tmp) / "network")
+        multi = write_synthetic_run(Path(tmp) / "network_multicondition", conditions=CONDITIONS)
         return [make_bundle(run, out / "network.pkt", synthetic=True),
-                make_bundle(run, out / "network.pkt.zip", zip=True, synthetic=True)]
+                make_bundle(run, out / "network.pkt.zip", zip=True, synthetic=True),
+                make_bundle(multi, out / "network_multicondition.pkt", synthetic=True)]

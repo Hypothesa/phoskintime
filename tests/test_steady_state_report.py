@@ -6,8 +6,8 @@ import numpy as np
 import pytest
 
 def test_tail_report_uses_time_axis_and_protein_states(monkeypatch):
-    import phoskintime.networkmodel.config as nm_config
-    from phoskintime.networkmodel.SteadyStateAnalysis import steady_state_tail_report
+    import phoskintime.networkmodel.run.config as nm_config
+    from phoskintime.networkmodel.uncertainty.steady_state_analysis import steady_state_tail_report
 
     monkeypatch.setattr(nm_config, "MODEL", 0)
     idx = SimpleNamespace(proteins=["A", "B"], offset_y=np.array([0, 3]), n_sites=np.array([1, 2]),

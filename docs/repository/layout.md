@@ -6,8 +6,14 @@ The library is the package `phoskintime/` at the repository root; its modules ar
 | Path | Contents |
 |---|---|
 | `models/` | Mechanism files (`*.toml`, format `phoskintime-mechanism/1`): the reactions and rate laws of each model family; `examples/` holds an acetylation example. |
-| `phoskintime/networkmodel/sim/` | In-silico experiments on a fitted SBML model, with the experiment bundle, the browser engine and the golden files of the conformance suite. |
-| `phoskintime/networkmodel/` | The network model: data loading (`io.py`), topology, mechanism files (`mechanism.py`), the SBML model (`simulate_sbml.py`, `exchange/sbml.py`), the problem and objective (`problem.py`, `objective_np.py`), the fit engines (`fit_sbmlsim.py`, `fit_pypesto.py`), profiles, Laplace and MCMC posterior, sensitivity, exports, the run entry point (`runner.py`, `phoskintime run`), the library interface (`api.py`), the example project (`example.py`), post-run analyses (`analysis/`, `phoskintime analyze`), exchange formats (`exchange/`: SBML, PEtab) and the guided app (`app/`, `phoskintime app`). |
+| `phoskintime/networkmodel/` | The network model, in subpackages by what they do (below), with `utils.py` and `insights.py` beside them. |
+| `phoskintime/networkmodel/data/` | Reading an input set: the file readers (`io.py`), the one loader and its manifest (`dataset.py`), the experimental conditions of a multi-condition input set (`conditions.py`), the baseline each fold change is taken against (`baselines.py`), the orphan-TF fallbacks (`tf_orphans.py`) and the arrays the objective reads on every evaluation (`cache.py`). |
+| `phoskintime/networkmodel/model/` | The model itself: the `System` every fit is built on (`network.py`), the model families and their reactions and rate laws (`models.py`, `mechanism.py`), the kinase weight matrices (`build_matrix.py`), the kinase drive (`kinase_drive.py`), the starting state and the time grids (`initial_conditions.py`, `time_bucket.py`) and the map between the raw vector and the physical parameters (`backend.py`, `params.py`, `parameterisation.py`). |
+| `phoskintime/networkmodel/fit/` | The estimation problem (`problem.py`), the objective on the SBML trajectory (`objective_np.py`), the two engines (`fit_sbmlsim.py`, `fit_pypesto.py`), the prior and the measurement-noise model (`priors.py`, `noise.py`) and the objective a posterior sampler reads (`posterior_objective.py`). |
+| `phoskintime/networkmodel/uncertainty/` | What is known about the parameters once fitted: profile likelihoods (`profiles_sbmlsim.py`, `profile_walk.py`), posterior samples (`posterior_sbmlsim.py`, `posterior_zeus.py`), empirical Bayes, global and local sensitivity (`sensitivity.py`, `sensitivity_matrix.py`), the steady state (`steady_state_analysis.py`) and the designs that would tell the parameters apart (`experiment_design.py`). |
+| `phoskintime/networkmodel/sim/` | Simulating a fitted model (`simulate.py`, `simulate_sbml.py`, `time_resolved.py`) and the in-silico experiments (`phoskintime simulate`), with the experiment bundle, the browser engine and the golden files of the conformance suite. |
+| `phoskintime/networkmodel/run/` | A run and everything it writes: the run itself (`runner.py`, `phoskintime run`), its settings (`config.py`, `options.py`, `run_settings.py`), the library interface (`api.py`), the example project (`example.py`) and the result files and report sections (`export.py`, `mode_outputs.py`, `sections.py`). |
+| `phoskintime/networkmodel/analysis/`, `phoskintime/networkmodel/exchange/`, `phoskintime/networkmodel/app/` | Post-run analyses (`phoskintime analyze`), the exchange formats (SBML, PEtab, SBGN, CellML, SED-ML, COMBINE archives; `phoskintime export`) and the guided app (`phoskintime app`). |
 | `phoskintime/common/` | Shared code: run provenance and result folders (`results.py`), the KinOpt/TFOpt file contract (`external_results.py`), the run bundle (`bundle/`, contract 1.0), Fréchet distance, steady states, table tools. |
 | `phoskintime/config/` | The `phoskintime` command line (`cli.py`), paths (`constants.py`), logging (`logconf.py`). |
 | `phoskintime/config_loader.py`, `configs/config.toml` | The configuration loader and the single configuration file (`[paths]`, `[networkmodel]`). |
@@ -22,8 +28,9 @@ The library is the package `phoskintime/` at the repository root; its modules ar
 | `docs/` | Documentation sources (Zensical, `zensical.toml`); `docs/assets/brand/` holds the logo and wordmarks. |
 
 Root files: `pixi.toml` / `pixi.lock` (environments), `pyproject.toml` (metadata, packaging, pytest, coverage and
-ruff settings), `zensical.toml`, `CHANGELOG.md`, `KNOWN_ISSUES.md`, `ROADMAP.md`, `CITATION.cff`, `LICENSE`,
+ruff settings), `zensical.toml`, `CHANGELOG.md`, `KNOWN_ISSUES.md`, `DATA_SCHEMA.md` (the input schema, its rules and the
+dataset manifest), `ROADMAP.md`, `CITATION.cff`, `LICENSE`,
 `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `TERMS_OF_USE.md`.
 
 Not in the repository (git-ignored): `data/` (processed inputs written by `phoskintime prep`, and the KinOpt/TFOpt
-workbooks), `processing/` (the raw inputs and intermediate files of preprocessing), `results*/` (run folders), `site/` (the built documentation).
+workbooks and run bundles), `processing/` (the raw inputs and intermediate files of preprocessing), `results*/` (run folders), `site/` (the built documentation).

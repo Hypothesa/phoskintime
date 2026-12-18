@@ -1,4 +1,4 @@
-"""The zeus MCMC posterior (phoskintime.networkmodel.posterior_zeus; UPSTREAM_ZEUS_MCMC_PLAN sections 1, 3 and 8).
+"""The zeus MCMC posterior (phoskintime.networkmodel.uncertainty.posterior_zeus; UPSTREAM_ZEUS_MCMC_PLAN sections 1, 3 and 8).
 
 - the target is −objective at θ = exp ℓ: a normal density on ℓ comes back exactly, with no Jacobian term (Σℓ);
   −∞ outside the ln bounds;
@@ -21,8 +21,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from phoskintime.networkmodel import parameterisation as P
-from phoskintime.networkmodel import posterior_zeus as pz
+from phoskintime.networkmodel.model import parameterisation as P
+from phoskintime.networkmodel.uncertainty import posterior_zeus as pz
 
 MU = np.array([-1.0, 0.5, 2.0])
 SD = np.array([0.3, 0.2, 0.5])
@@ -80,7 +80,7 @@ def test_runs_whose_objective_is_not_a_log_density_are_refused():
 
 
 def test_zeus_recovers_a_known_gaussian(gaussian, tmp_path):
-    from phoskintime.networkmodel.sections import MCMC
+    from phoskintime.networkmodel.run.sections import MCMC
 
     settings = {k: v.default for k, v in MCMC.items()}
     settings.update(min_steps=600, max_steps=1500, checkpoint_every=100, light_mode=True)
@@ -139,7 +139,7 @@ def test_the_runner_samples_with_zeus_and_resumes(tmp_path):
         return
     copy = tmp_path / "copy"
     shutil.copytree(out, copy, ignore=shutil.ignore_patterns("mcmc"))
-    done = subprocess.run(["mpiexec", "--oversubscribe", "-n", "2", sys.executable, "-m", "phoskintime.networkmodel.posterior_zeus",
+    done = subprocess.run(["mpiexec", "--oversubscribe", "-n", "2", sys.executable, "-m", "phoskintime.networkmodel.uncertainty.posterior_zeus",
                            "--run", str(copy), "--conf", str(conf)], capture_output=True, text=True, timeout=1800,
                           env={**os.environ, "PYTHONPATH": str(ROOT), "PHOSKINTIME_NETWORKMODEL_CONFIG": str(conf)})
     assert done.returncode == 0, done.stderr[-3000:]

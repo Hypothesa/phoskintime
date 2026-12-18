@@ -2,7 +2,7 @@
 
 KinOpt's α are not uniquely determined (vertex solutions; KNOWN_ISSUES N32): starts with nearly the same objective put
 the weight on different kinases. This script reads the KinOpt run folder (General/multistart_params.npz,
-General/multistart_summary.csv), selects the accepted starts within ``--tol`` of the best (phoskintime.networkmodel.io
+General/multistart_summary.csv), selects the accepted starts within ``--tol`` of the best (phoskintime.networkmodel.data.io
 kinopt_ensemble_members), runs the networkmodel runner once per start with
 ``--kinopt-alpha-source ensemble_member --kinopt-ensemble-member <id>`` (every other setting from ``--conf`` and the
 extra runner flags), and writes:
@@ -41,13 +41,13 @@ def select_members(run_dir: str, tol: float, max_members: int | None) -> list[in
 
     Args:
         run_dir (str): KinOpt run folder (reads ``General/multistart_summary.csv``).
-        tol (float): Tolerance passed to ``phoskintime.networkmodel.io.kinopt_ensemble_members``.
+        tol (float): Tolerance passed to ``phoskintime.networkmodel.data.io.kinopt_ensemble_members``.
         max_members (int | None): Keep at most this many (the best first); ``None`` or 0 keeps all.
 
     Returns:
         list[int]: KinOpt start ids.
     """
-    from phoskintime.networkmodel.io import kinopt_ensemble_members
+    from phoskintime.networkmodel.data.io import kinopt_ensemble_members
 
     summary = pd.read_csv(Path(run_dir) / "General" / "multistart_summary.csv")
     members = kinopt_ensemble_members(summary.sort_values("start_id"), tol)
@@ -148,7 +148,7 @@ def main(argv=None) -> int:
     params, objectives = {}, {}
     for m in members:
         run = out / f"member_{m}"
-        cmd = [sys.executable, "-m", "phoskintime.networkmodel.runner", "--conf", args.conf, "--kinopt", args.kinopt,
+        cmd = [sys.executable, "-m", "phoskintime.networkmodel.run.runner", "--conf", args.conf, "--kinopt", args.kinopt,
                "--kinopt-alpha-source", "ensemble_member", "--kinopt-run-dir", args.kinopt_run_dir,
                "--kinopt-ensemble-member", str(m), "--output-dir", str(run), *runner_flags]
         if not (run / "fitted_params_picked.json").is_file():

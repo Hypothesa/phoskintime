@@ -8,7 +8,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "phoskintime"
-version = "0.7.0"
+version = "0.7.1"
 description = "PhosKinTime: ODE-based modeling of phosphorylation kinetics and transcriptional time-series."
 readme = "README.md"
 authors = [{ name = "Abhinav Mishra", email = "mishraabhinav36@gmail.com" }]
@@ -22,6 +22,8 @@ dependencies = [
     "pyarrow>=26,<27",
     "scipy>=1.18.1,<2",
     "numba>=0.68,<0.69",
+    # Gaussian processes for the Explorer's uncertain continuation after the data (networkmodel/app/extrapolation.py)
+    "scikit-learn>=1.9,<2",
     "matplotlib>=3.11,<4",
     "seaborn>=0.13,<0.14",
     "plotly>=7.2,<8",
@@ -33,18 +35,19 @@ dependencies = [
     "salib>=1.6,<2",
     "networkx>=3.7,<4",
     "mygene>=3.2,<4",
-    "tqdm>=4.70,<5",
+    "progressbar2[fast]>=4.7,<5",
     "typer>=0.29,<1",
     "tomli>=2.5,<3",
     # SBML ecosystem (model creation, validation, metadata, simulation, fitting, identifiability, archives)
-    "python-libsbml>=5.21.2,<6",
-    "sbmlutils==0.19.1",
-    "pymetadata==0.9.2",
+    "python-libsbml>=5.22.0,<6",
+    "python-libsedml==2.0.34",
+    "sbmlutils==0.24.0",
+    "pymetadata==0.10.0",
     "libsbgnpy==0.7.3",
-    "sbmlode==0.3.3",
+    "sbmlode==0.3.4",
     "sbml2cellml==0.6.0",
-    "sbmlsim==0.63.0",
-    "sbmlsim-core==0.58.0",  # KNOWN_ISSUES V34: 0.59.0 and later refuse what sbmlsim 0.63.0 writes
+    "sbmlsim==0.81.0",
+    "sbmlsim-core==0.93.0",  # sbmlsim 0.81.0 requires >= 0.93.0 (V34 resolved upstream)
     "libcellml==0.7.2",
     # libroadrunner: the develop builds of https://matthiaskoenig.github.io/roadrunner-wheels/simple/ (pip install
     # --extra-index-url ...); PyPI's 2.11.0 also satisfies this range.
@@ -79,13 +82,13 @@ classifiers = [
 # MCMC over MPI (zeus.ChainManager); needs an MPI library (e.g. openmpi)
 mpi = ["mpi4py>=4.1,<5"]
 # second fit engine: AMICI sensitivities with pyPESTO/fides (fit_engine = "pypesto"); AMICI builds with cmake/swig
-amici = ["amici==1.2.0", "pypesto==0.8.0", "fides==0.8.2", "petab==0.10.0"]
+amici = ["amici==1.2.0", "pypesto==0.8.0", "fides==0.8.2", "petab==0.11.0"]
 
 [project.urls]
 Homepage = "https://bibymaths.github.io/phoskintime/"
 Documentation = "https://bibymaths.github.io/phoskintime/"
 Repository = "https://github.com/bibymaths/phoskintime"
-Changelog = "https://github.com/bibymaths/phoskintime/blob/global/CHANGELOG.md"
+Changelog = "https://github.com/bibymaths/phoskintime/blob/develop/CHANGELOG.md"
 Issues = "https://github.com/bibymaths/phoskintime/issues"
 
 [project.scripts]
@@ -104,7 +107,7 @@ include = ["phoskintime", "phoskintime.*"]
 
 [tool.setuptools.package-data]
 "phoskintime.common.bundle" = ["contract/*/*.json", "schema/*.json"]
-"phoskintime.networkmodel.app" = ["static/*"]
+"phoskintime.networkmodel.app" = ["static/*", "static/katex/*", "static/katex/fonts/*"]
 "phoskintime.networkmodel.sim" = ["golden/*"]
 
 [tool.ruff]
@@ -122,17 +125,25 @@ pythonpath = ["."]
 python_files = ["test_*.py"]
 python_functions = ["test_*", "verify_*"]
 markers = ["slow: verification runs outside the default suite (also gated by an environment variable)"]
+# Third-party only: nbmake's import parses a date without a year (Python 3.14 deprecation); nothing of ours does.
+filterwarnings = ["ignore:Parsing dates involving a day of month without a year:DeprecationWarning"]
 
-# Moved from .coveragerc (D9). The report covers the library package (fail_under unchanged); tests, tools,
+# Moved from .coveragerc (D9). The report covers the library package (fail_under raised from 60 to 90 in v0.7.1); tests, tools,
 # notebooks and docs are not part of it.
 [tool.coverage.run]
 omit = [
     ".pixi/*",
     "*/site-packages/*",
 ]
+# Measure the child processes too: python -m subprocesses (exchange/sedml.py runs libsedml in one, the CLI tests run
+# phoskintime in one) and process pools. Without this their code counts as missed although the tests run it.
+patch = ["subprocess"]
+concurrency = ["thread", "multiprocessing"]
+# A long-lived child (the Explorer's simulation process) is ended with SIGTERM: save its data then, or it is lost.
+sigterm = true
 
 [tool.coverage.report]
-fail_under = 60
+fail_under = 90
 include = [
     "phoskintime/*.py",
     "phoskintime/**/*.py",
