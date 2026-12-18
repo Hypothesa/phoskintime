@@ -139,6 +139,37 @@ Explorer and in every analysis, and their recorded numbers are untouched.
   optimiser's endpoints and not a credible interval; a panel with knobs declares none, because those draws are run
   once at the knob defaults and the band would not follow a knob (KNOWN_ISSUES V48).
 
+- **Fits across experimental conditions** (#82; `data/conditions.py`, new). An input set may declare its conditions:
+  a conditions table (run option `conditions`, `--conditions`; columns `condition`, `stimulus`, `perturbation`,
+  `dose`, `description`, more kept as given) and a `Condition` column in the MS and RNA files, which `read_ms` and
+  `read_rna` carry through the melt so each condition is scaled by its own first sample (`DATA_SCHEMA.md` v1.1;
+  four new validation rules). `MultiConditionObjective` holds one ordinary `Objective` per condition, each on that
+  condition's own time axis, kinase drive, initial state and declared perturbations (parsed in the one experiment
+  vocabulary, `sim.experiments.Perturbation`), sums the data terms and adds the parameter and sigma priors once.
+  Every kinetic parameter is shared (owner's decision of 2026-12-02): `report()` states
+  `condition_specific_parameters: 0`. Under `linear_fc_mse` each condition contributes its own mean. `objective_np`
+  gains only `Objective.param_hook` (None by default) and `prior_terms`, the prior block of `terms` extracted
+  unchanged. Single-condition input sets are bit-identical, asserted two ways in `tests/test_multicondition.py`:
+  against `tests/fixtures/multicondition_golden/single_condition.json`, recorded before the work and reproduced
+  from a clean checkout of c73019a, and against `Objective` itself. A synthetic two-condition case recovers its 16
+  shared parameters to 1 % from a 25-60 % offset. **The PEtab export refuses a multi-condition problem**, so
+  `phoskintime run` does too (`KNOWN_ISSUES` V49).
+- **UniProt accessions in the exported model** (`exchange/uniprot.py`, new). `build_model` has taken `uniprot=` since
+  R2, but no caller passed one, so no run had written an accession. The symbols are resolved through pymetadata --
+  its HTTP client, its disk cache, and `UniprotQuery` to confirm the entry is active and lists the symbol --
+  against UniProtKB's search, which pymetadata does not wrap, restricted to reviewed human entries and the exact
+  primary gene name. A symbol with several such entries is left unresolved. A symbol UniProt does not know is
+  cached too, so it is asked for once. Verified live: EGFR -> P00533, MAPK1 -> P28482.
+- **GO terms checked against the Gene Ontology** (`exchange/gene_ontology.py`, new; archive check
+  `gene_ontology`). Through pymetadata's `OLSQuery` against EBI OLS4: the term exists, is not obsolete (reporting
+  `term_replaced_by` or `consider`), is not a secondary id (obsolescence reason `IAO_0000227`, terms merged), is a
+  `biological_process`, and `is_defining_ontology`. A term OLS does not know is a warning and fails the check; a
+  service that cannot answer is an error and leaves the term `unchecked` with the check passing. All 8 GO ids in
+  the tree pass.
+- **The model names its inputs** (`exchange/standards.py`, `_provenance`): the SBML notes list every input the run
+  recorded in `metadata.json`, with its SHA-256.
+- `phoskintime export standards --no-uniprot --no-gene-ontology`, threaded through `export()` to `write_bundle`.
+
 ### Fixed
 
 - **The exported web app could not render at all.** `webapp-shell.js` looped over an undeclared `handles`
@@ -184,6 +215,20 @@ Explorer and in every analysis, and their recorded numbers are untouched.
   export is unchanged).
 
 ### Changed
+
+- **`networkmodel/` is organised into subpackages** (40347c5 moves, 6f3abfe imports, 3bacb2b, 1b481ac, 9ad4b0a):
+  `data/`, `model/`, `fit/`, `uncertainty/`, `sim/`, `run/`, with `utils.py` and `insights.py` at the top. The six
+  CamelCase modules are renamed to snake_case with the move, and `sim/simulate.py` became `sim/trajectory.py`,
+  because a submodule `sim.simulate` shadowed the `simulate` function `sim/__init__.py` exports. Moves and edits
+  are separate commits (hard rule 6). No compatibility aliases: old import paths raise `ImportError`. An AST import
+  graph found all 130 modules reachable, so nothing was deleted. Three modules computed the repository root as
+  `Path(__file__).parents[2]`, which the deeper layout broke (`MODELS_DIR`, `api.ROOT` -- the working directory and
+  `PYTHONPATH` of every subprocess -- and `posterior_zeus`'s default config); they now use
+  `config_loader._code_root()`. The `networkmodel`, `time-resolved` and `posterior-mcmc` pixi tasks, the publish
+  workflow's smoke import and seven comments in `configs/config.toml` (comments only, no key or value) were
+  updated.
+- **A run's standards archive makes two network requests** (UniProt, EBI OLS), through pymetadata's cache, and
+  neither can fail the run.
 
 - **Writing the model no longer spends eleven minutes checking units.** `exchange/sbml_model.validate_sbml` ran
   libSBML's `LIBSBML_CAT_UNITS_CONSISTENCY` on every write. On a 206-gene distributive model that category alone
