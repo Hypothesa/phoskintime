@@ -44,7 +44,11 @@ See Also:
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+import hashlib
+import io
+import json
+import zipfile
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
@@ -258,3 +262,264 @@ def read_external_results(path: Any, contract: ToolContract, sheets: Iterable[st
     return ExternalResults(tool=contract.tool, path=p, sha256=file_sha256(p), sheets=frames, metadata=metadata)
 
 
+
+# --------------------------------------------------------------------------------------------------------------------
+# run bundles (the published form of a KinOpt/TFOpt run; S7, GitHub issue #79)
+# --------------------------------------------------------------------------------------------------------------------
+@dataclass(frozen=True)
+class BundleContract:
+    """What PhosKinTime reads from one external tool's run bundle.
+
+    Attributes:
+        tool (str): Tool name ("KinOpt" or "TFOpt").
+        suffix (str): Conventional file suffix (``.kinopt.zip`` / ``.tfopt.zip``), used in error messages.
+        workbook (str): The result workbook inside the bundle, relative to the bundle's root folder.
+        tables (Mapping[str, tuple[str, ...]]): Table name (``tables/<name>.parquet``) to required columns.
+        version_key (str): Key of ``manifest.json`` ``producer`` that holds the tool's version.
+    """
+
+    tool: str
+    suffix: str
+    workbook: str
+    tables: Mapping[str, tuple[str, ...]]
+    version_key: str
+
+
+KINOPT_BUNDLE = BundleContract(
+    tool="KinOpt",
+    suffix=".kinopt.zip",
+    workbook="provenance/kinopt_results.xlsx",
+    tables={
+        "edge_weights": ("protein", "psite", "kinase", "alpha"),
+        "regulator_weights": ("kinase", "component", "beta"),
+    },
+    version_key="kinopt_version",
+)
+
+TFOPT_BUNDLE = BundleContract(
+    tool="TFOpt",
+    suffix=".tfopt.zip",
+    workbook="provenance/tfopt_results.xlsx",
+    tables={
+        "edge_weights": ("mrna", "tf", "alpha"),
+        "regulator_weights": ("tf", "component", "beta"),
+    },
+    version_key="tfopt_version",
+)
+
+BUNDLE_CONTRACTS = {KINOPT_BUNDLE.suffix: KINOPT_BUNDLE, TFOPT_BUNDLE.suffix: TFOPT_BUNDLE}
+#: Bundle schema versions this reader accepts (major version of ``manifest.json`` ``bundle_schema``).
+BUNDLE_SCHEMA_MAJOR = (1,)
+
+
+@dataclass
+class ExternalBundle:
+    """A validated external run bundle.
+
+    Attributes:
+        tool (str): Tool name from the contract.
+        path (Path): The bundle file.
+        sha256 (str | None): SHA-256 of the bundle file.
+        root (str): The bundle's root folder inside the archive (e.g. ``run.kinopt``).
+        manifest (dict[str, Any]): Its ``manifest.json``.
+        tables (dict[str, pd.DataFrame]): The tables that were read, by name.
+        verified (list[str]): Members whose SHA-256 was checked against the manifest.
+        workbook_member (str): The result workbook inside the bundle (the contract's).
+    """
+
+    tool: str
+    path: Path
+    sha256: str | None
+    root: str
+    manifest: dict[str, Any]
+    tables: dict[str, pd.DataFrame] = field(default_factory=dict)
+    verified: list[str] = field(default_factory=list)
+    workbook_member: str = "provenance/results.xlsx"
+
+    @property
+    def version(self) -> str | None:
+        """The tool's version from the manifest's ``producer`` record."""
+        producer = self.manifest.get("producer") or {}
+        return next((producer[k] for k in (f"{self.tool.lower()}_version", "version") if k in producer), None)
+
+    @property
+    def doi(self) -> str | None:
+        """The DOI the bundle's producer records, if any."""
+        return (self.manifest.get("producer") or {}).get("doi")
+
+    def input_files(self) -> list[dict]:
+        """The inputs the run used, as the manifest records them (name, sha256, bytes, path in the bundle)."""
+        return [dict(rec) for rec in (self.manifest.get("inputs") or [])]
+
+    def provenance(self, role: str) -> dict[str, Any]:
+        """Provenance record of the bundle for ``metadata.json`` (the shape of ``ExternalResults.provenance``,
+        with the bundle's own identifiers).
+
+        Args:
+            role (str): What the run used the bundle for.
+
+        Returns:
+            dict[str, Any]: Tool, role, ``status: "loaded"``, ``form: "bundle"``, path, resolved path, sha256,
+            the bundle id and schema, the tool version and DOI, the tables read and the inputs the run used.
+        """
+        return {
+            "tool": self.tool,
+            "role": role,
+            "status": "loaded",
+            "form": "bundle",
+            "path": str(self.path),
+            "resolved_path": str(self.path.resolve()),
+            "sha256": self.sha256,
+            "metadata": {"version": self.version, "doi": self.doi,
+                         "bundle_id": self.manifest.get("bundle_id"),
+                         "bundle_schema": self.manifest.get("bundle_schema"),
+                         "git_commit": (self.manifest.get("producer") or {}).get("git_commit"),
+                         "selected_start": self.manifest.get("selected_start"),
+                         "parameter_order_sha256": self.manifest.get("parameter_order_sha256")},
+            "tables_read": sorted(self.tables),
+            "members_verified": sorted(self.verified),
+            "inputs": self.input_files(),
+        }
+
+    def extract_workbook(self, folder) -> Path:
+        """Write the bundle's own result workbook to ``folder`` and return its path.
+
+        The workbook is the file the workbook readers of this module take, so a bundle can be read either way and
+        the two readings compared.
+
+        Args:
+            folder (str | Path): Where to write it (created).
+
+        Returns:
+            Path: The extracted workbook.
+
+        Raises:
+            ExternalResultsError: If the bundle has no workbook.
+        """
+        folder = Path(str(folder))
+        folder.mkdir(parents=True, exist_ok=True)
+        member = f"{self.root}/{self.workbook_member}"
+        with zipfile.ZipFile(self.path) as zf:
+            try:
+                data = zf.read(member)
+            except KeyError as exc:
+                raise ExternalResultsError(f"{self.tool} bundle {self.path} has no {member}. {DOCS_HINT}") from exc
+        out = folder / Path(self.workbook_member).name
+        out.write_bytes(data)
+        return out
+
+
+def _bundle_root(names: Iterable[str], path: Path, tool: str) -> str:
+    """The bundle's single root folder (the first path element of every member)."""
+    roots = {str(n).split("/", 1)[0] for n in names if str(n).strip()}
+    if len(roots) != 1:
+        raise ExternalResultsError(f"{tool} bundle {path}: expected one root folder, found {sorted(roots)}. "
+                                   f"{DOCS_HINT}")
+    return roots.pop()
+
+
+def read_external_bundle(path: Any, contract: BundleContract, tables: Iterable[str] | None = None, *,
+                         verify: bool = True) -> ExternalBundle:
+    """Read and validate the given tables of an external run bundle (``*.kinopt.zip``, ``*.tfopt.zip``).
+
+    A bundle is a zip with one root folder holding ``manifest.json`` (its ``files`` list names every member with its
+    SHA-256 and size, ``inputs`` the input files of the run, ``producer`` the tool's version, commit and DOI),
+    ``tables/*.parquet``, ``arrays/``, ``resim/`` and ``provenance/`` -- which carries the run's own result workbook
+    and the inputs it was given. PhosKinTime reads the bundle only as data; it never imports or runs the tools.
+
+    Args:
+        path: Path to the bundle.
+        contract: KINOPT_BUNDLE or TFOPT_BUNDLE.
+        tables: The tables to read (default: every table of the contract). Each must be part of the contract.
+        verify: Check each member's SHA-256 against the manifest before reading it.
+
+    Returns:
+        ExternalBundle: The requested tables, the manifest and the bundle's provenance.
+
+    Raises:
+        KeyError: a requested table is not part of the contract.
+        ExternalResultsMissing: no path configured, or the file does not exist.
+        ExternalResultsError: the file is not a readable bundle of a supported schema, a member or column is
+            missing, or a member's SHA-256 differs from the manifest's.
+
+    See Also:
+        - [KinOpt](https://github.com/bibymaths/KinOpt) ([Mishra 2026](https://doi.org/10.5281/zenodo.24676890)):
+          [docs](https://bibymaths.github.io/KinOpt/)
+        - [TFOpt](https://github.com/bibymaths/TFOpt) ([Normann and Mishra 2026](https://doi.org/10.5281/zenodo.24690567)):
+          [docs](https://bibymaths.github.io/TFOpt/)
+    """
+    wanted = list(contract.tables if tables is None else tables)
+    unknown = [t for t in wanted if t not in contract.tables]
+    if unknown:
+        raise KeyError(f"{contract.tool} bundle contract has no table(s) {unknown}")
+    if is_absent(path):
+        raise ExternalResultsMissing(
+            f"{contract.tool} run bundle not found: {path!r}. Expected a bundle such as "
+            f"'run{contract.suffix}'. {DOCS_HINT}")
+    p = Path(str(path)).expanduser()
+    if not zipfile.is_zipfile(p):
+        raise ExternalResultsError(f"{contract.tool} run bundle {p} is not a zip archive. {DOCS_HINT}")
+
+    with zipfile.ZipFile(p) as zf:
+        root = _bundle_root(zf.namelist(), p, contract.tool)
+        try:
+            manifest = json.loads(zf.read(f"{root}/manifest.json"))
+        except KeyError as exc:
+            raise ExternalResultsError(f"{contract.tool} run bundle {p} has no {root}/manifest.json. "
+                                       f"{DOCS_HINT}") from exc
+        except ValueError as exc:
+            raise ExternalResultsError(f"{contract.tool} run bundle {p}: manifest.json is not JSON: {exc}. "
+                                       f"{DOCS_HINT}") from exc
+        schema = str(manifest.get("bundle_schema", ""))
+        major = schema.split(".")[0]
+        if not major.isdigit() or int(major) not in BUNDLE_SCHEMA_MAJOR:
+            raise ExternalResultsError(
+                f"{contract.tool} run bundle {p}: bundle_schema {schema!r}; this PhosKinTime reads schema "
+                f"{BUNDLE_SCHEMA_MAJOR}. {DOCS_HINT}")
+        hashes = {str(rec.get("path")): rec.get("sha256") for rec in (manifest.get("files") or [])}
+
+        def _member(rel: str) -> bytes:
+            member = f"{root}/{rel}"
+            try:
+                data = zf.read(member)
+            except KeyError as exc:
+                raise ExternalResultsError(f"{contract.tool} run bundle {p} is missing {member}. "
+                                           f"{DOCS_HINT}") from exc
+            if verify and hashes.get(rel):
+                got = hashlib.sha256(data).hexdigest()
+                if got != hashes[rel]:
+                    raise ExternalResultsError(
+                        f"{contract.tool} run bundle {p}: {rel} does not match the SHA-256 its manifest records "
+                        f"({got} != {hashes[rel]}). {DOCS_HINT}")
+                verified.append(rel)
+            return data
+
+        verified: list[str] = []
+        frames: dict[str, pd.DataFrame] = {}
+        for name in wanted:
+            rel = f"tables/{name}.parquet"
+            df = pd.read_parquet(io.BytesIO(_member(rel)))
+            missing_cols = [c for c in contract.tables[name] if c not in df.columns]
+            if missing_cols:
+                raise ExternalResultsError(
+                    f"{contract.tool} run bundle {p}, table '{name}': missing required column(s) {missing_cols}; "
+                    f"found columns {list(map(str, df.columns))}. {DOCS_HINT}")
+            frames[name] = df
+
+    bundle = ExternalBundle(tool=contract.tool, path=p, sha256=file_sha256(p), root=root, manifest=manifest,
+                            tables=frames, verified=verified)
+    bundle.workbook_member = contract.workbook
+    return bundle
+
+
+def bundle_contract_for(path: Any) -> BundleContract | None:
+    """The bundle contract a path's suffix names (``*.kinopt.zip`` -> KINOPT_BUNDLE), or None.
+
+    Args:
+        path (Any): A configured path.
+
+    Returns:
+        BundleContract | None: The contract, or None when the path is not a bundle of a known tool.
+    """
+    name = str(path or "").strip().lower()
+    return next((c for suffix, c in BUNDLE_CONTRACTS.items() if name.endswith(suffix)), None)

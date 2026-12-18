@@ -27,6 +27,7 @@
 ### Configuration & Data Loading
 
 ::: phoskintime.networkmodel.config
+::: phoskintime.networkmodel.dataset
 ::: phoskintime.networkmodel.io
 
 ### Mechanism files and the SBML model

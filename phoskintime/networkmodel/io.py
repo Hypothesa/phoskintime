@@ -16,7 +16,9 @@ CollecTRI       source_genesymbol, target_genesymbol, is_stimulation, is_inhibit
                 read only with tf_sign_source = "network")
 ==============  ==========================================================================================  =====================
 
-``load_data(args)`` runs them in this order and returns the seven tables the runner and the rebuild use:
+One loader runs them: ``phoskintime.networkmodel.dataset.load_dataset(spec)`` (S7, GitHub issue #79), which also
+builds the dataset manifest and the validation report. ``load_data(args)`` is a thin wrapper over it and returns, as
+before, the seven tables the runner and the rebuild use:
 (kinase edges ``[protein, psite, kinase, alpha]``, TF edges ``[tf, target, alpha (, sign)]``, protein observations
 ``[protein, time, fc]``, phospho observations ``[protein, psite, time, fc]``, RNA observations
 ``[protein, time, fc]``, kinase-level β {kinase: β}, TF-level β {tf: β}). Identifiers: genes, kinases and TFs
@@ -52,14 +54,23 @@ from __future__ import annotations
 import os
 import re
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
 
-from phoskintime.common.external_results import KINOPT, TFOPT, absent_provenance, is_absent, read_external_results
+from phoskintime.common.external_results import (
+    KINOPT,
+    TFOPT,
+    absent_provenance,
+    bundle_contract_for,
+    is_absent,
+    read_external_bundle,
+    read_external_results,
+)
 from phoskintime.common.results import file_sha256
 from phoskintime.config.logconf import setup_logger
-from phoskintime.networkmodel.config import RESULTS_DIR, SCALING_METHOD, TIME_POINTS_PROTEIN, TIME_POINTS_RNA
+from phoskintime.networkmodel.config import RESULTS_DIR
 from phoskintime.networkmodel.utils import _find_col, _normcols, process_and_scale_raw_data
 
 logger = setup_logger(log_dir=RESULTS_DIR)
@@ -70,6 +81,10 @@ EXTERNAL_RESULTS_PROVENANCE: list[dict] = []
 SCALING_REPORT: dict[str, dict] = {}
 # Counts of the last load (metadata "inputs_report"; N37).
 INPUT_REPORT: dict[str, dict] = {}
+# The Dataset of the last load_data() call (S7; its manifest and validation report are written per run,
+# phoskintime.networkmodel.dataset.write_input_records). The three reports above are kept as they were: they are
+# read by the runner, the library (api.validate_inputs) and the notebooks, and the Dataset carries copies of them.
+LAST_DATASET = None
 
 _MISSING_INPUT_VALUES = {"", "none", "null", "na", "n/a", "nan", "-"}
 ALPHA_POLICIES = ("one", "row_mean", "drop")
@@ -373,15 +388,51 @@ def _kinopt_ensemble(args, a_df, b_df):
     return mean[:na], mean[na:], rec
 
 
+def _sheets_from_bundle(path, contract, role: str, report: dict):
+    """(α sheet, β sheet, provenance) of a KinOpt/TFOpt **run bundle**, in the columns of the result workbook.
+
+    The bundle's ``tables/edge_weights.parquet`` and ``tables/regulator_weights.parquet`` hold the same α and β as
+    the workbook it carries (``provenance/*_results.xlsx``), in tidy form: the regulator-level row is the one whose
+    ``component`` is null, as the workbook's is the row with an empty Psite. Reading them as the workbook's sheets
+    keeps one mapping to the canonical tables for both forms (tests/test_external_bundles.py checks that the two
+    readings of one bundle agree).
+
+    Args:
+        path (str | Path): The bundle (``*.kinopt.zip`` / ``*.tfopt.zip``).
+        contract (BundleContract): KINOPT_BUNDLE or TFOPT_BUNDLE.
+        role (str): What the run uses it for (provenance).
+        report (dict): Filled with the bundle's identifiers and the tool's version.
+
+    Returns:
+        tuple[pd.DataFrame, pd.DataFrame, dict]: The two sheets and the provenance record.
+    """
+    res = read_external_bundle(path, contract, ("edge_weights", "regulator_weights"))
+    ew, rw = res.tables["edge_weights"].copy(), res.tables["regulator_weights"].copy()
+    if contract.tool == "KinOpt":
+        a_df = ew.rename(columns={"protein": "Gene", "psite": "Psite", "kinase": "Kinase", "alpha": "Alpha"})
+        b_df = rw.rename(columns={"kinase": "Kinase", "component": "Psite", "beta": "Beta"})
+    else:
+        a_df = ew.rename(columns={"mrna": "mRNA", "tf": "TF", "alpha": "Value"})
+        b_df = rw.rename(columns={"tf": "TF", "component": "PSite", "beta": "Value", "source": "Source"})
+    report.update({"form": "bundle", "bundle_id": res.manifest.get("bundle_id"),
+                   "bundle_schema": res.manifest.get("bundle_schema"), "tool_version": res.version,
+                   "selected_start": res.manifest.get("selected_start")})
+    logger.info("[Data] %s α/β from the run bundle %s (%s %s)", contract.tool, res.path,
+                res.manifest.get("bundle_id"), res.version)
+    return a_df, b_df, res.provenance(role=role)
+
+
 def read_kinopt(path, args=None, report: dict | None = None):
     """(α table ``[protein, psite, kinase, alpha]`` or None, kinase-level β {kinase: β}). Absent workbook: (None, {}).
 
-    Kinase-level β are the "Beta Values" rows with an empty Psite. With an ``args.kinopt_alpha_source`` other than
-    "workbook", α and β are replaced by the per-start ensemble (``_kinopt_ensemble``). The file's provenance is appended
-    to ``EXTERNAL_RESULTS_PROVENANCE``.
+    Kinase-level β are the "Beta Values" rows with an empty Psite. ``path`` may be the result workbook
+    (``kinopt_results.xlsx``) or a KinOpt **run bundle** (``*.kinopt.zip``), whose ``edge_weights`` and
+    ``regulator_weights`` tables carry the same α and β (``_sheets_from_bundle``). With an
+    ``args.kinopt_alpha_source`` other than "workbook", α and β are replaced by the per-start ensemble
+    (``_kinopt_ensemble``). The file's provenance is appended to ``EXTERNAL_RESULTS_PROVENANCE``.
 
     Args:
-        path (str | Path | None): The KinOpt result workbook (``kinopt_results.xlsx``).
+        path (str | Path | None): The KinOpt result workbook or run bundle.
         args (argparse.Namespace | None): Run options (kinopt_alpha_source, kinopt_run_dir, kinopt_ensemble_tol,
             kinopt_ensemble_member).
         report (dict | None): Filled with the counts.
@@ -400,10 +451,15 @@ def read_kinopt(path, args=None, report: dict | None = None):
         EXTERNAL_RESULTS_PROVENANCE.append(absent_provenance(KINOPT, path, role="kinase priors (networkmodel)"))
         report["workbook"] = "absent"
         return None, {}
-    res = read_external_results(path, KINOPT, sheets=("Alpha Values", "Beta Values"))
-    prov = res.provenance(role="kinase priors (networkmodel)")
-    prov["summary_sheet"] = _summary_sheet(res.path, ("Summary",))
-    a_df, b_df = res.sheets["Alpha Values"].copy(), res.sheets["Beta Values"].copy()
+    contract = bundle_contract_for(path)
+    if contract is not None:
+        a_df, b_df, prov = _sheets_from_bundle(path, contract, "kinase priors (networkmodel)", report)
+        res = SimpleNamespace(path=Path(str(path)).expanduser(), sha256=prov["sha256"])
+    else:
+        res = read_external_results(path, KINOPT, sheets=("Alpha Values", "Beta Values"))
+        prov = res.provenance(role="kinase priors (networkmodel)")
+        prov["summary_sheet"] = _summary_sheet(res.path, ("Summary",))
+        a_df, b_df = res.sheets["Alpha Values"].copy(), res.sheets["Beta Values"].copy()
     if _opt(args, "kinopt_alpha_source", "workbook") != "workbook":
         alpha, beta, prov["per_start"] = _kinopt_ensemble(args, a_df, b_df)
         a_df["Alpha"], b_df["Beta"] = alpha, beta
@@ -427,10 +483,11 @@ def read_tfopt(path, report: dict | None = None):
     """(α table ``[target, tf, alpha]`` or None, TF-level β {tf: β}). Absent workbook: (None, {}).
 
     TFOpt 0.2.0 adds a ``Source`` column to "Beta Values" (protein | mrna | site): the TF-level row is still the one
-    with an empty PSite; its Source (which TF-level series TFOpt used) is counted in the report.
+    with an empty PSite; its Source (which TF-level series TFOpt used) is counted in the report. ``path`` may be the
+    result workbook (``tfopt_results.xlsx``) or a TFOpt **run bundle** (``*.tfopt.zip``; ``_sheets_from_bundle``).
 
     Args:
-        path (str | Path | None): The TFOpt result workbook (``tfopt_results.xlsx``).
+        path (str | Path | None): The TFOpt result workbook or run bundle.
         report (dict | None): Filled with the counts.
 
     Returns:
@@ -447,14 +504,20 @@ def read_tfopt(path, report: dict | None = None):
         EXTERNAL_RESULTS_PROVENANCE.append(absent_provenance(TFOPT, path, role="TF priors (networkmodel)"))
         report["workbook"] = "absent"
         return None, {}
-    res = read_external_results(path, TFOPT, sheets=("Alpha Values", "Beta Values"))
-    prov = res.provenance(role="TF priors (networkmodel)")
-    prov["summary_sheet"] = _summary_sheet(res.path, ("Optimization Results",))
+    contract = bundle_contract_for(path)
+    if contract is not None:
+        a_df, b_df, prov = _sheets_from_bundle(path, contract, "TF priors (networkmodel)", report)
+        res = SimpleNamespace(path=Path(str(path)).expanduser(), sha256=prov["sha256"])
+    else:
+        res = read_external_results(path, TFOPT, sheets=("Alpha Values", "Beta Values"))
+        prov = res.provenance(role="TF priors (networkmodel)")
+        prov["summary_sheet"] = _summary_sheet(res.path, ("Optimization Results",))
+        a_df, b_df = res.sheets["Alpha Values"], res.sheets["Beta Values"]
     EXTERNAL_RESULTS_PROVENANCE.append(prov)
     logger.info(f"[Data] Loading TF Alphas from: {res.path}")
-    alpha = res.sheets["Alpha Values"].rename(columns={"mRNA": "target", "TF": "tf", "Value": "alpha"})
+    alpha = a_df.rename(columns={"mRNA": "target", "TF": "tf", "Value": "alpha"})
     alpha["target"], alpha["tf"] = _norm_upper(alpha["target"]), _norm_upper(alpha["tf"])
-    b = res.sheets["Beta Values"].rename(columns={"TF": "tf", "Value": "beta", "PSite": "psite"})
+    b = b_df.rename(columns={"TF": "tf", "Value": "beta", "PSite": "psite"})
     b["tf"] = _norm_upper(b["tf"])
     level = b[_level_rows(b, "psite")]
     beta = dict(zip(level["tf"], level["beta"]))
@@ -695,12 +758,17 @@ def read_rna(path, *, time_points, scaling_method, report: dict | None = None) -
 def load_data(args):
     """Load every networkmodel input (see the module docstring) and return the seven tables.
 
+    A thin wrapper over ``phoskintime.networkmodel.dataset.load_dataset`` (S7, GitHub issue #79): it builds a
+    ``DatasetSpec`` from ``args`` and returns the ``Dataset``'s seven tables. The readers, their order and the
+    tables are unchanged (tests/test_networkmodel_io.py compares them with the golden snapshot in
+    tests/fixtures/dataset_golden).
+
     ``args``: kinase_net, tf_net, ms, rna, kinopt, tfopt; optional time_points_protein / time_points_rna /
     scaling_method (default: the config's) and the options missing_alpha_policy, tf_sign_source,
     tf_sign_policy_missing, collectri, kinopt_alpha_source, kinopt_run_dir, kinopt_ensemble_tol,
-    kinopt_ensemble_member (default: the behaviour before v0.7.0).
+    kinopt_ensemble_member (default: the behaviour before v0.7.0), input_strictness and dataset_manifest.
 
-    Clears and refills ``EXTERNAL_RESULTS_PROVENANCE``, ``SCALING_REPORT`` and ``INPUT_REPORT``.
+    Clears and refills ``EXTERNAL_RESULTS_PROVENANCE``, ``SCALING_REPORT``, ``INPUT_REPORT`` and ``LAST_DATASET``.
 
     Args:
         args (argparse.Namespace): Paths and options as above.
@@ -709,42 +777,20 @@ def load_data(args):
         tuple: (df_kin, df_tf, df_prot, df_pho, df_rna, kin_beta, tf_beta): kinase edges, TF edges, protein,
         phospho and RNA observations (DataFrames), kinase-level β and TF-level β (dicts).
     """
-    EXTERNAL_RESULTS_PROVENANCE.clear()
-    SCALING_REPORT.clear()
-    INPUT_REPORT.clear()
-    rep = {k: {} for k in ("kinase_network", "kinopt", "kinase_alpha", "tf_network", "tfopt", "tf_alpha", "ms", "rna",
-                           "collectri")}
-    policy = _opt(args, "missing_alpha_policy", "one")
-    scaling = _opt(args, "scaling_method", None) or SCALING_METHOD
-    tp_prot = _opt(args, "time_points_protein", None)
-    tp_prot = TIME_POINTS_PROTEIN if tp_prot is None else tp_prot
-    tp_rna = _opt(args, "time_points_rna", None)
-    tp_rna = TIME_POINTS_RNA if tp_rna is None else tp_rna
+    global LAST_DATASET
+    from phoskintime.networkmodel.dataset import DatasetSpec, load_dataset, spec_from_manifest
 
-    logger.info(f"[Data] Loading Kinase Net: {args.kinase_net}")
-    kin_edges = read_kinase_network(args.kinase_net, rep["kinase_network"])
-    kin_alpha, kin_beta = read_kinopt(args.kinopt, args, rep["kinopt"])
-    df_kin = merge_alpha(kin_edges, kin_alpha, ["protein", "psite", "kinase"], ["protein", "psite"], policy=policy,
-                         what="kinase network", report=rep["kinase_alpha"])
-
-    logger.info(f"[Data] Loading TF Net: {args.tf_net}")
-    tf_edges = read_tf_network(args.tf_net, rep["tf_network"])
-    tf_alpha, tf_beta = read_tfopt(args.tfopt, rep["tfopt"])
-    df_tf = merge_alpha(tf_edges, tf_alpha, ["target", "tf"], ["target"], policy=policy, what="TF network",
-                        report=rep["tf_alpha"])
-    sign_source = _opt(args, "tf_sign_source", "beta")
-    signs = read_collectri_signs(_opt(args, "collectri", ""), rep["collectri"]) if sign_source == "network" else None
-    df_tf = attach_tf_signs(df_tf, source=sign_source, missing=_opt(args, "tf_sign_policy_missing", "activating"),
-                            signs=signs, report=rep["tf_network"])
-    if signs is not None:
-        EXTERNAL_RESULTS_PROVENANCE.append({"tool": "CollecTRI", "role": "TF edge signs (tf_sign_source network)",
-                                            "status": "loaded", "path": str(rep["collectri"]["path"]),
-                                            "resolved_path": str(Path(rep["collectri"]["path"]).resolve()),
-                                            "sha256": rep["collectri"]["sha256"]})
-
-    logger.info(f"[Data] Loading MS: {args.ms}")
-    df_prot, df_pho = read_ms(args.ms, time_points=tp_prot, scaling_method=scaling, report=rep["ms"])
-    logger.info(f"[Data] Loading RNA: {getattr(args, 'rna', None)}")
-    df_rna = read_rna(getattr(args, "rna", None), time_points=tp_rna, scaling_method=scaling, report=rep["rna"])
-    INPUT_REPORT.update({k: v for k, v in rep.items() if v})
-    return df_kin, df_tf, df_prot, df_pho, df_rna, kin_beta, tf_beta
+    manifest = _opt(args, "dataset_manifest", "") or ""
+    if manifest:  # the input set comes from a manifest; the run records its hash (metadata.json "dataset")
+        spec = spec_from_manifest(manifest, options={k: _opt(args, k, None) for k in
+                                                     ("missing_alpha_policy", "tf_sign_source",
+                                                      "tf_sign_policy_missing", "kinopt_alpha_source",
+                                                      "kinopt_run_dir", "kinopt_ensemble_tol",
+                                                      "kinopt_ensemble_member")
+                                                     if _opt(args, k, None) is not None},
+                                  strictness=str(_opt(args, "input_strictness", "legacy") or "legacy"))
+        logger.info("[Data] Input set from the dataset manifest %s (sha256 %s)", manifest, spec.manifest_sha256)
+    else:
+        spec = DatasetSpec.from_args(args)
+    LAST_DATASET = load_dataset(spec)
+    return LAST_DATASET.as_tuple()

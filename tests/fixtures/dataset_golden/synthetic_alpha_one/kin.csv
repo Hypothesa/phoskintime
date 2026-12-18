@@ -1,0 +1,5 @@
+protein,psite,kinase,alpha
+EGFR,Y_1068,SRC,0.75
+EGFR,Y_1068,K2,0.25
+EGFR,S_2,SRC,1.0
+B,T_3,K2,1.0

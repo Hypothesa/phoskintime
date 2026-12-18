@@ -2,7 +2,9 @@
 
 Replaces tests/test_networkmodel_io_wide_ms.py: the wide-MS branch it tested was dead (process_and_scale_raw_data
 always returns tidy data) and was removed."""
+import json
 import logging
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -218,3 +220,108 @@ def test_kinopt_run_folder_must_belong_to_the_workbook(tmp_path):
     run = _kinopt_run(tmp_path, alpha=[(0.6, 0.4)], beta=[(0.4, 0.6, 1.0)], fun=[1.0], accepted=[True])
     with pytest.raises(io_mod.InputError, match="does not belong to the workbook"):
         io_mod.load_data(_args(paths, kinopt_alpha_source="ensemble_mean", kinopt_run_dir=run))
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# S7 (GitHub issue #79): the golden tables. load_data must keep returning exactly these seven tables on the example
+# project and on the reference inputs, whatever the ingestion is refactored into (issue #79, "Acceptance").
+# --------------------------------------------------------------------------------------------------------------------
+# The snapshot was written from the tables of v0.7.0, before the S7 refactor, and must not be regenerated to make a
+# test pass: a difference here means the ingestion changed. To write it again after an *intended* change, run these
+# tests with the frames dumped the way they are read below (df.to_csv(index=False), the β maps as beta.json, the
+# counts of INPUT_REPORT without the path-dependent keys as inputs_report.json), and record why in the commit.
+GOLDEN = Path(__file__).resolve().parent / "fixtures" / "dataset_golden"
+GOLDEN_TABLES = ("kin", "tf", "prot", "pho", "rna")
+_STR_COLS = {"protein": str, "psite": str, "kinase": str, "tf": str, "target": str}
+# entries of INPUT_REPORT that depend on where the input files are (not part of the golden comparison)
+_VOLATILE = ("path", "workbook", "resolved_path", "run_dir", "sha256", "params_sha256", "summary_sha256")
+
+
+def _golden_table(label: str, name: str) -> pd.DataFrame:
+    """One golden table, read back with the dtypes ``load_data`` returns."""
+    path = GOLDEN / label / f"{name}.csv"
+    cols = pd.read_csv(path, nrows=0).columns
+    return pd.read_csv(path, dtype={c: t for c, t in _STR_COLS.items() if c in cols}, keep_default_na=False,
+                       na_values=[])
+
+
+def _assert_golden(label: str, tup, report=None):
+    """The seven tables of ``load_data`` equal the golden snapshot of ``label`` (and the counts, when given)."""
+    kin, tf, prot, pho, rna, kin_beta, tf_beta = tup
+    for name, got in zip(GOLDEN_TABLES, (kin, tf, prot, pho, rna)):
+        pd.testing.assert_frame_equal(got, _golden_table(label, name), check_exact=True,
+                                      obj=f"{label}/{name}")
+    want = json.loads((GOLDEN / label / "beta.json").read_text(encoding="utf-8"))
+    assert {str(k): float(v) for k, v in kin_beta.items()} == want["kinase"]
+    assert {str(k): float(v) for k, v in tf_beta.items()} == want["tf"]
+    if report is not None:
+        counts = {k: {kk: vv for kk, vv in v.items() if kk not in _VOLATILE} for k, v in report.items()}
+        assert counts == json.loads((GOLDEN / label / "inputs_report.json").read_text(encoding="utf-8"))
+
+
+def _default_options() -> dict:
+    """The registered run options at their defaults (what a run uses without a config)."""
+    from phoskintime.networkmodel.options import OPTIONS
+
+    return {o.key: o.default for o in OPTIONS}
+
+
+def _example_args(tmp_path, **extra):
+    """``args`` for the example project's inputs (``phoskintime example``), with the run defaults."""
+    from phoskintime.networkmodel import example
+
+    example.write_example_project(tmp_path / "project")
+    data = tmp_path / "project" / "data"
+    paths = {"kinase_net": str(data / "kinase_net.csv"), "tf_net": str(data / "tf_net.csv"),
+             "ms": str(data / "ms.csv"), "rna": str(data / "rna.csv"),
+             "kinopt": str(data / "kinopt_results.xlsx"), "tfopt": str(data / "tfopt_results.xlsx")}
+    return SimpleNamespace(**paths, scaling_method="fc_start", time_points_protein=example.PROTEIN_TIMES,
+                           time_points_rna=example.RNA_TIMES, **{**_default_options(), **extra})
+
+
+@pytest.mark.parametrize("label, extra", [("example_default", {}), ("example_sign_none", {"tf_sign_source": "none"})])
+def test_golden_tables_example_project(tmp_path, label, extra):
+    """S7: the tables of the example project, value for value (the acceptance clause of issue #79)."""
+    import phoskintime.networkmodel.io as io_mod
+
+    _assert_golden(label, io_mod.load_data(_example_args(tmp_path, **extra)), io_mod.INPUT_REPORT)
+
+
+@pytest.mark.parametrize("label, extra", [("synthetic_default", {}),
+                                          ("synthetic_alpha_one", {"missing_alpha_policy": "one"})])
+def test_golden_tables_synthetic_inputs(tmp_path, label, extra):
+    """S7: the same, on the synthetic inputs of this file (α policies, edges without α, a dropped NaN)."""
+    import phoskintime.networkmodel.io as io_mod
+
+    args = SimpleNamespace(**_inputs(tmp_path), scaling_method="raw", time_points_protein=PT, time_points_rna=RT,
+                           **{**_default_options(), **extra})
+    _assert_golden(label, io_mod.load_data(args), io_mod.INPUT_REPORT)
+
+
+REFERENCE = {"kinase_net": "data/input2.csv", "tf_net": "data/input4.csv", "ms": "data/input1.csv",
+             "rna": "data/input3.csv", "kinopt": "data/kinopt_results.xlsx", "tfopt": "data/tfopt_results.xlsx"}
+_ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.mark.skipif(not all((_ROOT / p).is_file() for p in REFERENCE.values()),
+                    reason="the reference inputs (data/, unpublished) are not in this checkout")
+def test_golden_tables_reference_inputs():
+    """S7: the reference inputs (data/, git-ignored and unpublished), compared through a digest: the shape, the
+    columns and the SHA-256 of each table's CSV, and the size and hash of the two β maps -- never their values."""
+    import hashlib
+
+    import phoskintime.networkmodel.io as io_mod
+    from phoskintime.networkmodel.config import SCALING_METHOD, TIME_POINTS_PROTEIN, TIME_POINTS_RNA
+
+    args = SimpleNamespace(**{k: str(_ROOT / v) for k, v in REFERENCE.items()}, scaling_method=SCALING_METHOD,
+                           time_points_protein=TIME_POINTS_PROTEIN, time_points_rna=TIME_POINTS_RNA,
+                           **_default_options())
+    kin, tf, prot, pho, rna, kin_beta, tf_beta = io_mod.load_data(args)
+    got = {}
+    for name, df in zip(GOLDEN_TABLES, (kin, tf, prot, pho, rna)):
+        got[name] = {"rows": int(len(df)), "columns": [str(c) for c in df.columns],
+                     "sha256": hashlib.sha256(df.to_csv(index=False).encode()).hexdigest()}
+    for name, beta in (("kinase_beta", kin_beta), ("tf_beta", tf_beta)):
+        blob = json.dumps({str(k): float(v) for k, v in beta.items()}, sort_keys=True).encode()
+        got[name] = {"n": len(beta), "sha256": hashlib.sha256(blob).hexdigest()}
+    assert got == json.loads((GOLDEN / "reference_digest.json").read_text(encoding="utf-8"))

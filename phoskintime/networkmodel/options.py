@@ -165,6 +165,18 @@ OPTIONS: tuple[Option, ...] = (
          "site's kinase edges, a target's TF edges -- a typical share of its row) | one (the earlier default, "
          "α = 1.0, which stands above every estimated weight in the row) | drop (edge removed).",
          choices=("row_mean", "one", "drop"), run_default="one"),
+    _opt("input_strictness", "choice", "legacy",
+         "What the input rules of DATA_SCHEMA.md do when they fire (phoskintime.networkmodel.dataset): legacy "
+         "(default, the behaviour of v0.7.0: every rule is counted in inputs/validation_report.json, nothing is "
+         "raised and no row is dropped) | strict (a rule of level error stops the run; DECISIONS_IO 3.9, not the "
+         "default here because it can stop a run that v0.7.0 would have finished -- the default is the owner's "
+         "decision) | lenient (the rows an error-level rule names are dropped and counted).",
+         choices=("legacy", "strict", "lenient"), run_default="legacy"),
+    _opt("dataset_manifest", "path", "",
+         "A dataset manifest (inputs/dataset_manifest.json of an earlier run, or one written by "
+         "phoskintime.networkmodel.dataset.dataset_manifest) to read the input set from instead of the six input "
+         "keys: every file is checked against its sha256, relative paths resolve against the manifest's own folder, "
+         "and the run records the manifest's hash (metadata.json inputs.dataset_manifest_sha256)."),
     _opt("ck_prior_centre", "choice", "kinopt_beta",
          "Centre of the c_k prior and c_k's starting value: kinopt_beta (legacy; KinOpt's kinase-level β, a share "
          "inside KinOpt's activity mixture, not a scale; N38) | design (geometric middle of the c_k design box).",

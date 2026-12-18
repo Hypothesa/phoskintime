@@ -1,0 +1,4 @@
+tf,target,alpha
+ELK1,EGFR,0.5
+ELK1,B,0.3
+T9,EGFR,1.0

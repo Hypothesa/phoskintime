@@ -5,11 +5,12 @@ or `--output-dir`). Use a new folder for every run. The main files:
 
 | Path | Contents |
 |---|---|
-| `metadata.json` | Provenance: the code (git commit, dirty flag, code fingerprint), package version, environment, every input with its sha256, the effective settings and options, the KinOpt/TFOpt workbooks' provenance, input counts (`inputs_report`), multistart acceptance, parameter status. |
+| `metadata.json` | Provenance: the code (git commit, dirty flag, code fingerprint), package version, environment, every input with its sha256, the effective settings and options, the KinOpt/TFOpt workbooks' or run bundles' provenance, input counts (`inputs_report`), the input set's own record (`dataset`: the hash of `inputs/dataset_manifest.json`, the manifest the run was started from if any, the strictness and the rules that fired), multistart acceptance, parameter status. |
 | `config_resolved.yaml`, `command.txt`, `console.log`, `logs/` | The configuration the run used, how it was started, its console output and module logs. |
 | `parameter_status.csv` | Every fitted parameter with its value, bounds, identifiability label, data-only value and profile interval (see the README's Known limitations). |
 | `model_parameters_*.csv` | Fitted parameters per gene, per site and per kinase. |
 | `model_trajectories.csv`, `residuals_table.csv` | Observed and predicted fold changes at the observation times, residuals. |
+| `inputs/` | The run's input set: `dataset_manifest.json` (every input file with its sha256, the adapter that reads it, the time grids, the scaling method, the ingestion options and the KinOpt/TFOpt versions and DOIs) and `validation_report.json` (the rules of [DATA_SCHEMA.md](https://github.com/bibymaths/phoskintime/blob/global/DATA_SCHEMA.md) that fired, with their level, count and examples). |
 | `observations_scaled/` | The scaled observations the fit used (the raw inputs are not changed). |
 | `optimization/` | `multistart_summary.csv` (every start: objective, convergence, acceptance), `multistart_parameters.csv`, `best_fit.csv`, `sbmlsim_runs/` (sbmlsim's record of every start), `frechet_selection.csv` (the Fréchet distances of the kept fit by layer and in total). |
 | `profiles/` | Profile likelihoods (when `profile_likelihood = true`): `profile_reference.json` (data-only optimum, threshold, rule), `profile_likelihood_*.csv`. |

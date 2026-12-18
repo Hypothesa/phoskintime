@@ -1,0 +1,7 @@
+protein,psite,kinase,alpha
+A,S_1,K1,1.0
+A,S_2,K1,1.0
+A,S_2,K2,0.0
+B,Y_4,K1,0.7
+B,Y_4,K2,0.3
+K1,T_3,K2,1.0

@@ -1,0 +1,138 @@
+# DATA_SCHEMA v1
+
+The inputs of a networkmodel run: the files, the tables they become, the rules they are checked against and the
+records a run keeps of them. Version 1 (S7, [issue #79](https://github.com/bibymaths/phoskintime/issues/79);
+adopted from IO_SCHEMA §2 with the owner's DECISIONS_IO amendments).
+
+Code: `phoskintime/networkmodel/dataset.py` (`DatasetSpec`, `Dataset`, `load_dataset`, `RULES`, `dataset_manifest`),
+with one reader per file in `phoskintime/networkmodel/io.py` and the KinOpt/TFOpt file contract in
+`phoskintime/common/external_results.py`. `phoskintime.networkmodel.io.load_data(args)` is a thin wrapper over
+`load_dataset` and returns the same seven tables it always has.
+
+## 1. The input files
+
+| Role | File | Adapter | Columns |
+|---|---|---|---|
+| `kinase_net` | input2 | `net_input2` | `GeneID`, `Psite`, `Kinase` (`"{K1, K2}"` lists one edge per kinase) |
+| `tf_net` | input4 | `net_input4` | `Source`, `Target` |
+| `ms` | input1 | `wide_input1` | `GeneID`, `Psite` (empty = a protein row), `x1..xn` |
+| `rna` | input3 | `wide_input3` | `GeneID`, `x1..xm` (optional input) |
+| `kinopt` | `kinopt_results.xlsx` or `*.kinopt.zip` | `kinopt_workbook` / `kinopt_bundle` | see the [External tools](docs/Documentation/external_tools.md) page |
+| `tfopt` | `tfopt_results.xlsx` or `*.tfopt.zip` | `tfopt_workbook` / `tfopt_bundle` | same |
+| `collectri` | CollecTRI CSV | `collectri_csv` | `source_genesymbol`, `target_genesymbol`, `is_stimulation`, `is_inhibition` (only for `tf_sign_source = "network"`) |
+
+Column names are matched case-insensitively with the alternatives the readers document. The `x` columns of a wide
+file are mapped **in order** to the file's time grid; more `x` columns than grid points is an error. Identifiers are
+stripped; genes, kinases and TFs are upper-cased; sites keep their case. Values are IEEE-754 float64. MS and mRNA
+values are fold changes against an unstimulated control (DECISIONS_IO 3.1); the `fc_start` rescaling to the first
+sample is a model-side step, not a property of the file.
+
+## 2. The canonical tables (`Dataset`)
+
+| Table | Columns | Key |
+|---|---|---|
+| `kinase_edges` | `protein`, `psite`, `kinase`, `alpha` | (protein, psite, kinase) |
+| `tf_edges` | `tf`, `target`, `alpha`, and `sign` unless `tf_sign_source = "beta"` | (tf, target) |
+| `protein` | `protein`, `time`, `fc` | (protein, time) |
+| `phospho` | `protein`, `psite`, `time`, `fc` | (protein, psite, time) |
+| `rna` | `protein`, `time`, `fc` | (protein, time) |
+| `kinase_beta` | {kinase: β} (the regulator-level rows of the KinOpt β) | kinase |
+| `tf_beta` | {tf: β} (the regulator-level rows of the TFOpt β) | tf |
+
+A site is written `<S|T|Y>_<position>`. Site-level β rows are kept in the schema and counted, and are not used by
+the model (DECISIONS_IO 3.4). Not yet in v1, planned with multi-condition data (issue #82): the `condition` key of
+the observations and the `conditions` table.
+
+## 3. The rules
+
+`phoskintime.networkmodel.dataset.RULES`; every rule has a fixture in `tests/test_networkmodel_dataset.py`
+(`FIXTURES`, one clean input set with one thing changed) and a test that it fires.
+
+| Rule | Level | What it checks |
+|---|---|---|
+| `required_column_missing` | error | a required column is missing (the reader raises) |
+| `time_columns_exceed_grid` | error | more `x` columns than the time grid has points (the reader raises) |
+| `time_columns_below_grid` | warning | fewer `x` columns than grid points: the later times have no data |
+| `empty_identifier_cell` | error | a network row with an empty identifier cell (the reader drops and counts it) |
+| `duplicate_observation_key` | error | two observations of the same entity, site and time |
+| `site_format` | error | a site that is not `<S|T|Y>_<position>` |
+| `site_case_collision` | error | one entity with the same site written in two cases (`S_620` and `s_620`) |
+| `nonpositive_value` | error | a value that is not finite and positive in a fold-change table |
+| `alpha_out_of_range` | warning | an edge weight outside [0, 1] |
+| `alpha_row_sum` | warning | the weights of a site's kinases or a target's TFs do not sum to 1 (± 1e-6) |
+| `edge_without_alpha` | warning | a network edge the KinOpt/TFOpt estimate does not cover (`missing_alpha_policy` decides) |
+| `weights_without_edge` | warning | an α or β row that matches no edge or regulator of the network |
+| `network_entity_without_data` | warning | a kinase without protein data (constant drive), a network site without phospho data, a target without mRNA |
+| `data_without_network_role` | info | an entity with data and no role in either network |
+| `duplicate_edges_removed` | info | exact duplicate network edges (the reader removes them) |
+| `site_level_beta_not_used` | info | site-level β rows of the workbooks |
+| `values_dropped` | info | values dropped as missing or not finite after scaling |
+
+### Strictness (`[networkmodel] input_strictness`)
+
+| Value | Behaviour |
+|---|---|
+| `legacy` (default) | every rule is counted and reported; nothing is raised and no row is dropped -- the behaviour of v0.7.0. |
+| `strict` | a finding of level `error` stops the run (DECISIONS_IO 3.9). |
+| `lenient` | the rows an error-level rule names are dropped and counted (`dropped` per finding). |
+
+Warnings and infos never stop a run. The readers' own errors (a missing column, surplus time columns, an unreadable
+workbook) stop it whatever the strictness, as they did before.
+
+On the example project (`phoskintime example`) and on the reference inputs no error-level rule fires, so `strict`
+changes nothing for them; the default is `legacy` because `strict` could stop a run on other data that v0.7.0 would
+have finished, and that is the owner's decision to make (CLAUDE.md hard rule 1).
+
+## 4. The dataset manifest
+
+`dataset_manifest(spec)` -- one record per input set, written per run as `inputs/dataset_manifest.json`:
+
+```json
+{
+  "schema": "phoskintime.dataset/1",
+  "files": {"ms": {"role": "ms", "path": "data/input1.csv", "resolved_path": "/abs/data/input1.csv",
+                   "bytes": 2126748, "sha256": "…", "adapter": "wide_input1",
+                   "value_kind": "fold_change", "reference": "control"}, "…": {}},
+  "time_grids": {"protein": [0.0, "…"], "rna": [4.0, "…"]},
+  "scaling_method": "fc_start",
+  "options": {"missing_alpha_policy": "row_mean", "tf_sign_source": "beta", "…": null},
+  "tools": {"KinOpt": {"status": "loaded", "sha256": "…", "version": "0.11.0", "doi": "10.5281/zenodo.24676890"},
+            "TFOpt": {"status": "loaded", "sha256": "…", "version": "0.2.0", "doi": "10.5281/zenodo.24690567"}}
+}
+```
+
+- `manifest_sha256(manifest)` hashes the manifest's **identity** (`manifest_identity`): each file's role and sha256,
+  the time grids, the scaling method and the ingestion options -- not where the files are and not the tool versions.
+  The same files under other paths or on another machine give the same hash; any change to any input file changes it.
+- A run records that hash in `metadata.json` under `dataset` (with the paths of the two files it wrote and the rules
+  that fired), so two runs are compared by one hash instead of by six paths.
+- `spec_from_manifest(path)` reads an input set back from a manifest: every file's sha256 is checked, and a
+  relative path resolves against the **manifest's own folder** (then the recorded absolute path), not the working
+  directory. Starting a run from `[networkmodel] dataset_manifest` gives the same tables as the six input keys and
+  records the manifest's hash.
+- The manifest holds nothing that changes between two reads of the same files (no timestamp, no PhosKinTime
+  version), so it is itself reproducible.
+
+## 5. The validation report
+
+Written per run as `inputs/validation_report.json`:
+
+```json
+{"schema": "phoskintime.dataset/1", "strictness": "legacy", "rules_checked": ["…"],
+ "counts": {"edge_without_alpha": 58, "alpha_row_sum": 11},
+ "errors": [], "warnings": [{"rule": "edge_without_alpha", "level": "warning", "table": "edges", "count": 58,
+                             "detail": "…", "examples": ["…"], "dropped": 0, "what": "…"}],
+ "info": [], "dropped_rows": 0}
+```
+
+The counts a run already recorded in `metadata.json` `inputs_report` (rows per file, duplicates removed, values
+dropped, edges without α) stay where they are; the report adds the rules, their levels and their examples.
+
+## 6. What this version does not change
+
+- No scaling, filtering or α default moved: `fc_start`, the mechanistic site filter, `missing_alpha_policy` and the
+  orphan-TF policy stay model-side steps of `build_run_system`, each recording its own counts as before.
+- The seven tables are value for value those of v0.7.0 (`tests/fixtures/dataset_golden`, compared on the example
+  project, on synthetic inputs and -- by digest -- on the reference inputs).
+- Still open from KNOWN_ISSUES N37: the `x`-columns are still mapped by position (now with a length check), and
+  input paths given in `config.toml` still resolve against the working directory (a manifest's do not).

@@ -972,6 +972,13 @@ def main():
                                       "inputs_report": {**dict(_nm_io.INPUT_REPORT), **net.report},
                                       "scaling": {k: dict(v) for k, v in _nm_io.SCALING_REPORT.items()},
                                       "regulators": run_record(net.tf_info)})
+    # S7 (issue #79): the input set's own records -- inputs/dataset_manifest.json (every file with its sha256, the
+    # time grids, the tools) and inputs/validation_report.json (the rules of DATA_SCHEMA.md) -- with the manifest's
+    # hash in metadata.json "dataset", so two runs are compared by one hash.
+    if _nm_io.LAST_DATASET is not None:
+        from phoskintime.networkmodel.dataset import write_input_records
+
+        update_metadata(args.output_dir, {"dataset": write_input_records(args.output_dir, _nm_io.LAST_DATASET)})
     idx, df_kin, df_tf_model = net.idx, net.df_kin, net.df_tf_model
     df_prot, df_rna, df_pho, kin_in = net.df_prot, net.df_rna, net.df_pho, net.kin_in
     W_global, tf_mat, defaults, sys = net.W_global, net.tf_mat, net.defaults, net.sys

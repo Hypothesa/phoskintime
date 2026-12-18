@@ -88,7 +88,10 @@ def validate_inputs(config=None, extra_args=()) -> ValidationReport:
     Checks that the input files exist and parse, that the KinOpt and TFOpt workbooks meet the file contract, and that
     the network can be built (the same function every run uses, ``PosteriorObjective.build_run_system``). A missing
     KinOpt/TFOpt workbook is a warning (a run uses alpha = 1.0 and no priors for those edges); a workbook that breaks
-    the contract is an error. Runner options are parsed with a temporary output folder.
+    the contract is an error. Runner options are parsed with a temporary output folder. The input rules of
+    DATA_SCHEMA.md are reported too: their counts under ``counts["validation_rules"]``, and every error- and
+    warning-level finding as a warning line (with ``input_strictness = "strict"`` an error-level rule makes
+    the network unbuildable, so the check fails).
 
     Args:
         config (str | Path | None): config.toml (default: the repository's configs/config.toml).
@@ -153,6 +156,10 @@ def validate_inputs(config=None, extra_args=()) -> ValidationReport:
 
             net = build_run_system(args, {}, live_settings(args))
             counts = {**dict(nm_io.INPUT_REPORT), **(net.report or {})}
+            if nm_io.LAST_DATASET is not None:  # the input rules of DATA_SCHEMA.md (S7)
+                report = nm_io.LAST_DATASET.report
+                counts["validation_rules"] = report.counts()
+                warnings.extend(f"{f.rule} ({f.count}): {f.detail}" for f in report.errors + report.warnings)
             for what, grid in (("ms", "time_points_protein"), ("rna", "time_points_rna")):
                 have = (nm_io.INPUT_REPORT.get(what) or {}).get("time_columns")
                 want = len(getattr(args, grid, ()))

@@ -1,0 +1,342 @@
+"""S7 (GitHub issue #79): the one loader ``load_dataset``, the dataset manifest and the validation report.
+
+The golden equality of the wrapper (``phoskintime.networkmodel.io.load_data``) with today's tables is tested in
+tests/test_networkmodel_io.py (the snapshot in tests/fixtures/dataset_golden). Here: the spec and the Dataset, the
+manifest and its hash, the per-run records, the strictness modes, and one fixture per rule of DATA_SCHEMA.md.
+"""
+from __future__ import annotations
+
+import json
+import logging
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+import pandas as pd
+import pytest
+
+PT = [0.0, 2.5, 7.5]
+RT = [4.0, 8.0]
+
+
+@pytest.fixture(autouse=True)
+def _quiet_logger(monkeypatch):
+    import phoskintime.networkmodel.io as io_mod
+
+    monkeypatch.setattr(io_mod, "logger", logging.getLogger("test_networkmodel_dataset"))
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# a clean input set (no rule fires), and one fixture per rule: the same set with one file changed
+# --------------------------------------------------------------------------------------------------------------------
+def _base() -> dict:
+    """The tables of a clean input set: three kinase edges with covered α summing to 1 per site, two TF edges, the
+    protein/phospho/mRNA data of every entity the networks name, and no entity with data and no role."""
+    return {
+        "kin": {"GeneID": ["A", "A", "B"], "Psite": ["S_1", "S_2", "Y_4"],
+                "Kinase": ["{K1}", "{K1, K2}", "{K1, K2}"]},
+        "tf": {"Source": ["T1", "T1"], "Target": ["A", "B"]},
+        "ms": {"GeneID": ["A", "B", "K1", "K2", "A", "A", "B"], "Psite": ["", "", "", "", "S_1", "S_2", "Y_4"],
+               "x1": [2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0], "x2": [3.0, 2.5, 2.2, 2.4, 3.0, 2.8, 2.6],
+               "x3": [4.0, 3.0, 2.4, 2.8, 4.0, 3.6, 3.2]},
+        "rna": {"GeneID": ["A", "B"], "x1": [3.0, 3.0], "x2": [4.0, 3.5]},
+        "kinopt_alpha": {"Gene": ["A", "A", "A", "B", "B"], "Psite": ["S_1", "S_2", "S_2", "Y_4", "Y_4"],
+                         "Kinase": ["K1", "K1", "K2", "K1", "K2"], "Alpha": [1.0, 0.6, 0.4, 0.5, 0.5]},
+        "kinopt_beta": {"Kinase": ["K1", "K2"], "Psite": [None, None], "Beta": [0.7, 0.3]},
+        "tfopt_alpha": {"mRNA": ["A", "B"], "TF": ["T1", "T1"], "Value": [1.0, 1.0]},
+        "tfopt_beta": {"TF": ["T1"], "PSite": [None], "Value": [1.0]},
+    }
+
+
+def _write(folder: Path, tables: dict) -> dict:
+    """Write an input set (four CSVs and the two workbooks) and return the paths."""
+    folder.mkdir(parents=True, exist_ok=True)
+    paths = {"kinase_net": folder / "kin.csv", "tf_net": folder / "tf.csv", "ms": folder / "ms.csv",
+             "rna": folder / "rna.csv", "kinopt": folder / "kinopt.xlsx", "tfopt": folder / "tfopt.xlsx"}
+    for key, name in (("kinase_net", "kin"), ("tf_net", "tf"), ("ms", "ms"), ("rna", "rna")):
+        pd.DataFrame(tables[name]).to_csv(paths[key], index=False)
+    for key, sheets in (("kinopt", {"Alpha Values": "kinopt_alpha", "Beta Values": "kinopt_beta"}),
+                        ("tfopt", {"Alpha Values": "tfopt_alpha", "Beta Values": "tfopt_beta"})):
+        with pd.ExcelWriter(paths[key]) as w:
+            for sheet, name in sheets.items():
+                pd.DataFrame(tables[name]).to_excel(w, sheet_name=sheet, index=False)
+    return {k: str(v) for k, v in paths.items()}
+
+
+def _append(table: dict, **row) -> dict:
+    """``table`` with one row appended (missing columns get an empty value)."""
+    out = {k: list(v) for k, v in table.items()}
+    for col in out:
+        out[col].append(row.get(col, "" if col in ("Psite", "PSite") else np.nan))
+    return out
+
+
+#: rule id -> what to change in the clean set so that exactly this rule fires.
+FIXTURES = {
+    "required_column_missing": lambda t: t.update(kin={k: v for k, v in t["kin"].items() if k != "Kinase"}),
+    "time_columns_exceed_grid": lambda t: t["ms"].update(x4=[1.0] * 7),
+    "time_columns_below_grid": lambda t: t["ms"].pop("x3"),
+    "empty_identifier_cell": lambda t: t.update(kin=_append(t["kin"], GeneID=None, Psite="S_9", Kinase="{K1}")),
+    "duplicate_observation_key": lambda t: t.update(
+        ms=_append(t["ms"], GeneID="A", Psite="", x1=2.0, x2=3.0, x3=4.0)),
+    "site_format": lambda t: t.update(ms=_append(t["ms"], GeneID="A", Psite="SER620", x1=2.0, x2=3.0, x3=4.0)),
+    "site_case_collision": lambda t: t.update(ms=_append(t["ms"], GeneID="A", Psite="s_1", x1=2.0, x2=3.0, x3=4.0)),
+    "nonpositive_value": lambda t: t["ms"].update(x2=[-3.0, 2.5, 2.2, 2.4, 3.0, 2.8, 2.6]),
+    "alpha_out_of_range": lambda t: t["kinopt_alpha"].update(Alpha=[1.5, 0.6, 0.4, 0.5, 0.5]),
+    "alpha_row_sum": lambda t: t["kinopt_alpha"].update(Alpha=[1.0, 0.6, 0.1, 0.5, 0.5]),
+    "edge_without_alpha": lambda t: t.update(
+        kinopt_alpha={k: v[1:] for k, v in t["kinopt_alpha"].items()}),  # edge A S_1 <- K1 loses its α
+    "weights_without_edge": lambda t: t.update(
+        kinopt_alpha=_append(t["kinopt_alpha"], Gene="Z", Psite="S_9", Kinase="K1", Alpha=1.0)),
+    "network_entity_without_data": lambda t: t.update(
+        ms={k: [v[i] for i in range(len(v)) if i != 3] for k, v in t["ms"].items()}),  # K2 has no protein data
+    "data_without_network_role": lambda t: t.update(
+        ms=_append(t["ms"], GeneID="Q", Psite="", x1=2.0, x2=3.0, x3=4.0)),
+    "duplicate_edges_removed": lambda t: t.update(kin=_append(t["kin"], GeneID="A", Psite="S_1", Kinase="{K1}")),
+    "site_level_beta_not_used": lambda t: t.update(
+        kinopt_beta=_append(t["kinopt_beta"], Kinase="K1", Psite="T_3", Beta=0.2)),
+    "values_dropped": lambda t: t["ms"].update(x3=[np.nan, 3.0, 2.4, 2.8, 4.0, 3.6, 3.2]),
+}
+#: the two rules the readers raise before a Dataset exists (strictness does not apply to them)
+READER_RULES = ("required_column_missing", "time_columns_exceed_grid")
+
+
+def _fixture(tmp_path: Path, rule: str | None = None) -> dict:
+    """The clean input set, or the set that makes ``rule`` fire."""
+    tables = _base()
+    if rule is not None:
+        FIXTURES[rule](tables)
+    return _write(tmp_path / (rule or "base"), tables)
+
+
+def _spec(paths, **extra):
+    from phoskintime.networkmodel.dataset import DatasetSpec
+
+    return DatasetSpec(**paths, time_points={"protein": tuple(PT), "rna": tuple(RT)}, scaling_method="raw",
+                       options={"missing_alpha_policy": "one", "tf_sign_source": "beta"}, **extra)
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# the loader
+# --------------------------------------------------------------------------------------------------------------------
+def test_load_dataset_and_the_wrapper_agree(tmp_path):
+    """``load_data(args)`` is ``load_dataset(spec).as_tuple()``: the same seven tables, value for value."""
+    import phoskintime.networkmodel.io as io_mod
+    from phoskintime.networkmodel.dataset import DatasetSpec, load_dataset
+
+    paths = _fixture(tmp_path)
+    args = SimpleNamespace(**paths, scaling_method="raw", time_points_protein=np.array(PT),
+                           time_points_rna=np.array(RT), missing_alpha_policy="one", tf_sign_source="beta")
+    wrapper = io_mod.load_data(args)
+    direct = load_dataset(DatasetSpec.from_args(args)).as_tuple()
+    for a, b in zip(wrapper[:5], direct[:5]):
+        pd.testing.assert_frame_equal(a, b, check_exact=True)
+    assert wrapper[5] == direct[5] and wrapper[6] == direct[6]
+    assert io_mod.LAST_DATASET is not None and io_mod.LAST_DATASET.counts == dict(io_mod.INPUT_REPORT)
+
+
+def test_the_module_reports_stay_filled(tmp_path):
+    """The wrapper keeps filling INPUT_REPORT, SCALING_REPORT and EXTERNAL_RESULTS_PROVENANCE (the runner, the
+    library and the notebooks read them) and the Dataset carries copies."""
+    import phoskintime.networkmodel.io as io_mod
+
+    args = SimpleNamespace(**_fixture(tmp_path), scaling_method="raw", time_points_protein=np.array(PT),
+                           time_points_rna=np.array(RT))
+    io_mod.load_data(args)
+    ds = io_mod.LAST_DATASET
+    assert io_mod.INPUT_REPORT["ms"]["rows"] == 7 and ds.counts["ms"]["rows"] == 7
+    assert set(io_mod.SCALING_REPORT) == set(ds.scaling)
+    assert [p["tool"] for p in io_mod.EXTERNAL_RESULTS_PROVENANCE] == ["KinOpt", "TFOpt"]
+    assert [p["tool"] for p in ds.provenance] == ["KinOpt", "TFOpt"]
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# the rules
+# --------------------------------------------------------------------------------------------------------------------
+def test_the_clean_input_set_fires_no_rule(tmp_path):
+    from phoskintime.networkmodel.dataset import load_dataset
+
+    ds = load_dataset(_spec(_fixture(tmp_path)))
+    assert ds.report.counts() == {}
+
+
+@pytest.mark.parametrize("rule", sorted(FIXTURES))
+def test_one_fixture_per_rule(tmp_path, rule):
+    """Every rule of DATA_SCHEMA.md has a fixture that makes it fire -- and makes no other rule of a higher level
+    fire by accident."""
+    from phoskintime.networkmodel.dataset import BY_ID, load_dataset
+    from phoskintime.networkmodel.io import InputError
+
+    spec = _spec(_fixture(tmp_path, rule))
+    if rule in READER_RULES:  # the reader refuses the file before a Dataset exists
+        with pytest.raises(InputError):
+            load_dataset(spec)
+        return
+    ds = load_dataset(spec)
+    counts = ds.report.counts()
+    assert rule in counts and counts[rule] > 0, counts
+    finding = next(f for f in ds.report.findings if f.rule == rule)
+    assert finding.level == BY_ID[rule].level and finding.detail
+
+
+def test_every_rule_has_a_fixture():
+    """No rule is declared without a fixture, and no fixture without a rule."""
+    from phoskintime.networkmodel.dataset import RULES
+
+    assert sorted(FIXTURES) == sorted(r.id for r in RULES)
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# strictness
+# --------------------------------------------------------------------------------------------------------------------
+def test_strict_raises_lenient_drops_legacy_counts(tmp_path):
+    """DECISIONS_IO 3.9: strict stops the run, lenient drops and counts, legacy (the default) only counts."""
+    from phoskintime.networkmodel.dataset import load_dataset
+    from phoskintime.networkmodel.io import InputError
+
+    paths = _fixture(tmp_path, "site_format")
+    legacy = load_dataset(_spec(paths))
+    assert legacy.report.counts()["site_format"] == 3  # the three times of the bad site
+    assert len(legacy.phospho) == 9 + 3  # nothing dropped
+
+    with pytest.raises(InputError, match="site_format"):
+        load_dataset(_spec(paths, strictness="strict"))
+
+    lenient = load_dataset(_spec(paths, strictness="lenient"))
+    assert len(lenient.phospho) == 9
+    assert next(f for f in lenient.report.findings if f.rule == "site_format").dropped == 3
+    assert lenient.report.to_dict()["dropped_rows"] == 3
+    assert "SER620" not in set(lenient.phospho["psite"])
+
+
+def test_strict_passes_on_a_clean_set_and_an_unknown_mode_is_refused(tmp_path):
+    from phoskintime.networkmodel.dataset import load_dataset
+    from phoskintime.networkmodel.io import InputError
+
+    paths = _fixture(tmp_path)
+    assert load_dataset(_spec(paths, strictness="strict")).report.counts() == {}
+    with pytest.raises(InputError, match="input_strictness"):
+        load_dataset(_spec(paths, strictness="sloppy"))
+
+
+def test_warning_level_rules_never_stop_a_strict_run(tmp_path):
+    """A warning (here: an α outside [0, 1]) is reported, not raised, whatever the strictness."""
+    from phoskintime.networkmodel.dataset import load_dataset
+
+    ds = load_dataset(_spec(_fixture(tmp_path, "alpha_out_of_range"), strictness="strict"))
+    assert ds.report.counts()["alpha_out_of_range"] == 1 and not ds.report.errors
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# the manifest
+# --------------------------------------------------------------------------------------------------------------------
+def test_manifest_records_every_file_the_grids_and_the_tools(tmp_path):
+    from phoskintime.networkmodel.dataset import load_dataset, manifest_sha256
+
+    ds = load_dataset(_spec(_fixture(tmp_path)))
+    man = ds.manifest()
+    assert man["schema"] == "phoskintime.dataset/1"
+    assert set(man["files"]) == {"kinase_net", "tf_net", "ms", "rna", "kinopt", "tfopt"}
+    for role, rec in man["files"].items():
+        assert len(rec["sha256"]) == 64 and rec["bytes"] > 0 and rec["adapter"]
+        assert Path(rec["resolved_path"]).is_absolute()
+    assert man["files"]["ms"]["value_kind"] == "fold_change" and man["files"]["ms"]["reference"] == "control"
+    assert man["time_grids"] == {"protein": PT, "rna": RT}
+    assert man["scaling_method"] == "raw"
+    assert man["tools"]["KinOpt"]["doi"] == "10.5281/zenodo.24676890"
+    assert man["tools"]["TFOpt"]["status"] == "loaded"
+    assert manifest_sha256(man) == manifest_sha256(ds.manifest())  # the same files give the same hash
+
+
+def test_manifest_hash_follows_the_files(tmp_path):
+    from phoskintime.networkmodel.dataset import load_dataset, manifest_sha256
+
+    paths = _fixture(tmp_path)
+    before = manifest_sha256(load_dataset(_spec(paths)).manifest())
+    pd.DataFrame(_base()["rna"]).assign(x2=[4.5, 3.5]).to_csv(paths["rna"], index=False)
+    assert manifest_sha256(load_dataset(_spec(paths)).manifest()) != before
+
+
+def test_a_dataset_can_be_read_back_from_its_manifest(tmp_path):
+    """``spec_from_manifest`` gives the same tables, checks the files' sha256 and resolves relative paths against
+    the manifest's own folder (not the working directory, N37)."""
+    from phoskintime.networkmodel.dataset import load_dataset, manifest_sha256, spec_from_manifest, write_manifest
+    from phoskintime.networkmodel.io import InputError
+
+    paths = _fixture(tmp_path)
+    ds = load_dataset(_spec(paths))
+    man = ds.manifest()
+    folder = Path(paths["ms"]).parent
+    relative = {"schema": man["schema"], "time_grids": man["time_grids"], "scaling_method": man["scaling_method"],
+                "options": man["options"], "tools": man["tools"],
+                "files": {role: {**rec, "path": Path(rec["path"]).name} for role, rec in man["files"].items()}}
+    p = write_manifest(folder / "dataset_manifest.json", relative)
+
+    spec = spec_from_manifest(p, options={"missing_alpha_policy": "one"})
+    # the hash is of the input set, not of where its files are: the same files under other paths hash the same
+    assert spec.manifest_sha256 == manifest_sha256(relative) == manifest_sha256(man)
+    again = load_dataset(spec)
+    for a, b in zip(ds.as_tuple()[:5], again.as_tuple()[:5]):
+        pd.testing.assert_frame_equal(a, b, check_exact=True)
+
+    Path(paths["rna"]).write_text(Path(paths["rna"]).read_text() + "C,1.0,2.0\n", encoding="utf-8")
+    with pytest.raises(InputError, match="sha256 differs"):
+        spec_from_manifest(p)
+
+
+def test_a_run_from_a_manifest_records_its_hash(tmp_path):
+    """The acceptance clause of issue #79: a run started from a manifest records the manifest's hash."""
+    import phoskintime.networkmodel.io as io_mod
+    from phoskintime.networkmodel.dataset import load_dataset, write_input_records, write_manifest
+
+    paths = _fixture(tmp_path)
+    man = load_dataset(_spec(paths)).manifest()
+    p = write_manifest(tmp_path / "manifest" / "dataset_manifest.json", man)
+
+    args = SimpleNamespace(**paths, scaling_method="raw", time_points_protein=np.array(PT),
+                           time_points_rna=np.array(RT), dataset_manifest=str(p), input_strictness="legacy")
+    io_mod.load_data(args)
+    ds = io_mod.LAST_DATASET
+    assert ds.spec.manifest_path == str(p)
+
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    record = write_input_records(run_dir, ds)
+    assert record["dataset_manifest_sha256"] == ds.spec.manifest_sha256
+    assert record["dataset_manifest_source"] == str(p)
+
+
+def test_write_input_records_writes_both_files_of_a_run(tmp_path):
+    from phoskintime.networkmodel.dataset import load_dataset, write_input_records
+
+    ds = load_dataset(_spec(_fixture(tmp_path, "site_format")))
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    record = write_input_records(run_dir, ds)
+    folder = run_dir / "inputs"
+    assert sorted(p.name for p in folder.iterdir()) == ["dataset_manifest.json", "validation_report.json"]
+    report = json.loads((folder / "validation_report.json").read_text())
+    assert report["strictness"] == "legacy" and report["counts"]["site_format"] == 3
+    assert [f["rule"] for f in report["errors"]] == ["site_format"]
+    assert len(report["rules_checked"]) == len(FIXTURES)
+    assert record["validation_report"] == "inputs/validation_report.json"
+    manifest = json.loads((folder / "dataset_manifest.json").read_text())
+    assert manifest["schema"] == "phoskintime.dataset/1"
+
+
+def test_the_runner_writes_the_input_records():
+    """The runner writes them for every run (checked on its source: a run is not started in the test suite)."""
+    import inspect
+
+    import phoskintime.networkmodel.runner as runner
+
+    src = inspect.getsource(runner)
+    assert "write_input_records(args.output_dir" in src and '"dataset":' in src
+
+
+def test_the_new_options_are_registered():
+    from phoskintime.networkmodel.options import BY_KEY
+
+    assert BY_KEY["input_strictness"].default == "legacy"  # the behaviour of v0.7.0 stays the default
+    assert BY_KEY["input_strictness"].choices == ("legacy", "strict", "lenient")
+    assert BY_KEY["dataset_manifest"].default == ""
