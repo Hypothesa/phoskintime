@@ -27,6 +27,21 @@ Explorer and in every analysis, and their recorded numbers are untouched.
   `show_progress=False`.
 - `progressbar2[fast]` bars where sbmlsim is not the one working: the GeneID mapping of `processing/cleanup.py` and
   the Morris samples. `progressbar.streams.wrap_stderr` plus `wrap_logging` keep a logged line above a live bar.
+- **One ingestion path** (#79, `networkmodel/dataset.py`, new): `load_dataset(spec) -> Dataset` replaces the
+  orchestration inside `io.load_data`, which is now a thin wrapper. The readers and their order are untouched, so
+  every table is unchanged value for value -- held by a golden snapshot taken from the pre-refactor code
+  (`tests/fixtures/dataset_golden/`) covering the example project, the synthetic inputs and, as hashes and shapes
+  only, the reference inputs.
+- **A dataset manifest and a validation report.** A run writes `inputs/dataset_manifest.json` (per input role the
+  path, size, sha256, adapter and value kind; the wide files' time grids; the scaling method; the ingestion
+  options; and each external tool's version, sha256 and DOI) and `inputs/validation_report.json` (17 rules, with
+  counts and examples). The manifest's hash covers an identity projection -- roles to sha256, grids, scaling,
+  options -- and deliberately not paths or tool versions, so the same inputs hash the same on another machine.
+  `metadata.json` gains a `dataset` key. New options `input_strictness` (`legacy` default, `strict`, `lenient`)
+  and `dataset_manifest`; `DATA_SCHEMA.md` v1 documents the files, the canonical tables and every rule.
+- **KinOpt and TFOpt run bundles** can be read where their workbook was: `read_kinopt` and `read_tfopt` take a
+  `*.kinopt.zip` or `*.tfopt.zip`, and `common/external_results.read_external_bundle` checks every member it
+  reads against the sha256 the bundle's own manifest records. Nothing from a bundle is imported or executed.
 - The standards archive's global sensitivity is **netCDF** (`sensitivity/global_<method>.nc`) instead of a long
   CSV. The data is a dense `observable x index x parameter x time` tensor, and the CSV repeated four label
   columns for all 22 million values: 982,610,180 B became 124,648,112 B while carrying *more* (29,406,720 values
