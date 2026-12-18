@@ -141,7 +141,7 @@ concurrency = ["thread", "multiprocessing"]
 sigterm = true
 
 [tool.coverage.report]
-fail_under = 60
+fail_under = 90
 include = [
     "phoskintime/*.py",
     "phoskintime/**/*.py",
