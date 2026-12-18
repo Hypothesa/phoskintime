@@ -76,6 +76,9 @@ def _assert_rebuild_is_the_fit(tmp_path, out, conf):
     meta = json.loads((out / "metadata.json").read_text())
     driven = sorted((meta.get("regulators") or {}).get("data_driven") or {})
     assert (rb["tf_drive"] or {"names": []})["names"] == driven
+    if driven:  # what the driven TFs read is written beside the trajectories (v0.7.1), for every measurement
+        inputs = pd.read_csv(out / "model_inputs.csv")
+        assert sorted(set(inputs["protein"])) == driven and inputs["fc_input"].notna().all()
     assert rb["objective_at_theta0"] == pytest.approx(_fit_objective(out), rel=1e-9)
     return rb, meta
 

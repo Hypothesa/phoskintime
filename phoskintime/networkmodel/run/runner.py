@@ -1018,7 +1018,7 @@ def main():
     # so it runs first and the logging streams are unwrapped before the handlers close.
     from phoskintime.config.progress import monitoring as _monitoring
 
-    _monitor = _monitoring(args.output_dir, value=getattr(args, "progress", None))
+    _monitor = _monitoring(args.output_dir, value=getattr(args, "progress", None), log=logger)
     _monitor.__enter__()
     atexit.register(_monitor.__exit__, None, None, None)
 

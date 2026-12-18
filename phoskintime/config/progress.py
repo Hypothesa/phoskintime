@@ -78,8 +78,40 @@ def shown(value: str | bool | None = None) -> bool:
     return value != "none"
 
 
+#: The logger sbmlsim's ``LogReporter`` writes its lines to (``sbmlsim.progress.reporters.logger``).
+PROGRESS_LOGGER = "sbmlsim.progress"
+
+
+def _lend_handlers(log: logging.Logger | None):
+    """Give the ``sbmlsim.progress`` logger the handlers of ``log``, unless it has handlers of its own.
+
+    Returns:
+        tuple | None: What `_return_handlers` needs to undo it, or None when nothing was changed.
+    """
+    target = logging.getLogger(PROGRESS_LOGGER)
+    if log is None or target.handlers or not log.handlers:
+        return None
+    before = (target.level, target.propagate)
+    for h in log.handlers:
+        target.addHandler(h)
+    target.setLevel(logging.INFO)
+    target.propagate = False  # the lines are written here; the root logger would repeat them, if it has handlers
+    return target, list(log.handlers), before
+
+
+def _return_handlers(lent) -> None:
+    """Undo `_lend_handlers`."""
+    if lent is None:
+        return
+    target, handlers, (level, propagate) = lent
+    for h in handlers:
+        target.removeHandler(h)
+    target.setLevel(level)
+    target.propagate = propagate
+
+
 @contextmanager
-def monitoring(run_dir=None, *, value: str | bool | None = None, console=None):
+def monitoring(run_dir=None, *, value: str | bool | None = None, console=None, log: logging.Logger | None = None):
     """Monitor everything which runs in the context: one reporter, the events, and bars above the log.
 
     The reporter comes from ``sbmlsim.progress.resolve``, so a run on a console draws bars, a run without one
@@ -90,6 +122,10 @@ def monitoring(run_dir=None, *, value: str | bool | None = None, console=None):
         run_dir (str | Path | None): Where ``progress.jsonl`` is written; None records no events to a file.
         value (str | bool | None): The setting, see `setting`.
         console (rich.console.Console | None): The console of the bars, the package's by default.
+        log (logging.Logger | None): Where the lines of sbmlsim's ``LogReporter`` go (a run without a console):
+            the ``sbmlsim.progress`` logger writes through this logger's handlers while the context is open. Without
+            it that logger has no handler of its own, so its INFO lines reach only Python's last-resort handler,
+            which drops them: a run in a log file showed nothing for the whole of a long profile walk.
 
     Yields:
         The reporter of the context.
@@ -100,6 +136,7 @@ def monitoring(run_dir=None, *, value: str | bool | None = None, console=None):
     import progressbar
 
     target = resolve(setting(value), console)
+    lent = _lend_handlers(log)             # before wrap_logging, so the lent console handler is retargeted with the rest
     progressbar.streams.wrap_stderr()      # must come first: wrap_logging only retargets onto a wrapped stream
     progressbar.streams.wrap_logging()
     try:
@@ -114,3 +151,4 @@ def monitoring(run_dir=None, *, value: str | bool | None = None, console=None):
     finally:
         progressbar.streams.unwrap_logging()
         progressbar.streams.unwrap_stderr()
+        _return_handlers(lent)

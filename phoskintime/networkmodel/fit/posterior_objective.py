@@ -195,7 +195,9 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
         signed=str(opts["weight_smoothing_signed"]), estimate=bool(opts["weight_smoothing_estimate"]), log=log)
     from phoskintime.networkmodel.data.tf_orphans import driven_inputs
 
-    inputs = driven_inputs(tf_info, df_prot, df_rna, df_pho)  # model_inputs.csv: what the driven TFs read
+    # model_inputs.csv: what the driven TFs read -- for "phospho" the sites before the mechanistic site filter, which
+    # drops an orphan TF's own sites (not in the kinase network) but is not what the drive is built from (drive_pho)
+    inputs = driven_inputs(tf_info, df_prot, df_rna, df_pho_unfiltered)
     df_prot, df_rna, df_pho = drop_driven_observations(tf_info, df_prot, df_rna, df_pho, log=log)
 
     n_counts = (len(df_prot), len(df_rna), len(df_pho))

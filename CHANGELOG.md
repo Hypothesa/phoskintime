@@ -257,6 +257,14 @@ Explorer and in every analysis, and their recorded numbers are untouched.
   `fc_pred` to 3e-7 on all 36 sites of a sequential run.
 - A TF weight of exactly 0 is drawn as modulation in the Explorer's SBGN maps, not as inhibition (V46; the standards
   export is unchanged).
+- **A run without a console logged nothing while sbmlsim worked** (the fit's repeats, the profile walk): sbmlsim's
+  `LogReporter` writes to the `sbmlsim.progress` logger, which had no handler, so its line every 30 s was dropped;
+  the end-to-end runs showed 5 to 20 silent minutes in the profile walk. `config.progress.monitoring(log=...)` now
+  lends that logger the run logger's handlers (console and `console.log`) while the run is monitored.
+- MCMC (zeus) shows its own progress bar per chain (`progress=True`; it was off).
+- `model_inputs.csv` was not written for `tf_data_drive_measurement = "phospho"`: the inputs were read after the
+  mechanistic site filter, which drops an orphan TF's own sites. They are read from the table the drive is built
+  from.
 - `phoskintime.__version__` said 0.7.0 (the run records were right: they read the installed package's version).
   `tools/check_release.py` now checks `phoskintime/__init__.py` too.
 - `git_commit` in `metadata.json` (and the bundle's `producer.git_commit`) is null unless the code runs from a

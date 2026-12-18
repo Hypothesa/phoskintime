@@ -299,7 +299,8 @@ def run_chain(target, folder: Path, k: int, *, X0, Z0, nwalkers: int, settings: 
                                             nact=int(settings["convergence_act"]), discard=float(settings["burn_in"])),
                  r_cb]
     t0 = time.perf_counter()
-    sampler.run_mcmc(X0, nsteps=remaining, log_prob0=Z0, progress=False, callbacks=callbacks)
+    # zeus's own progress bar, one per chain (owner's choice, 2026-12-18): a chain can run for hours
+    sampler.run_mcmc(X0, nsteps=remaining, log_prob0=Z0, progress=True, callbacks=callbacks)
     steps_now = int(sampler.get_chain().shape[0])
     stopped = "convergence" if steps_now < remaining else "max_steps"
     saved = read_chain(folder, k)[0]
