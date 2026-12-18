@@ -24,8 +24,8 @@ See Also:
 from __future__ import annotations
 
 import os
-import multiprocessing as mp
-from concurrent.futures import ProcessPoolExecutor, as_completed
+import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any
 
 import numpy as np
@@ -285,6 +285,24 @@ def _subset_prediction_frames(dfp, dfr, dfph):
     return prot_df, rna_df, phos_df
 
 
+_LOCAL = threading.local()
+
+
+def _thread_system(sys_obj):
+    """The calling thread's own System, made once per thread with ``System.private``.
+
+    Args:
+        sys_obj (System): The fitted System the samples perturb; never simulated itself.
+
+    Returns:
+        System: The thread's copy.
+    """
+    own = getattr(_LOCAL, "sys", None)
+    if own is None:
+        own = _LOCAL.sys = sys_obj.private()
+    return own
+
+
 def _worker_simulation(task_args):
     """Run one Morris perturbation simulation: update the System with the sample, simulate, and return
     ``(sample_id, metric, protein, rna, phospho prediction frames or None)``.
@@ -307,12 +325,15 @@ def _worker_simulation(task_args):
 
     p_new = _reconstruct_params(param_vector, original_shapes)
 
-    # The System object is copied/pickled into the process. Updating it is local
-    # to the worker process.
-    sys_obj.update(**p_new)
+    # A System of this thread's own (`System.private`): its parameters and its SBML model belong to the thread,
+    # so updating it races with nothing and needs no `hold()`. The model is built on the thread's first sample
+    # and reused by every later one, which is the point of running the samples in threads -- a process per task
+    # rebuilt the SBML model and the RoadRunner instance for every sample.
+    sys_local = _thread_system(sys_obj)
+    sys_local.update(**p_new)
 
     dfp, dfr, dfph = simulate_and_measure(
-        sys_obj,
+        sys_local,
         idx_obj,
         times_p,
         times_r,
@@ -368,26 +389,18 @@ def _make_task(
     )
 
 
-def _get_process_context():
-    """Return the "spawn" multiprocessing context when available, else the default."""
-    try:
-        return mp.get_context("spawn")
-    except ValueError:
-        return mp.get_context()
-
-
 def run_sensitivity_analysis(sys, idx, fitted_params, output_dir, metric="l2_norm", seed=None):
     """Run Morris perturbation sensitivity analysis.
 
     Samples ``SENSITIVITY_TRAJECTORIES`` Morris trajectories with ``SENSITIVITY_LEVELS`` levels in the bounds of
-    `compute_bounds` (``SENSITIVITY_PERTURBATION``), simulates every sample in a process pool, and analyses the
+    `compute_bounds` (``SENSITIVITY_PERTURBATION``), simulates every sample on a pool of threads, and analyses the
     responses with SALib (95 % confidence). Writes to ``output_dir``: sensitivity_parameter_bounds.csv,
     sensitivity_model_responses.csv, sensitivity_indices.csv, sensitivity_trajectories.csv (the
     ``SENSITIVITY_TOP_CURVES`` strongest responses), sensitivity_mu_star.png and perturbation-cloud plots in
     ``sensitivity_perturbations/``.
 
     Args:
-        sys (System): The fitted model System (copied into each worker and updated there).
+        sys (System): The fitted model System; each thread perturbs a `System.private` copy of it, never this one.
         idx (Index): Network index.
         fitted_params (dict): Fitted physical parameters per group.
         output_dir (str | Path): Output folder (created).
@@ -464,7 +477,7 @@ def run_sensitivity_analysis(sys, idx, fitted_params, output_dir, metric="l2_nor
         n_workers = max(1, int(cpu_count * 0.85))  # 96 -> 81
 
     logger.info(
-        "[Sensitivity] Simulating with %d worker processes "
+        "[Sensitivity] Simulating with %d worker threads "
         "(CPU count detected: %d).",
         n_workers,
         cpu_count,
@@ -483,9 +496,7 @@ def run_sensitivity_analysis(sys, idx, fitted_params, output_dir, metric="l2_nor
         for i in range(len(param_values))
     ]
 
-    mp_ctx = _get_process_context()
-
-    with ProcessPoolExecutor(max_workers=n_workers, mp_context=mp_ctx, max_tasks_per_child=1) as executor:
+    with ThreadPoolExecutor(max_workers=n_workers) as executor:
         futures = {
             executor.submit(_worker_simulation, task): task[0]
             for task in tasks

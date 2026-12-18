@@ -388,6 +388,11 @@ class System:
             if value is not None and hasattr(value, "copy"):
                 setattr(twin, name, value.copy())
         twin._hold_lock = None          # a copy holds nothing; its first hold() makes its own lock
+        # and its own SBML model: `model_of` caches an SbmlModel on the System and `set_parameters` pushes the
+        # current parameters into that one RoadRunner, so a shared copy would put two workers' parameters into
+        # the same instance -- the race this method exists to avoid, one level down. Dropped, so the worker's
+        # first simulation builds its own and reuses it from then on.
+        twin._sbml_model = None
         return twin
 
     def update(self, c_k, A_i, B_i, C_i, D_i, Dp_i, E_i, tf_scale, lambda_kin=None, lambda_tf=None):
