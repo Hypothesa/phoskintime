@@ -18,8 +18,8 @@ def test_config_uses_fc_start():
 
 
 def test_baseline_times_defined_once():
-    import phoskintime.networkmodel.config as nc
-    from phoskintime.networkmodel.baselines import BASELINE_TIMES, baseline_index
+    import phoskintime.networkmodel.run.config as nc
+    from phoskintime.networkmodel.data.baselines import BASELINE_TIMES, baseline_index
 
     assert BASELINE_TIMES == {"protein": float(nc.TIME_POINTS_PROTEIN[0]), "phospho": float(nc.TIME_POINTS_PHOSPHO[0]),
                               "rna": float(nc.TIME_POINTS_RNA[0])}
@@ -27,7 +27,7 @@ def test_baseline_times_defined_once():
     assert baseline_index(times, "rna") == 2 and baseline_index(times, "protein") == 0
 
 
-@pytest.mark.parametrize("module", ["phoskintime.networkmodel.runner", "phoskintime.networkmodel.PosteriorObjective", "phoskintime.networkmodel.simulate"])
+@pytest.mark.parametrize("module", ["phoskintime.networkmodel.run.runner", "phoskintime.networkmodel.fit.posterior_objective", "phoskintime.networkmodel.sim.simulate"])
 def test_no_hard_coded_baseline_times(module):
     import importlib
 
@@ -50,6 +50,6 @@ def test_fc_start_skips_bad_baselines_and_counts_them():
 
 def test_near_zero_threshold_is_a_code_constant():
     """The key fc_baseline_near_zero was removed in v0.7.0; the threshold is 1e-12, the value in effect since N7."""
-    import phoskintime.networkmodel.baselines as nb
+    import phoskintime.networkmodel.data.baselines as nb
 
     assert nb.DATA_BASELINE_NEAR_ZERO == 1e-12

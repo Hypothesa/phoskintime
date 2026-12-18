@@ -30,14 +30,14 @@ def _scripted(taus_m, objective=None):
 
 def _fixed_point(m):
     """(mu, tau) the update returns for these members, whatever went in."""
-    from phoskintime.networkmodel.empirical_bayes import pool_update
+    from phoskintime.networkmodel.uncertainty.empirical_bayes import pool_update
 
     mu, tau, _ = pool_update(m, np.full(len(m), 0.25))
     return mu, tau
 
 
 def test_converged_needs_two_consecutive_small_changes_and_ignores_the_objective():
-    from phoskintime.networkmodel.empirical_bayes import MAX_ITER, run_empirical_bayes
+    from phoskintime.networkmodel.uncertainty.empirical_bayes import MAX_ITER, run_empirical_bayes
 
     assert MAX_ITER == 50
     m = [-3.0, -1.0]
@@ -50,7 +50,7 @@ def test_converged_needs_two_consecutive_small_changes_and_ignores_the_objective
 
 
 def test_a_single_small_change_followed_by_a_large_one_does_not_stop():
-    from phoskintime.networkmodel.empirical_bayes import run_empirical_bayes
+    from phoskintime.networkmodel.uncertainty.empirical_bayes import run_empirical_bayes
 
     a, b = [-3.0, -1.0], [-4.0, 1.0]
     inner, _ = _scripted([a, b, b, b])
@@ -60,7 +60,7 @@ def test_a_single_small_change_followed_by_a_large_one_does_not_stop():
 
 def test_changes_are_relative():
     """mu = -6 moving by 3e-3 per iteration is a relative change of 5e-4: settled."""
-    from phoskintime.networkmodel.empirical_bayes import hyper_change
+    from phoskintime.networkmodel.uncertainty.empirical_bayes import hyper_change
 
     assert hyper_change((-6.0, 2.0), (-6.003, 2.001)) == pytest.approx(max(0.003 / 6.0, 0.001 / 2.0))
     assert hyper_change((0.0, 1.0), (0.002, 1.0)) == pytest.approx(0.002)  # |mu| < 1: absolute
@@ -74,7 +74,7 @@ def test_synthetic_tests_now_converge_within_50_iterations():
 
 
 def test_indefinite_direction_excludes_only_the_members_in_it():
-    from phoskintime.networkmodel.empirical_bayes import pool_update
+    from phoskintime.networkmodel.uncertainty.empirical_bayes import pool_update
 
     m, V = np.array([-1.0, 4.0, 1.0]), np.array([0.5, 0.25, 0.25])
     mask = np.array([False, True, False])  # member 1 is on the negative direction
@@ -83,7 +83,7 @@ def test_indefinite_direction_excludes_only_the_members_in_it():
 
 
 def test_a_pool_without_any_variance_keeps_tau_and_is_not_converged():
-    from phoskintime.networkmodel.empirical_bayes import run_empirical_bayes
+    from phoskintime.networkmodel.uncertainty.empirical_bayes import run_empirical_bayes
 
     def inner(values, theta):
         return {"theta": theta, "objective": 1.0, "ln_members": {"g": np.array([-2.0, -2.0])},

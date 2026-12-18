@@ -81,7 +81,7 @@ def test_validate_reads_the_given_config_from_any_folder(tmp_path):
     from pathlib import Path
 
     root = Path(__file__).resolve().parents[1]
-    code = ("from phoskintime.networkmodel.api import validate_inputs; "
+    code = ("from phoskintime.networkmodel.run.api import validate_inputs; "
             f"r = validate_inputs({str(root / 'configs' / 'config.toml')!r}); print('REPORT', type(r).__name__)")
     done = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, capture_output=True, text=True, timeout=600,
                           env={**__import__("os").environ, "PYTHONPATH": str(root)})

@@ -3,7 +3,7 @@
 Entry points: `simulate_until_steady` (simulation of the System's SBML model in roadrunner with the fit's solver
 tolerances, ``STEADY_STATE_SOLVER_SETTINGS``, N5), `steady_state_tail_report` (per-protein check, N11) and
 `plot_steady_state_all` (tables under ``steady_state_summary/``). Depends on
-`phoskintime.networkmodel.config` and `phoskintime.networkmodel.simulate`.
+`phoskintime.networkmodel.run.config` and `phoskintime.networkmodel.sim.simulate`.
 """
 
 import os
@@ -11,21 +11,21 @@ import numpy as np
 import matplotlib.pyplot as plt
 import pandas as pd
 
-from phoskintime.networkmodel.config import RESULTS_DIR
-from phoskintime.networkmodel.simulate import rhs_value, simulate_trajectory
+from phoskintime.networkmodel.run.config import RESULTS_DIR
+from phoskintime.networkmodel.sim.simulate import rhs_value, simulate_trajectory
 from phoskintime.config.logconf import setup_logger
 
 logger = setup_logger(log_dir=RESULTS_DIR)
 
 
 # Solver settings of the 14-day steady-state simulation = the fit's (N5); the dense grid is a SaveAt only.
-from phoskintime.networkmodel.config import ODE_ABS_TOL as _ATOL, ODE_MAX_STEPS as _MAXS, ODE_REL_TOL as _RTOL  # noqa: E402
+from phoskintime.networkmodel.run.config import ODE_ABS_TOL as _ATOL, ODE_MAX_STEPS as _MAXS, ODE_REL_TOL as _RTOL  # noqa: E402
 
 STEADY_STATE_SOLVER_SETTINGS = {"solver": "roadrunner CVODE (SBML model)", "rtol": float(_RTOL), "atol": float(_ATOL),
                                 "max_steps": int(_MAXS)}
 
 def simulate_until_steady(sys, t_max=1440.0, n_points=1000):
-    """Simulate the System's SBML model toward steady state (``phoskintime.networkmodel.simulate.simulate_trajectory``).
+    """Simulate the System's SBML model toward steady state (``phoskintime.networkmodel.sim.simulate.simulate_trajectory``).
 
     The time grid is 0 followed by ``n_points - 1`` log-spaced points from 1e-3 to ``t_max``. The finite-difference
     rate of change over the last step is logged.
@@ -72,7 +72,7 @@ def steady_state_tail_report(Y, idx, window=10, tol=1e-4):
     Returns:
         list[dict]: Per protein: protein, reached, rel_tail_change, final_total_protein.
     """
-    from phoskintime.networkmodel.config import MODEL
+    from phoskintime.networkmodel.run.config import MODEL
 
     Y = np.asarray(Y, dtype=np.float64)
     w = max(1, min(int(window), Y.shape[0]))

@@ -1,6 +1,6 @@
 """Global sensitivity of a fitted model, on sbmlsim's own designs and indices.
 
-What this replaces. `phoskintime.networkmodel.sensitivity` builds a Morris design with SALib, perturbs the fitted
+What this replaces. `phoskintime.networkmodel.uncertainty.sensitivity` builds a Morris design with SALib, perturbs the fitted
 parameters, simulates each point in a pool of its own worker processes, reduces every trajectory to a scalar and
 computes the Morris indices itself. sbmlsim-core carries all of that: the designs
 (`sbmlsim.simulation.sampling`: `morris`, `sobol`, `fast`, `lhs`, `random`, `local`, `population`), the runner
@@ -277,7 +277,7 @@ def morris_table(result, *, indices=MORRIS_INDICES):
     elementary effect is linear in the observable, so ``mu`` adds under a weighted sum of observables, but
     ``mu_star`` only obeys a triangle inequality and ``sigma`` would need the covariance across observables. That
     is why this is a table of its own and not a column of ``sensitivity_indices.csv``, whose rows are the indices
-    of the run's single scalar response (`phoskintime.networkmodel.sensitivity`).
+    of the run's single scalar response (`phoskintime.networkmodel.uncertainty.sensitivity`).
 
     Args:
         result: A ``SensitivityResult`` of a Morris design.
@@ -321,7 +321,7 @@ def by_observable(sbml, parameters, *, observables=None, reduce: str = "mean", t
     One Morris design over ``parameters`` (log-uniform in the bounds, see ``bound_distributions``), one scan of
     ``trajectories * (len(parameters) + 1)`` simulations, and the indices of every observable of that one scan
     (`sbmlsim.sensitivity.morris`), each a scalar reduction of its trajectory (``scalar_observables``). It is a
-    second analysis beside `phoskintime.networkmodel.sensitivity`, which reduces a whole simulation to one number
+    second analysis beside `phoskintime.networkmodel.uncertainty.sensitivity`, which reduces a whole simulation to one number
     before it analyses it, and it leaves that one alone.
 
     Args:
@@ -400,7 +400,7 @@ def morris_charts(result, observable: str | None = None, *, index: str = "mu_sta
     """The library's own figures of a Morris result, as `sbmlsim_core.chart` charts.
 
     A chart is an object a caller renders where it belongs -- the Explorer, a page, a report -- next to the PNGs
-    `phoskintime.networkmodel.sensitivity` writes, never in place of them. ``save_charts`` writes one as the JSON
+    `phoskintime.networkmodel.uncertainty.sensitivity` writes, never in place of them. ``save_charts`` writes one as the JSON
     of the figure contract (`sbmlsim_core.chart`: ``Chart.save`` takes ``.svg``, ``.png`` and ``.json``).
 
     `sbmlsim.sensitivity.plot_indices` is not here: it draws the S1 and ST of a Sobol or FAST analysis, which a

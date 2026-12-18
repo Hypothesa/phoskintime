@@ -1,4 +1,4 @@
-"""phoskintime.networkmodel.problem on the synthetic example: the refusals of a rebuild that is not the
+"""phoskintime.networkmodel.fit.problem on the synthetic example: the refusals of a rebuild that is not the
 fitted problem, and the post-hoc checks of the other fit-side modules (time_resolved, empirical Bayes, noise)."""
 from __future__ import annotations
 
@@ -10,8 +10,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from phoskintime.networkmodel import api
-from phoskintime.networkmodel import problem as pm
+from phoskintime.networkmodel.run import api
+from phoskintime.networkmodel.fit import problem as pm
 from tests.cov_fit_helpers import ROOT, isolated_runtime
 
 
@@ -57,7 +57,7 @@ def test_the_rebuild_check_is_relative(value, recorded, ok):
 
 # ----------------------------------------------------------------------------------------------------- time_resolved
 def test_the_continuous_grid_must_end_after_its_start():
-    from phoskintime.networkmodel import time_resolved as tr
+    from phoskintime.networkmodel.sim import time_resolved as tr
 
     knots = np.array([0.0, 1.0, 10.0])
     obs = {"protein": [0.0, 1.0, 10.0], "rna": [4.0], "phospho": [0.0]}
@@ -71,7 +71,7 @@ def test_the_continuous_grid_must_end_after_its_start():
 def test_the_export_must_reproduce_the_fits_solve(caplog, monkeypatch):
     from types import SimpleNamespace
 
-    from phoskintime.networkmodel import time_resolved as tr
+    from phoskintime.networkmodel.sim import time_resolved as tr
 
     y = np.array([[1.0, 2.0], [3.0, 4.0]])
     model = SimpleNamespace(run_dir="r", fit_reference=(np.array([0.0, 1.0]), y))
@@ -94,11 +94,11 @@ def test_the_export_must_reproduce_the_fits_solve(caplog, monkeypatch):
 def test_an_unknown_model_code_is_not_exported(monkeypatch, tmp_path):
     from types import SimpleNamespace
 
-    from phoskintime.networkmodel import time_resolved as tr
+    from phoskintime.networkmodel.sim import time_resolved as tr
     from phoskintime.networkmodel.exchange import sbml
 
     monkeypatch.setattr(sbml, "fitted_plan", lambda run: (None, None, {}, SimpleNamespace()))
-    monkeypatch.setattr("phoskintime.networkmodel.run_settings.load_run_settings", lambda run: {"model_code": 3})
+    monkeypatch.setattr("phoskintime.networkmodel.run.run_settings.load_run_settings", lambda run: {"model_code": 3})
     with pytest.raises(ValueError, match="Unknown model_code 3"):
         tr.load_run(tmp_path)
 

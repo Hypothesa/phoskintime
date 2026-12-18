@@ -10,7 +10,7 @@ module adds no parameter to it.
 
 Without a conditions table an input set is one implicit condition (``DEFAULT_CONDITION``) and everything behaves
 exactly as it did: ``MultiConditionObjective`` over that one condition returns, bit for bit, what
-``phoskintime.networkmodel.objective_np.Objective`` returns (tests/test_multicondition.py).
+``phoskintime.networkmodel.fit.objective_np.Objective`` returns (tests/test_multicondition.py).
 
 What a condition owns, and where it comes from:
 
@@ -353,7 +353,7 @@ def pulse_drive(sys_obj, perturbations) -> int:
     Returns:
         int: How many drives were changed.
     """
-    from phoskintime.networkmodel.kinase_drive import KinaseDrive
+    from phoskintime.networkmodel.model.kinase_drive import KinaseDrive
 
     n = 0
     for p in perturbations:
@@ -449,7 +449,7 @@ def condition_system(net, condition: Condition, *, frames, times, log=None):
     Returns:
         tuple: ``(System, overrides, report)``.
     """
-    from phoskintime.networkmodel.network import KinaseInput
+    from phoskintime.networkmodel.model.network import KinaseInput
 
     sys_obj = net.sys.private()
     idx = sys_obj.idx
@@ -483,7 +483,7 @@ class MultiConditionObjective:
     """The objective of a fit over several conditions: the data terms summed, the prior term once.
 
     Each condition is solved on its own time axis with its own drive, initial state and declared perturbations, and
-    contributes its own data term through ``phoskintime.networkmodel.objective_np.Objective`` -- the single-condition
+    contributes its own data term through ``phoskintime.networkmodel.fit.objective_np.Objective`` -- the single-condition
     objective, unchanged, on that condition's arrays. The prior and the σ prior belong to the parameters, not to a
     condition, so they are added once.
 
@@ -505,9 +505,9 @@ class MultiConditionObjective:
             prior_off (bool): Drop the prior term (the data term alone).
             log (logging.Logger | None): Logger.
         """
-        from phoskintime.networkmodel.baselines import baseline_index
-        from phoskintime.networkmodel.cache import prepare_fast_loss_data
-        from phoskintime.networkmodel.objective_np import Objective
+        from phoskintime.networkmodel.data.baselines import baseline_index
+        from phoskintime.networkmodel.data.cache import prepare_fast_loss_data
+        from phoskintime.networkmodel.fit.objective_np import Objective
 
         net = problem.net
         self.problem = problem

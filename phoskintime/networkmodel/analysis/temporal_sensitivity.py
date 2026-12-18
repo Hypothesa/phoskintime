@@ -55,7 +55,7 @@ def varied_parameters(problem, sbml_path) -> list[str]:
     """The SBML ids of the varied parameters (see the module docstring), in a fixed order.
 
     Args:
-        problem: The run's rebuilt problem (``phoskintime.networkmodel.problem.load_problem``).
+        problem: The run's rebuilt problem (``phoskintime.networkmodel.fit.problem.load_problem``).
         sbml_path: The run's SBML model.
 
     Returns:

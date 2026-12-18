@@ -1,6 +1,6 @@
 """T1.1 (owner DECISIONS_M2 item 3): optimizer coordinate of the positive model parameters, "softplus" (θ = softplus⁻¹(k),
 default, bit-identical to before) or "log" (θ = ln k). Bounds, starts, priors (hyperparameter tail), parameter_status
-and the profile grid map consistently through phoskintime.networkmodel.parameterisation."""
+and the profile grid map consistently through phoskintime.networkmodel.model.parameterisation."""
 import numpy as np
 import pytest
 
@@ -13,7 +13,7 @@ BOUNDS = {"c_k": (1e-4, 11.0), "A_i": (2e-5, 8.0), "B_i": (1e-4, 0.6), "C_i": (3
 
 @pytest.fixture(autouse=True)
 def _mode():
-    import phoskintime.networkmodel.parameterisation as P
+    import phoskintime.networkmodel.model.parameterisation as P
 
     yield P
     P.set_mode("softplus")
@@ -46,7 +46,7 @@ def test_softplus_mode_is_the_previous_transform(_mode):
 
 
 def test_log_mode_layout_unpack_and_prior_tail(_mode):
-    from phoskintime.networkmodel.params import init_raw_params, unpack_params
+    from phoskintime.networkmodel.model.params import init_raw_params, unpack_params
 
     P = _mode
     P.set_mode("log")
@@ -62,7 +62,7 @@ def test_log_mode_layout_unpack_and_prior_tail(_mode):
 
 
 def test_log_mode_parameter_status_and_profile_grid(_mode):
-    from phoskintime.networkmodel.params import init_raw_params
+    from phoskintime.networkmodel.model.params import init_raw_params
     from phoskintime.networkmodel.utils import parameter_status
 
     P = _mode

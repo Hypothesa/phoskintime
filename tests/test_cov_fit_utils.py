@@ -9,9 +9,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from phoskintime.networkmodel import posterior_sbmlsim as ps
-from phoskintime.networkmodel import posterior_zeus as pz
-from phoskintime.networkmodel import profile_walk as W
+from phoskintime.networkmodel.uncertainty import posterior_sbmlsim as ps
+from phoskintime.networkmodel.uncertainty import posterior_zeus as pz
+from phoskintime.networkmodel.uncertainty import profile_walk as W
 from phoskintime.networkmodel import utils as U
 
 
@@ -211,7 +211,7 @@ def test_a_failed_simulation_has_zero_density(monkeypatch, tmp_path):
             raise RuntimeError("solver")
         return float("nan") if raw[1] > 0 else 2.0
 
-    from phoskintime.networkmodel import parameterisation as P
+    from phoskintime.networkmodel.model import parameterisation as P
 
     monkeypatch.setattr(pz, "_CACHE", {str(tmp_path): SimpleNamespace(value=value)})
     monkeypatch.setattr(pz, "layout", lambda problem: _layout())

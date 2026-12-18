@@ -70,7 +70,7 @@ An old key from an earlier release:
 
 ```text
 ValueError: [networkmodel] sets options removed in v0.7.0; delete them from the config file:
-  - max_iter: the fit runs in sbmlsim (least squares on the run's PEtab problem; phoskintime.networkmodel.fit_sbmlsim); its iteration limit is sbmlsim's
+  - max_iter: the fit runs in sbmlsim (least squares on the run's PEtab problem; phoskintime.networkmodel.fit.fit_sbmlsim); its iteration limit is sbmlsim's
 ```
 
 Delete the line.

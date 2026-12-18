@@ -19,7 +19,7 @@ from phoskintime.networkmodel.analysis import export_subnetworks as es
 from phoskintime.networkmodel.analysis import find_protein_accumulators as acc
 from phoskintime.networkmodel.analysis import kinopt_ensemble as ke
 from phoskintime.networkmodel.analysis import summary_table as st
-from phoskintime.networkmodel.example import write_inputs
+from phoskintime.networkmodel.run.example import write_inputs
 
 
 # ------------------------------------------------------------------------------------------------ registry
@@ -278,7 +278,7 @@ def _run_folder(path: Path, meta: dict) -> Path:
 
 
 def test_summary_row_and_command(tmp_path, capsys):
-    from phoskintime.networkmodel.options import OPTIONS
+    from phoskintime.networkmodel.run.options import OPTIONS
 
     opt = OPTIONS[0]
     other = f"not-{opt.default}"

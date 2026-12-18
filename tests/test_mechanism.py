@@ -1,4 +1,4 @@
-"""Mechanism files (phoskintime.networkmodel.mechanism, models/*.toml; owner decision PHASE_FINAL_ADD5).
+"""Mechanism files (phoskintime.networkmodel.model.mechanism, models/*.toml; owner decision PHASE_FINAL_ADD5).
 
 - PhosKinTime's four models built from their files equal the plans of v0.7.0's hard-coded builder (recorded reaction
   by reaction: ids, names, reactants, products, modifiers, formulas, reversibility, order);
@@ -18,7 +18,7 @@ import numpy as np
 import pytest
 
 import phoskintime.networkmodel.exchange.sbml as ex
-from phoskintime.networkmodel import mechanism as mc
+from phoskintime.networkmodel.model import mechanism as mc
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tests"))

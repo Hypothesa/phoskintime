@@ -118,7 +118,7 @@ def multistart_draws(run_dir, *, converged_only: bool = True, n: int | None = No
     One step `load_draws` does not need: ``multistart_parameters.csv`` holds the **raw optimiser coordinate**,
     bit-identical to ``theta_hat.npy`` in its ``selected_best`` row, while a posterior sample is already in the
     units of the model. The run's own coordinate is read with
-    `phoskintime.networkmodel.parameterisation.set_mode_from_run` and undone with ``to_physical_np``, which for
+    `phoskintime.networkmodel.model.parameterisation.set_mode_from_run` and undone with ``to_physical_np``, which for
     these runs is a softplus and not a logarithm. Checked against the model: the transform reproduces 1093 of
     the 1094 SBML parameter values of `results_tnbc_m0_distributive` exactly, and disagrees with none.
 
@@ -141,7 +141,7 @@ def multistart_draws(run_dir, *, converged_only: bool = True, n: int | None = No
 
     import pandas as pd
 
-    from phoskintime.networkmodel import parameterisation as coordinate
+    from phoskintime.networkmodel.model import parameterisation as coordinate
     from phoskintime.networkmodel.sim.model import sbml_id
     from phoskintime.networkmodel.sim.run import _GROUPS
 
@@ -170,14 +170,14 @@ def multistart_draws(run_dir, *, converged_only: bool = True, n: int | None = No
 def posterior_covariance(run_dir, *, parameters=None) -> tuple:
     """The covariance of the fit's Laplace posterior: the Σ of the delta method, properly.
 
-    This is what method B should be fed. `phoskintime.networkmodel.posterior_sbmlsim` writes it with
+    This is what method B should be fed. `phoskintime.networkmodel.uncertainty.posterior_sbmlsim` writes it with
     `sbmlsim.fit.posterior.posterior_laplace`: the precision ``J'J/σ² + H_prior`` at the MAP, with ``J`` the
     jacobian of the residuals, inverted. It is the curvature of the negative log posterior, so unlike a
     covariance estimated from an ensemble it needs no shrinking and has no member count to run out of.
 
     The covariance is in **the space the optimizer searched** (`ParameterPosterior.scales`): a parameter on a
     logarithmic scale is a log-normal of its value, so its row and column are in ln θ. A jacobian multiplied
-    into it must be in the same coordinates -- `phoskintime.networkmodel.sensitivity_matrix.central_jacobian`
+    into it must be in the same coordinates -- `phoskintime.networkmodel.uncertainty.sensitivity_matrix.central_jacobian`
     differentiates in φ = ln θ, which matches a log scale and *not* a linear one. `scales` is returned so a
     caller can check rather than assume.
 
@@ -199,7 +199,7 @@ def posterior_covariance(run_dir, *, parameters=None) -> tuple:
     if not path.is_file():
         raise BandError(
             f"{run.name} has no posterior/{POSTERIOR_FILE}: there is no covariance of the fit to propagate. "
-            f"It is written by `phoskintime.networkmodel.posterior_sbmlsim.run_posterior`, which needs the fit's "
+            f"It is written by `phoskintime.networkmodel.uncertainty.posterior_sbmlsim.run_posterior`, which needs the fit's "
             f"observation_model to be log_fc_gaussian -- the legacy linear_fc_mse data term is no likelihood, so "
             f"it has no curvature to take."
         )

@@ -1,6 +1,6 @@
 # Run folder layout
 
-A network-model run (`phoskintime run`, `phoskintime.networkmodel.api.run`, the app) writes one folder (`[networkmodel] output_dir`
+A network-model run (`phoskintime run`, `phoskintime.networkmodel.run.api.run`, the app) writes one folder (`[networkmodel] output_dir`
 or `--output-dir`). Use a new folder for every run. The main files:
 
 | Path | Contents |
@@ -18,7 +18,7 @@ or `--output-dir`). Use a new folder for every run. The main files:
 | `diagnostics/` | Dense trajectories and the dense kinase drive. |
 | `network_W_global.csv`, `network_tf_mat.csv` | The kinase–site and TF–target weights the model used. |
 | `priors_resolved.csv` | The prior of every parameter as resolved for this run. |
-| `model_spec/` | The run's model specification ([`phoskintime.networkmodel.problem`](reference.md)), written once: `spec.json` (input files with their sha256, the recorded settings and options, parameterisation, observation and noise model, optimizer and its criteria, lambdas, tol, max_iter, seed, the priors file and `priors_resolved.csv` with their sha256, parameter names), `lower.npy`, `upper.npy`, `fixed_mask.npy`, `theta_start.npy` (before the fit); `theta_hat.npy`, `fit.json` (objective, data term and prior term at θ̂) and `multistart_solutions.npy` (after the fit). Profiles, process-parallel multistart workers, LK-2, the PEtab export and the design report rebuild the run from it; a rebuild checks the inputs' sha256 and that its objective at θ̂ equals `fit.json` (relative 1e-8). Paths into the run folder are relative, so a copied or moved run folder is rebuilt in place. Replaces `posterior_payload/` (runs that have only `posterior_payload/` are refused: re-run the fit). |
+| `model_spec/` | The run's model specification ([`phoskintime.networkmodel.fit.problem`](reference.md)), written once: `spec.json` (input files with their sha256, the recorded settings and options, parameterisation, observation and noise model, optimizer and its criteria, lambdas, tol, max_iter, seed, the priors file and `priors_resolved.csv` with their sha256, parameter names), `lower.npy`, `upper.npy`, `fixed_mask.npy`, `theta_start.npy` (before the fit); `theta_hat.npy`, `fit.json` (objective, data term and prior term at θ̂) and `multistart_solutions.npy` (after the fit). Profiles, process-parallel multistart workers, LK-2, the PEtab export and the design report rebuild the run from it; a rebuild checks the inputs' sha256 and that its objective at θ̂ equals `fit.json` (relative 1e-8). Paths into the run folder are relative, so a copied or moved run folder is rebuilt in place. Replaces `posterior_payload/` (runs that have only `posterior_payload/` are refused: re-run the fit). |
 | `plots/`, `tables/` | Figures, and copies of the main tables. |
 | `<run name>.pkt.zip` | The [run bundle](Documentation/bundle.md): the run's tables, provenance and checksums in the published format that [PhosKinTime-Vis](https://biovisforge.github.io/phoskintime-vis/) reads (`--no-bundle` skips it). |
 | `analysis/<name>/` | Outputs of post-run analyses (`phoskintime analyze`, the app). A finished run is not changed: `profiles`, `design`, `insights` and `temporal` write only here (default) or to an `--out` outside every run folder, each with a `record.json` (inputs, settings, code version, status; `phoskintime/common/posthoc.py`). |

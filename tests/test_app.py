@@ -2,7 +2,7 @@
 confinement to the workspace, uploads, project creation and config editing, validation, run start/stop (with the
 runner replaced by a trivial sleeper), the results summary of a synthetic run folder, analyses and the bundle download.
 
-Only the synthetic example (``phoskintime.networkmodel.example``) and the synthetic run folder (``phoskintime.common.bundle.synthetic``) are
+Only the synthetic example (``phoskintime.networkmodel.run.example``) and the synthetic run folder (``phoskintime.common.bundle.synthetic``) are
 used: no real data, no network-model fit.
 """
 import io
@@ -298,7 +298,7 @@ def test_example_project_and_settings_edit(example):
         assert nm[k] == new[k], k
     assert "default_model" not in nm  # written where the loader reads it, not duplicated
     # the loader reads the file
-    from phoskintime.networkmodel.options import parse_config
+    from phoskintime.networkmodel.run.options import parse_config
     assert parse_config(nm)["tf_data_drive_measurement"] == "protein"
 
 
@@ -315,7 +315,7 @@ def test_invalid_settings_leave_the_config_unchanged(example, bad):
 
 
 def test_own_project_inputs_paths_and_uploads(session):
-    from phoskintime.networkmodel.example import write_inputs
+    from phoskintime.networkmodel.run.example import write_inputs
     src = write_inputs(session.workspace / "mydata")
     s = session
     info = s.create_project("own", {"kinase_net": "mydata/kinase_net.csv"})
@@ -369,7 +369,7 @@ def test_upload_over_http(server):
 # ------------------------------------------------------------------------------------------- validation
 
 def test_validation_of_the_example_project(example):
-    """The real ``phoskintime.networkmodel.api.validate_inputs`` on the synthetic example, in its subprocess (~20 s)."""
+    """The real ``phoskintime.networkmodel.run.api.validate_inputs`` on the synthetic example, in its subprocess (~20 s)."""
     report = example.validate("ex")
     assert report["ok"], report["errors"]
     assert report["counts"]
@@ -502,7 +502,7 @@ def test_bundle_create_check_and_download(server):
     assert code == 404  # not created yet
     code, b = _api(base, session, "/api/bundle", {"project": "ex", "run": "syn"})
     assert code == 200 and b["ok"] and b["bundle"] == "syn.pkt.zip" and not b["errors"]
-    from phoskintime.networkmodel import api
+    from phoskintime.networkmodel.run import api
     assert api.bundle_path(run_dir) == run_dir / "syn.pkt.zip"
     code, data = _req(base + f"/api/bundle?project=ex&run=syn&token={session.token}")
     assert code == 200 and data == (run_dir / "syn.pkt.zip").read_bytes()

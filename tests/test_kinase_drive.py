@@ -21,7 +21,7 @@ def _K(seed=0):
 
 
 def test_matches_scipy_pchip_and_is_homogeneous():
-    from phoskintime.networkmodel.kinase_drive import KinaseDrive
+    from phoskintime.networkmodel.model.kinase_drive import KinaseDrive
 
     K = _K()
     t = np.unique(np.concatenate([np.linspace(0.0, 960.0, 5001), GRID]))
@@ -33,7 +33,7 @@ def test_matches_scipy_pchip_and_is_homogeneous():
 
 
 def test_positive_data_give_positive_drive_and_hold_after_last_knot():
-    from phoskintime.networkmodel.kinase_drive import KinaseDrive
+    from phoskintime.networkmodel.model.kinase_drive import KinaseDrive
 
     K = _K(3)
     drv = KinaseDrive(GRID, K)
@@ -51,7 +51,7 @@ class _OneSite(SimpleNamespace):
 
 
 def test_model_rhs_uses_the_pchip_drive():
-    from phoskintime.networkmodel.simulate_sbml import SbmlModel
+    from phoskintime.networkmodel.sim.simulate_sbml import SbmlModel
 
     K = _K(1)
     ref = PchipInterpolator(GRID, K, axis=1)
@@ -73,14 +73,14 @@ def test_model_rhs_uses_the_pchip_drive():
 
 
 def test_export_uses_the_same_drive():
-    import phoskintime.networkmodel.export as ex
+    import phoskintime.networkmodel.run.export as ex
 
     src = inspect.getsource(ex.export_kinase_activities)
     assert "interp1d" not in src and "KinaseDrive" in src
 
 
 def test_baseline_extrapolation_decays_to_one_and_hold_is_default():
-    from phoskintime.networkmodel.kinase_drive import KinaseDrive
+    from phoskintime.networkmodel.model.kinase_drive import KinaseDrive
 
     K = _K(2)
     hold = KinaseDrive(GRID, K, extrapolation="hold", tau=60.0)
@@ -98,9 +98,9 @@ def test_baseline_extrapolation_decays_to_one_and_hold_is_default():
 def test_simulation_past_last_knot_warns(caplog):
     import logging
 
-    from phoskintime.networkmodel.simulate import _warn_past_last_knot
+    from phoskintime.networkmodel.sim.simulate import _warn_past_last_knot
 
     sysn = SimpleNamespace(kin=SimpleNamespace(grid=GRID))
-    with caplog.at_level(logging.WARNING, logger="phoskintime.networkmodel.simulate"):
+    with caplog.at_level(logging.WARNING, logger="phoskintime.networkmodel.sim.simulate"):
         _warn_past_last_knot(sysn, np.array([0.0, 2000.0]))
     assert "drive_extrapolation" in caplog.text

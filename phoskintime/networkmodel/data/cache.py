@@ -1,12 +1,12 @@
 """Convert observation data frames into compact index and value arrays for fast loss evaluation.
 
-Entry point: `prepare_fast_loss_data`. Depends on `phoskintime.networkmodel.config` (``MODEL``, which selects the state layout).
+Entry point: `prepare_fast_loss_data`. Depends on `phoskintime.networkmodel.run.config` (``MODEL``, which selects the state layout).
 """
 
 import numpy as np
 import pandas as pd
 
-from phoskintime.networkmodel.config import MODEL
+from phoskintime.networkmodel.run.config import MODEL
 
 
 def prepare_fast_loss_data(idx, df_prot, df_rna, df_pho, time_grid):
@@ -135,7 +135,7 @@ def prepare_fast_loss_data(idx, df_prot, df_rna, df_pho, time_grid):
                 np.asarray([], dtype=np.float64))
 
     # Process only available data types. Empty/missing layers remain empty arrays
-    # and are skipped by the objective (phoskintime.networkmodel.objective_np) rather than padded with zeros.
+    # and are skipped by the objective (phoskintime.networkmodel.fit.objective_np) rather than padded with zeros.
     p_prot, t_prot, obs_prot, w_prot = _empty_basic() if df_prot is None or df_prot.empty else get_indices_basic(
         df_prot, idx.p2i)
     p_rna, t_rna, obs_rna, w_rna = _empty_basic() if df_rna is None or df_rna.empty else get_indices_basic(df_rna,

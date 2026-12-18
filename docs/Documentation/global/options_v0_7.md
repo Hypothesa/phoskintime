@@ -9,7 +9,7 @@ Every option below is declared once in `phoskintime/networkmodel/options.py` (co
 One loader per input: kinase network (input2), TF network (input4), MS (input1: protein rows have an empty Psite,
 phosphosite rows a site), RNA (input3, optional), the KinOpt and TFOpt workbooks, and CollecTRI (only for
 `tf_sign_source = "network"`). The fit, every rebuild (profiles, posterior, multistart workers) and the analysis and
-export scripts build the network through one function, `phoskintime.networkmodel.PosteriorObjective.build_run_system`. Counts of
+export scripts build the network through one function, `phoskintime.networkmodel.fit.posterior_objective.build_run_system`. Counts of
 what was read, dropped or defaulted are in `metadata.json` `inputs_report`; a wide file with more time columns than its
 time grid stops the run. The former `phospho` input key was never read and is ignored with a warning.
 
@@ -112,5 +112,5 @@ hierarchical pooling has no Laplace form and went with it.
   `validation/petab/README.md`).
 
 Every run writes its model specification `model_spec/` (written once; θ̂ and `fit.json` after the fit), from which
-these tools rebuild the run's problem (`phoskintime.networkmodel.problem.load_problem`; it checks the inputs' sha256 and that the
+these tools rebuild the run's problem (`phoskintime.networkmodel.fit.problem.load_problem`; it checks the inputs' sha256 and that the
 rebuilt objective at θ̂ equals the fit's within 1e-8 relative, else the step fails).

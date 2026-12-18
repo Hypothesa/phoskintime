@@ -1,13 +1,13 @@
 """SBML model of a PhosKinTime network, built with sbmlutils (R1, owner decision PHASE_FINAL_ADD4).
 
 The reactions come from ``phoskintime.networkmodel.exchange.sbml.make_plan``, which mirrors the right-hand side of
-``phoskintime.networkmodel.backend`` term by term for the model families 0 (distributive), 1 (sequential), 2 (combinatorial,
+``phoskintime.networkmodel.model.backend`` term by term for the model families 0 (distributive), 1 (sequential), 2 (combinatorial,
 fully expanded) and 4 (saturation). This module writes that plan as a flat SBML Level 3 Version 2 model with
 sbmlutils' model factory (``sbmlutils.factory.create_model``):
 
 - units on every quantity: time in minutes, amounts and the substance unit dimensionless (fold changes), rate
   constants in 1/min; every numeric literal of a rate law or rule carries its unit;
-- the PCHIP kinase drive (Fritsch-Carlson, ``phoskintime.networkmodel.kinase_drive``; KNOWN_ISSUES N17) as piecewise cubic
+- the PCHIP kinase drive (Fritsch-Carlson, ``phoskintime.networkmodel.model.kinase_drive``; KNOWN_ISSUES N17) as piecewise cubic
   Hermite polynomials in the normalised time s = (t - t_i) / h_i of each knot interval, so the coefficients are
   dimensionless; held (or relaxed to the baseline) after the last knot as the fit configures it;
 - the kinase drive K (dimensionless, a boundary species so that reactions can name it as a modifier) and the kinase
@@ -75,7 +75,7 @@ def drive_formula(times, levels, slopes, extrapolation: str = "hold", tau: float
 
     Interval i (t_i <= t < t_{i+1}, the last one closed): y_i + a1 s + a2 s^2 + a3 s^3 with s = (t - t_i) / h_i,
     h_i = t_{i+1} - t_i, a1 = d_i h_i, a2 = c2_i h_i^2, a3 = c3_i h_i^3 (the cubic Hermite of knots y_i, y_{i+1} and
-    slopes d_i, d_{i+1}; identical to phoskintime.networkmodel.kinase_drive.KinaseDrive up to rounding). Before the first knot the
+    slopes d_i, d_{i+1}; identical to phoskintime.networkmodel.model.kinase_drive.KinaseDrive up to rounding). Before the first knot the
     first value; after the last knot "hold" (the last value) or "baseline" (1 + (y_last - 1) exp(-(t - t_last)/tau)).
 
     Args:
@@ -143,7 +143,7 @@ def _with_units(formula: str, unit: str = "dimensionless") -> str:
 def _kinase_drives(plan, sys_obj) -> dict[str, str]:
     """Kinase species id -> unit-correct PCHIP formula of its drive (the plan's knots, slopes and extrapolation)."""
     from phoskintime.networkmodel.exchange.sbml import sid
-    from phoskintime.networkmodel.kinase_drive import KinaseDrive
+    from phoskintime.networkmodel.model.kinase_drive import KinaseDrive
 
     grid = np.asarray(plan.raw_kinase_grid, dtype=float)
     Kmat = np.asarray(plan.raw_kinase_matrix, dtype=float)
@@ -285,7 +285,7 @@ def build_model(plan, sys_obj, *, model_id: str | None = None, notes: str | None
         formula = r.formula
         for k in plan.kinases:
             formula = _replace_symbol(formula, sid("K", k), sid("Kt", k))
-        # the mechanism file's SBO term and GO process of the reaction (phoskintime.networkmodel.mechanism); the built-in tables
+        # the mechanism file's SBO term and GO process of the reaction (phoskintime.networkmodel.model.mechanism); the built-in tables
         # for plans without them
         go = [(_bqb().IS_VERSION_OF, f"go/{r.go}")] if getattr(r, "go", None) else _GO.get(kind)
         reactions.append(Reaction(r.id, equation=f"{lhs} {arrow} {rhs}{mods}".strip(),
@@ -491,7 +491,7 @@ def validate_sbml(path: str | Path, *, units: bool = UNITS_CONSISTENCY) -> dict[
 
     Eleven minutes to confirm nothing, on every write. It is paid more than once per run: the PEtab export writes
     the model at θ_start for the fit and again at θ̂, ``verify_rhs`` writes a throwaway copy to check the
-    right-hand side in roadrunner, and ``phoskintime.networkmodel.simulate_sbml`` writes one whenever a System is
+    right-hand side in roadrunner, and ``phoskintime.networkmodel.sim.simulate_sbml`` writes one whenever a System is
     built -- which is what made the first call of a sensitivity jacobian take minutes. Same measurement as
     ``KNOWN_ISSUES`` V47, which records it for the Explorer's scenario download.
 

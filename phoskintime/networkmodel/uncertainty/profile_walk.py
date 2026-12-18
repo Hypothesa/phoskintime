@@ -247,7 +247,7 @@ _THREAD_VARS = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "R
 
 
 def _load(yaml_file: str, rtol: float, atol: float):
-    from phoskintime.networkmodel.profiles_sbmlsim import _settings
+    from phoskintime.networkmodel.uncertainty.profiles_sbmlsim import _settings
 
     problem, settings = _settings(yaml_file, rtol=rtol, atol=atol)
     problem.initialize(settings)

@@ -121,7 +121,7 @@ The only uncertainty a run stores is its multistart: `optimization/multistart_pa
 parameter vector of every start. There is no Hessian, no Fisher information, no profile and no posterior sample in
 a run folder. The members are read from that file, restricted to the starts the optimiser reported as converged,
 and turned from the raw optimiser coordinate into model units with the run's own parameterisation
-(`phoskintime.networkmodel.parameterisation`, a softplus for these runs, not a logarithm). The export writes those
+(`phoskintime.networkmodel.model.parameterisation`, a softplus for these runs, not a logarithm). The export writes those
 members into the bundle as the vectors to run (`sim.panels_bundle.seed_ensemble_draws`), so the band the reader
 sees is the ensemble's own.
 
@@ -132,7 +132,7 @@ sees is the ensemble's own.
     most parameters of this model are not identifiable from these data.
 
     The proper version is the Laplace posterior of the fit, which
-    `phoskintime.networkmodel.posterior_sbmlsim.run_posterior` writes --- but it needs the fit's
+    `phoskintime.networkmodel.uncertainty.posterior_sbmlsim.run_posterior` writes --- but it needs the fit's
     `observation_model` to be `log_fc_gaussian`, and the TNBC runs used the legacy `linear_fc_mse` data term,
     which is no likelihood and so has no curvature to take.
 

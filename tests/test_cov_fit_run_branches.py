@@ -36,8 +36,8 @@ def run(tmp_path_factory):
     calls = {}
     with isolated_runtime(), pytest.MonkeyPatch.context() as mp:
         import phoskintime.common.bundle
-        from phoskintime.networkmodel import empirical_bayes_sbmlsim as eb
-        from phoskintime.networkmodel import posterior_sbmlsim, profiles_sbmlsim, sensitivity
+        from phoskintime.networkmodel.uncertainty import empirical_bayes_sbmlsim as eb
+        from phoskintime.networkmodel.uncertainty import posterior_sbmlsim, profiles_sbmlsim, sensitivity
         from phoskintime.networkmodel.exchange import sbml
 
         mp.setattr(eb, "fit_pools_sbmlsim", functools.partial(eb.fit_pools_sbmlsim, max_iter=2))
@@ -107,7 +107,7 @@ def test_empirical_bayes_pooling_is_recorded_and_the_final_fit_uses_the_pooled_p
 
 
 def test_pre_equilibration_is_recorded_for_the_parameters_on_the_system(tmp_path, monkeypatch):
-    from phoskintime.networkmodel import api, runner
+    from phoskintime.networkmodel.run import api, runner
 
     with isolated_runtime():
         conf = api.write_example(tmp_path / "project", n_starts=1, cores=1)
@@ -131,7 +131,8 @@ def _args(out, **kw):
 
 
 def test_a_failed_fit_is_recorded_without_a_fallback(run, tmp_path, monkeypatch):
-    from phoskintime.networkmodel import fit_sbmlsim, runner
+    from phoskintime.networkmodel.fit import fit_sbmlsim
+    from phoskintime.networkmodel.run import runner
 
     monkeypatch.setattr(runner, "logger", logging.getLogger("cov_fit"))
     monkeypatch.setattr(fit_sbmlsim, "fit", _fails("fit"))
@@ -144,9 +145,9 @@ def test_a_failed_fit_is_recorded_without_a_fallback(run, tmp_path, monkeypatch)
 
 
 def test_a_failed_empirical_bayes_loop_keeps_its_record(run, tmp_path, monkeypatch):
-    from phoskintime.networkmodel import empirical_bayes_sbmlsim as eb
-    from phoskintime.networkmodel import runner
-    from phoskintime.networkmodel.empirical_bayes import EmpiricalBayesError
+    from phoskintime.networkmodel.uncertainty import empirical_bayes_sbmlsim as eb
+    from phoskintime.networkmodel.run import runner
+    from phoskintime.networkmodel.uncertainty.empirical_bayes import EmpiricalBayesError
 
     def _raise(*a, on_iteration=None, **k):
         on_iteration({"status": "running", "iterations": 1})
@@ -158,15 +159,15 @@ def test_a_failed_empirical_bayes_loop_keeps_its_record(run, tmp_path, monkeypat
     monkeypatch.setattr(runner, "logger", logging.getLogger("cov_fit"))
     monkeypatch.setattr(eb, "fit_pools_sbmlsim", _raise)
     (tmp_path / "metadata.json").write_text((run["out"] / "metadata.json").read_text())
-    monkeypatch.setattr("phoskintime.networkmodel.run_settings.load_run_settings", lambda *a: {})
+    monkeypatch.setattr("phoskintime.networkmodel.run.run_settings.load_run_settings", lambda *a: {})
     with pytest.raises(EmpiricalBayesError, match="floor"):
         runner._empirical_bayes_pooling_sbmlsim(_args(tmp_path), None, None)
     assert json.loads((tmp_path / "metadata.json").read_text())["pooling"]["status"] == "empirical_bayes_floor"
 
 
 def test_pooling_prior_settings_the_m_step_cannot_use_are_refused():
-    from phoskintime.networkmodel.empirical_bayes import EmpiricalBayesError
-    from phoskintime.networkmodel.empirical_bayes_sbmlsim import _kappa
+    from phoskintime.networkmodel.uncertainty.empirical_bayes import EmpiricalBayesError
+    from phoskintime.networkmodel.uncertainty.empirical_bayes_sbmlsim import _kappa
 
     def prior(**kw):
         return SimpleNamespace(**{"mode": "penalty", "aggregation": "sum", "strength": 0.25,
@@ -190,8 +191,8 @@ def test_pooling_prior_settings_the_m_step_cannot_use_are_refused():
 def test_the_pooling_loop_restores_or_keeps_the_prior_when_it_fails(tmp_path, monkeypatch, error, status):
     """fit_pools_sbmlsim with the sbmlsim step replaced: a failing inner fit leaves the problem with its own prior;
     a tau at the floor is not a result."""
-    from phoskintime.networkmodel import empirical_bayes_sbmlsim as eb
-    from phoskintime.networkmodel.empirical_bayes import EmpiricalBayesError
+    from phoskintime.networkmodel.uncertainty import empirical_bayes_sbmlsim as eb
+    from phoskintime.networkmodel.uncertainty.empirical_bayes import EmpiricalBayesError
 
     class Prior:
         mode, aggregation, strength, calibration = "likelihood", "sum", 1.0, {}
@@ -246,7 +247,7 @@ def test_a_run_with_a_setting_without_a_petab_form_stops_before_the_fit(run, tmp
 
 
 def test_the_pypesto_engine_is_refused_before_any_work_without_amici(tmp_path):
-    from phoskintime.networkmodel import fit_pypesto
+    from phoskintime.networkmodel.fit import fit_pypesto
 
     if fit_pypesto.available() is None:
         pytest.skip("AMICI and pyPESTO are installed")
@@ -269,7 +270,7 @@ def test_runtime_arguments_helpers(tmp_path):
     from dataclasses import dataclass
     from pathlib import Path
 
-    from phoskintime.networkmodel import runner
+    from phoskintime.networkmodel.run import runner
 
     @dataclass
     class D:

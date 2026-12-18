@@ -1,4 +1,4 @@
-"""A1 (final phase): the one ingestion path phoskintime.networkmodel.io.load_data and its options.
+"""A1 (final phase): the one ingestion path phoskintime.networkmodel.data.io.load_data and its options.
 
 Replaces tests/test_networkmodel_io_wide_ms.py: the wide-MS branch it tested was dead (process_and_scale_raw_data
 always returns tidy data) and was removed."""
@@ -17,7 +17,7 @@ RT = np.array([4.0, 8.0])
 
 @pytest.fixture(autouse=True)
 def _quiet_logger(monkeypatch):
-    import phoskintime.networkmodel.io as io_mod
+    import phoskintime.networkmodel.data.io as io_mod
 
     monkeypatch.setattr(io_mod, "logger", logging.getLogger("test_networkmodel_io"))
 
@@ -63,7 +63,7 @@ def _args(paths, **opts):
 
 
 def test_load_data_tidy_path_and_identifiers(tmp_path):
-    import phoskintime.networkmodel.io as io_mod
+    import phoskintime.networkmodel.data.io as io_mod
 
     kin, tf, prot, pho, rna, kb, tb = io_mod.load_data(_args(_inputs(tmp_path)))
     # time-major (the melt order of process_and_scale_raw_data, unchanged)
@@ -83,7 +83,7 @@ def test_load_data_tidy_path_and_identifiers(tmp_path):
 
 
 def test_missing_alpha_policy_one_row_mean_drop(tmp_path):
-    import phoskintime.networkmodel.io as io_mod
+    import phoskintime.networkmodel.data.io as io_mod
 
     paths = _inputs(tmp_path)
     kin, tf, *_ = io_mod.load_data(_args(paths))
@@ -106,7 +106,7 @@ def test_missing_alpha_policy_one_row_mean_drop(tmp_path):
 
 
 def test_absent_workbooks_give_alpha_one_and_no_priors(tmp_path):
-    import phoskintime.networkmodel.io as io_mod
+    import phoskintime.networkmodel.data.io as io_mod
 
     kin, tf, *_, kb, tb = io_mod.load_data(_args(_inputs(tmp_path, kinopt=False, tfopt=False),
                                                  missing_alpha_policy="drop"))
@@ -115,14 +115,14 @@ def test_absent_workbooks_give_alpha_one_and_no_priors(tmp_path):
 
 
 def test_surplus_time_columns_are_an_error(tmp_path):
-    import phoskintime.networkmodel.io as io_mod
+    import phoskintime.networkmodel.data.io as io_mod
 
     with pytest.raises(io_mod.InputError, match="time columns"):
         io_mod.load_data(_args(_inputs(tmp_path, ms_extra_col=True)))
 
 
 def test_empty_identifier_cells_are_dropped_and_counted(tmp_path):
-    import phoskintime.networkmodel.io as io_mod
+    import phoskintime.networkmodel.data.io as io_mod
 
     paths = _inputs(tmp_path, kin_rows={"GeneID": ["A", None, "C"], "Psite": ["S_1", "S_2", "S_3"],
                                         "Kinase": ["{K1}", "{K1}", None]},
@@ -141,7 +141,7 @@ def _collectri(tmp_path, rows):
 
 
 def test_collectri_signs_and_conflicts(tmp_path):
-    from phoskintime.networkmodel.io import read_collectri_signs
+    from phoskintime.networkmodel.data.io import read_collectri_signs
 
     path = _collectri(tmp_path, [("elk1", "EGFR", 1, 0), ("ELK1", "B", 0, 1), ("X", "Y", 1, 0), ("X", "Y", 0, 1),
                                  ("Z", "W", 0, 0)])
@@ -153,7 +153,7 @@ def test_collectri_signs_and_conflicts(tmp_path):
 
 @pytest.mark.parametrize("missing", ["activating", "drop", "error"])
 def test_tf_sign_source_network(tmp_path, missing):
-    import phoskintime.networkmodel.io as io_mod
+    import phoskintime.networkmodel.data.io as io_mod
 
     paths = _inputs(tmp_path)
     col = _collectri(tmp_path, [("ELK1", "EGFR", 1, 0), ("ELK1", "B", 0, 1)])  # T9 -> EGFR has no sign
@@ -170,7 +170,7 @@ def test_tf_sign_source_network(tmp_path, missing):
 
 
 def test_tf_edge_weight_rules():
-    from phoskintime.networkmodel.BuildMatrix import tf_edge_weights
+    from phoskintime.networkmodel.model.build_matrix import tf_edge_weights
 
     df = pd.DataFrame({"tf": ["A", "B"], "target": ["X", "X"], "alpha": [0.5, 0.25]})
     beta = {"A": -2.0}
@@ -194,7 +194,7 @@ def _kinopt_run(tmp_path, alpha, beta, fun, accepted):
 
 
 def test_kinopt_per_start_ensemble(tmp_path):
-    import phoskintime.networkmodel.io as io_mod
+    import phoskintime.networkmodel.data.io as io_mod
 
     paths = _inputs(tmp_path)
     # workbook = start 1 (α 0.75/0.25, β 0.4/0.6/1.0), the best accepted start
@@ -214,7 +214,7 @@ def test_kinopt_per_start_ensemble(tmp_path):
 
 
 def test_kinopt_run_folder_must_belong_to_the_workbook(tmp_path):
-    import phoskintime.networkmodel.io as io_mod
+    import phoskintime.networkmodel.data.io as io_mod
 
     paths = _inputs(tmp_path)
     run = _kinopt_run(tmp_path, alpha=[(0.6, 0.4)], beta=[(0.4, 0.6, 1.0)], fun=[1.0], accepted=[True])
@@ -261,14 +261,14 @@ def _assert_golden(label: str, tup, report=None):
 
 def _default_options() -> dict:
     """The registered run options at their defaults (what a run uses without a config)."""
-    from phoskintime.networkmodel.options import OPTIONS
+    from phoskintime.networkmodel.run.options import OPTIONS
 
     return {o.key: o.default for o in OPTIONS}
 
 
 def _example_args(tmp_path, **extra):
     """``args`` for the example project's inputs (``phoskintime example``), with the run defaults."""
-    from phoskintime.networkmodel import example
+    from phoskintime.networkmodel.run import example
 
     example.write_example_project(tmp_path / "project")
     data = tmp_path / "project" / "data"
@@ -282,7 +282,7 @@ def _example_args(tmp_path, **extra):
 @pytest.mark.parametrize("label, extra", [("example_default", {}), ("example_sign_none", {"tf_sign_source": "none"})])
 def test_golden_tables_example_project(tmp_path, label, extra):
     """S7: the tables of the example project, value for value (the acceptance clause of issue #79)."""
-    import phoskintime.networkmodel.io as io_mod
+    import phoskintime.networkmodel.data.io as io_mod
 
     _assert_golden(label, io_mod.load_data(_example_args(tmp_path, **extra)), io_mod.INPUT_REPORT)
 
@@ -291,7 +291,7 @@ def test_golden_tables_example_project(tmp_path, label, extra):
                                           ("synthetic_alpha_one", {"missing_alpha_policy": "one"})])
 def test_golden_tables_synthetic_inputs(tmp_path, label, extra):
     """S7: the same, on the synthetic inputs of this file (α policies, edges without α, a dropped NaN)."""
-    import phoskintime.networkmodel.io as io_mod
+    import phoskintime.networkmodel.data.io as io_mod
 
     args = SimpleNamespace(**_inputs(tmp_path), scaling_method="raw", time_points_protein=PT, time_points_rna=RT,
                            **{**_default_options(), **extra})
@@ -310,8 +310,8 @@ def test_golden_tables_reference_inputs():
     columns and the SHA-256 of each table's CSV, and the size and hash of the two β maps -- never their values."""
     import hashlib
 
-    import phoskintime.networkmodel.io as io_mod
-    from phoskintime.networkmodel.config import SCALING_METHOD, TIME_POINTS_PROTEIN, TIME_POINTS_RNA
+    import phoskintime.networkmodel.data.io as io_mod
+    from phoskintime.networkmodel.run.config import SCALING_METHOD, TIME_POINTS_PROTEIN, TIME_POINTS_RNA
 
     args = SimpleNamespace(**{k: str(_ROOT / v) for k, v in REFERENCE.items()}, scaling_method=SCALING_METHOD,
                            time_points_protein=TIME_POINTS_PROTEIN, time_points_rna=TIME_POINTS_RNA,

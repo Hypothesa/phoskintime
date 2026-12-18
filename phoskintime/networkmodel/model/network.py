@@ -1,8 +1,8 @@
 """Network index, kinase input and the mutable System that holds a networkmodel's topology, parameters and state.
 
 Entry points: `Index` (proteins, sites, kinases and state-vector offsets), `KinaseInput` (kinase drive knots) and
-`System`. The state layout follows ``MODEL`` from `phoskintime.networkmodel.config`. Depends on `phoskintime.networkmodel.BuildMatrix`,
-`phoskintime.networkmodel.config`, `phoskintime.networkmodel.models` and `phoskintime.networkmodel.InitialConditions`.
+`System`. The state layout follows ``MODEL`` from `phoskintime.networkmodel.run.config`. Depends on `phoskintime.networkmodel.model.build_matrix`,
+`phoskintime.networkmodel.run.config`, `phoskintime.networkmodel.model.models` and `phoskintime.networkmodel.model.initial_conditions`.
 """
 
 import logging
@@ -10,10 +10,10 @@ import logging
 import numpy as np
 import pandas as pd
 
-from phoskintime.networkmodel.BuildMatrix import site_key
-from phoskintime.networkmodel.config import TIME_POINTS_PROTEIN, MODEL, RESULTS_DIR
-from phoskintime.networkmodel.models import build_random_transitions
-from phoskintime.networkmodel.InitialConditions import build_y0_from_data
+from phoskintime.networkmodel.model.build_matrix import site_key
+from phoskintime.networkmodel.run.config import TIME_POINTS_PROTEIN, MODEL, RESULTS_DIR
+from phoskintime.networkmodel.model.models import build_random_transitions
+from phoskintime.networkmodel.model.initial_conditions import build_y0_from_data
 from phoskintime.config.logconf import setup_logger
 
 logger = setup_logger(log_dir=RESULTS_DIR)
@@ -26,7 +26,7 @@ class Index:
     """Map proteins, sites, kinases, and state-vector offsets.
 
     Proteins are the sorted union of the kinase-network proteins and the TF edges' TFs and targets; each protein's sites
-    are sorted by residue number (`phoskintime.networkmodel.BuildMatrix.site_key`). Per protein the state block is mRNA followed by
+    are sorted by residue number (`phoskintime.networkmodel.model.build_matrix.site_key`). Per protein the state block is mRNA followed by
     total protein and one state per site (MODEL 0/1/4), or by 2^n_sites combinatorial states (MODEL 2).
 
     Attributes:
@@ -84,7 +84,7 @@ class Index:
         self.k2i = {k: i for i, k in enumerate(self.kinases)}
 
         # --- 2. Orphan TFs ---
-        # How orphan TFs become regulators is decided before the Index is built (phoskintime.networkmodel.tf_orphans, N31); the
+        # How orphan TFs become regulators is decided before the Index is built (phoskintime.networkmodel.data.tf_orphans, N31); the
         # Index never redirects a name. proxy_map stays empty for older readers.
         self.proxy_map = {}
 
@@ -216,7 +216,7 @@ class KinaseInput:
     def eval(self, t):
         """Evaluate the kinase inputs at a requested time.
 
-        Uses the same PCHIP drive as the fit RHS (N17): a `phoskintime.networkmodel.kinase_drive.KinaseDrive` with the configured
+        Uses the same PCHIP drive as the fit RHS (N17): a `phoskintime.networkmodel.model.kinase_drive.KinaseDrive` with the configured
         drive extrapolation.
 
         Args:
@@ -226,7 +226,7 @@ class KinaseInput:
             np.ndarray: One value per kinase.
         """
         # Same PCHIP drive as the fit RHS (N17); held constant outside the knot range.
-        from phoskintime.networkmodel.kinase_drive import KinaseDrive
+        from phoskintime.networkmodel.model.kinase_drive import KinaseDrive
 
         return KinaseDrive(self.grid, self.Kmat).evaluate(float(t))
 
@@ -243,7 +243,7 @@ class System:
         """Store the network and copy the parameters as contiguous float64 arrays.
 
         Index offsets are cast to int32 in place; for MODEL 2 the work buffers and the transition arrays
-        (`phoskintime.networkmodel.models.build_random_transitions`) are set up.
+        (`phoskintime.networkmodel.model.models.build_random_transitions`) are set up.
 
         Args:
             idx (Index): The network index.
@@ -457,7 +457,7 @@ class System:
         logger.info("[Model] Initial condition data attached successfully.")
 
     def set_initial_conditions(self):
-        """Set ``custom_y0`` from the attached data (`phoskintime.networkmodel.InitialConditions.build_y0_from_data`).
+        """Set ``custom_y0`` from the attached data (`phoskintime.networkmodel.model.initial_conditions.build_y0_from_data`).
 
         Raises:
             RuntimeError: No initial-condition data are attached.
@@ -476,14 +476,14 @@ class System:
 
     def rhs(self, t, y):
         """Retired (KNOWN_ISSUES N10): the legacy numba right-hand side differed from the fitted model
-        (TF input squashed twice; MODEL 4 returned zeros). Use phoskintime.networkmodel.simulate.rhs_value(sys, t, y),
-        or phoskintime.networkmodel.backend.make_networkmodel_rhs for the fit RHS. The numba kernels in
-        phoskintime.networkmodel.models remain as test oracles only.
+        (TF input squashed twice; MODEL 4 returned zeros). Use phoskintime.networkmodel.sim.simulate.rhs_value(sys, t, y),
+        or phoskintime.networkmodel.model.backend.make_networkmodel_rhs for the fit RHS. The numba kernels in
+        phoskintime.networkmodel.model.models remain as test oracles only.
 
         Raises:
             NotImplementedError: Always.
         """
-        raise NotImplementedError("System.rhs is retired (KNOWN_ISSUES N10); use phoskintime.networkmodel.simulate.rhs_value.")
+        raise NotImplementedError("System.rhs is retired (KNOWN_ISSUES N10); use phoskintime.networkmodel.sim.simulate.rhs_value.")
 
     ic_policy = "data"  # [networkmodel] initial_condition_policy: "data" | "steady_state_all" (T1.2)
     steady_state_tol = 1e-8
@@ -504,7 +504,7 @@ class System:
     def steady_state_y0(self) -> np.ndarray:
         """Return the rest point under the drive's first-knot value for the CURRENT parameters (T1.2).
 
-        Computed on the System's SBML model (``phoskintime.networkmodel.simulate_sbml.steady_state``: roadrunner's Newton solver
+        Computed on the System's SBML model (``phoskintime.networkmodel.sim.simulate_sbml.steady_state``: roadrunner's Newton solver
         with time held at the first knot, accepted with PhosKinTime's residual, positivity and stability rule) from the
         data-built state.
 
@@ -515,7 +515,7 @@ class System:
             RuntimeError: No accepted steady state for these parameters.
         """
         from phoskintime.common.initial_conditions import STEADY_STATE_TOL
-        from phoskintime.networkmodel.simulate_sbml import steady_state
+        from phoskintime.networkmodel.sim.simulate_sbml import steady_state
 
         tol = STEADY_STATE_TOL if getattr(self, "steady_state_tol", None) is None else float(self.steady_state_tol)
         rest = steady_state(self, t0=float(self.kin.grid[0]), guess=self.data_y0(), tol=tol)
@@ -553,7 +553,7 @@ class System:
         return y
 
     def odeint_args(self, S_cache=None):
-        """Return the legacy ODE argument tuple for the numba helper kernels (`phoskintime.networkmodel.models`).
+        """Return the legacy ODE argument tuple for the numba helper kernels (`phoskintime.networkmodel.model.models`).
 
         The tuple holds the parameters, kinase grid, the CSR buffers, index offsets, ``tf_deg`` and a driver map
         (protein index -> kinase index, -1 if not a kinase); MODEL 2 adds ``S_cache``, the transition arrays and work

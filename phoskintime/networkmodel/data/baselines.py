@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from phoskintime.networkmodel.config import TIME_POINTS_PHOSPHO, TIME_POINTS_PROTEIN, TIME_POINTS_RNA
+from phoskintime.networkmodel.run.config import TIME_POINTS_PHOSPHO, TIME_POINTS_PROTEIN, TIME_POINTS_RNA
 from phoskintime.networkmodel.utils import _base_idx
 
 BASELINE_TIMES = {

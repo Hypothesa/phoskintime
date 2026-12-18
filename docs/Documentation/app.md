@@ -20,7 +20,7 @@ captions are part of the recording; waits are cut):
 1. the app: project, settings, validation, run (the fit in sbmlsim), results, the **Experiments** card (kinase
    knockout and inhibition, dose response, gene knockdown, pulse, design D5; each in sbmlsim, with an experiment
    bundle to download), the `profiles` analysis (profile likelihoods) and the run bundle;
-2. a Python script with `phoskintime.networkmodel.api` and `phoskintime.networkmodel.sim`
+2. a Python script with `phoskintime.networkmodel.run.api` and `phoskintime.networkmodel.sim`
    ([example_library.py](../assets/video/example_library.py)): fit, tables, a drug washed out, a removed edge, a dose
    response, and the figure it draws;
 3. the command line: `phoskintime example`, `validate`, `run`, `bundle verify`, `simulate run` / `show`,
@@ -43,9 +43,9 @@ Create it from the synthetic example (invented curves, for trying things out) or
 kinase network, TF network, MS and RNA CSVs and the KinOpt and TFOpt workbooks into `data/`, or point at files inside
 the workspace. Edit the main settings (model family, fit engine, starts, cores, seed, profiles, the data driving TFs without
 sites, observation model) and the v0.7.0 [options](global/options_v0_7.md); the app checks that the config stays valid before it saves
-it. **Validate** runs `phoskintime.networkmodel.api.validate_inputs`: everything a run would read, checked without fitting.
+it. **Validate** runs `phoskintime.networkmodel.run.api.validate_inputs`: everything a run would read, checked without fitting.
 
-**Run and monitor.** **Run** starts `python -m phoskintime.networkmodel.runner` for the project's config into
+**Run and monitor.** **Run** starts `python -m phoskintime.networkmodel.run.runner` for the project's config into
 `runs/<name or run-YYYYmmdd-HHMMSS>/`, shows its console log as it runs (`app_console.log`) and its state (running,
 finished, failed, stopped) with the exit code. **Stop** ends the run. One run at a time.
 

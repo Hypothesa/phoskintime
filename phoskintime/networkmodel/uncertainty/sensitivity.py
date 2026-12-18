@@ -35,7 +35,7 @@ from SALib.sample import morris
 from SALib.analyze.morris import analyze
 import progressbar
 
-from phoskintime.networkmodel.config import (
+from phoskintime.networkmodel.run.config import (
     SENSITIVITY_TRAJECTORIES,
     SENSITIVITY_LEVELS,
     SENSITIVITY_PERTURBATION,
@@ -46,7 +46,7 @@ from phoskintime.networkmodel.config import (
     TIME_POINTS_RNA,
     TIME_POINTS_PHOSPHO,
 )
-from phoskintime.networkmodel.simulate import simulate_and_measure
+from phoskintime.networkmodel.sim.simulate import simulate_and_measure
 
 from phoskintime.config.logconf import setup_logger
 

@@ -18,7 +18,7 @@ def _occ(row, j):
 
 @pytest.mark.parametrize("site", [0, 1, 2])
 def test_loss_observable_is_site_occupancy(site):
-    from phoskintime.networkmodel.objective_np import _observable
+    from phoskintime.networkmodel.fit.objective_np import _observable
 
     got = float(_observable(np.asarray(Y, float), 0, 3, 3, 1, 0, layer="phospho", site=site, layout="sequential",
                             normalise=True))
@@ -28,13 +28,13 @@ def test_loss_observable_is_site_occupancy(site):
 def test_cache_marks_sequential_layout(monkeypatch):
     import inspect
 
-    import phoskintime.networkmodel.cache as cache
+    import phoskintime.networkmodel.data.cache as cache
 
     assert '"sequential" if MODEL == 1' in inspect.getsource(cache)
 
 
 def test_export_measurement_is_site_occupancy(monkeypatch):
-    import phoskintime.networkmodel.simulate as sim
+    import phoskintime.networkmodel.sim.simulate as sim
 
     monkeypatch.setattr(sim, "MODEL", 1)
     idx = SimpleNamespace(proteins=["G"], offset_y=np.array([0]), n_sites=np.array([3]), n_states=np.array([8]),
@@ -48,7 +48,7 @@ def test_export_measurement_is_site_occupancy(monkeypatch):
 
 
 def test_initial_conditions_invert_occupancy(monkeypatch):
-    import phoskintime.networkmodel.InitialConditions as ic
+    import phoskintime.networkmodel.model.initial_conditions as ic
 
     monkeypatch.setattr(ic, "MODEL", 1)
     occ = np.array([0.20, 0.12, 0.05])

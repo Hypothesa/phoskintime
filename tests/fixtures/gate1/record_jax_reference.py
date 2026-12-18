@@ -21,7 +21,7 @@ def main():
     import jax.numpy as jnp
 
     jax.config.update("jax_enable_x64", True)
-    from phoskintime.networkmodel.backend import make_networkmodel_rhs
+    from phoskintime.networkmodel.model.backend import make_networkmodel_rhs
 
     out = {}
     for family in FAMILIES:

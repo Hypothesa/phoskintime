@@ -3,7 +3,7 @@
 The file is ``$PHOSKINTIME_NETWORKMODEL_CONFIG`` (default ``configs/config.toml``, else ``config.toml``, in the working
 directory), read once at
 import with `phoskintime.config_loader.load_config_toml` into ``cfg``; importing this module raises ``FileNotFoundError`` if
-the file does not exist. phoskintime.networkmodel.runner sets the environment variable after parsing --conf and before importing
+the file does not exist. phoskintime.networkmodel.run.runner sets the environment variable after parsing --conf and before importing
 the modules that read these constants. The constants cover input paths, time grids, model selection, solver
 controls, optimization controls, regularization weights, inference options, sensitivity options and metadata; each
 is commented where it is defined. No other networkmodel module is imported.
@@ -16,7 +16,7 @@ from phoskintime.config_loader import find_config, load_config_toml
 CONFIG_ENV_VAR = "PHOSKINTIME_NETWORKMODEL_CONFIG"
 CONFIG_PATH = os.environ.get(CONFIG_ENV_VAR) or str(find_config(Path()) or "config.toml")
 
-# cfg: PhosKinConfig loaded from the selected TOML. phoskintime.networkmodel.runner sets
+# cfg: PhosKinConfig loaded from the selected TOML. phoskintime.networkmodel.run.runner sets
 # PHOSKINTIME_NETWORKMODEL_CONFIG after parsing --conf and before importing
 # modules that rely on this compatibility constants surface.
 if os.path.exists(CONFIG_PATH):
@@ -91,14 +91,14 @@ REGULARIZATION_PROTEIN = cfg.regularization_protein
 RESULTS_DIR = cfg.results_dir
 
 
-# N_STARTS: int; default 5 (P3 decision 6); repeats of the sbmlsim fit (phoskintime.networkmodel.fit_sbmlsim).
+# N_STARTS: int; default 5 (P3 decision 6); repeats of the sbmlsim fit (phoskintime.networkmodel.fit.fit_sbmlsim).
 N_STARTS = int(getattr(cfg, "n_starts", 5))
 # PROFILE_LIKELIHOOD: bool; default False; controls profile-likelihood execution.
 PROFILE_LIKELIHOOD = _as_bool(getattr(cfg, "profile_likelihood", False))
 # PROFILE_INDICES: str; default ""; controls comma-separated raw parameter indices for profiling.
 PROFILE_INDICES = str(getattr(cfg, "profile_indices", ""))
 # SECTIONS: [networkmodel.posterior], [networkmodel.posterior.mcmc], [analysis.ensemble], [analysis.cbc_dec_26]
-# (phoskintime.networkmodel.sections). POSTERIOR_METHOD: "none" | "laplace" | "mcmc".
+# (phoskintime.networkmodel.run.sections). POSTERIOR_METHOD: "none" | "laplace" | "mcmc".
 SECTIONS = dict(getattr(cfg, "sections", {}) or {})
 POSTERIOR_METHOD = str(SECTIONS.get("posterior", {}).get("method", "none"))
 
@@ -119,7 +119,7 @@ TF_DATA_DRIVE_MEASUREMENT = str(getattr(cfg, "tf_data_drive_measurement", "mrna"
 DATA_DRIVE_FALLBACK = str(getattr(cfg, "data_drive_fallback", "state"))  # DECISIONS_S6 3b
 WEIGHT_SMOOTHING_KIN = float(getattr(cfg, "weight_smoothing_kin", 0.0))
 WEIGHT_SMOOTHING_TF = float(getattr(cfg, "weight_smoothing_tf", 0.0))
-# OPTIONS: every registered run option (phoskintime.networkmodel.options.OPTIONS), validated by the config loader.
+# OPTIONS: every registered run option (phoskintime.networkmodel.run.options.OPTIONS), validated by the config loader.
 OPTIONS = dict(getattr(cfg, "options", {}) or {})
 
 # SENSITIVITY_ANALYSIS: bool; default False; controls sensitivity-analysis execution.

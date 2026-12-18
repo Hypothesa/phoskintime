@@ -32,7 +32,7 @@ def test_the_fitted_model_reproduces_the_fit_from_its_rest_state(run):
 def test_the_time_resolved_export_agrees_with_the_fit(run, tmp_path):
     import json
 
-    from phoskintime.networkmodel.time_resolved import export_time_resolved
+    from phoskintime.networkmodel.sim.time_resolved import export_time_resolved
 
     out = export_time_resolved(run, out_dir=tmp_path / "tr")
     assert json.loads((out / "metadata.json").read_text())["fit_check"]["within_bound"]

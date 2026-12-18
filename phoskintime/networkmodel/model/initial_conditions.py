@@ -1,7 +1,7 @@
 """Build the initial state vector from observed baseline data (`build_y0_from_data`) and write it as a table
 (`_dump_y0`).
 
-The state layout follows ``MODEL`` from `phoskintime.networkmodel.config` (2: combinatorial bitmask states; 1: sequential;
+The state layout follows ``MODEL`` from `phoskintime.networkmodel.run.config` (2: combinatorial bitmask states; 1: sequential;
 otherwise distributive/saturation).
 """
 
@@ -10,7 +10,7 @@ import os
 import numpy as np
 import pandas as pd
 
-from phoskintime.networkmodel.config import MODEL, RESULTS_DIR
+from phoskintime.networkmodel.run.config import MODEL, RESULTS_DIR
 from phoskintime.config.logconf import setup_logger
 
 logger = setup_logger(log_dir=RESULTS_DIR)

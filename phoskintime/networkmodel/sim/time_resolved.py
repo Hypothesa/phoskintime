@@ -2,7 +2,7 @@
 (TIME_RESOLVED_EXPORT.md).
 
 Principle: every exported quantity is the run's own SBML model's (the model the fit solved:
-``phoskintime.networkmodel.simulate_sbml.model_of``), reported by roadrunner at the requested times from one solve with the fit's
+``phoskintime.networkmodel.sim.simulate_sbml.model_of``), reported by roadrunner at the requested times from one solve with the fit's
 tolerances; nothing is re-interpolated.
 - constants: their fitted value (broadcast to every time point for convenience);
 - K_raw (the drive), Kt (the activity c_k·K), S, TF inputs, the data drives of data-driven TFs (TFD_*), synthesis:
@@ -12,13 +12,13 @@ Nothing is PCHIP- or linearly interpolated from values at the knots or observati
 PCHIP(sum W c_k K) != sum W c_k PCHIP(K)).
 
 The run is rebuilt from its model specification (``phoskintime.networkmodel.exchange.sbml.fitted_plan`` ->
-``phoskintime.networkmodel.problem.load_problem``, which checks the rebuilt objective at θ̂ against the fit), so every model
+``phoskintime.networkmodel.fit.problem.load_problem``, which checks the rebuilt objective at θ̂ against the fit), so every model
 family, mechanism file and tf_orphan_policy is exported as fitted. The export checks that its states at the
 observation times agree with the fit's own solve (``objective.trajectory`` at θ̂) to solver accuracy.
 
 Two time sets, one evaluation: KNOTS (the kinase knots plus every modality's observation times, each labelled) and
 CONTINUOUS (n_log log-spaced + n_lin linear points + all KNOTS times, from t0 to t_end). Both are slices of one solve
-over their union. Entry points: ``python -m phoskintime.networkmodel.time_resolved --run-dir <dir> [--t-end T] [--export-fluxes]``
+over their union. Entry points: ``python -m phoskintime.networkmodel.sim.time_resolved --run-dir <dir> [--t-end T] [--export-fluxes]``
 (pixi task ``time-resolved``) and the runner flag ``--export-time-resolved``.
 """
 from __future__ import annotations
@@ -33,7 +33,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-logger = logging.getLogger("phoskintime.networkmodel.time_resolved")
+logger = logging.getLogger("phoskintime.networkmodel.sim.time_resolved")
 
 N_LOG = 400
 N_LIN = 600
@@ -70,7 +70,7 @@ class RunModel:
         obs_times (dict): Observation times per modality (``protein``, ``phospho``, ``rna``).
         status (pd.DataFrame | None): parameter_status.csv, if present.
         metadata (dict): The run's metadata.json.
-        sbml (phoskintime.networkmodel.simulate_sbml.SbmlModel): The SBML model in roadrunner.
+        sbml (phoskintime.networkmodel.sim.simulate_sbml.SbmlModel): The SBML model in roadrunner.
         fit_reference (tuple | None): ``(times, states)`` of the fit's own solve at θ̂ (the check's reference).
     """
     run_dir: Path
@@ -134,8 +134,8 @@ def load_run(run_dir) -> RunModel:
         ValueError: The fit's own solve has no finite trajectory at θ̂, or the run's model code is unknown.
     """
     from phoskintime.networkmodel.exchange.sbml import fitted_plan
-    from phoskintime.networkmodel.run_settings import load_run_settings
-    from phoskintime.networkmodel.simulate_sbml import model_of
+    from phoskintime.networkmodel.run.run_settings import load_run_settings
+    from phoskintime.networkmodel.sim.simulate_sbml import model_of
 
     run = Path(run_dir)
     _plan, _start, fitted, problem = fitted_plan(run)
@@ -213,7 +213,7 @@ def _plan(model: RunModel):
     """The reaction plan of the model's SBML model (ids of species, rules and reactions; the numbers are the
     System's)."""
     from phoskintime.networkmodel.exchange import sbml as ex
-    from phoskintime.networkmodel.simulate_sbml import _DataStart, _parameters
+    from phoskintime.networkmodel.sim.simulate_sbml import _DataStart, _parameters
 
     return ex.make_plan(_DataStart(model.sys), _parameters(model.sys), model_code=model.model_id)
 
@@ -366,7 +366,7 @@ def dydt_from_fluxes(state_names, flux_df: pd.DataFrame, times) -> np.ndarray:
 
 def _raw_of(v):
     """Return the raw coordinate of physical value(s) ``v``: ln in log mode, ``ln(expm1(v))`` in softplus mode."""
-    from phoskintime.networkmodel import parameterisation as P
+    from phoskintime.networkmodel.model import parameterisation as P
 
     return np.log(v) if P.is_log() else np.log(np.expm1(v))
 
@@ -607,8 +607,8 @@ def export_model(model: RunModel, out, t_end=None, export_fluxes: bool = False,
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Return the argument parser of ``python -m phoskintime.networkmodel.time_resolved``."""
-    ap = argparse.ArgumentParser(prog="python -m phoskintime.networkmodel.time_resolved",
+    """Return the argument parser of ``python -m phoskintime.networkmodel.sim.time_resolved``."""
+    ap = argparse.ArgumentParser(prog="python -m phoskintime.networkmodel.sim.time_resolved",
                                  description="Time-resolved export of a finished networkmodel run (no refit).")
     ap.add_argument("--run-dir", required=True, help="A finished networkmodel run folder (with model_spec/).")
     ap.add_argument("--t-end", type=float, default=None, help="End of the continuous grid (default: last knot).")

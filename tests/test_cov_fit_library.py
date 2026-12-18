@@ -1,4 +1,4 @@
-"""The library interface (phoskintime.networkmodel.api), the ``phoskintime`` command line and the shared helpers (common, config,
+"""The library interface (phoskintime.networkmodel.run.api), the ``phoskintime`` command line and the shared helpers (common, config,
 config_loader) on synthetic inputs."""
 from __future__ import annotations
 
@@ -21,7 +21,8 @@ from phoskintime.common import results
 from phoskintime.common.frechet import frechet_distance
 from phoskintime.common.utils import tables
 from phoskintime.config import logconf
-from phoskintime.networkmodel import api, sim
+from phoskintime.networkmodel.run import api
+from phoskintime.networkmodel import sim
 from phoskintime.networkmodel.sim import conformance
 from tests.cov_fit_helpers import ROOT, isolated_runtime
 
@@ -67,7 +68,7 @@ def test_validation_of_a_good_and_of_broken_inputs(project, tmp_path):
 
 
 def test_validation_names_a_missing_fit_engine(project):
-    from phoskintime.networkmodel import fit_pypesto
+    from phoskintime.networkmodel.fit import fit_pypesto
 
     if fit_pypesto.available() is None:
         pytest.skip("AMICI and pyPESTO are installed")
@@ -82,7 +83,7 @@ def test_run_calls_the_runner_and_returns_the_run_folder(project, tmp_path, monk
     out = api.run(project, tmp_path / "o", ["--seed", 4], log=tmp_path / "log.txt")
     cmd, kw = calls[0]
     assert out == (tmp_path / "o").resolve() and (tmp_path / "log.txt").is_file() and kw["check"]
-    assert cmd[1:3] == ["-m", "phoskintime.networkmodel.runner"] and cmd[cmd.index("--seed") + 1] == "4"
+    assert cmd[1:3] == ["-m", "phoskintime.networkmodel.run.runner"] and cmd[cmd.index("--seed") + 1] == "4"
     assert kw["env"]["PYTHONPATH"].startswith(str(ROOT))
     configured = Path(api.load_config(project)["output_dir"])
     assert api.run(project) == configured.resolve()
@@ -108,8 +109,8 @@ def test_commands_run_their_module_in_a_subprocess(monkeypatch):
     calls = []
     monkeypatch.setattr(cli.sp, "call", lambda cmd, cwd, env: calls.append(cmd) or 5)
     r = CliRunner()
-    for argv, module in ((["prep"], ["phoskintime.processing.cleanup"]), (["run", "--x"], ["phoskintime.networkmodel.runner", "--x"]),
-                         (["networkmodel", "--y"], ["phoskintime.networkmodel.runner", "--y"]),
+    for argv, module in ((["prep"], ["phoskintime.processing.cleanup"]), (["run", "--x"], ["phoskintime.networkmodel.run.runner", "--x"]),
+                         (["networkmodel", "--y"], ["phoskintime.networkmodel.run.runner", "--y"]),
                          (["simulate", "show", "b"], ["phoskintime.networkmodel.sim", "show", "b"]),
                          (["simulate"], ["phoskintime.networkmodel.sim", "--help"])):
         res = r.invoke(cli.app, argv)

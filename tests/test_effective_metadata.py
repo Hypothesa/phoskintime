@@ -7,7 +7,7 @@ import numpy as np
 
 def test_networkmodel_effective_settings_written(tmp_path):
     from phoskintime.common.results import write_metadata
-    from phoskintime.networkmodel.runner import _record_effective_settings
+    from phoskintime.networkmodel.run.runner import _record_effective_settings
 
     write_metadata(tmp_path, workflow="test", extra={"effective_settings": {"cores": 80, "model": "distributive"}})
     args = SimpleNamespace(output_dir=str(tmp_path), lambda_protein=1.0, lambda_rna=1.0, lambda_phospho=1.0,
@@ -18,7 +18,7 @@ def test_networkmodel_effective_settings_written(tmp_path):
                                {"protein": "uniform", "rna": "uniform"})
     eff = json.loads((tmp_path / "metadata.json").read_text())["effective_settings"]
     # Values are checked against the real config.toml in a clean process (tests/test_solver_config_single.py);
-    # here other tests may have imported phoskintime.networkmodel.config with a fixture config.
+    # here other tests may have imported phoskintime.networkmodel.run.config with a fixture config.
     for key in ("solver_fit", "solver_export_observation_times", "solver_steady_state"):
         assert set(eff[key]) == {"solver", "rtol", "atol", "max_steps"}
     assert set(eff["time_points"]) == {"protein", "rna", "phospho"} and "baseline_times" in eff

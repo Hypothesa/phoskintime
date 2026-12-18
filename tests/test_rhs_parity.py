@@ -1,10 +1,10 @@
-"""S1/N1: the right-hand side of the SBML model (phoskintime.networkmodel.simulate_sbml, roadrunner on the plan written with
-sbmlutils) must match the numba topology kernels in phoskintime.networkmodel.models for MODEL 0 (distributive), 1 (sequential)
+"""S1/N1: the right-hand side of the SBML model (phoskintime.networkmodel.sim.simulate_sbml, roadrunner on the plan written with
+sbmlutils) must match the numba topology kernels in phoskintime.networkmodel.model.models for MODEL 0 (distributive), 1 (sequential)
 and 2 (combinatorial): an oracle independent of the reaction plan (the former JAX right-hand side was checked against
 it the same way).
 
 Parity is checked at the kernel level: the reference computes the kinase drive (the shared PCHIP drive,
-phoskintime.networkmodel.kinase_drive.KinaseDrive in numpy; N17), S_all = W @ (K(t) * c_k), the TF input (TF @ P) / tf_deg and the
+phoskintime.networkmodel.model.kinase_drive.KinaseDrive in numpy; N17), S_all = W @ (K(t) * c_k), the TF input (TF @ P) / tf_deg and the
 kinase driver mapping exactly as the model does, then calls the numba kernel.
 
 Error metric (fixed before running): per case, max_j |dy_sbml - dy_ref|_j / max(||dy_ref||_inf, 1e-300),
@@ -60,10 +60,10 @@ def _random_params(sys, rng):
 
 
 def _reference_dy(model_id, sys, par, t, y):
-    from phoskintime.networkmodel.models import combinatorial_rhs, distributive_rhs, sequential_rhs
+    from phoskintime.networkmodel.model.models import combinatorial_rhs, distributive_rhs, sequential_rhs
 
     idx = sys.idx
-    from phoskintime.networkmodel.kinase_drive import KinaseDrive
+    from phoskintime.networkmodel.model.kinase_drive import KinaseDrive
 
     Kt = KinaseDrive(sys.kin.grid, sys.kin.Kmat).evaluate(float(t)) * par["c_k"]
     S_all = sys.W_global.toarray() @ Kt
@@ -88,7 +88,7 @@ def _reference_dy(model_id, sys, par, t, y):
 
 
 def scaled_errors(model_id, monkeypatch, seed=20261126):
-    from phoskintime.networkmodel.simulate_sbml import PARAM_KEYS, SbmlModel
+    from phoskintime.networkmodel.sim.simulate_sbml import PARAM_KEYS, SbmlModel
 
     rng = np.random.default_rng(seed + model_id)
     sys = _make_sys(model_id, rng)

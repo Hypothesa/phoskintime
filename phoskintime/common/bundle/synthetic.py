@@ -1,7 +1,7 @@
 """A small synthetic network-model run folder, for bundle tests and phoskintime-vis's upstream fixtures.
 
 The numbers are invented (smooth deterministic curves, no data, no model fit); the folder has the file layout of a
-finished ``phoskintime.networkmodel.runner`` run so that `make_bundle` exercises every mapping. Bundles built from it carry the
+finished ``phoskintime.networkmodel.run.runner`` run so that `make_bundle` exercises every mapping. Bundles built from it carry the
 warning ``synthetic``.
 
 Entry points: ``write_synthetic_run`` and ``write_synthetic_fixtures``.

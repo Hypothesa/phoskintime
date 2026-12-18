@@ -347,7 +347,7 @@ def test_serve_takes_a_free_port_and_stops_everything_on_ctrl_c(tmp_path, monkey
 
 
 def test_the_validation_entry_point_writes_the_report(tmp_path, monkeypatch, capsys):
-    from phoskintime.networkmodel import api
+    from phoskintime.networkmodel.run import api
 
     assert validate.main([]) == 2
     assert "usage" in capsys.readouterr().err

@@ -97,7 +97,7 @@ def split_parameter_name(name: str) -> dict:
     ``c_k[MAPK3]``, ``tf_scale``).
 
     ``c_k`` names give the kinase; ``Dp_i`` names are split at the first ``_`` of the entity into protein and psite;
-    the noise parameters ``sigma[<modality>]`` (log_fc_gaussian, phoskintime.networkmodel.noise) give all None; other bracketed
+    the noise parameters ``sigma[<modality>]`` (log_fc_gaussian, phoskintime.networkmodel.fit.noise) give all None; other bracketed
     names give the protein. Names without brackets give all None.
 
     Args:
@@ -621,7 +621,7 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
         p = run / rel
         if p.is_file():
             files[f"provenance/{rel}"] = (p.read_bytes(), {"kind": "provenance"})
-    # the MCMC posterior per job (phoskintime.networkmodel.posterior_zeus): summaries, the Laplace comparison, diagnostics and the
+    # the MCMC posterior per job (phoskintime.networkmodel.uncertainty.posterior_zeus): summaries, the Laplace comparison, diagnostics and the
     # corner plots (the draws stay in the run folder; the bundle's posterior_draws are the Laplace draws)
     for p in sorted((run / "mcmc").glob("*/*")) if (run / "mcmc").is_dir() else []:
         if p.is_file() and p.name in MCMC_FILES or (p.is_file() and p.name.startswith("corner") and p.suffix == ".png"):

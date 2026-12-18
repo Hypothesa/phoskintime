@@ -6,7 +6,7 @@ import inspect
 
 
 def _expected():
-    import phoskintime.networkmodel.config as nc
+    import phoskintime.networkmodel.run.config as nc
 
     return {"rtol": float(nc.ODE_REL_TOL), "atol": float(nc.ODE_ABS_TOL), "max_steps": int(nc.ODE_MAX_STEPS)}
 
@@ -14,9 +14,9 @@ def _expected():
 _CHECK = """
 import json, os
 [os.environ.pop(k) for k in list(os.environ) if k.startswith("PHOSKINTIME_")]
-import phoskintime.networkmodel.config as nc
-from phoskintime.networkmodel.SteadyStateAnalysis import STEADY_STATE_SOLVER_SETTINGS
-from phoskintime.networkmodel.simulate import EXPORT_SOLVER_SETTINGS
+import phoskintime.networkmodel.run.config as nc
+from phoskintime.networkmodel.uncertainty.steady_state_analysis import STEADY_STATE_SOLVER_SETTINGS
+from phoskintime.networkmodel.sim.simulate import EXPORT_SOLVER_SETTINGS
 print(json.dumps({"export": EXPORT_SOLVER_SETTINGS, "steady": STEADY_STATE_SOLVER_SETTINGS,
                   "nc": [nc.ODE_REL_TOL, nc.ODE_ABS_TOL, nc.ODE_MAX_STEPS]}))
 """
@@ -50,9 +50,9 @@ def test_one_config_everywhere():
 def test_the_sbmlsim_steps_use_the_config():
     """The fit, profiles, posterior and pilot fit integrate with the [networkmodel.solver] tolerances (sbmlsim's own
     default is 1e-6)."""
-    import phoskintime.networkmodel.fit_sbmlsim as fs
-    import phoskintime.networkmodel.posterior_sbmlsim as ps
-    import phoskintime.networkmodel.profiles_sbmlsim as pr
+    import phoskintime.networkmodel.fit.fit_sbmlsim as fs
+    import phoskintime.networkmodel.uncertainty.posterior_sbmlsim as ps
+    import phoskintime.networkmodel.uncertainty.profiles_sbmlsim as pr
 
     for module in (fs, ps, pr):
         src = inspect.getsource(module)

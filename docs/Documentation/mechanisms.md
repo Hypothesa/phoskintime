@@ -110,7 +110,7 @@ labels.
 
 ### What the loader refuses
 
-`phoskintime.networkmodel.mechanism.load` raises `MechanismError`, naming the file and the reaction, for:
+`phoskintime.networkmodel.model.mechanism.load` raises `MechanismError`, naming the file and the reaction, for:
 
 - an unknown key, a `format` other than `phoskintime-mechanism/1`, or an unknown family;
 - a missing or empty `[ptm]` entry;

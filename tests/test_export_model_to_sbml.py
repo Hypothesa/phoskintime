@@ -186,9 +186,9 @@ def test_the_unit_check_is_off_by_default_and_still_reachable(tmp_path):
 
 @pytest.mark.parametrize("policy", ["hold", "baseline"])
 def test_sbml_pchip_drive_matches_the_drive(policy):
-    """B7: the SBML piecewise cubic equals the PCHIP drive (phoskintime.networkmodel.kinase_drive) to <= 1e-12 at >= 1,000
+    """B7: the SBML piecewise cubic equals the PCHIP drive (phoskintime.networkmodel.model.kinase_drive) to <= 1e-12 at >= 1,000
     points, including every knot and points just past the last knot, for both extrapolation policies."""
-    from phoskintime.networkmodel.kinase_drive import KinaseDrive
+    from phoskintime.networkmodel.model.kinase_drive import KinaseDrive
 
     grid = np.array([0.0, 0.5, 0.75, 1.0, 2.0, 4.0, 8.0, 16.0, 30.0, 60.0, 120.0, 240.0, 480.0, 960.0])
     rng = np.random.default_rng(9)

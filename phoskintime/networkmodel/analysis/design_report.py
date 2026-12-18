@@ -1,7 +1,7 @@
-"""T1.6 experiment-design report for finished networkmodel runs (report only; phoskintime.networkmodel.experiment_design).
+"""T1.6 experiment-design report for finished networkmodel runs (report only; phoskintime.networkmodel.uncertainty.experiment_design).
 
 For each run folder (it needs model_spec/ with fit.json, written by every fit): rebuild the run's problem
-(phoskintime.networkmodel.problem.load_problem, which checks the rebuilt objective at θ̂ against the fit),
+(phoskintime.networkmodel.fit.problem.load_problem, which checks the rebuilt objective at θ̂ against the fit),
 then at θ̂, at the data-only profile reference (``profile_reference_file``: the run's in-run profiles/, else the
 post-hoc profiles of ``phoskintime analyze profiles`` under --profiles-dir or <run>/analysis/profiles/; the file used is
 recorded) and at ``--points``
@@ -35,7 +35,7 @@ def _noise(problem, theta_raw) -> tuple[dict, str]:
     """Noise level per modality at ``theta_raw`` and a description of the rule used (see the module docstring).
 
     Args:
-        problem (phoskintime.networkmodel.problem.Problem): The run's rebuilt problem.
+        problem (phoskintime.networkmodel.fit.problem.Problem): The run's rebuilt problem.
         theta_raw: Parameter vector on the optimiser's scale.
 
     Returns:
@@ -81,7 +81,7 @@ def analyse_run(run: Path, out: Path, points: int, seed: int, rank_tol: float,
                 profiles_dir: Path | None = None) -> dict:
     """Score the experiment designs for one finished run and write ``<out>/experiment_design.json``.
 
-    Evaluates ``phoskintime.networkmodel.experiment_design.score_designs`` at θ̂, at the profile reference (if present) and at
+    Evaluates ``phoskintime.networkmodel.uncertainty.experiment_design.score_designs`` at θ̂, at the profile reference (if present) and at
     ``points`` seeded log-uniform draws in the physical box (mapped back and clipped to the raw bounds). A point that
     fails is recorded as ``{"failed": repr(exc)}``. Lognormal priors with finite width enter as prior precision
     ``1 / width**2``.
@@ -100,11 +100,11 @@ def analyse_run(run: Path, out: Path, points: int, seed: int, rank_tol: float,
 
     Raises:
         FileNotFoundError: If the run has no model specification.
-        phoskintime.networkmodel.problem.ModelSpecError: If the run has not finished its fit, or the rebuild is not the fit.
+        phoskintime.networkmodel.fit.problem.ModelSpecError: If the run has not finished its fit, or the rebuild is not the fit.
     """
-    from phoskintime.networkmodel import parameterisation as P
-    from phoskintime.networkmodel.experiment_design import score_designs
-    from phoskintime.networkmodel.problem import ModelSpecError, load_problem
+    from phoskintime.networkmodel.model import parameterisation as P
+    from phoskintime.networkmodel.uncertainty.experiment_design import score_designs
+    from phoskintime.networkmodel.fit.problem import ModelSpecError, load_problem
 
     P.set_mode_from_run(run)
     problem_def = load_problem(run)  # P2: the rebuilt objective at θ̂ equals the fit's

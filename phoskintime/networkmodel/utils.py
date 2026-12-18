@@ -5,7 +5,7 @@ transform (``softplus``, ``inv_softplus``), the physical optimizer bounds (``des
 ``calculate_bio_bounds``), the zero-influence mask (``zero_influence_parameters``, ``apply_zero_influence_mask``), the
 data-only profile-likelihood rules (``profile_threshold``, ``n_eff_*``, ``profile_grid_physical``,
 ``identifiability_from_profile``, ``parameter_status``) and ``get_optimized_sets``. Importing the module runs no
-optimization; it depends on ``phoskintime.networkmodel.config``.
+optimization; it depends on ``phoskintime.networkmodel.run.config``.
 
 See Also:
     - [Numba](https://github.com/numba/numba) ([Lam et al. 2015](https://doi.org/10.1145/2833157.2833162)):
@@ -19,7 +19,7 @@ import numpy as np
 import pandas as pd
 from numba import njit
 from phoskintime.config.logconf import setup_logger
-from phoskintime.networkmodel.config import MODEL, RESULTS_DIR
+from phoskintime.networkmodel.run.config import MODEL, RESULTS_DIR
 
 logger = setup_logger(log_dir=RESULTS_DIR)
 
@@ -169,10 +169,10 @@ def process_and_scale_raw_data(df, time_points, id_cols, scale_method='fc_start'
         pass  # Do nothing to values
 
     # 1. Standard Fold-Change (x / x0): divide by the series' own value at the baseline time (the first time
-    #    point of this grid; phoskintime.networkmodel.baselines.BASELINE_TIMES). Zero, near-zero or non-finite baselines are
+    #    point of this grid; phoskintime.networkmodel.data.baselines.BASELINE_TIMES). Zero, near-zero or non-finite baselines are
     #    never divided by: those series are skipped and counted (N7).
     elif scale_method == 'fc_start':
-        from phoskintime.networkmodel.baselines import DATA_BASELINE_NEAR_ZERO
+        from phoskintime.networkmodel.data.baselines import DATA_BASELINE_NEAR_ZERO
 
         start_vals = df_work[x_cols[0]]
         bad = ~np.isfinite(start_vals.to_numpy(dtype=float)) | (np.abs(start_vals.to_numpy(dtype=float))
@@ -304,14 +304,14 @@ def design_rate_bounds(time_points=None, delta=None):
     the modality that sees the rate (DESIGN_RATE_GRIDS).
 
     Args:
-        time_points: dict with "protein", "rna", "phospho" grids (minutes); default: phoskintime.networkmodel.config grids.
+        time_points: dict with "protein", "rna", "phospho" grids (minutes); default: phoskintime.networkmodel.run.config grids.
         delta: resolution fraction; default DESIGN_DELTA_ASSUMED (assumption: no replicate data).
 
     Returns:
         dict with delta, delta_source, per-grid T/dt_min/k_min/k_max and per-group bounds and half-lives (minutes).
     """
     if time_points is None:
-        from phoskintime.networkmodel.config import TIME_POINTS_PHOSPHO, TIME_POINTS_PROTEIN, TIME_POINTS_RNA
+        from phoskintime.networkmodel.run.config import TIME_POINTS_PHOSPHO, TIME_POINTS_PROTEIN, TIME_POINTS_RNA
 
         time_points = {"protein": TIME_POINTS_PROTEIN, "rna": TIME_POINTS_RNA, "phospho": TIME_POINTS_PHOSPHO}
     if delta is None:
@@ -349,7 +349,7 @@ def calculate_bio_bounds(idx, df_prot, df_rna, tf_mat, kin_in, *, time_points=No
         df_rna: RNA data (column fc) of the model proteins.
         tf_mat: TF matrix (sparse).
         kin_in: kinase drive (Kmat).
-        time_points: observation grids for the design bounds (default: phoskintime.networkmodel.config).
+        time_points: observation grids for the design bounds (default: phoskintime.networkmodel.run.config).
         delta: design resolution fraction (default: DESIGN_DELTA_ASSUMED).
 
     Returns:
@@ -965,7 +965,7 @@ def identifiability_report(summary, reference, refinement, parameter_names, thet
         parameter: parameter, label, value_fit, value_data_only, lower, upper, n_usable_below, n_usable_above,
         fit_inside_interval, better_points, reference_status, reference_usable, rebuild_ok, note).
     """
-    from phoskintime.networkmodel import parameterisation as _P
+    from phoskintime.networkmodel.model import parameterisation as _P
 
     names = list(parameter_names)
     out = {"labels": {}, "profile_info": {}, "fit_gap": None, "fit_inside_interval": None, "rebuild_check": None,
@@ -1098,7 +1098,7 @@ def parameter_status(parameter_names, theta_raw, xl, xu, slices, design_info, fi
         value_data_only, profile_lower, profile_upper, fit_inside_interval.
     """
     th = np.asarray(theta_raw, dtype=float)
-    from phoskintime.networkmodel import parameterisation as _P
+    from phoskintime.networkmodel.model import parameterisation as _P
 
     lo = _P.to_physical_np(xl, "logaddexp")  # as the model uses it (softplus, or exp under "log")
     hi = _P.to_physical_np(xu, "logaddexp")

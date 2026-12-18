@@ -24,7 +24,7 @@ Contract (sheet -> required columns), derived from what PhosKinTime actually rea
 
 Each consumer validates only the sheets it reads. Extra sheets and extra columns are allowed. TFOpt 0.2.0's optional
 "Beta Values" column ``Source`` (protein | mrna | site) is counted, not required. The summary sheet ("Summary" in
-KinOpt, "Optimization Results" in TFOpt) is read for provenance only (phoskintime.networkmodel.io).
+KinOpt, "Optimization Results" in TFOpt) is read for provenance only (phoskintime.networkmodel.data.io).
 
 Optional sheet "Metadata" (any capitalisation): two columns, key and value, e.g. rows
 ``tool``, ``version``, ``git_commit``. If present, its contents are returned and recorded

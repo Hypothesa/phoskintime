@@ -56,7 +56,7 @@ def set_mode_from_run(run_dir) -> str:
 
 
 def get_mode() -> str:
-    """Return the current mode, on first use taking it from ``phoskintime.networkmodel.config.PARAMETERISATION``.
+    """Return the current mode, on first use taking it from ``phoskintime.networkmodel.run.config.PARAMETERISATION``.
 
     If the config cannot be imported the mode is "softplus".
 
@@ -69,7 +69,7 @@ def get_mode() -> str:
     global _MODE
     if _MODE is None:
         try:
-            from phoskintime.networkmodel.config import PARAMETERISATION
+            from phoskintime.networkmodel.run.config import PARAMETERISATION
 
             _MODE = str(PARAMETERISATION)
         except Exception:  # pragma: no cover - config not importable in isolation

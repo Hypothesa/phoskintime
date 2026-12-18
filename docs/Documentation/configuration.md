@@ -1,7 +1,7 @@
 # Configuration reference
 
 One file, `config.toml` (the repository's is `configs/config.toml`), configures a network-model run. `phoskintime run --conf <file>` reads it, and so do
-`phoskintime validate`, `phoskintime example`, the library (`phoskintime.networkmodel.api`) and every rebuild of a finished run.
+`phoskintime validate`, `phoskintime example`, the library (`phoskintime.networkmodel.run.api`) and every rebuild of a finished run.
 The comments in the repository's `configs/config.toml` explain each key; this page lists them by section.
 
 ## How the file is read
@@ -122,7 +122,7 @@ magnitude is skipped and counted. These are not configurable.
 | `profile_walk` | `restarts` | `restarts`: every profile step is re-optimised from the previous point and from jittered copies of it (V44) \| `legacy`: sbmlsim's walk, previous point only (intervals can be too narrow) |
 | `profile_restarts` | `8` | jittered restarts per step (sd 0.5, 2, 6 in ln θ) |
 
-The profiles (`phoskintime.networkmodel.profiles_sbmlsim`) choose their own steps; the refits run in parallel over parameters and
+The profiles (`phoskintime.networkmodel.uncertainty.profiles_sbmlsim`) choose their own steps; the refits run in parallel over parameters and
 restarts, and the results do not depend on the number of workers.
 
 ### Sensitivity analysis

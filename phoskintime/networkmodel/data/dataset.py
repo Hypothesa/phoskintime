@@ -1,9 +1,9 @@
 """One input set, read once: ``load_dataset(spec) -> Dataset`` (S7, GitHub issue #79).
 
 ``DatasetSpec`` names what to read (the input paths, the wide files' time grids, the scaling method and the run's
-ingestion options); ``load_dataset`` reads it with the readers of :mod:`phoskintime.networkmodel.io` (one per input,
+ingestion options); ``load_dataset`` reads it with the readers of :mod:`phoskintime.networkmodel.data.io` (one per input,
 unchanged) and returns a ``Dataset``: the canonical tables, the counts, the scaling report, the external files'
-provenance and a ``ValidationReport``. ``phoskintime.networkmodel.io.load_data(args)`` is a thin wrapper over it and
+provenance and a ``ValidationReport``. ``phoskintime.networkmodel.data.io.load_data(args)`` is a thin wrapper over it and
 still returns today's seven tables, value for value (tests/test_networkmodel_io.py, the golden snapshot in
 tests/fixtures/dataset_golden).
 
@@ -53,7 +53,7 @@ STRICTNESS = ("legacy", "strict", "lenient")
 SITE_RE = re.compile(r"^[STY]_[0-9]+$")
 ALPHA_SUM_TOL = 1e-6
 
-#: The inputs of one dataset: role -> the adapter that reads it (phoskintime.networkmodel.io).
+#: The inputs of one dataset: role -> the adapter that reads it (phoskintime.networkmodel.data.io).
 ADAPTERS = {"kinase_net": "net_input2", "tf_net": "net_input4", "ms": "wide_input1", "rna": "wide_input3",
             "kinopt": "kinopt_workbook", "tfopt": "tfopt_workbook", "collectri": "collectri_csv",
             "conditions": "conditions_csv"}
@@ -253,7 +253,7 @@ class DatasetSpec:
         Returns:
             DatasetSpec: The spec.
         """
-        from phoskintime.networkmodel.config import SCALING_METHOD, TIME_POINTS_PROTEIN, TIME_POINTS_RNA
+        from phoskintime.networkmodel.run.config import SCALING_METHOD, TIME_POINTS_PROTEIN, TIME_POINTS_RNA
 
         def opt(key, default=None):
             return getattr(args, key, default) if args is not None else default
@@ -273,7 +273,7 @@ class DatasetSpec:
         )
 
     def to_namespace(self) -> SimpleNamespace:
-        """The spec as the ``args`` the readers of :mod:`phoskintime.networkmodel.io` expect."""
+        """The spec as the ``args`` the readers of :mod:`phoskintime.networkmodel.data.io` expect."""
         return SimpleNamespace(kinase_net=self.kinase_net, tf_net=self.tf_net, ms=self.ms, rna=self.rna,
                                kinopt=self.kinopt, tfopt=self.tfopt, collectri=self.collectri,
                                conditions=self.conditions,
@@ -338,9 +338,9 @@ class Dataset:
 def load_dataset(spec: DatasetSpec) -> Dataset:
     """Read one input set: the canonical tables, the counts, the provenance and the validation report.
 
-    The readers and their order are those of ``phoskintime.networkmodel.io.load_data`` (kinase network and KinOpt,
+    The readers and their order are those of ``phoskintime.networkmodel.data.io.load_data`` (kinase network and KinOpt,
     TF network and TFOpt, the signs, MS, RNA), so the tables are the ones every PhosKinTime version since v0.7.0
-    produced. The module-level reports of :mod:`phoskintime.networkmodel.io` (``EXTERNAL_RESULTS_PROVENANCE``,
+    produced. The module-level reports of :mod:`phoskintime.networkmodel.data.io` (``EXTERNAL_RESULTS_PROVENANCE``,
     ``SCALING_REPORT``, ``INPUT_REPORT``) are cleared and refilled as before, and copied into the ``Dataset``.
 
     Args:
@@ -353,7 +353,7 @@ def load_dataset(spec: DatasetSpec) -> Dataset:
         InputError: If a file cannot be read as specified, or -- with ``strictness = "strict"`` -- if an error-level
             rule fired.
     """
-    from phoskintime.networkmodel import io as nm_io
+    from phoskintime.networkmodel.data import io as nm_io
 
     if spec.strictness not in STRICTNESS:
         raise nm_io.InputError(f"input_strictness must be one of {STRICTNESS}, got {spec.strictness!r}")
@@ -566,7 +566,7 @@ def _validate_conditions(ds: Dataset) -> None:
     Without a conditions table nothing fires: the observations are one implicit condition, as every input set was
     before this schema version.
     """
-    from phoskintime.networkmodel.conditions import DEFAULT_CONDITION, parse_perturbations
+    from phoskintime.networkmodel.data.conditions import DEFAULT_CONDITION, parse_perturbations
 
     declared: list[str] = []
     if ds.conditions is not None and len(ds.conditions):
@@ -612,7 +612,7 @@ def _validate_conditions(ds: Dataset) -> None:
 
 def _enforce(ds: Dataset) -> None:
     """Apply the strictness: "strict" raises on an error-level finding, "lenient" drops the rows it names."""
-    from phoskintime.networkmodel.io import InputError, logger
+    from phoskintime.networkmodel.data.io import InputError, logger
 
     errors = ds.report.errors
     if ds.spec.strictness == "strict" and errors:
@@ -642,7 +642,7 @@ def _enforce(ds: Dataset) -> None:
 # --------------------------------------------------------------------------------------------------------------------
 def _file_record(role: str, path) -> dict | None:
     """One file of the manifest: its path, size, sha256 and adapter (None when the input is absent)."""
-    from phoskintime.networkmodel.io import _is_missing_input_path
+    from phoskintime.networkmodel.data.io import _is_missing_input_path
 
     if _is_missing_input_path(path):
         return None
@@ -781,7 +781,7 @@ def spec_from_manifest(path, *, options=None, strictness: str = "legacy", verify
     Raises:
         InputError: If the manifest is not of this schema, a file is missing, or a sha256 differs.
     """
-    from phoskintime.networkmodel.io import InputError
+    from phoskintime.networkmodel.data.io import InputError
 
     p = Path(str(path)).expanduser()
     manifest = json.loads(p.read_text(encoding="utf-8"))

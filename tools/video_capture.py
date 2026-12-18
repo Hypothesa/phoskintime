@@ -133,7 +133,7 @@ def main():
                    "In-silico experiments and the fit run in sbmlsim.",
                    "Synthetic example only: the curves are invented, so no fit or prediction here means anything."]},
         {"segment": "python", "type": "card", "seconds": 3.5, "title": "Use 2 · A Python script",
-         "lines": ["phoskintime.networkmodel.api and phoskintime.networkmodel.sim"]},
+         "lines": ["phoskintime.networkmodel.run.api and phoskintime.networkmodel.sim"]},
         {"segment": "python", "type": "code", "title": SCRIPT, "seconds": 22,
          "text": (ROOT / SCRIPT).read_text(),
          "caption": "Write the example, validate, fit, read the tables, load the SBML model and run experiments"},

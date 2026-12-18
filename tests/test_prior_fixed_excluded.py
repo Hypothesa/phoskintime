@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def _prior(fixed=None, path="priors_lognormal.toml"):
-    from phoskintime.networkmodel.priors import load_spec, resolve
+    from phoskintime.networkmodel.fit.priors import load_spec, resolve
 
     names = ["c_k[K1]", "A_i[P1]", "A_i[TF1]", "B_i[TF1]"]
     lo = np.array([1e-3, 1e-4, 1e-4, 1e-4])
@@ -31,7 +31,7 @@ def test_fixed_parameters_do_not_enter_the_prior_term():
 
 
 def test_fixed_flag_read_back_from_priors_resolved(tmp_path):
-    from phoskintime.networkmodel.priors import Prior
+    from phoskintime.networkmodel.fit.priors import Prior
 
     p = _prior(fixed=np.array([False, False, True, True]))
     p.to_csv(tmp_path / "priors_resolved.csv")
@@ -44,7 +44,7 @@ def test_a_run_without_the_column_keeps_its_fixed_parameters_in_the_term(tmp_pat
     """Runs fitted before 2026-12-02 (priors_resolved.csv without fixed_in_term) rebuild with their own convention."""
     import csv
 
-    from phoskintime.networkmodel.priors import Prior
+    from phoskintime.networkmodel.fit.priors import Prior
 
     p = _prior(fixed=np.array([False, False, True, True]))
     p.to_csv(tmp_path / "new.csv")

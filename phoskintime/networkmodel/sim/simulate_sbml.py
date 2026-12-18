@@ -185,7 +185,7 @@ class SbmlModel:
 
 def model_of(sys) -> SbmlModel:
     """The System's SbmlModel (built once and kept on the System)."""
-    from phoskintime.networkmodel.config import MODEL
+    from phoskintime.networkmodel.run.config import MODEL
 
     m = getattr(sys, "_sbml_model", None)
     if m is None:

@@ -2,7 +2,7 @@
 
 Kernels: `distributive_rhs` (MODEL 0), `sequential_rhs` (MODEL 1), `combinatorial_rhs` (MODEL 2) and
 `saturating_rhs` (MODEL 4), each writing dy for all proteins, with the TF-driven synthesis rate of
-`calculate_synthesis_rate`. The fit uses the run's SBML model (phoskintime.networkmodel.simulate_sbml); these kernels
+`calculate_synthesis_rate`. The fit uses the run's SBML model (phoskintime.networkmodel.sim.simulate_sbml); these kernels
 remain as test oracles only (KNOWN_ISSUES N10). `build_random_transitions`, `iter_random_transitions_for_sites`
 and `count_random_transitions_for_sites` enumerate the combinatorial phosphorylation edges. No other networkmodel
 module is imported.
@@ -226,7 +226,7 @@ def sequential_rhs(y, dy, A_i, B_i, C_i, D_i, Dp_i, E_i, tf_scale, TF_inputs, S_
     """Evaluate the sequential topology right-hand side (MODEL 1).
 
     Reaction order: sites are phosphorylated one after another in RESIDUE ORDER (the protein's sites sorted by
-    residue number, phoskintime.networkmodel.network / BuildMatrix.site_key). State j holds the molecules with exactly the first
+    residue number, phoskintime.networkmodel.model.network / BuildMatrix.site_key). State j holds the molecules with exactly the first
     j+1 sites phosphorylated, so the occupancy of site j is the sum of states j..n-1 (KNOWN_ISSUES N20). The order is
     a modelling assumption, not derived from data.
 

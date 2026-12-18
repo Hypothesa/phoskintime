@@ -1,6 +1,6 @@
 """S7 (GitHub issue #79): the one loader ``load_dataset``, the dataset manifest and the validation report.
 
-The golden equality of the wrapper (``phoskintime.networkmodel.io.load_data``) with today's tables is tested in
+The golden equality of the wrapper (``phoskintime.networkmodel.data.io.load_data``) with today's tables is tested in
 tests/test_networkmodel_io.py (the snapshot in tests/fixtures/dataset_golden). Here: the spec and the Dataset, the
 manifest and its hash, the per-run records, the strictness modes, and one fixture per rule of DATA_SCHEMA.md.
 """
@@ -21,7 +21,7 @@ RT = [4.0, 8.0]
 
 @pytest.fixture(autouse=True)
 def _quiet_logger(monkeypatch):
-    import phoskintime.networkmodel.io as io_mod
+    import phoskintime.networkmodel.data.io as io_mod
 
     monkeypatch.setattr(io_mod, "logger", logging.getLogger("test_networkmodel_dataset"))
 
@@ -133,7 +133,7 @@ def _fixture(tmp_path: Path, rule: str | None = None) -> dict:
 
 
 def _spec(paths, **extra):
-    from phoskintime.networkmodel.dataset import DatasetSpec
+    from phoskintime.networkmodel.data.dataset import DatasetSpec
 
     return DatasetSpec(**paths, time_points={"protein": tuple(PT), "rna": tuple(RT)}, scaling_method="raw",
                        options={"missing_alpha_policy": "one", "tf_sign_source": "beta"}, **extra)
@@ -144,8 +144,8 @@ def _spec(paths, **extra):
 # --------------------------------------------------------------------------------------------------------------------
 def test_load_dataset_and_the_wrapper_agree(tmp_path):
     """``load_data(args)`` is ``load_dataset(spec).as_tuple()``: the same seven tables, value for value."""
-    import phoskintime.networkmodel.io as io_mod
-    from phoskintime.networkmodel.dataset import DatasetSpec, load_dataset
+    import phoskintime.networkmodel.data.io as io_mod
+    from phoskintime.networkmodel.data.dataset import DatasetSpec, load_dataset
 
     paths = _fixture(tmp_path)
     args = SimpleNamespace(**paths, scaling_method="raw", time_points_protein=np.array(PT),
@@ -161,7 +161,7 @@ def test_load_dataset_and_the_wrapper_agree(tmp_path):
 def test_the_module_reports_stay_filled(tmp_path):
     """The wrapper keeps filling INPUT_REPORT, SCALING_REPORT and EXTERNAL_RESULTS_PROVENANCE (the runner, the
     library and the notebooks read them) and the Dataset carries copies."""
-    import phoskintime.networkmodel.io as io_mod
+    import phoskintime.networkmodel.data.io as io_mod
 
     args = SimpleNamespace(**_fixture(tmp_path), scaling_method="raw", time_points_protein=np.array(PT),
                            time_points_rna=np.array(RT))
@@ -177,7 +177,7 @@ def test_the_module_reports_stay_filled(tmp_path):
 # the rules
 # --------------------------------------------------------------------------------------------------------------------
 def test_the_clean_input_set_fires_no_rule(tmp_path):
-    from phoskintime.networkmodel.dataset import load_dataset
+    from phoskintime.networkmodel.data.dataset import load_dataset
 
     ds = load_dataset(_spec(_fixture(tmp_path)))
     assert ds.report.counts() == {}
@@ -187,8 +187,8 @@ def test_the_clean_input_set_fires_no_rule(tmp_path):
 def test_one_fixture_per_rule(tmp_path, rule):
     """Every rule of DATA_SCHEMA.md has a fixture that makes it fire -- and makes no other rule of a higher level
     fire by accident."""
-    from phoskintime.networkmodel.dataset import BY_ID, load_dataset
-    from phoskintime.networkmodel.io import InputError
+    from phoskintime.networkmodel.data.dataset import BY_ID, load_dataset
+    from phoskintime.networkmodel.data.io import InputError
 
     spec = _spec(_fixture(tmp_path, rule))
     if rule in READER_RULES:  # the reader refuses the file before a Dataset exists
@@ -204,7 +204,7 @@ def test_one_fixture_per_rule(tmp_path, rule):
 
 def test_every_rule_has_a_fixture():
     """No rule is declared without a fixture, and no fixture without a rule."""
-    from phoskintime.networkmodel.dataset import RULES
+    from phoskintime.networkmodel.data.dataset import RULES
 
     assert sorted(FIXTURES) == sorted(r.id for r in RULES)
 
@@ -214,8 +214,8 @@ def test_every_rule_has_a_fixture():
 # --------------------------------------------------------------------------------------------------------------------
 def test_strict_raises_lenient_drops_legacy_counts(tmp_path):
     """DECISIONS_IO 3.9: strict stops the run, lenient drops and counts, legacy (the default) only counts."""
-    from phoskintime.networkmodel.dataset import load_dataset
-    from phoskintime.networkmodel.io import InputError
+    from phoskintime.networkmodel.data.dataset import load_dataset
+    from phoskintime.networkmodel.data.io import InputError
 
     paths = _fixture(tmp_path, "site_format")
     legacy = load_dataset(_spec(paths))
@@ -233,8 +233,8 @@ def test_strict_raises_lenient_drops_legacy_counts(tmp_path):
 
 
 def test_strict_passes_on_a_clean_set_and_an_unknown_mode_is_refused(tmp_path):
-    from phoskintime.networkmodel.dataset import load_dataset
-    from phoskintime.networkmodel.io import InputError
+    from phoskintime.networkmodel.data.dataset import load_dataset
+    from phoskintime.networkmodel.data.io import InputError
 
     paths = _fixture(tmp_path)
     assert load_dataset(_spec(paths, strictness="strict")).report.counts() == {}
@@ -244,7 +244,7 @@ def test_strict_passes_on_a_clean_set_and_an_unknown_mode_is_refused(tmp_path):
 
 def test_warning_level_rules_never_stop_a_strict_run(tmp_path):
     """A warning (here: an α outside [0, 1]) is reported, not raised, whatever the strictness."""
-    from phoskintime.networkmodel.dataset import load_dataset
+    from phoskintime.networkmodel.data.dataset import load_dataset
 
     ds = load_dataset(_spec(_fixture(tmp_path, "alpha_out_of_range"), strictness="strict"))
     assert ds.report.counts()["alpha_out_of_range"] == 1 and not ds.report.errors
@@ -254,7 +254,7 @@ def test_warning_level_rules_never_stop_a_strict_run(tmp_path):
 # the manifest
 # --------------------------------------------------------------------------------------------------------------------
 def test_manifest_records_every_file_the_grids_and_the_tools(tmp_path):
-    from phoskintime.networkmodel.dataset import load_dataset, manifest_sha256
+    from phoskintime.networkmodel.data.dataset import load_dataset, manifest_sha256
 
     ds = load_dataset(_spec(_fixture(tmp_path)))
     man = ds.manifest()
@@ -272,7 +272,7 @@ def test_manifest_records_every_file_the_grids_and_the_tools(tmp_path):
 
 
 def test_manifest_hash_follows_the_files(tmp_path):
-    from phoskintime.networkmodel.dataset import load_dataset, manifest_sha256
+    from phoskintime.networkmodel.data.dataset import load_dataset, manifest_sha256
 
     paths = _fixture(tmp_path)
     before = manifest_sha256(load_dataset(_spec(paths)).manifest())
@@ -283,8 +283,8 @@ def test_manifest_hash_follows_the_files(tmp_path):
 def test_a_dataset_can_be_read_back_from_its_manifest(tmp_path):
     """``spec_from_manifest`` gives the same tables, checks the files' sha256 and resolves relative paths against
     the manifest's own folder (not the working directory, N37)."""
-    from phoskintime.networkmodel.dataset import load_dataset, manifest_sha256, spec_from_manifest, write_manifest
-    from phoskintime.networkmodel.io import InputError
+    from phoskintime.networkmodel.data.dataset import load_dataset, manifest_sha256, spec_from_manifest, write_manifest
+    from phoskintime.networkmodel.data.io import InputError
 
     paths = _fixture(tmp_path)
     ds = load_dataset(_spec(paths))
@@ -309,8 +309,8 @@ def test_a_dataset_can_be_read_back_from_its_manifest(tmp_path):
 
 def test_a_run_from_a_manifest_records_its_hash(tmp_path):
     """The acceptance clause of issue #79: a run started from a manifest records the manifest's hash."""
-    import phoskintime.networkmodel.io as io_mod
-    from phoskintime.networkmodel.dataset import load_dataset, write_input_records, write_manifest
+    import phoskintime.networkmodel.data.io as io_mod
+    from phoskintime.networkmodel.data.dataset import load_dataset, write_input_records, write_manifest
 
     paths = _fixture(tmp_path)
     man = load_dataset(_spec(paths)).manifest()
@@ -330,7 +330,7 @@ def test_a_run_from_a_manifest_records_its_hash(tmp_path):
 
 
 def test_write_input_records_writes_both_files_of_a_run(tmp_path):
-    from phoskintime.networkmodel.dataset import load_dataset, write_input_records
+    from phoskintime.networkmodel.data.dataset import load_dataset, write_input_records
 
     ds = load_dataset(_spec(_fixture(tmp_path, "site_format")))
     run_dir = tmp_path / "run"
@@ -351,14 +351,14 @@ def test_the_runner_writes_the_input_records():
     """The runner writes them for every run (checked on its source: a run is not started in the test suite)."""
     import inspect
 
-    import phoskintime.networkmodel.runner as runner
+    import phoskintime.networkmodel.run.runner as runner
 
     src = inspect.getsource(runner)
     assert "write_input_records(args.output_dir" in src and '"dataset":' in src
 
 
 def test_the_new_options_are_registered():
-    from phoskintime.networkmodel.options import BY_KEY
+    from phoskintime.networkmodel.run.options import BY_KEY
 
     assert BY_KEY["input_strictness"].default == "legacy"  # the behaviour of v0.7.0 stays the default
     assert BY_KEY["input_strictness"].choices == ("legacy", "strict", "lenient")

@@ -1,9 +1,9 @@
 """Empirical-Bayes prior pooling around sbmlsim fits (PHASE_FINAL_ADD7 item 6: the outer loop of
-``phoskintime.networkmodel.empirical_bayes`` with sbmlsim as the inner fit and sbmlsim's Laplace approximation as the variance
+``phoskintime.networkmodel.uncertainty.empirical_bayes`` with sbmlsim as the inner fit and sbmlsim's Laplace approximation as the variance
 step; the JAX Hessian code is not used).
 
 The outer loop, the M-step (``pool_update``: μ = mean of ln θ over the pool, τ from the members' ln θ and their
-posterior variances under the ln τ hyperprior), the stop rule and the flags are ``phoskintime.networkmodel.empirical_bayes``'s.
+posterior variances under the ln τ hyperprior), the stop rule and the flags are ``phoskintime.networkmodel.uncertainty.empirical_bayes``'s.
 The inner step at pool values (μ, τ):
 
 1. the run's PEtab problem with the pools' priors set to (μ, τ) (``Prior.with_pool_values``), written in the
@@ -33,7 +33,7 @@ from pathlib import Path
 
 import numpy as np
 
-from phoskintime.networkmodel.empirical_bayes import (CONSECUTIVE, MAX_ITER, S_TAU, TAU0, TAU_MIN, TOL, EmpiricalBayesError, _flags,
+from phoskintime.networkmodel.uncertainty.empirical_bayes import (CONSECUTIVE, MAX_ITER, S_TAU, TAU0, TAU_MIN, TOL, EmpiricalBayesError, _flags,
                                           run_empirical_bayes)
 
 AT_BOUND_RTOL = 1e-8
@@ -67,8 +67,8 @@ def _fit_and_laplace(problem_def, prior, theta_start, folder: Path, *, eff, core
     from sbmlsim.fit.runner import run_optimization
 
     from phoskintime.networkmodel.exchange.petab import convert, export_problem, load_sbmlsim
-    from phoskintime.networkmodel.fit_sbmlsim import _raw_vector
-    from phoskintime.networkmodel.posterior_sbmlsim import rank_tolerance
+    from phoskintime.networkmodel.fit.fit_sbmlsim import _raw_vector
+    from phoskintime.networkmodel.uncertainty.posterior_sbmlsim import rank_tolerance
 
     if folder.exists():
         shutil.rmtree(folder)
@@ -86,7 +86,7 @@ def _fit_and_laplace(problem_def, prior, theta_start, folder: Path, *, eff, core
     problem, settings = _problem()
     for p in problem.parameters:  # warm start: the nominal values are θ_start
         p.start_value = float(table.loc[p.pid, "nominalValue"])
-    from phoskintime.networkmodel.fit_sbmlsim import lsq_options
+    from phoskintime.networkmodel.fit.fit_sbmlsim import lsq_options
 
     run_optimization(problem, settings, size=1, seed=0, n_cores=int(cores), show_progress=False,
                      runs_dir=folder / "runs", sampling=SamplingType.START, **lsq_options(eff))
@@ -111,7 +111,7 @@ def fit_pools_sbmlsim(problem_def, *, theta0, output_dir, eff: dict, cores: int 
     """The empirical-Bayes outer loop with sbmlsim fits (see the module docstring).
 
     Args:
-        problem_def: The finalised ``phoskintime.networkmodel.problem.Problem`` (its prior has "empirical_bayes" pools; the prior
+        problem_def: The finalised ``phoskintime.networkmodel.fit.problem.Problem`` (its prior has "empirical_bayes" pools; the prior
             is replaced during the loop and left at the final pool values).
         theta0 (array-like): Start of the "none" fit (raw).
         output_dir (str | Path): The run folder (work files under ``empirical_bayes/``).
@@ -129,11 +129,11 @@ def fit_pools_sbmlsim(problem_def, *, theta0, output_dir, eff: dict, cores: int 
     Raises:
         EmpiricalBayesError: Unsupported prior settings, a failed loop (``record`` attached), or τ at the floor.
     """
-    from phoskintime.networkmodel import parameterisation as P
+    from phoskintime.networkmodel.model import parameterisation as P
     from phoskintime.networkmodel.exchange.petab import name_map
 
     if rtol is None or atol is None:
-        from phoskintime.networkmodel.config import ODE_ABS_TOL, ODE_REL_TOL
+        from phoskintime.networkmodel.run.config import ODE_ABS_TOL, ODE_REL_TOL
 
         rtol = float(ODE_REL_TOL) if rtol is None else rtol
         atol = float(ODE_ABS_TOL) if atol is None else atol

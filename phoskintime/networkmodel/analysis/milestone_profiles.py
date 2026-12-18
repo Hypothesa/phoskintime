@@ -1,7 +1,7 @@
 """Milestone profile likelihoods of finished networkmodel runs (S8; DECISIONS_S3: profiles at milestones).
 
 For each run folder (it needs model_spec/ with fit.json, written by every fit): data-only profiles of every free
-parameter (or ``--indices``) through the runner's own machinery (phoskintime.networkmodel.profiles_sbmlsim: the data-only reference
+parameter (or ``--indices``) through the runner's own machinery (phoskintime.networkmodel.uncertainty.profiles_sbmlsim: the data-only reference
 with refinement rounds in sbmlsim; it builds the run's PEtab problem from model_spec/, so runs fitted before the move to
 sbmlsim are profiled the same way), then the run's identifiability report (P1: phoskintime.networkmodel.utils.identifiability_report, the
 runner's own): labels with the unstable-reference override (profiles/profile_reference_refinement.json), intervals,
@@ -41,7 +41,7 @@ def free_indices(run: Path) -> list[int]:
     Returns:
         list[int]: Parameter indices.
     """
-    from phoskintime.networkmodel.problem import read_arrays
+    from phoskintime.networkmodel.fit.problem import read_arrays
 
     arrays = read_arrays(run)
     return [int(i) for i in np.flatnonzero(arrays["upper"] > arrays["lower"])]
@@ -74,7 +74,7 @@ def fit_data_term(run: Path) -> float:
     Returns:
         float: The data term, NaN if the run has no fit.json (the rebuild check then fails).
     """
-    from phoskintime.networkmodel.problem import read_fit
+    from phoskintime.networkmodel.fit.problem import read_fit
 
     rec = read_fit(run)
     return float("nan") if rec is None else float(rec["data_term"])
@@ -109,7 +109,7 @@ def report(run: Path, summary: pd.DataFrame, reference: dict, refinement: dict |
     """
     from phoskintime.networkmodel.utils import identifiability_report
 
-    from phoskintime.networkmodel.problem import read_arrays, read_spec
+    from phoskintime.networkmodel.fit.problem import read_arrays, read_spec
 
     names = list(read_spec(run)["parameter_names"])
     arrays = read_arrays(run)
@@ -177,8 +177,8 @@ def main(argv=None) -> int:
 
 def _profile_runs(args, ph) -> None:
     """Profile every run of ``args.runs`` into ``ph.dir`` (see ``main``)."""
-    from phoskintime.networkmodel import parameterisation as P
-    from phoskintime.networkmodel.profiles_sbmlsim import run_profiles
+    from phoskintime.networkmodel.model import parameterisation as P
+    from phoskintime.networkmodel.uncertainty.profiles_sbmlsim import run_profiles
 
     out = ph.dir
     md = ["# Milestone profiles (data-only profile likelihoods)", "",

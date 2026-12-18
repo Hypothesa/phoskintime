@@ -2,7 +2,7 @@
 
 The same problem as the sbmlsim fit, fitted with exact gradients:
 
-1. ``phoskintime.networkmodel.fit_sbmlsim.write_problem`` writes the run's PEtab problem (``problem/petab_v1``, ℓ = ln θ
+1. ``phoskintime.networkmodel.fit.fit_sbmlsim.write_problem`` writes the run's PEtab problem (``problem/petab_v1``, ℓ = ln θ
    estimated with the run's priors on ℓ; also ``problem/petab_v2``, which the profiles, the Laplace posterior and
    empirical Bayes read afterwards in sbmlsim).
 2. ``pypesto.petab.PetabImporter`` compiles the SBML model with AMICI once (``problem/amici_model``, reused by a rerun)
@@ -66,7 +66,7 @@ def available() -> str | None:
 
 def unsupported(problem_def, eff: dict) -> list[str]:
     """The run settings the pyPESTO fit cannot take; empty if it can fit the run."""
-    from phoskintime.networkmodel import fit_sbmlsim
+    from phoskintime.networkmodel.fit import fit_sbmlsim
 
     why = list(fit_sbmlsim.unsupported(problem_def, eff))
     prior = problem_def.prior
@@ -130,7 +130,7 @@ def starts(problem, n_starts: int, seed: int) -> np.ndarray:
 def fit(problem_def, theta_start, *, output_dir: Path, eff: dict, n_starts: int, seed: int, cores: int,
         rtol: float | None = None, atol: float | None = None) -> dict:
     """Fit the run's problem with AMICI and pyPESTO (see the module docstring); the return value is that of
-    ``phoskintime.networkmodel.fit_sbmlsim.fit``.
+    ``phoskintime.networkmodel.fit.fit_sbmlsim.fit``.
 
     Raises:
         RuntimeError: If AMICI/pyPESTO are missing, the run has a setting without a pyPESTO form, or every repeat
@@ -150,8 +150,8 @@ def fit(problem_def, theta_start, *, output_dir: Path, eff: dict, n_starts: int,
     import pypesto
     import pypesto.optimize as optimize
 
-    from phoskintime.networkmodel import fit_sbmlsim
-    from phoskintime.networkmodel.config import ODE_ABS_TOL, ODE_MAX_STEPS, ODE_REL_TOL
+    from phoskintime.networkmodel.fit import fit_sbmlsim
+    from phoskintime.networkmodel.run.config import ODE_ABS_TOL, ODE_MAX_STEPS, ODE_REL_TOL
 
     why = unsupported(problem_def, eff)
     if why:

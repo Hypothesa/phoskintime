@@ -5,7 +5,7 @@ simulations). Each experiment is an ``sbmlsim.simulation.Simulation`` written as
 sbmlsim reads back (``Simulation.from_dict``) and runs on the SBML model alone, with no PhosKinTime code:
 
 - ``timecourse``: the model at its parameter values (θ̂ for a fitted run) at the observation times and on a dense grid;
-- ``d5_<parameter>``: design D5 of T1.6 (``phoskintime.networkmodel.experiment_design``) as perturbations: each kinase inhibited
+- ``d5_<parameter>``: design D5 of T1.6 (``phoskintime.networkmodel.uncertainty.experiment_design``) as perturbations: each kinase inhibited
   to 50 % (``ck_<kinase>`` × 0.5) and each gene's transcription halved (``A_<gene>`` × 0.5), one simulation each, as
   a change of the parameter before the model is initialised.
 

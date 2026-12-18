@@ -1,6 +1,6 @@
 """Empirical-Bayes pooling (POOLING_GENERAL): mu and tau of a pooled prior group from a Laplace-approximate marginal
 likelihood, in an EM-style outer loop around the usual fit (the outer loop and the M-step; the inner fit and the
-variances are sbmlsim's, phoskintime.networkmodel.empirical_bayes_sbmlsim). It is the point-estimate approximation of the hierarchical
+variances are sbmlsim's, phoskintime.networkmodel.uncertainty.empirical_bayes_sbmlsim). It is the point-estimate approximation of the hierarchical
 model; full posterior sampling is a later phase.
 
 Per pool g the members' prior is ln θ_k ~ N(mu_g, tau_g²), held FIXED during each inner fit (a convex term, so tau

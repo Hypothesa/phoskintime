@@ -234,7 +234,7 @@ def resolve(spec: dict, parameter_names, lower, upper, *, fixed=None, kinopt_bet
     elif strength == "pseudo_observation":
         if pseudo_observation_weight is None:
             raise PriorSpecError("strength = 'pseudo_observation' needs the run's pseudo_observation_weight "
-                                 "(phoskintime.networkmodel.priors.pseudo_observation_weight)")
+                                 "(phoskintime.networkmodel.fit.priors.pseudo_observation_weight)")
         strength = float(g.get("pseudo_observations", 1.0)) * float(pseudo_observation_weight)
     strength = float(strength)
     if mode != "none" and not strength >= 0.0:

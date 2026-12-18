@@ -3,7 +3,7 @@
 Pages: projects (from the synthetic example or your own files) → settings → validation → run (live console log, stop)
 → results (summary, parameters with labels, analyses and exports, the run bundle for phoskintime-vis). The server is
 the Python standard library, the page is plain HTML/JS/CSS shipped in the package; it calls the same functions as the
-command line and the library (``phoskintime.networkmodel.api``). Plots are not part of the app: phoskintime-vis reads the run
+command line and the library (``phoskintime.networkmodel.run.api``). Plots are not part of the app: phoskintime-vis reads the run
 bundle. See ``phoskintime.networkmodel.app.server`` for the security measures.
 """
 from phoskintime.networkmodel.app.backend import Session

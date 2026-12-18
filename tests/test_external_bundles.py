@@ -34,7 +34,7 @@ REAL = {"KinOpt": ROOT / "data" / "run.kinopt.zip", "TFOpt": ROOT / "data" / "tf
 
 @pytest.fixture(autouse=True)
 def _quiet_logger(monkeypatch):
-    import phoskintime.networkmodel.io as io_mod
+    import phoskintime.networkmodel.data.io as io_mod
 
     monkeypatch.setattr(io_mod, "logger", logging.getLogger("test_external_bundles"))
 
@@ -180,7 +180,7 @@ def test_a_missing_or_unreadable_bundle_is_named(tmp_path):
 # --------------------------------------------------------------------------------------------------------------------
 def _read_both(path, tool, folder):
     """(α, β) of a bundle read from its tables, and of the workbook it carries."""
-    import phoskintime.networkmodel.io as io_mod
+    import phoskintime.networkmodel.data.io as io_mod
 
     contract = KINOPT_BUNDLE if tool == "KinOpt" else TFOPT_BUNDLE
     workbook = read_external_bundle(path, contract).extract_workbook(folder)
@@ -233,7 +233,7 @@ def test_the_real_bundle_carries_what_the_contract_expects():
 def test_load_data_accepts_bundles_as_the_kinopt_and_tfopt_inputs(tmp_path):
     """``kinopt`` / ``tfopt`` may name a run bundle instead of a workbook; the tables and the provenance say which
     form was read."""
-    import phoskintime.networkmodel.io as io_mod
+    import phoskintime.networkmodel.data.io as io_mod
 
     kin = tmp_path / "kin.csv"
     pd.DataFrame({"GeneID": ["A"], "Psite": ["S_1"], "Kinase": ["{K1, K2}"]}).to_csv(kin, index=False)

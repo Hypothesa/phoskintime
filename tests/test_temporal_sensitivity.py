@@ -42,12 +42,12 @@ def test_samples_must_be_a_power_of_two():
 
 def _salib_reference(out, n):
     """The former implementation: SALib's Saltelli sample of ck_<kinase> and the TFs' E_i (0.5-1.5 x fitted) and
-    SALib's Sobol estimator on PhosKinTime's own simulation (phoskintime.networkmodel.simulate.simulate_and_measure)."""
+    SALib's Sobol estimator on PhosKinTime's own simulation (phoskintime.networkmodel.sim.simulate.simulate_and_measure)."""
     from SALib.analyze import sobol
     from SALib.sample import saltelli
 
-    from phoskintime.networkmodel.PosteriorObjective import load_run_system
-    from phoskintime.networkmodel.simulate import simulate_and_measure
+    from phoskintime.networkmodel.fit.posterior_objective import load_run_system
+    from phoskintime.networkmodel.sim.simulate import simulate_and_measure
 
     net = load_run_system(out)
     sys_, idx, df_tf = net.sys, net.idx, net.df_tf_model
@@ -118,7 +118,7 @@ def test_parity_with_the_former_salib_implementation(tmp_path, model):
 
     out, conf, rc = run_networkmodel(tmp_path / "run", model=model)
     assert rc == 0, (tmp_path / "run" / "run.log").read_text()[-4000:]
-    # phoskintime.networkmodel.config reads the configuration once per process: compare in a process of the run's configuration
+    # phoskintime.networkmodel.run.config reads the configuration once per process: compare in a process of the run's configuration
     code = ("import json; from tests.test_temporal_sensitivity import _parity; "
             f"print('R7=' + json.dumps(_parity({str(out)!r})))")
     env = {**os.environ, "PHOSKINTIME_NETWORKMODEL_CONFIG": str(conf)}

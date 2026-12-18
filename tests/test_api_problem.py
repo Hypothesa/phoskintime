@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from phoskintime.networkmodel import api
+from phoskintime.networkmodel.run import api
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = ROOT / "models" / "examples" / "acetylation_mm.toml"
@@ -26,7 +26,7 @@ def conf(tmp_path_factory):
 
 
 def test_problem_of_the_example_project(conf, tmp_path):
-    from phoskintime.networkmodel.simulate_sbml import model_of
+    from phoskintime.networkmodel.sim.simulate_sbml import model_of
 
     prob = api.problem(conf, work_dir=tmp_path / "work")
     n = len(prob.theta_start)

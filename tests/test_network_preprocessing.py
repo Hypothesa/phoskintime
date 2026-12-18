@@ -216,7 +216,7 @@ def test_networkmodel_preprocessing_nonduplicate_input_preserves_rows():
 
 
 def test_runner_parser_disabled_by_default():
-    from phoskintime.networkmodel.runner import _config_defaults, build_parser
+    from phoskintime.networkmodel.run.runner import _config_defaults, build_parser
     class C:
         kinase_net = tf_net = ms_data = rna_data = phospho_data = kinopt_results = tfopt_results = "x.csv";
         results_dir = "out";

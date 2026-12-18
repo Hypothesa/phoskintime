@@ -1,9 +1,9 @@
 """Dense posterior ensemble of a finished run (``phoskintime analyze ensemble --run <run folder>``; pixi task
 ``ensemble``; UPSTREAM_ZEUS_MCMC_PLAN section 4). Analysis and plotting only: every trajectory comes from the run's SBML
-model in roadrunner (``phoskintime.networkmodel.simulate_sbml``), and every observable uses the fit's formulas.
+model in roadrunner (``phoskintime.networkmodel.sim.simulate_sbml``), and every observable uses the fit's formulas.
 
 **Settings**: ``[analysis.ensemble]`` of ``--conf`` (default: the repository's configs/config.toml), read and validated by
-``phoskintime.networkmodel.sections``: proteins, source (mcmc | laplace), horizon_h, n_points, spacing (log | linear), n_draws,
+``phoskintime.networkmodel.run.sections``: proteins, source (mcmc | laplace), horizon_h, n_points, spacing (log | linear), n_draws,
 quantiles, sites, outputs (bands, phase, flux, smoothing, equations), chunk_points, seed.
 
 **Draws**: ``source = "laplace"``: ``<run>/posterior/posterior_samples.csv`` (every parameter). ``source = "mcmc"``:
@@ -197,7 +197,7 @@ def state_value(Y, off: int, count: int, n_sites_p: int, layer: str, site: int, 
 
 def fold(value, base):
     """The model fold change of the fit (``baselines.model_fold_change``)."""
-    from phoskintime.networkmodel.baselines import model_fold_change
+    from phoskintime.networkmodel.data.baselines import model_fold_change
 
     return model_fold_change(np.asarray(value, dtype=float), np.asarray(base, dtype=float))
 
@@ -236,7 +236,7 @@ def project(states, center, std, variable, basis):
 # ------------------------------------------------------------------------------------------------ the run
 
 def run_config(run: Path, explicit: str | None, conf: Path) -> Path:
-    """The run's config file for ``phoskintime.networkmodel.config``: ``--run-conf``, else $PHOSKINTIME_NETWORKMODEL_CONFIG, else
+    """The run's config file for ``phoskintime.networkmodel.run.config``: ``--run-conf``, else $PHOSKINTIME_NETWORKMODEL_CONFIG, else
     the ``--conf`` of the run's command.txt (when the file exists), else ``conf``."""
     if explicit:
         return Path(explicit)
@@ -282,8 +282,8 @@ class Run:
     """A finished run rebuilt for the ensemble: the problem, its objective, the SBML model and the layout."""
 
     def __init__(self, run_dir: Path):
-        from phoskintime.networkmodel import parameterisation as P
-        from phoskintime.networkmodel.problem import load_problem
+        from phoskintime.networkmodel.model import parameterisation as P
+        from phoskintime.networkmodel.fit.problem import load_problem
 
         self.dir = Path(run_dir).resolve()
         P.set_mode_from_run(self.dir)
@@ -291,8 +291,8 @@ class Run:
         self.problem = load_problem(self.dir)
         if self.problem.theta_hat is None:
             raise EnsembleError(f"{self.dir} has no fitted θ̂ (model_spec/theta_hat.npy)")
-        from phoskintime.networkmodel.config import DRIVE_EXTRAPOLATION, ODE_ABS_TOL, ODE_MAX_STEPS, ODE_REL_TOL
-        from phoskintime.networkmodel.simulate_sbml import model_of
+        from phoskintime.networkmodel.run.config import DRIVE_EXTRAPOLATION, ODE_ABS_TOL, ODE_MAX_STEPS, ODE_REL_TOL
+        from phoskintime.networkmodel.sim.simulate_sbml import model_of
 
         self.obj = self.problem.numpy_objective()
         self.sys = self.problem.sys
@@ -314,7 +314,7 @@ class Run:
         self.global_ids = set(self.model.rr.model.getGlobalParameterIds())
 
     def params(self, raw):
-        from phoskintime.networkmodel.params import unpack_params
+        from phoskintime.networkmodel.model.params import unpack_params
 
         return unpack_params(np.asarray(raw, dtype=float)[: self.problem.n_model], self.problem.slices)
 
@@ -703,7 +703,7 @@ def _observed(run: Run, protein: str) -> dict:
 
 def _smoothing_rows(run: Run, protein: str, preds_best: dict, preds: list, sigmas: list, quantiles, rng):
     """smoothing.csv rows of a protein: the observations and the model at the observed times over the draws."""
-    from phoskintime.networkmodel.baselines import FC_FLOOR
+    from phoskintime.networkmodel.data.baselines import FC_FLOOR
 
     i = run.idx.proteins.index(protein)
     rows = []
@@ -756,7 +756,7 @@ def _sigmas(run: Run, raw) -> dict | None:
 
 def run_ensemble(run_dir, settings: dict, out_dir=None, *, conf_paths: dict | None = None, log=None) -> dict:
     """The ensemble of a finished run (see the module docstring); returns the methods-and-diagnostics record."""
-    from phoskintime.networkmodel.objective_np import predict_observables
+    from phoskintime.networkmodel.fit.objective_np import predict_observables
 
     t_start = time.time()
     log_ = log.info if log is not None else (lambda *_a, **_k: None)
@@ -1102,7 +1102,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv=None) -> int:
     a = build_parser().parse_args(argv)
-    from phoskintime.networkmodel import sections
+    from phoskintime.networkmodel.run import sections
 
     run = Path(a.run).resolve()
     if not (run / "model_spec").is_dir():
@@ -1110,7 +1110,7 @@ def main(argv=None) -> int:
     conf = Path(a.conf).resolve() if a.conf else DEFAULT_CONF
     settings = sections.read(conf)["ensemble"]
     rconf = run_config(run, a.run_conf, conf).resolve()
-    os.environ["PHOSKINTIME_NETWORKMODEL_CONFIG"] = str(rconf)  # before phoskintime.networkmodel.config is imported
+    os.environ["PHOSKINTIME_NETWORKMODEL_CONFIG"] = str(rconf)  # before phoskintime.networkmodel.run.config is imported
     os.environ.setdefault("MPLBACKEND", "Agg")
     from phoskintime.config.logconf import setup_logger
 

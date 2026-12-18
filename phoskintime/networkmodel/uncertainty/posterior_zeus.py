@@ -26,7 +26,7 @@ otherwise), and ``max_steps``.
 
 **Parallel**: without MPI, ``processes`` > 1 evaluates the walkers in a multiprocessing pool (spawned processes, each
 building its own roadrunner model; zeus's multiprocessing route), and the chains run one after another. Under MPI,
-``mpiexec -n N python -m phoskintime.networkmodel.posterior_zeus --run <run>`` (pixi task ``posterior-mcmc``):
+``mpiexec -n N python -m phoskintime.networkmodel.uncertainty.posterior_zeus --run <run>`` (pixi task ``posterior-mcmc``):
 ``zeus.ChainManager(chains)`` splits the processes into ``chains`` chains, each with a pool of walker evaluations.
 
 **Outputs** (``<run>/mcmc/<job>/``): posterior_samples.csv (θ and ℓ = ln θ, after burn-in and thinning, a ``chain``
@@ -74,8 +74,8 @@ def _problem(run_dir: str):
     its own)."""
     key = str(Path(run_dir).resolve())
     if key not in _CACHE:
-        from phoskintime.networkmodel import parameterisation as P
-        from phoskintime.networkmodel.problem import load_problem
+        from phoskintime.networkmodel.model import parameterisation as P
+        from phoskintime.networkmodel.fit.problem import load_problem
 
         P.set_mode_from_run(Path(run_dir))
         _CACHE[key] = load_problem(Path(run_dir))
@@ -95,7 +95,7 @@ class Layout:
 
 
 def layout(problem) -> Layout:
-    from phoskintime.networkmodel import parameterisation as P
+    from phoskintime.networkmodel.model import parameterisation as P
 
     names = list(problem.parameter_names)
     raw_hat = np.asarray(problem.theta_hat, dtype=float)
@@ -119,7 +119,7 @@ class LogPosterior:
         self.index = np.asarray(index, dtype=int)
 
     def __call__(self, ell):
-        from phoskintime.networkmodel import parameterisation as P
+        from phoskintime.networkmodel.model import parameterisation as P
 
         problem = _problem(self.run_dir)
         lay = _CACHE.setdefault(("layout", self.run_dir), layout(problem))
@@ -333,7 +333,7 @@ def summarize(folder: Path, names: list, chains: list[np.ndarray], mean_l, cov_l
     """Write posterior_samples.csv, posterior_summary.csv and laplace_vs_mcmc.csv; return the diagnostics."""
     import zeus
 
-    from phoskintime.networkmodel.posterior_sbmlsim import contraction_label  # noqa: F401  (same labels as Laplace)
+    from phoskintime.networkmodel.uncertainty.posterior_sbmlsim import contraction_label  # noqa: F401  (same labels as Laplace)
 
     burn, thin = float(settings["burn_in"]), int(settings["thin"])
     kept = [c[int(c.shape[0] * burn)::thin] for c in chains if c.size]
@@ -450,7 +450,7 @@ def run_mcmc(run_dir, settings: dict, *, log=None, chainmanager=None, pool=None,
 
     Args:
         run_dir: The run folder (with posterior/posterior.json).
-        settings (dict): ``[networkmodel.posterior.mcmc]`` (``phoskintime.networkmodel.sections``).
+        settings (dict): ``[networkmodel.posterior.mcmc]`` (``phoskintime.networkmodel.run.sections``).
         log: Logger.
         chainmanager: zeus.ChainManager under MPI (chain index = its rank among chain masters), else None.
         pool: The walker pool of this chain under MPI.
@@ -558,10 +558,10 @@ def run_mcmc(run_dir, settings: dict, *, log=None, chainmanager=None, pool=None,
 
 
 def main(argv=None) -> int:
-    """Command line: ``python -m phoskintime.networkmodel.posterior_zeus --run <run> [--conf config.toml]`` (under ``mpiexec``
+    """Command line: ``python -m phoskintime.networkmodel.uncertainty.posterior_zeus --run <run> [--conf config.toml]`` (under ``mpiexec``
     for MPI). The settings are ``[networkmodel.posterior.mcmc]`` of the config file (default: the run's
     config_resolved settings are not used; give the file you want)."""
-    from phoskintime.networkmodel import sections
+    from phoskintime.networkmodel.run import sections
 
     p = argparse.ArgumentParser(description=main.__doc__)
     p.add_argument("--run", required=True, help="run folder (with posterior/posterior.json)")

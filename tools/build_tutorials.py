@@ -102,7 +102,7 @@ def main(argv=None) -> int:
     # temporary example config, so those logs land in a temporary folder and never in the repository.
     sandbox = Path(tempfile.mkdtemp(prefix="phoskintime-tutorials-"))
     sys.path.insert(0, str(ROOT))
-    from phoskintime.networkmodel.example import write_example_project
+    from phoskintime.networkmodel.run.example import write_example_project
     os.environ["PHOSKINTIME_NETWORKMODEL_CONFIG"] = str(write_example_project(sandbox / "default-config"))
     only = {n.strip().zfill(2) for n in args.only.split(",") if n.strip()}
     selected = [nb for nb in notebooks() if not only or nb.name[:2] in only]

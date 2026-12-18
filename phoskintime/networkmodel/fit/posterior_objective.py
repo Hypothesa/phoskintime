@@ -3,7 +3,7 @@
 Main entry points: ``build_run_system`` (the one path from the inputs and a run's settings to the network and
 ``System``), ``live_settings`` (a live run's settings in the recorded form) and ``load_run_system`` (the fitted System of
 a finished run). The estimation problem built on top (loss data, bounds, prior, objective) and its rebuild from the
-run's model specification are ``phoskintime.networkmodel.problem``.
+run's model specification are ``phoskintime.networkmodel.fit.problem``.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ import os
 from pathlib import Path
 from types import SimpleNamespace
 
-from phoskintime.networkmodel.config import RESULTS_DIR
+from phoskintime.networkmodel.run.config import RESULTS_DIR
 
 os.environ.setdefault("OMP_NUM_THREADS", "1")
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
@@ -27,9 +27,9 @@ os.environ.setdefault(
 import numpy as np
 import pandas as pd
 
-from phoskintime.networkmodel.BuildMatrix import build_W_parallel, build_tf_matrix
-from phoskintime.networkmodel.io import load_data
-from phoskintime.networkmodel.network import KinaseInput, System
+from phoskintime.networkmodel.model.build_matrix import build_W_parallel, build_tf_matrix
+from phoskintime.networkmodel.data.io import load_data
+from phoskintime.networkmodel.model.network import KinaseInput, System
 from phoskintime.networkmodel.utils import normalize_fc_to_t0, calculate_bio_bounds
 
 from phoskintime.config.logconf import setup_logger
@@ -39,7 +39,7 @@ logger = setup_logger(log_dir=RESULTS_DIR)
 
 def live_settings(args) -> dict:
     """The settings ``build_run_system`` reads, from a live run's arguments (the runner): the same keys a finished run
-    records in metadata.json effective_settings (phoskintime.networkmodel.run_settings).
+    records in metadata.json effective_settings (phoskintime.networkmodel.run.run_settings).
 
     Args:
         args (argparse.Namespace): The runner's parsed arguments.
@@ -48,8 +48,8 @@ def live_settings(args) -> dict:
         dict: scaling_method, time_points (protein, rna, phospho), parameterisation, model_code,
         initial_condition_policy, steady_state_tol and options.
     """
-    from phoskintime.networkmodel import options as _options
-    from phoskintime.networkmodel.config import MODEL, SCALING_METHOD
+    from phoskintime.networkmodel.run import options as _options
+    from phoskintime.networkmodel.run.config import MODEL, SCALING_METHOD
 
     return {"scaling_method": getattr(args, "scaling_method", None) or SCALING_METHOD,
             "time_points": {"protein": [float(x) for x in args.time_points_protein],
@@ -90,7 +90,7 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
     used by the fit (runner), the posterior/profile/multistart-worker rebuild and the analysis scripts (DECISIONS_S6
     3c), so all of them use the same network.
 
-    Steps: data loading and scaling (phoskintime.networkmodel.io.load_data, with the run's options), normalize_fc_steady, the
+    Steps: data loading and scaling (phoskintime.networkmodel.data.io.load_data, with the run's options), normalize_fc_steady, the
     mechanistic site filter (phospho rows of (protein, site) pairs without a kinase edge), optional network
     preprocessing (``preprocess``: the runner's hyperedge pruning; a rebuild passes the pruned network the fit saved,
     ``cfg["preprocessed_kinase_net"]``), the regulators (tf_orphan_policy, weight smoothing; N31, N32), the
@@ -117,12 +117,12 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
     Raises:
         ValueError: If the run's model code differs from the loaded configuration's model.
     """
-    from phoskintime.networkmodel import options as _options
-    from phoskintime.networkmodel import parameterisation as _param_mode
+    from phoskintime.networkmodel.run import options as _options
+    from phoskintime.networkmodel.model import parameterisation as _param_mode
 
     log = log or logger
     _param_mode.set_mode(str(run_eff.get("parameterisation", "softplus")))  # T1.1: the run's own coordinate
-    from phoskintime.networkmodel.config import MODEL as _current_model
+    from phoskintime.networkmodel.run.config import MODEL as _current_model
 
     if run_eff.get("model_code") is not None and int(run_eff["model_code"]) != int(_current_model):
         raise ValueError(
@@ -141,8 +141,8 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
     df_kin, df_tf, df_prot, df_pho, df_rna, kin_beta_map, tf_beta_map = load_data(args)
     # Issue #82: the conditions of this input set. Without a conditions table and without a Condition column in the
     # observation files this is the one implicit condition "default" and nothing below changes.
-    from phoskintime.networkmodel import conditions as _conditions
-    from phoskintime.networkmodel import io as _nm_io
+    from phoskintime.networkmodel.data import conditions as _conditions
+    from phoskintime.networkmodel.data import io as _nm_io
 
     _table = getattr(_nm_io.LAST_DATASET, "conditions", None)
     _observed = [c for df in (df_prot, df_pho, df_rna) if df is not None and "condition" in getattr(df, "columns", ())
@@ -185,7 +185,7 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
         df_kin = kinase_network_for_rebuild(df_kin, cfg)
 
     # N31, N32: the run's own regulator settings.
-    from phoskintime.networkmodel.tf_orphans import attach_tf_drive, drop_driven_observations, prepare_regulators
+    from phoskintime.networkmodel.data.tf_orphans import attach_tf_drive, drop_driven_observations, prepare_regulators
 
     df_kin, df_tf_model, idx, tf_info = prepare_regulators(
         df_kin, df_tf, df_prot, df_pho, df_rna, drive_pho=df_pho_unfiltered, kin_beta_map=kin_beta_map,
@@ -210,7 +210,7 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
              f"RNA: {n_counts[1]} → {len(df_rna)}, Phospho: {n_counts[2]} → {len(df_pho)}")
 
     # The shared System's drive is the first condition's (with one condition: all of the data, as before); every
-    # condition builds its own drive from its own rows (phoskintime.networkmodel.conditions.condition_system).
+    # condition builds its own drive from its own rows (phoskintime.networkmodel.data.conditions.condition_system).
     df_prot_kin = _conditions.split(df_prot_raw, conditions[0].id)
     df_prot_kin = df_prot_kin[df_prot_kin["protein"].isin(idx.kinases)].copy()
     kin_in = KinaseInput(idx.kinases, df_prot_kin, grid=args.time_points_protein)
@@ -259,9 +259,9 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
             if df_tf_model is not None and len(df_tf_model) else tf_mat * 0.0}
 
     # T1.2: the run's own initial-condition policy (missing = "data").
-    # the reactions of the model (phoskintime.networkmodel.mechanism): the run's file or PhosKinTime's own file of the model
-    from phoskintime.networkmodel import mechanism as _mechanism
-    from phoskintime.networkmodel.config import MODEL as _MODEL
+    # the reactions of the model (phoskintime.networkmodel.model.mechanism): the run's file or PhosKinTime's own file of the model
+    from phoskintime.networkmodel.model import mechanism as _mechanism
+    from phoskintime.networkmodel.run.config import MODEL as _MODEL
 
     sys_obj.mechanism = _mechanism.for_run(str(opts.get("mechanism", "") or ""),
                                            int(run_eff.get("model_code", _MODEL)))
@@ -272,7 +272,7 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
     sys_obj.observable_reference = str(opts["observable_reference"])
     _options.check_combinations(opts, scaling_method=run_eff["scaling_method"],
                                 initial_condition_policy=sys_obj.ic_policy)
-    from phoskintime.networkmodel.baselines import baseline_times_for
+    from phoskintime.networkmodel.data.baselines import baseline_times_for
 
     sys_obj.baseline_times = baseline_times_for(sys_obj.observable_reference, run_eff["time_points"],
                                                 run_eff.get("baseline_times"))
@@ -283,7 +283,7 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
 
     if args.use_initial_condition_from_data:
         # With several conditions this System's initial state is the first condition's: every condition builds its
-        # own (phoskintime.networkmodel.conditions.condition_system), and this one is the fallback the shared
+        # own (phoskintime.networkmodel.data.conditions.condition_system), and this one is the fallback the shared
         # System keeps for the pooled views (bounds, exports).
         first = conditions[0].id
         sys_obj.attach_initial_condition_data(df_prot=_conditions.split(df_prot, first),
@@ -321,7 +321,7 @@ def load_run_system(run_dir, *, params_file: str = "fitted_params_picked.json", 
     """
     import json as _json
 
-    from phoskintime.networkmodel.run_settings import load_run_settings
+    from phoskintime.networkmodel.run.run_settings import load_run_settings
 
     run_dir = Path(run_dir)
     meta = _json.loads((run_dir / "metadata.json").read_text(encoding="utf-8"))

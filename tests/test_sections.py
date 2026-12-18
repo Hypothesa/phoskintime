@@ -1,4 +1,4 @@
-"""The posterior and analysis sections (phoskintime.networkmodel.sections; UPSTREAM_ZEUS_MCMC_PLAN section 2): config.toml documents
+"""The posterior and analysis sections (phoskintime.networkmodel.run.sections; UPSTREAM_ZEUS_MCMC_PLAN section 2): config.toml documents
 every key with the code's default, unknown keys and invalid values are refused."""
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from phoskintime.networkmodel import sections as S
+from phoskintime.networkmodel.run import sections as S
 
 CONFIG = Path(__file__).resolve().parents[1] / "configs" / "config.toml"
 

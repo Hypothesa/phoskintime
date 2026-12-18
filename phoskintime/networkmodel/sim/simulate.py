@@ -1,6 +1,6 @@
 """Simulate a System through its SBML model and extract protein, RNA, and phospho measurement tables.
 
-``simulate_trajectory`` solves the System's SBML model (``phoskintime.networkmodel.simulate_sbml``: the plan of
+``simulate_trajectory`` solves the System's SBML model (``phoskintime.networkmodel.sim.simulate_sbml``: the plan of
 ``phoskintime.networkmodel.exchange.sbml``, written with sbmlutils, integrated by libroadrunner's CVODE) at the System's current
 parameters; ``rhs_value`` is that model's right-hand side; ``measure_trajectory`` turns a solved trajectory into
 predicted fold-change tables; ``simulate_and_measure`` does both at the export solver settings
@@ -15,7 +15,7 @@ import pandas as pd
 warnings.filterwarnings("ignore", category=RuntimeWarning)
 warnings.filterwarnings("ignore", category=UserWarning)
 
-from phoskintime.networkmodel.config import MODEL, ODE_ABS_TOL, ODE_MAX_STEPS, ODE_REL_TOL  # noqa: E402
+from phoskintime.networkmodel.run.config import MODEL, ODE_ABS_TOL, ODE_MAX_STEPS, ODE_REL_TOL  # noqa: E402
 
 # Solver settings of the observation-time export (simulate_and_measure) = the fit's (N5); recorded in metadata.
 EXPORT_SOLVER_SETTINGS = {"solver": "roadrunner CVODE (SBML model)", "rtol": float(ODE_REL_TOL),
@@ -55,19 +55,19 @@ def _warn_past_last_knot(sys, t_eval):
     """Simulations past the last kinase knot use the extrapolation policy: say so (N17, item 4)."""
     import logging
 
-    from phoskintime.networkmodel.config import DRIVE_BASELINE_TAU, DRIVE_EXTRAPOLATION
+    from phoskintime.networkmodel.run.config import DRIVE_BASELINE_TAU, DRIVE_EXTRAPOLATION
 
     last = float(np.asarray(sys.kin.grid, dtype=float)[-1])
     t_end = float(np.asarray(t_eval, dtype=float)[-1])
     if t_end > last:
         policy = DRIVE_EXTRAPOLATION + (f" (tau = {DRIVE_BASELINE_TAU:g} min)" if DRIVE_EXTRAPOLATION == "baseline" else "")
-        logging.getLogger("phoskintime.networkmodel.simulate").warning(
+        logging.getLogger("phoskintime.networkmodel.sim.simulate").warning(
             "[Drive] Simulating to t = %g min, past the last kinase knot (%g min): drive_extrapolation = %s.",
             t_end, last, policy)
 
 def simulate_trajectory(sys, t_eval, rtol=None, atol=None, max_steps=None):
     """Simulate the System's SBML model at ``t_eval`` from ``sys.y0()`` with the System's current parameters
-    (c_k, A_i, B_i, C_i, D_i, Dp_i, E_i, tf_scale); see ``phoskintime.networkmodel.simulate_sbml``. Logs a warning when ``t_eval``
+    (c_k, A_i, B_i, C_i, D_i, Dp_i, E_i, tf_scale); see ``phoskintime.networkmodel.sim.simulate_sbml``. Logs a warning when ``t_eval``
     ends past the last kinase knot.
 
     Args:
@@ -80,7 +80,7 @@ def simulate_trajectory(sys, t_eval, rtol=None, atol=None, max_steps=None):
     Returns:
         np.ndarray: The trajectory, one row per time in ``t_eval``, PhosKinTime's state order (float64).
     """
-    from phoskintime.networkmodel import simulate_sbml
+    from phoskintime.networkmodel.sim import simulate_sbml
 
     _warn_past_last_knot(sys, t_eval)
     return simulate_sbml.simulate(sys, t_eval, rtol=float(ODE_REL_TOL if rtol is None else rtol),
@@ -99,7 +99,7 @@ def rhs_value(sys, t, y):
     Returns:
         np.ndarray: dy/dt (float64), PhosKinTime's state order.
     """
-    from phoskintime.networkmodel import simulate_sbml
+    from phoskintime.networkmodel.sim import simulate_sbml
 
     return simulate_sbml.rates(sys, float(t), y)
 
@@ -134,7 +134,7 @@ def measure_trajectory(Y, idx, times, t_points_p, t_points_r, t_points_pho, base
         """Index of the time in ``times`` nearest ``t0``."""
         return int(np.argmin(np.abs(times - float(t0))))
 
-    from phoskintime.networkmodel.baselines import baseline_index, model_fold_change  # baseline times defined once (N7)
+    from phoskintime.networkmodel.data.baselines import baseline_index, model_fold_change  # baseline times defined once (N7)
 
     def _pred(key, h, base):
         """Prediction of series ``key``: the fold change of h against base."""

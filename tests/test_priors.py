@@ -3,7 +3,7 @@ aggregation is strength * mean((theta - centre)^2); mode = "none" gives no term 
 
 Without JAX (PHASE_FINAL_ADD6/ADD7): the gradient/jit checks of the term, the NumPyro adapter (Prior.to_numpyro) and
 the JAX objective builder (backend.make_simple_objective) were removed with that machinery; the term is checked in numpy
-and the objective's prior handling through phoskintime.networkmodel.objective_np.Objective."""
+and the objective's prior handling through phoskintime.networkmodel.fit.objective_np.Objective."""
 import math
 
 import numpy as np
@@ -32,7 +32,7 @@ def _spec(tmp_path, text):
 
 
 def _linear(tmp_path):
-    from phoskintime.networkmodel.priors import load_spec, resolve
+    from phoskintime.networkmodel.fit.priors import load_spec, resolve
 
     path = _spec(tmp_path, LINEAR)
     return resolve(load_spec(path), NAMES, LO, HI, kinopt_beta={k: v for k, v in BETA.items() if v is not None},
@@ -62,7 +62,7 @@ def test_linear_normal_term_is_bit_identical_to_the_mean_square_formula(tmp_path
 
 
 def test_mode_none_has_no_term(tmp_path):
-    from phoskintime.networkmodel.priors import load_spec, resolve
+    from phoskintime.networkmodel.fit.priors import load_spec, resolve
 
     p = _spec(tmp_path, '[global]\nmode = "none"\nsource = "data-only"\n')
     pr = resolve(load_spec(p), NAMES, LO, HI)
@@ -70,7 +70,7 @@ def test_mode_none_has_no_term(tmp_path):
 
 
 def test_zero_strength_has_no_term(tmp_path):
-    from phoskintime.networkmodel.priors import load_spec, resolve
+    from phoskintime.networkmodel.fit.priors import load_spec, resolve
 
     pr = resolve(load_spec(_spec(tmp_path, LINEAR)), NAMES, LO, HI, kinopt_beta={"K0": 0.3}, regularization_lambda=0.0)
     assert pr.term(np.ones(len(NAMES))) is None
@@ -85,7 +85,7 @@ def test_zero_strength_has_no_term(tmp_path):
     ('[global]\nmode = "penalty"\n', "source"),
 ])
 def test_spec_errors(tmp_path, text, match):
-    from phoskintime.networkmodel.priors import PriorSpecError, load_spec, resolve
+    from phoskintime.networkmodel.fit.priors import PriorSpecError, load_spec, resolve
 
     with pytest.raises(PriorSpecError, match=match):
         resolve(load_spec(_spec(tmp_path, text)), NAMES, LO, HI)
@@ -96,7 +96,7 @@ def _all_groups(entry):
 
 
 def test_validation_centre_mass_width_entities(tmp_path):
-    from phoskintime.networkmodel.priors import PriorSpecError, load_spec, resolve
+    from phoskintime.networkmodel.fit.priors import PriorSpecError, load_spec, resolve
 
     head = '[global]\nmode = "penalty"\nsource = "s"\n'
     ok = 'family = "lognormal"\ncenter = "design_geomean"\nwidth = "design_range/4"\nsource = "s"\n'
@@ -118,7 +118,7 @@ def test_validation_centre_mass_width_entities(tmp_path):
 
 
 def test_entity_override_and_fixed_parameters(tmp_path):
-    from phoskintime.networkmodel.priors import load_spec, resolve
+    from phoskintime.networkmodel.fit.priors import load_spec, resolve
 
     head = '[global]\nmode = "penalty"\nsource = "s"\n'
     ok = 'family = "lognormal"\ncenter = "design_geomean"\nwidth = "design_range/4"\nsource = "s"\n'
@@ -134,7 +134,7 @@ def test_entity_override_and_fixed_parameters(tmp_path):
 
 
 def test_resolved_csv_round_trip(tmp_path):
-    from phoskintime.networkmodel.priors import Prior
+    from phoskintime.networkmodel.fit.priors import Prior
 
     pr = _linear(tmp_path)
     sha = pr.to_csv(tmp_path / "priors_resolved.csv")
@@ -148,7 +148,7 @@ def test_resolved_csv_round_trip(tmp_path):
 
 
 def _mixed(tmp_path, mode):
-    from phoskintime.networkmodel.priors import load_spec, resolve
+    from phoskintime.networkmodel.fit.priors import load_spec, resolve
 
     txt = (f'[global]\nmode = "{mode}"\nstrength = 2.0\naggregation = "sum"\nsource = "s"\n'
            + "".join(f"[group.{g}]\nfamily = \"lognormal\"\ncenter = \"design_geomean\"\nwidth = \"design_range/4\"\n"
@@ -197,7 +197,7 @@ def test_petab_translation_matches_the_term(tmp_path, mode):
 
 
 def test_hierarchical_lognormal_partial_pooling(tmp_path):
-    from phoskintime.networkmodel.priors import load_spec, resolve
+    from phoskintime.networkmodel.fit.priors import load_spec, resolve
 
     txt = ('[global]\nmode = "penalty"\nsource = "s"\n'
            + "".join(f"[group.{g}]\nfamily = \"flat\"\nsource = \"s\"\n"
@@ -220,11 +220,11 @@ def test_objective_prior_through_the_interface(tmp_path):
     trajectory, so a fixed trajectory stands in for the SBML simulation here."""
     from types import SimpleNamespace
 
-    from phoskintime.networkmodel.backend import detect_data_mode
-    from phoskintime.networkmodel.cache import prepare_fast_loss_data
-    from phoskintime.networkmodel.objective_np import Objective
-    from phoskintime.networkmodel.parameterisation import to_physical_np
-    from phoskintime.networkmodel.priors import load_spec, resolve
+    from phoskintime.networkmodel.model.backend import detect_data_mode
+    from phoskintime.networkmodel.data.cache import prepare_fast_loss_data
+    from phoskintime.networkmodel.fit.objective_np import Objective
+    from phoskintime.networkmodel.model.parameterisation import to_physical_np
+    from phoskintime.networkmodel.fit.priors import load_spec, resolve
     from tests.dummy_fixtures import networkmodel_dummy_frames
 
     idx, df_prot, df_rna, df_pho, time_grid = networkmodel_dummy_frames(include_rna=True, include_phospho=True)
@@ -256,7 +256,7 @@ def test_objective_prior_through_the_interface(tmp_path):
 
 
 def test_hierarchical_hyper_residual_uses_the_mean_log_centre(tmp_path):
-    from phoskintime.networkmodel.priors import load_spec, resolve
+    from phoskintime.networkmodel.fit.priors import load_spec, resolve
 
     txt = ('[global]\nmode = "penalty"\nsource = "s"\n'
            + "".join(f"[group.{g}]\nfamily = \"flat\"\nsource = \"s\"\n"

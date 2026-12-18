@@ -5,10 +5,10 @@
 Entry point: ``main`` (``pixi run networkmodel``). ``parse_runtime_args`` reads ``--conf`` first, loads that config
 (``load_networkmodel_config``) and builds the full parser from its values (``build_parser``);
 ``initialize_run_contract`` creates the result directory and its provenance files. ``main`` then builds the network
-and System (``PosteriorObjective.build_run_system``), the bounds and the prior (``phoskintime.networkmodel.problem``), fits the run's
-PEtab problem in sbmlsim (``phoskintime.networkmodel.fit_sbmlsim``; optional empirical-Bayes pooling around it), runs the optional
+and System (``PosteriorObjective.build_run_system``), the bounds and the prior (``phoskintime.networkmodel.fit.problem``), fits the run's
+PEtab problem in sbmlsim (``phoskintime.networkmodel.fit.fit_sbmlsim``; optional empirical-Bayes pooling around it), runs the optional
 profile likelihoods (``profiles_sbmlsim``), Laplace posterior (``posterior_sbmlsim``) and sensitivity analysis, and
-exports the picked solution; every trajectory comes from the run's SBML model (``phoskintime.networkmodel.simulate_sbml``). The networkmodel runtime
+exports the picked solution; every trajectory comes from the run's SBML model (``phoskintime.networkmodel.sim.simulate_sbml``). The networkmodel runtime
 modules are imported only after the config is selected (``_import_runtime_dependencies``); importing this module runs
 no workflow.
 """
@@ -116,10 +116,10 @@ def _resolve_config_path(conf_path: Path | None) -> Path:
 
 
 def load_networkmodel_config(conf_path: Path | None):
-    """Load selected networkmodel config and expose it to phoskintime.networkmodel.config importers.
+    """Load selected networkmodel config and expose it to phoskintime.networkmodel.run.config importers.
 
     Sets the ``PHOSKINTIME_NETWORKMODEL_CONFIG`` environment variable to the resolved path and reloads
-    ``phoskintime.networkmodel.config`` when it is already imported.
+    ``phoskintime.networkmodel.run.config`` when it is already imported.
 
     Args:
         conf_path (Path | None): The selected config file; None uses the default config.toml.
@@ -129,8 +129,8 @@ def load_networkmodel_config(conf_path: Path | None):
     """
     resolved = _resolve_config_path(conf_path)
     os.environ[NETWORKMODEL_CONFIG_ENV] = str(resolved)
-    if "phoskintime.networkmodel.config" in sys.modules:
-        importlib.reload(sys.modules["phoskintime.networkmodel.config"])
+    if "phoskintime.networkmodel.run.config" in sys.modules:
+        importlib.reload(sys.modules["phoskintime.networkmodel.run.config"])
     from phoskintime.config_loader import load_config_toml
 
     return load_config_toml(resolved)
@@ -150,7 +150,7 @@ def _model_code(model: Any) -> int:
 def _config_defaults(config: Any, resolved_config_path: Path, supplied_conf_path: Path | None) -> dict[str, Any]:
     """The parser defaults and config-only settings taken from the loaded config (plus config-path provenance)."""
     from phoskintime.config_loader import project_info as _project_info
-    from phoskintime.networkmodel.mechanism import FAMILIES as _FAMILIES
+    from phoskintime.networkmodel.model.mechanism import FAMILIES as _FAMILIES
 
     default_path = _default_config_path().resolve()
     return {
@@ -170,7 +170,7 @@ def _config_defaults(config: Any, resolved_config_path: Path, supplied_conf_path
         "parameterisation": getattr(config, "parameterisation", "softplus"),
         "initial_condition_policy": getattr(config, "initial_condition_policy", "data"),
         "steady_state_tol": getattr(config, "steady_state_tol", 1e-8),
-        **dict(getattr(config, "options", {}) or {}),  # phoskintime.networkmodel.options registry (validated by the loader)
+        **dict(getattr(config, "options", {}) or {}),  # phoskintime.networkmodel.run.options registry (validated by the loader)
         "prior_file": getattr(config, "prior_file", ""),
         "lambda_protein": config.regularization_protein,
         "lambda_rna": config.regularization_rna,
@@ -188,7 +188,7 @@ def _config_defaults(config: Any, resolved_config_path: Path, supplied_conf_path
         "n_starts": int(getattr(config, "n_starts", 1)),
         "profile_likelihood": _as_bool(getattr(config, "profile_likelihood", False)),
         "profile_indices": str(getattr(config, "profile_indices", "")),
-        # [networkmodel.posterior] and [networkmodel.posterior.mcmc] (phoskintime.networkmodel.sections)
+        # [networkmodel.posterior] and [networkmodel.posterior.mcmc] (phoskintime.networkmodel.run.sections)
         "posterior": dict((getattr(config, "sections", {}) or {}).get("posterior") or {}),
         "mcmc": dict((getattr(config, "sections", {}) or {}).get("mcmc") or {}),
         "posterior_method": str(((getattr(config, "sections", {}) or {}).get("posterior") or {}).get("method", "none")),
@@ -212,7 +212,7 @@ def _config_defaults(config: Any, resolved_config_path: Path, supplied_conf_path
 def build_parser(config_defaults: dict[str, Any]) -> argparse.ArgumentParser:
     """Build the full parser after config-backed defaults are known.
 
-    Includes one flag per registered run option (``phoskintime.networkmodel.options.add_arguments``).
+    Includes one flag per registered run option (``phoskintime.networkmodel.run.options.add_arguments``).
 
     Args:
         config_defaults (dict[str, Any]): Defaults from the selected config.
@@ -243,9 +243,9 @@ def build_parser(config_defaults: dict[str, Any]) -> argparse.ArgumentParser:
     parser.add_argument("--steady-state-tol", type=float,
                         default=config_defaults.get("steady_state_tol", 1e-8),
                         help="Accepted max |dy/dt| of the steady state (steady_state_all).")
-    from phoskintime.networkmodel.options import add_arguments as _add_option_arguments
+    from phoskintime.networkmodel.run.options import add_arguments as _add_option_arguments
 
-    _add_option_arguments(parser, config_defaults)  # every registered run option (phoskintime.networkmodel.options)
+    _add_option_arguments(parser, config_defaults)  # every registered run option (phoskintime.networkmodel.run.options)
     parser.add_argument("--prior-file", default=config_defaults.get("prior_file", ""),
                         help="Priors file (PRIOR-A, phoskintime/networkmodel/priors.py); relative paths are resolved against the "
                              "config file's folder. Default: priors_lognormal.toml (PRIOR-B).")
@@ -305,7 +305,7 @@ def build_parser(config_defaults: dict[str, Any]) -> argparse.ArgumentParser:
                         help="Keep kinase self-loop triplets during optional network preprocessing.")
     parser.add_argument("--export-time-resolved", action="store_true", default=False,
                         help="Also write <output-dir>/time_resolved/: every model quantity at the knot times and on a "
-                             "continuous grid (phoskintime.networkmodel.time_resolved; off by default).")
+                             "continuous grid (phoskintime.networkmodel.sim.time_resolved; off by default).")
     parser.add_argument("--export-fluxes", action="store_true", default=False,
                         help="With --export-time-resolved: also write the per-transition fluxes.")
     parser.add_argument("--no-bundle", dest="bundle", action="store_false", default=True,
@@ -331,7 +331,7 @@ def resolve_runtime_config(args: argparse.Namespace, config_defaults: dict[str, 
     # former key use_initial_condition_from_data = false)
     args.use_initial_condition_from_data = str(getattr(args, "initial_condition_policy", "data")) != "model_defaults"
     if hasattr(args, "cores") and int(args.cores) <= 0:  # 0: scaled to the machine
-        from phoskintime.networkmodel.profiles_sbmlsim import resolve_cores
+        from phoskintime.networkmodel.uncertainty.profiles_sbmlsim import resolve_cores
 
         args.cores = resolve_cores(None)
     return args
@@ -417,11 +417,11 @@ def _record_effective_settings(args, custom_bounds, slices, xl, xu, weight_cfg) 
     import numpy as np
 
     from phoskintime.common.results import update_metadata
-    from phoskintime.networkmodel.config import SCALING_METHOD
-    import phoskintime.networkmodel.config as _nmc
-    from phoskintime.networkmodel.baselines import DATA_BASELINE_NEAR_ZERO
-    from phoskintime.networkmodel.SteadyStateAnalysis import STEADY_STATE_SOLVER_SETTINGS
-    from phoskintime.networkmodel.simulate import EXPORT_SOLVER_SETTINGS
+    from phoskintime.networkmodel.run.config import SCALING_METHOD
+    import phoskintime.networkmodel.run.config as _nmc
+    from phoskintime.networkmodel.data.baselines import DATA_BASELINE_NEAR_ZERO
+    from phoskintime.networkmodel.uncertainty.steady_state_analysis import STEADY_STATE_SOLVER_SETTINGS
+    from phoskintime.networkmodel.sim.simulate import EXPORT_SOLVER_SETTINGS
 
     bounds = {}
     for name, sl in slices.items():
@@ -441,11 +441,11 @@ def _record_effective_settings(args, custom_bounds, slices, xl, xu, weight_cfg) 
         _existing = dict(_json.loads(_meta_path.read_text(encoding="utf-8")).get("effective_settings") or {})
     update_metadata(args.output_dir, {"effective_settings": _existing | {
         "loss_function": ("weighted mean squared error per modality (protein, RNA, phospho) + lambda_prior * prior "
-                          "penalty (phoskintime.networkmodel.objective_np on the run's SBML model)"
+                          "penalty (phoskintime.networkmodel.fit.objective_np on the run's SBML model)"
                           if getattr(args, "observation_model", "linear_fc_mse") == "linear_fc_mse" else
                           "-log likelihood of ln fold changes, z ~ N(z_hat, sigma_m^2) per modality, sigma_m "
-                          f"{getattr(args, 'noise_sigma', 'estimated')} (phoskintime.networkmodel.noise; "
-                          "phoskintime.networkmodel.objective_np.log_fc_gaussian) + the priors file's -log density (mode "
+                          f"{getattr(args, 'noise_sigma', 'estimated')} (phoskintime.networkmodel.fit.noise; "
+                          "phoskintime.networkmodel.fit.objective_np.log_fc_gaussian) + the priors file's -log density (mode "
                           "'likelihood') + the sigma_m prior when estimated; LK-1"),
         "lambdas": {"protein": float(args.lambda_protein), "rna": float(args.lambda_rna),
                     "phospho": float(args.lambda_phospho), "prior": float(args.lambda_prior)},
@@ -462,9 +462,9 @@ def _record_effective_settings(args, custom_bounds, slices, xl, xu, weight_cfg) 
                         for layer, default in (("protein", _nmc.TIME_POINTS_PROTEIN), ("rna", _nmc.TIME_POINTS_RNA),
                                                ("phospho", _nmc.TIME_POINTS_PHOSPHO))},
         "baseline_times": {k: float(v) for k, v in (getattr(args, "baseline_times", None) or __import__(
-            "phoskintime.networkmodel.baselines", fromlist=["x"]).BASELINE_TIMES).items()},
+            "phoskintime.networkmodel.data.baselines", fromlist=["x"]).BASELINE_TIMES).items()},
         "kinase_drive": "monotone cubic Hermite (PCHIP, Fritsch-Carlson) through the kinase knots, shared by fit and "
-                        "export (phoskintime.networkmodel.kinase_drive); first value held before the first knot; no jump_ts",
+                        "export (phoskintime.networkmodel.model.kinase_drive); first value held before the first knot; no jump_ts",
         "drive_extrapolation": str(_nmc.DRIVE_EXTRAPOLATION),
         "drive_baseline_tau": float(_nmc.DRIVE_BASELINE_TAU),
         "parameterisation": str(getattr(args, "parameterisation", "softplus")),
@@ -477,10 +477,10 @@ def _record_effective_settings(args, custom_bounds, slices, xl, xu, weight_cfg) 
         "data_drive_fallback": str(getattr(args, "data_drive_fallback", "state")),
         "weight_smoothing_kin": float(getattr(args, "weight_smoothing_kin", 0.0)),
         "weight_smoothing_tf": float(getattr(args, "weight_smoothing_tf", 0.0)),
-        # every registered run option as the run uses it (phoskintime.networkmodel.options); rebuilds read them from here
-        "options": __import__("phoskintime.networkmodel.options", fromlist=["x"]).effective(args),
+        # every registered run option as the run uses it (phoskintime.networkmodel.run.options); rebuilds read them from here
+        "options": __import__("phoskintime.networkmodel.run.options", fromlist=["x"]).effective(args),
         "seeds": {"seed": int(args.seed)},
-        "optimizer": "sbmlsim least_squares (phoskintime.networkmodel.fit_sbmlsim)",
+        "optimizer": "sbmlsim least_squares (phoskintime.networkmodel.fit.fit_sbmlsim)",
         "model_code": int(args.model_code) if hasattr(args, "model_code") else None,
     }})
 
@@ -508,13 +508,13 @@ def check_posterior_disabled(args: argparse.Namespace) -> None:
 
 
 def _empirical_bayes_pooling_sbmlsim(args, problem_def, theta0):
-    """The empirical-Bayes outer loop with sbmlsim fits (phoskintime.networkmodel.empirical_bayes_sbmlsim); records metadata
+    """The empirical-Bayes outer loop with sbmlsim fits (phoskintime.networkmodel.uncertainty.empirical_bayes_sbmlsim); records metadata
     "pooling" and returns (prior at the final mu, tau; warm start of the final fit). The problem's prior is left at
     the final pool values."""
     from phoskintime.common.results import update_metadata
-    from phoskintime.networkmodel.empirical_bayes import EmpiricalBayesError
-    from phoskintime.networkmodel.empirical_bayes_sbmlsim import fit_pools_sbmlsim
-    from phoskintime.networkmodel.run_settings import load_run_settings
+    from phoskintime.networkmodel.uncertainty.empirical_bayes import EmpiricalBayesError
+    from phoskintime.networkmodel.uncertainty.empirical_bayes_sbmlsim import fit_pools_sbmlsim
+    from phoskintime.networkmodel.run.run_settings import load_run_settings
 
     try:
         result = fit_pools_sbmlsim(problem_def, theta0=theta0, output_dir=args.output_dir,
@@ -538,7 +538,7 @@ def _record_pre_equilibration(output_dir, sys, idx):
     """T1.2: write the fitted steady state and how far it and the data-built state are from rest (metadata
     "pre_equilibration"; initial_conditions_steady_state.csv). ``sys`` holds the picked parameters."""
     from phoskintime.common.results import update_metadata
-    from phoskintime.networkmodel.simulate_sbml import rest_report
+    from phoskintime.networkmodel.sim.simulate_sbml import rest_report
 
     rest, data = sys.y0(), sys.data_y0()
     t0 = float(sys.kin.grid[0])
@@ -562,7 +562,7 @@ def _record_pre_equilibration(output_dir, sys, idx):
 def _sensitivity_by_observable(args, sys, idx) -> None:
     """The opt-in second Morris analysis, per parameter **and observable** (``sensitivity_by_observable``).
 
-    `phoskintime.networkmodel.sensitivity` reduces every simulation to one number before SALib analyses it, so its
+    `phoskintime.networkmodel.uncertainty.sensitivity` reduces every simulation to one number before SALib analyses it, so its
     sensitivity_indices.csv has one row per parameter; that file is this run's contract artifact and nothing here
     touches it. This writes sensitivity_indices_by_observable.csv beside it: the same kind of Morris indices, but
     of every observable of the model on its own (`phoskintime.networkmodel.sim.sensitivity.by_observable`). The
@@ -583,12 +583,12 @@ def _sensitivity_by_observable(args, sys, idx) -> None:
     """
     import tempfile
 
-    import phoskintime.networkmodel.config as _nmc
+    import phoskintime.networkmodel.run.config as _nmc
     from phoskintime.networkmodel.exchange import sbml as _ex
     from phoskintime.networkmodel.exchange import sbml_model as _sm
     from phoskintime.networkmodel.sim import sensitivity as _sens
     from phoskintime.networkmodel.sim.model import load as _load_model
-    from phoskintime.networkmodel.simulate_sbml import _DataStart, _RestStart, _parameters
+    from phoskintime.networkmodel.sim.simulate_sbml import _DataStart, _RestStart, _parameters
 
     times = np.concatenate([np.asarray(getattr(args, f"time_points_{layer}", default), dtype=float).reshape(-1)
                             for layer, default in (("protein", _nmc.TIME_POINTS_PROTEIN),
@@ -656,11 +656,11 @@ def initialize_run_contract(args: argparse.Namespace) -> argparse.Namespace:
 
     global logger
     from phoskintime.config.logconf import redirect_file_logs
-    from phoskintime.networkmodel.config import RESULTS_DIR
+    from phoskintime.networkmodel.run.config import RESULTS_DIR
 
     args.output_dir = str(ensure_result_dir(args.output_dir)["root"])
-    if getattr(args, "mechanism", ""):  # an absolute path, recorded as the run uses it (phoskintime.networkmodel.mechanism)
-        from phoskintime.networkmodel.mechanism import resolve_path
+    if getattr(args, "mechanism", ""):  # an absolute path, recorded as the run uses it (phoskintime.networkmodel.model.mechanism)
+        from phoskintime.networkmodel.model.mechanism import resolve_path
 
         args.mechanism = resolve_path(args.mechanism, getattr(args, "resolved_config_path", None))
     # Module file logs (setup_logger(log_dir=RESULTS_DIR)) go next to this run's own log,
@@ -699,12 +699,12 @@ def _import_runtime_dependencies() -> None:
     import pandas as pd
     from phoskintime.common.frechet import frechet_distance
     from phoskintime.common.results import populate_standard_subdirs
-    from phoskintime.networkmodel.BuildMatrix import build_W_parallel, build_tf_matrix
-    from phoskintime.networkmodel.InitialConditions import _dump_y0
-    from phoskintime.networkmodel.SteadyStateAnalysis import simulate_until_steady, plot_steady_state_all, steady_state_tail_report
-    from phoskintime.networkmodel.backend import detect_data_mode
-    from phoskintime.networkmodel.cache import prepare_fast_loss_data
-    from phoskintime.networkmodel.export import (
+    from phoskintime.networkmodel.model.build_matrix import build_W_parallel, build_tf_matrix
+    from phoskintime.networkmodel.model.initial_conditions import _dump_y0
+    from phoskintime.networkmodel.uncertainty.steady_state_analysis import simulate_until_steady, plot_steady_state_all, steady_state_tail_report
+    from phoskintime.networkmodel.model.backend import detect_data_mode
+    from phoskintime.networkmodel.data.cache import prepare_fast_loss_data
+    from phoskintime.networkmodel.run.export import (
         export_S_rates,
         export_kinase_activities,
         export_residuals,
@@ -712,14 +712,14 @@ def _import_runtime_dependencies() -> None:
         plot_goodness_of_fit,
         plot_s_rates_report,
     )
-    from phoskintime.networkmodel.io import load_data
-    from phoskintime.networkmodel.mode_outputs import write_scalar_result_tables
-    from phoskintime.networkmodel.network import Index, KinaseInput, System
-    from phoskintime.networkmodel.params import init_raw_params, unpack_params
-    from phoskintime.networkmodel.sensitivity import run_sensitivity_analysis
-    from phoskintime.networkmodel.simulate import simulate_and_measure
+    from phoskintime.networkmodel.data.io import load_data
+    from phoskintime.networkmodel.run.mode_outputs import write_scalar_result_tables
+    from phoskintime.networkmodel.model.network import Index, KinaseInput, System
+    from phoskintime.networkmodel.model.params import init_raw_params, unpack_params
+    from phoskintime.networkmodel.uncertainty.sensitivity import run_sensitivity_analysis
+    from phoskintime.networkmodel.sim.simulate import simulate_and_measure
     from phoskintime.networkmodel.utils import _base_idx, calculate_bio_bounds, get_optimized_sets, normalize_fc_to_t0
-    from phoskintime.networkmodel.Insights import (
+    from phoskintime.networkmodel.insights import (
         run_network_diagnostics,
         run_parameter_diagnostics,
         run_trajectory_feature_export,
@@ -744,7 +744,7 @@ class FitResult:
     params: object
     data_mode: object
     loss_breakdown: dict
-    optimizer: str = "sbmlsim least_squares (phoskintime.networkmodel.fit_sbmlsim)"
+    optimizer: str = "sbmlsim least_squares (phoskintime.networkmodel.fit.fit_sbmlsim)"
 
 
 ENGINE_TEXT = {
@@ -754,14 +754,14 @@ ENGINE_TEXT = {
                 "acceptance_rule": "sbmlsim reports success and a finite cost"},
     "pypesto": {"algorithm": "pyPESTO fides (trust region) with AMICI forward/adjoint sensitivities",
                 "start_rule": "Latin hypercube in the bounds of ln θ (log-uniform θ), seeded with seed "
-                              "(phoskintime.networkmodel.fit_pypesto.starts)",
+                              "(phoskintime.networkmodel.fit.fit_pypesto.starts)",
                 "acceptance_rule": "fides exit flag >= 0 and a finite cost"},
 }
 
 
 def _run_fit_sbmlsim(problem_def, theta_start, args) -> dict:
-    """The main fit with the run's engine (``fit_engine``: ``phoskintime.networkmodel.fit_sbmlsim`` or
-    ``phoskintime.networkmodel.fit_pypesto``), recorded in ``metadata.json["multistart"]``.
+    """The main fit with the run's engine (``fit_engine``: ``phoskintime.networkmodel.fit.fit_sbmlsim`` or
+    ``phoskintime.networkmodel.fit.fit_pypesto``), recorded in ``metadata.json["multistart"]``.
 
     The repeats are resumable (``optimization/<engine>_runs``); a failed fit is recorded (``status`` "failed") and
     re-raised, without a fallback to the other engine.
@@ -770,8 +770,8 @@ def _run_fit_sbmlsim(problem_def, theta_start, args) -> dict:
         dict: The result of the engine's ``fit``.
     """
     from phoskintime.common.results import update_metadata
-    from phoskintime.networkmodel import fit_pypesto, fit_sbmlsim
-    from phoskintime.networkmodel.run_settings import load_run_settings
+    from phoskintime.networkmodel.fit import fit_pypesto, fit_sbmlsim
+    from phoskintime.networkmodel.run.run_settings import load_run_settings
 
     engine = str(getattr(args, "fit_engine", "sbmlsim"))
     module = fit_pypesto if engine == "pypesto" else fit_sbmlsim
@@ -879,12 +879,12 @@ def main():
             without the log_fc_gaussian observation model, mismatched bound shapes).
     """
     args, config_defaults = parse_runtime_args()
-    from phoskintime.networkmodel import parameterisation as _param_mode
+    from phoskintime.networkmodel.model import parameterisation as _param_mode
 
     _param_mode.set_mode(str(getattr(args, "parameterisation", "softplus")))  # T1.1, before any raw-coordinate use
     check_posterior_disabled(args)
     if str(getattr(args, "fit_engine", "sbmlsim")) == "pypesto":  # before any work: the engine must be installed
-        from phoskintime.networkmodel.fit_pypesto import available as _pypesto_available
+        from phoskintime.networkmodel.fit.fit_pypesto import available as _pypesto_available
 
         _reason = _pypesto_available()
         if _reason:
@@ -942,9 +942,9 @@ def main():
 
     # 1) Inputs → network → System: the one path shared with the rebuild (PosteriorObjective.build_run_system).
     from phoskintime.common.results import update_metadata
-    import phoskintime.networkmodel.io as _nm_io
-    from phoskintime.networkmodel.PosteriorObjective import build_run_system, live_settings
-    from phoskintime.networkmodel.tf_orphans import run_record
+    import phoskintime.networkmodel.data.io as _nm_io
+    from phoskintime.networkmodel.fit.posterior_objective import build_run_system, live_settings
+    from phoskintime.networkmodel.data.tf_orphans import run_record
 
     def _preprocess(df_kin, df_tf, df_prot, df_pho, df_rna):
         """Network preprocessing (``networkpruning``) of the kinase network; returns the pruned kinase table."""
@@ -977,7 +977,7 @@ def main():
     # time grids, the tools) and inputs/validation_report.json (the rules of DATA_SCHEMA.md) -- with the manifest's
     # hash in metadata.json "dataset", so two runs are compared by one hash.
     if _nm_io.LAST_DATASET is not None:
-        from phoskintime.networkmodel.dataset import write_input_records
+        from phoskintime.networkmodel.data.dataset import write_input_records
 
         update_metadata(args.output_dir, {"dataset": write_input_records(args.output_dir, _nm_io.LAST_DATASET)})
     idx, df_kin, df_tf_model = net.idx, net.df_kin, net.df_tf_model
@@ -1028,9 +1028,9 @@ def main():
         logger.info("[Model] initial_condition_policy %s: the fit starts every solve at the steady state of its "
                     "parameters (tolerance %g).", sys.ic_policy, sys.steady_state_tol)
 
-    # 2) The problem (phoskintime.networkmodel.problem.build_problem, the builder every rebuild uses too): loss data on the solver
+    # 2) The problem (phoskintime.networkmodel.fit.problem.build_problem, the builder every rebuild uses too): loss data on the solver
     # time grid with its baselines, the design bounds, the zero-influence mask (N24), the start θ and the names.
-    from phoskintime.networkmodel import problem as _pm
+    from phoskintime.networkmodel.fit import problem as _pm
 
     lambdas = {
         "protein": args.lambda_protein,
@@ -1091,9 +1091,9 @@ def main():
     logger.info(f"[Optimized] Kinases with free c_k: {len(opt_kinases)} / {len(idx.kinases)}")
 
     # PRIOR-A: the objective prior from the priors file, resolved per parameter against the design bounds and written
-    # to priors_resolved.csv (phoskintime.networkmodel.problem.fit_prior); it completes the θ layout (fitted hyperparameters).
+    # to priors_resolved.csv (phoskintime.networkmodel.fit.problem.fit_prior); it completes the θ layout (fitted hyperparameters).
     nm_prior = _pm.fit_prior(problem_def, args, output_dir=args.output_dir, log=logger)
-    from phoskintime.networkmodel import parameterisation as _param
+    from phoskintime.networkmodel.model import parameterisation as _param
 
     theta0, xl, xu = problem_def.theta_start, problem_def.lower, problem_def.upper
     zero_influence_mask, parameter_names = problem_def.fixed_mask, problem_def.parameter_names
@@ -1161,7 +1161,7 @@ def main():
     # The model specification (model_spec/), written once before the fit: what every rebuild needs (the inputs with
     # sha256, the recorded settings, bounds, mask, names, θ_start). Process-parallel multistart workers rebuild from it
     # and check the objective at θ_start.
-    from phoskintime.networkmodel.run_settings import load_run_settings as _load_run_settings
+    from phoskintime.networkmodel.run.run_settings import load_run_settings as _load_run_settings
 
     _inputs = {k: getattr(args, k, "") for k in _pm.INPUT_KEYS
                if k != "collectri" or getattr(args, "tf_sign_source", "beta") == "network"}
@@ -1174,12 +1174,12 @@ def main():
         objective_at_start=None)
     logger.info("[Output] Model specification: %s", _spec_dir)
 
-    # The fit (PHASE_FINAL_ADD4/ADD6): the run's PEtab problem fitted in sbmlsim (phoskintime.networkmodel.fit_sbmlsim).
-    from phoskintime.networkmodel import fit_sbmlsim as _fs
-    from phoskintime.networkmodel.run_settings import load_run_settings as _lrs
+    # The fit (PHASE_FINAL_ADD4/ADD6): the run's PEtab problem fitted in sbmlsim (phoskintime.networkmodel.fit.fit_sbmlsim).
+    from phoskintime.networkmodel.fit import fit_sbmlsim as _fs
+    from phoskintime.networkmodel.run.run_settings import load_run_settings as _lrs
 
     if str(getattr(args, "fit_engine", "sbmlsim")) == "pypesto":
-        from phoskintime.networkmodel import fit_pypesto as _fs
+        from phoskintime.networkmodel.fit import fit_pypesto as _fs
     _why = _fs.unsupported(problem_def, _lrs(args.output_dir))
     if _why:
         raise SystemExit("This run cannot be fitted: " + "; ".join(_why) + " has no form in the run's PEtab problem.")
@@ -1217,8 +1217,8 @@ def main():
                 profile_indices = [int(x) for x in args.profile_indices.split(",") if x.strip()]
 
             # PHASE_FINAL_ADD4: the profiles in sbmlsim (adaptive walk, PhosKinTime's reference, threshold and
-            # refinement rules; phoskintime.networkmodel.profiles_sbmlsim); sbmlsim's walk chooses its own steps.
-            from phoskintime.networkmodel.profiles_sbmlsim import run_profiles as _run_profiles_sbmlsim
+            # refinement rules; phoskintime.networkmodel.uncertainty.profiles_sbmlsim); sbmlsim's walk chooses its own steps.
+            from phoskintime.networkmodel.uncertainty.profiles_sbmlsim import run_profiles as _run_profiles_sbmlsim
 
             with _activity("profiles", f"profile likelihood, {len(profile_indices)} parameters",
                            total=len(profile_indices), workers=int(args.cores)):
@@ -1242,7 +1242,7 @@ def main():
     laplace_ok = False
     if args.posterior_method in ("laplace", "mcmc"):  # the Laplace posterior in sbmlsim (gate checked at start)
         try:
-            from phoskintime.networkmodel.posterior_sbmlsim import run_posterior as _laplace
+            from phoskintime.networkmodel.uncertainty.posterior_sbmlsim import run_posterior as _laplace
 
             _draws = int(args.posterior.get("laplace_draws", 1000))
             logger.info("[Posterior] Laplace approximation in sbmlsim (%d draws).", _draws)
@@ -1256,12 +1256,12 @@ def main():
                         posterior_result["summary"]["identifiability"].value_counts().to_dict())
         except Exception:
             logger.exception("[Posterior] Laplace posterior failed.")
-    if args.posterior_method == "mcmc":  # zeus from the Laplace posterior (phoskintime.networkmodel.posterior_zeus), in-process
+    if args.posterior_method == "mcmc":  # zeus from the Laplace posterior (phoskintime.networkmodel.uncertainty.posterior_zeus), in-process
         if not laplace_ok:
             logger.error("[Posterior] MCMC skipped: it starts from the Laplace posterior, which failed.")
         else:
             try:
-                from phoskintime.networkmodel.posterior_zeus import run_mcmc
+                from phoskintime.networkmodel.uncertainty.posterior_zeus import run_mcmc
 
                 mcmc = run_mcmc(args.output_dir, dict(args.mcmc), log=logger)
                 _update_metadata(args.output_dir, {"posterior_mcmc": mcmc})
@@ -1272,7 +1272,7 @@ def main():
     X = res.X
     F = res.F
     write_scalar_result_tables(args.output_dir, mode, F.reshape(-1),
-                               objective_backend="sbmlsim least_squares (phoskintime.networkmodel.fit_sbmlsim)")
+                               objective_backend="sbmlsim least_squares (phoskintime.networkmodel.fit.fit_sbmlsim)")
     logger.info("[Output] Saved the scalar objective table.")
 
     # 11) Fréchet distances of the kept fit (fit_sbmlsim keeps the start with the lowest PhosKinTime objective; there
@@ -1342,7 +1342,7 @@ def main():
     # 1. Export Dynamic Kinase Activities (Mechanism check)
     export_kinase_activities(sys, idx, args.output_dir)
     logger.info("[Output] Saved dynamic kinase activities.")
-    from phoskintime.networkmodel.export import export_dense_diagnostics
+    from phoskintime.networkmodel.run.export import export_dense_diagnostics
     export_dense_diagnostics(sys, idx, args.output_dir)
 
     # 3. Residuals (Check for systematic bias in best solution)
@@ -1592,7 +1592,7 @@ def main():
         logger.warning("[Output] --export-fluxes has no effect without --export-time-resolved.")
     if getattr(args, "export_time_resolved", False):
         # TIME_RESOLVED_EXPORT: the same code path as the standalone entry point (rebuild from this run's files).
-        from phoskintime.networkmodel.time_resolved import export_time_resolved
+        from phoskintime.networkmodel.sim.time_resolved import export_time_resolved
 
         _tr = export_time_resolved(args.output_dir, export_fluxes=bool(getattr(args, "export_fluxes", False)))
         logger.info(f"[Output] Saved time-resolved export: {_tr}")

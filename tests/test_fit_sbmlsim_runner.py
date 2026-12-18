@@ -1,4 +1,4 @@
-"""The runner's main fit in sbmlsim (fit_engine "sbmlsim", phoskintime.networkmodel.fit_sbmlsim; owner decision PHASE_FINAL_ADD4).
+"""The runner's main fit in sbmlsim (fit_engine "sbmlsim", phoskintime.networkmodel.fit.fit_sbmlsim; owner decision PHASE_FINAL_ADD4).
 
 On the synthetic network (tests/synthetic_network):
 
@@ -88,13 +88,13 @@ def test_the_runner_fits_a_data_drive_run_with_sbmlsim(tmp_path):
 
 
 def test_the_runner_profiles_with_sbmlsim(tmp_path):
-    """profile_likelihood with fit_engine "sbmlsim" (phoskintime.networkmodel.profiles_sbmlsim): the profile files the
+    """profile_likelihood with fit_engine "sbmlsim" (phoskintime.networkmodel.uncertainty.profiles_sbmlsim): the profile files the
     identifiability report and the bundle read; the threshold rule of the run (linear_fc_mse: chi2(1, .95) f_ref /
     n_eff); every point's objective is PhosKinTime's data term at the point's parameters; each profiled parameter
     gets a label; sbmlsim's own result is kept."""
     from scipy.stats import chi2
 
-    from phoskintime.networkmodel.problem import load_problem
+    from phoskintime.networkmodel.fit.problem import load_problem
 
     out, _conf, rc = run_networkmodel(tmp_path, cores=4, profile=True,
                                       settings={"n_starts": 3, "profile_indices": '"0,1,5"'}, flags=["--seed", "3"])
@@ -171,7 +171,7 @@ def test_log_model_fit_profiles_and_laplace_posterior_in_sbmlsim(tmp_path):
     assert sorted(samples["chain"].unique()) == [0] and len(samples) == 100  # laplace_draws independent draws
     # the median of the Laplace log-normal is the MAP (the kept repeat)
     theta_hat = np.load(out / "model_spec" / "theta_hat.npy")
-    from phoskintime.networkmodel import parameterisation as P
+    from phoskintime.networkmodel.model import parameterisation as P
 
     P.set_mode_from_run(out)
     phys = dict(zip(names, np.asarray(P.to_physical_np(theta_hat), float)))
@@ -236,7 +236,7 @@ def test_the_fit_levers_come_from_the_run_options():
     reached and is recorded as not converged, so it costs the coverage of one start instead of hours of the fit.
     A 64-start fit of a 206-gene model took 45 h with no limit.
     """
-    from phoskintime.networkmodel.fit_sbmlsim import fit_settings, lsq_options, run_options
+    from phoskintime.networkmodel.fit.fit_sbmlsim import fit_settings, lsq_options, run_options
 
     plain = run_options({})
     assert plain["algorithm"].name == "LEAST_SQUARE"

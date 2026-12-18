@@ -181,7 +181,7 @@ rearranges what exists. Every species in a rate must be listed in the reaction, 
 reaction with `modifiers = "site_kinases"`. A mistake is refused with a message that names the reaction:
 
 ```text
-phoskintime.networkmodel.mechanism.MechanismError: my-project/bad.toml: [[reactions]] #6 (dephosphorylation): unknown symbol(s) ['Km'] in rate; allowed ['A', 'B', 'C', 'D', 'Dp', 'E', 'P', 'R', 'S', 'X', 'gene', 'prev', 'site', 'synth']
+phoskintime.networkmodel.model.mechanism.MechanismError: my-project/bad.toml: [[reactions]] #6 (dephosphorylation): unknown symbol(s) ['Km'] in rate; allowed ['A', 'B', 'C', 'D', 'Dp', 'E', 'P', 'R', 'S', 'X', 'gene', 'prev', 'site', 'synth']
 ```
 
 Full reference: [Mechanism files](../Documentation/mechanisms.md). Tutorial:

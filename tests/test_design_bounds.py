@@ -65,7 +65,7 @@ def test_design_values_for_the_configured_grids():
 
 
 def test_default_grids_come_from_config():
-    import phoskintime.networkmodel.config as nmc
+    import phoskintime.networkmodel.run.config as nmc
     import phoskintime.networkmodel.utils as u
 
     b = u.calculate_bio_bounds(*_inputs())

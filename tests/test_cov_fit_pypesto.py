@@ -1,4 +1,4 @@
-"""phoskintime.networkmodel.fit_pypesto without AMICI (the dev environment has neither AMICI nor pyPESTO): its availability and
+"""phoskintime.networkmodel.fit.fit_pypesto without AMICI (the dev environment has neither AMICI nor pyPESTO): its availability and
 refusals, the starts, the solver settings it applies, and its bookkeeping of repeats (records, resume, scoring with
 PhosKinTime's objective), with pyPESTO replaced by a stand-in that "optimises" nothing. What AMICI and fides compute
 is not tested here (tests/test_fit_pypesto.py runs in the amici environment)."""
@@ -14,7 +14,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from phoskintime.networkmodel import api, fit_pypesto
+from phoskintime.networkmodel.run import api
+from phoskintime.networkmodel.fit import fit_pypesto
 from tests.cov_fit_helpers import isolated_runtime
 
 

@@ -1,4 +1,4 @@
-"""The second fit engine, fit_engine = "pypesto" (phoskintime.networkmodel.fit_pypesto; owner decision AMICI_PYPESTO_WIRING).
+"""The second fit engine, fit_engine = "pypesto" (phoskintime.networkmodel.fit.fit_pypesto; owner decision AMICI_PYPESTO_WIRING).
 
 Without AMICI (the default environment): the engine reports what is missing and how to run it. In the amici
 environment, on the synthetic network (PHOSKINTIME_E2E=1, runs the runner):
@@ -18,7 +18,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from phoskintime.networkmodel import fit_pypesto
+from phoskintime.networkmodel.fit import fit_pypesto
 
 
 def test_without_amici_the_engine_names_what_is_missing(monkeypatch):

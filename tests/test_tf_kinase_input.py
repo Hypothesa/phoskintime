@@ -6,7 +6,7 @@ import pytest
 
 import phoskintime.networkmodel.exchange.sbml as ex
 from phoskintime.networkmodel.exchange import sbml_model as sm
-from phoskintime.networkmodel.options import BY_KEY
+from phoskintime.networkmodel.run.options import BY_KEY
 from tests.test_export_petab import Sys
 
 

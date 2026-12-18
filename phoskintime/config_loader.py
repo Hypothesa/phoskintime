@@ -3,7 +3,7 @@ clone, ``config.toml`` in a project folder of your own).
 
 ``load`` returns one table (with its ``modes`` overrides merged) plus the ``[paths]`` table and the project root;
 ``phoskintime.config.constants`` uses it. ``load_config_toml`` parses and validates the `[networkmodel]` table into a
-``PhosKinConfig``; ``phoskintime.networkmodel.config`` uses it.
+``PhosKinConfig``; ``phoskintime.networkmodel.run.config`` uses it.
 """
 from __future__ import annotations
 
@@ -219,7 +219,7 @@ class PhosKinConfig:
         regularization_rna (float): Key ``lambda_rna`` (or ``regularization.rna``).
         regularization_phospho (float): Key ``lambda_phospho`` (or ``regularization.phospho``).
         results_dir (str | Path): Key ``output_dir`` (or ``output_directory``).
-        options (dict): Registered run options (``phoskintime.networkmodel.options.parse_config``); ``tf_orphan_policy``,
+        options (dict): Registered run options (``phoskintime.networkmodel.run.options.parse_config``); ``tf_orphan_policy``,
             ``tf_data_drive_measurement``, ``data_drive_fallback``, ``weight_smoothing_kin`` and
             ``weight_smoothing_tf`` are copies of its entries.
         enable_hyperedge_preprocessing (bool): The ``hyperedge_*`` fields come from
@@ -265,7 +265,7 @@ class PhosKinConfig:
     profile_likelihood: bool = False
     profile_indices: str = ""
     # [networkmodel.posterior], [networkmodel.posterior.mcmc], [analysis.ensemble], [analysis.cbc_dec_26]
-    # (phoskintime.networkmodel.sections; validated, defaults filled in)
+    # (phoskintime.networkmodel.run.sections; validated, defaults filled in)
     sections: dict = field(default_factory=dict)
 
     # Data scaling & weighting
@@ -281,8 +281,8 @@ class PhosKinConfig:
     data_drive_fallback: str = "state"  # DECISIONS_S6 3b: TFs without the chosen data: "state" | "drop"
     weight_smoothing_kin: float = 0.0  # N32: λ of the kinase-site weights
     weight_smoothing_tf: float = 0.0  # N32: λ of the TF-target weights
-    # Registered run options (phoskintime.networkmodel.options.OPTIONS), validated; the five fields above are copies kept for
-    # phoskintime.networkmodel.config constants.
+    # Registered run options (phoskintime.networkmodel.run.options.OPTIONS), validated; the five fields above are copies kept for
+    # phoskintime.networkmodel.run.config constants.
     options: dict = field(default_factory=dict)
 
     # Sensitivity analysis
@@ -380,13 +380,13 @@ _NETWORKMODEL_TOP_LEVEL_KEYS = frozenset({
     "sensitivity_metric", "sensitivity_perturbation", "sensitivity_trajectories",
     "lambda_prior", "lambda_protein", "lambda_rna", "lambda_phospho", "prior_file", "parameterisation",
     "initial_condition_policy", "steady_state_tol",
-}) | frozenset(__import__("phoskintime.networkmodel.options", fromlist=["OPTIONS"]).BY_KEY)
+}) | frozenset(__import__("phoskintime.networkmodel.run.options", fromlist=["OPTIONS"]).BY_KEY)
 
 
 # [networkmodel] keys removed in v0.7.0: a config that still sets one is refused with the reason (owner decisions
 # PHASE_FINAL_ADD5/ADD6 D: the JAX backend and its options went; 2026-12-02: observable scaling T1.3 dropped).
-_JAX_FIT = "the fit runs in sbmlsim (least squares on the run's PEtab problem; phoskintime.networkmodel.fit_sbmlsim)"
-_NUTS = "the posterior is sbmlsim's Laplace approximation (phoskintime.networkmodel.posterior_sbmlsim)"
+_JAX_FIT = "the fit runs in sbmlsim (least squares on the run's PEtab problem; phoskintime.networkmodel.fit.fit_sbmlsim)"
+_NUTS = "the posterior is sbmlsim's Laplace approximation (phoskintime.networkmodel.uncertainty.posterior_sbmlsim)"
 RETIRED_KEYS = {
     "optimizer": _JAX_FIT,
     **{f"lbfgsb_{k}": _JAX_FIT for k in ("maxiter", "maxfun", "ftol", "pgtol", "maxcor", "maxls")},
@@ -407,8 +407,8 @@ RETIRED_KEYS = {
     "bayes_tau_scale": _NUTS + "; hierarchical pooling has no Laplace form (PHASE_FINAL_ADD7 item 7)",
     "bayes_target_accept": _NUTS + " (no sampler)",
     "bayes_max_tree_depth": _NUTS + " (no sampler)",
-    "profile_method": "profiles are sbmlsim's profile likelihood (phoskintime.networkmodel.profiles_sbmlsim)",
-    "profile_stop_after": "profiles are sbmlsim's profile likelihood (phoskintime.networkmodel.profiles_sbmlsim)",
+    "profile_method": "profiles are sbmlsim's profile likelihood (phoskintime.networkmodel.uncertainty.profiles_sbmlsim)",
+    "profile_stop_after": "profiles are sbmlsim's profile likelihood (phoskintime.networkmodel.uncertainty.profiles_sbmlsim)",
     "profile_grid_size": "profiles are sbmlsim's profile likelihood, which chooses its own steps",
     "observable_scaling": "observable scaling (T1.3) was dropped (owner decision 2026-12-02); the observable is the "
                           "fold change",
@@ -545,7 +545,7 @@ def load_config_toml(path: str | Path) -> PhosKinConfig:
     n_starts = int(cfg.get("n_starts", 5))
     profile_likelihood = bool(cfg.get("profile_likelihood", False))
     profile_indices = str(cfg.get("profile_indices", ""))
-    from phoskintime.networkmodel.sections import SectionError, from_toml
+    from phoskintime.networkmodel.run.sections import SectionError, from_toml
 
     try:
         sections = from_toml(full_cfg)
@@ -598,7 +598,7 @@ def load_config_toml(path: str | Path) -> PhosKinConfig:
     # "model_defaults": the fixed default state (mRNA and the unmodified protein 1.0, every other state 0.01) instead
     # of the data; formerly use_initial_condition_from_data = false
     use_initial_condition_from_data = initial_condition_policy != "model_defaults"
-    from phoskintime.networkmodel.options import OptionError, check_combinations, parse_config
+    from phoskintime.networkmodel.run.options import OptionError, check_combinations, parse_config
 
     try:
         options = parse_config(cfg)

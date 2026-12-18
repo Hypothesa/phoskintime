@@ -7,7 +7,7 @@ import pytest
 
 @pytest.fixture(autouse=True)
 def _reset():
-    import phoskintime.networkmodel.parameterisation as P
+    import phoskintime.networkmodel.model.parameterisation as P
 
     yield P
     P.set_mode("softplus")

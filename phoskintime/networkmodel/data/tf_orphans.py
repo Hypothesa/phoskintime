@@ -249,7 +249,7 @@ def smooth_rows(weights, rows, lam: float, *, zero_rows: str, what: str, log=Non
 
 def _tf_weights_and_scale(df_tf_model, tf_beta_map):
     """Return (edge weights, the factor f with weight = α·f) of the TF edges (BuildMatrix.tf_edge_weights)."""
-    from phoskintime.networkmodel.BuildMatrix import tf_edge_weights
+    from phoskintime.networkmodel.model.build_matrix import tf_edge_weights
 
     beta = np.array([float((tf_beta_map or {}).get(t, 1.0)) for t in df_tf_model["tf"]])
     factor = df_tf_model["sign"].to_numpy(float) * np.abs(beta) if "sign" in df_tf_model.columns else beta
@@ -352,7 +352,7 @@ def prepare_regulators(df_kin, df_tf, df_prot, df_pho, df_rna, *, kin_beta_map=N
     Returns:
         tuple: (pd.DataFrame, pd.DataFrame | None, Index, dict).
     """
-    from phoskintime.networkmodel.network import Index
+    from phoskintime.networkmodel.model.network import Index
 
     log = log or logger
     if df_tf is None or df_tf.empty:

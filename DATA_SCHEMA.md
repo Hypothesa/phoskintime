@@ -12,7 +12,7 @@ for value (`tests/fixtures/dataset_golden`, `tests/test_multicondition.py`), and
 
 Code: `phoskintime/networkmodel/dataset.py` (`DatasetSpec`, `Dataset`, `load_dataset`, `RULES`, `dataset_manifest`),
 with one reader per file in `phoskintime/networkmodel/io.py` and the KinOpt/TFOpt file contract in
-`phoskintime/common/external_results.py`. `phoskintime.networkmodel.io.load_data(args)` is a thin wrapper over
+`phoskintime/common/external_results.py`. `phoskintime.networkmodel.data.io.load_data(args)` is a thin wrapper over
 `load_dataset` and returns the same seven tables it always has.
 
 ## 1. The input files
@@ -67,7 +67,7 @@ condition**, `default`, no column is added, and nothing changes.
   (`phoskintime.networkmodel.sim.experiments.Perturbation`: `inhibit`, `knockout`, `knockdown`, `remove_edge`,
   `set`, `pulse`), written compactly (`inhibit:MAPK1@0.5`, `knockdown:ABL2@0.7`, `pulse:EGFR@30`,
   `MAPK1->EGFR_T_693`, `tf:MYC->ABL2`) or as JSON; several per cell, separated by `;` or `,`. The structural forms
-  are read by the parser the Explorer's panels use. `phoskintime.networkmodel.conditions.parse_perturbations` is the
+  are read by the parser the Explorer's panels use. `phoskintime.networkmodel.data.conditions.parse_perturbations` is the
   one reader.
 - Every further column is kept unchanged (extensible columns).
 - The scaling is per row, so with `fc_start` **each condition's series is divided by its own first sample**.
@@ -78,7 +78,7 @@ condition**, `default`, no column is added, and nothing changes.
 
 ## 3. The rules
 
-`phoskintime.networkmodel.dataset.RULES`; every rule has a fixture in `tests/test_networkmodel_dataset.py`
+`phoskintime.networkmodel.data.dataset.RULES`; every rule has a fixture in `tests/test_networkmodel_dataset.py`
 (`FIXTURES`, one clean input set with one thing changed) and a test that it fires.
 
 | Rule | Level | What it checks |

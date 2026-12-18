@@ -5,8 +5,8 @@
 Main entry points: `export_results` (model_trajectories.csv and the model_parameters_*.csv tables),
 `annotate_parameter_tables`, `export_S_rates` / `plot_s_rates_report`, `export_kinase_activities`,
 `export_dense_diagnostics`, `export_residuals` and `plot_goodness_of_fit`. Depends on
-`phoskintime.networkmodel.config`,
-`phoskintime.networkmodel.params`, `phoskintime.networkmodel.simulate` and `phoskintime.networkmodel.TimeBucket`.
+`phoskintime.networkmodel.run.config`,
+`phoskintime.networkmodel.model.params`, `phoskintime.networkmodel.sim.simulate` and `phoskintime.networkmodel.model.time_bucket`.
 
 See Also:
     - [SciPy](https://github.com/scipy/scipy) ([Virtanen et al. 2020](https://doi.org/10.1038/s41592-019-0686-2)):
@@ -27,9 +27,9 @@ from matplotlib.backends.backend_pdf import PdfPages
 
 from scipy.stats import linregress
 
-from phoskintime.networkmodel.config import MODEL, RESULTS_DIR
-from phoskintime.networkmodel.simulate import simulate_and_measure
-from phoskintime.networkmodel.TimeBucket import build_S_cache_into
+from phoskintime.networkmodel.run.config import MODEL, RESULTS_DIR
+from phoskintime.networkmodel.sim.simulate import simulate_and_measure
+from phoskintime.networkmodel.model.time_bucket import build_S_cache_into
 from phoskintime.config.logconf import setup_logger
 
 logger = setup_logger(log_dir=RESULTS_DIR)
@@ -525,7 +525,7 @@ def export_results(
 def export_S_rates(sys, idx, output_dir, filename="S_rates_picked.csv", long=True):
     """Export the phosphorylation rates S per site at the kinase knot times.
 
-    S = W · (K · c_k) at every knot (for MODEL 2 built with `phoskintime.networkmodel.TimeBucket.build_S_cache_into`), rows in
+    S = W · (K · c_k) at every knot (for MODEL 2 built with `phoskintime.networkmodel.model.time_bucket.build_S_cache_into`), rows in
     the site order of W.
 
     Args:
@@ -885,7 +885,7 @@ def export_dense_diagnostics(sys, idx, output_dir, n_points=1001):
         output_dir (str): Run output folder.
         n_points (int): Number of evenly spaced points.
     """
-    from phoskintime.networkmodel.simulate import simulate_trajectory
+    from phoskintime.networkmodel.sim.simulate import simulate_trajectory
 
     grid = np.asarray(sys.kin.grid, dtype=float)
     t = np.unique(np.concatenate([np.linspace(grid[0], grid[-1], int(n_points)), grid]))
@@ -908,7 +908,7 @@ def export_dense_diagnostics(sys, idx, output_dir, n_points=1001):
 def export_kinase_activities(sys, idx, output_dir, t_max=None, n_points=1001):
     """Export kinase activity trajectories (drive × fitted c_k) and plot the ten with the largest sum.
 
-    The drive is the fit's PCHIP drive (`phoskintime.networkmodel.kinase_drive.KinaseDrive`, configured extrapolation) on
+    The drive is the fit's PCHIP drive (`phoskintime.networkmodel.model.kinase_drive.KinaseDrive`, configured extrapolation) on
     ``n_points`` evenly spaced times from the first knot to ``t_max`` (default the last knot). Writes
     kinase_activities_dynamic.csv and kinase_activities_plot.png.
 
@@ -921,7 +921,7 @@ def export_kinase_activities(sys, idx, output_dir, t_max=None, n_points=1001):
     """
     # The SAME drive as the fit (PCHIP through the knots, held after the last knot; N17), times the fitted c_k,
     # over the whole knot range by default (was: a separate linear interpolation up to 120 min).
-    from phoskintime.networkmodel.kinase_drive import KinaseDrive
+    from phoskintime.networkmodel.model.kinase_drive import KinaseDrive
 
     orig_t = np.asarray(sys.kin.grid, dtype=float)
     t_grid = np.linspace(orig_t[0], orig_t[-1] if t_max is None else float(t_max), int(n_points))

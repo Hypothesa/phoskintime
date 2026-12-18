@@ -1,7 +1,7 @@
 """Experiment design analysis (T1.6, report only): which additional data would constrain the flat directions (N27)?
 
 Candidate designs add rows (or a second condition) to the current design and are scored with the Fisher information of
-the standardised observables (phoskintime.networkmodel.sensitivity_matrix), all computed on the run's SBML model (its drive,
+the standardised observables (phoskintime.networkmodel.uncertainty.sensitivity_matrix), all computed on the run's SBML model (its drive,
 observables and initial state) with central-difference Jacobians:
 
 - D1 denser early sampling: protein and phospho at 1.5, 3, 6, 12, 20, 45 min (the measured series);
@@ -46,7 +46,7 @@ def design_rows_function(problem, rows, grid, *, absolute=False):
     absolute levels (``absolute``). Logs are taken of values floored at ``FC_FLOOR``.
 
     Args:
-        problem (phoskintime.networkmodel.problem.Problem): The run's problem.
+        problem (phoskintime.networkmodel.fit.problem.Problem): The run's problem.
         rows (list): ``[(modality, protein, site, time)]``, modality "protein", "mrna" or "phospho", site -1 for none;
             every time must be on ``grid``.
         grid (array-like): Solver time grid.
@@ -55,9 +55,9 @@ def design_rows_function(problem, rows, grid, *, absolute=False):
     Returns:
         Callable: ``f(raw) -> np.ndarray`` with one value per row.
     """
-    from phoskintime.networkmodel.baselines import FC_FLOOR
-    from phoskintime.networkmodel.objective_np import _observable
-    from phoskintime.networkmodel.sensitivity_matrix import solve
+    from phoskintime.networkmodel.data.baselines import FC_FLOOR
+    from phoskintime.networkmodel.fit.objective_np import _observable
+    from phoskintime.networkmodel.uncertainty.sensitivity_matrix import solve
 
     ld = problem.loss_data
     pm = np.asarray(ld["prot_map"], dtype=np.int64).reshape(-1, 2)
@@ -87,7 +87,7 @@ def extra_rows(problem, design: str) -> tuple[list, np.ndarray, bool]:
     """Return the extra rows of design D1, D2, D3 or D4, with the grid to solve on.
 
     Args:
-        problem (phoskintime.networkmodel.problem.Problem): The run's problem.
+        problem (phoskintime.networkmodel.fit.problem.Problem): The run's problem.
         design (str): "D1", "D2", "D3" or "D4".
 
     Returns:
@@ -125,7 +125,7 @@ def score_designs(problem, theta_raw, sigma: dict, *, names=None, prior_precisio
     reported as ``{"design", "failed"}``; one without rows as ``{"design", "skipped"}``.
 
     Args:
-        problem (phoskintime.networkmodel.problem.Problem): The run's problem.
+        problem (phoskintime.networkmodel.fit.problem.Problem): The run's problem.
         theta_raw (array-like): Raw parameter vector.
         sigma (dict): Per-modality noise of the standardised rows (their mean is used for modalities not listed).
         names (list[str] | None): Names of all parameters (restricted to the free ones).
@@ -136,8 +136,8 @@ def score_designs(problem, theta_raw, sigma: dict, *, names=None, prior_precisio
     Returns:
         dict: ``current`` (with ``two_sided`` and ``flat_dimension``) and one entry per design.
     """
-    from phoskintime.networkmodel import parameterisation as P
-    from phoskintime.networkmodel.sensitivity_matrix import central_jacobian, fisher_summary, sensitivity_matrix
+    from phoskintime.networkmodel.model import parameterisation as P
+    from phoskintime.networkmodel.uncertainty.sensitivity_matrix import central_jacobian, fisher_summary, sensitivity_matrix
 
     theta_raw = np.asarray(theta_raw, dtype=float)
     base = sensitivity_matrix(problem, theta_raw, sigma)

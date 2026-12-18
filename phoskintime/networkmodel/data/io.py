@@ -18,7 +18,7 @@ conditions      condition, stimulus, perturbation, dose, description (optional; 
                 the observations form one implicit condition and every table is exactly as before.
 ==============  ==========================================================================================  =====================
 
-One loader runs them: ``phoskintime.networkmodel.dataset.load_dataset(spec)`` (S7, GitHub issue #79), which also
+One loader runs them: ``phoskintime.networkmodel.data.dataset.load_dataset(spec)`` (S7, GitHub issue #79), which also
 builds the dataset manifest and the validation report. ``load_data(args)`` is a thin wrapper over it and returns, as
 before, the seven tables the runner and the rebuild use:
 (kinase edges ``[protein, psite, kinase, alpha]``, TF edges ``[tf, target, alpha (, sign)]``, protein observations
@@ -26,7 +26,7 @@ before, the seven tables the runner and the rebuild use:
 ``[protein, time, fc]``, kinase-level β {kinase: β}, TF-level β {tf: β}). Identifiers: genes, kinases and TFs
 upper-cased and stripped; sites stripped.
 
-Options (phoskintime.networkmodel.options; defaults = the behaviour before v0.7.0):
+Options (phoskintime.networkmodel.run.options; defaults = the behaviour before v0.7.0):
 - missing_alpha_policy: an edge absent from the KinOpt/TFOpt "Alpha Values" sheet gets α = 1.0 ("one"), the mean α of
   its row's covered edges ("row_mean"; a site's kinase edges, a target's TF edges; a row with no covered edge keeps
   1.0, counted), or is removed ("drop").
@@ -72,7 +72,7 @@ from phoskintime.common.external_results import (
 )
 from phoskintime.common.results import file_sha256
 from phoskintime.config.logconf import setup_logger
-from phoskintime.networkmodel.config import RESULTS_DIR
+from phoskintime.networkmodel.run.config import RESULTS_DIR
 from phoskintime.networkmodel.utils import _find_col, _normcols, process_and_scale_raw_data
 
 logger = setup_logger(log_dir=RESULTS_DIR)
@@ -84,7 +84,7 @@ SCALING_REPORT: dict[str, dict] = {}
 # Counts of the last load (metadata "inputs_report"; N37).
 INPUT_REPORT: dict[str, dict] = {}
 # The Dataset of the last load_data() call (S7; its manifest and validation report are written per run,
-# phoskintime.networkmodel.dataset.write_input_records). The three reports above are kept as they were: they are
+# phoskintime.networkmodel.data.dataset.write_input_records). The three reports above are kept as they were: they are
 # read by the runner, the library (api.validate_inputs) and the notebooks, and the Dataset carries copies of them.
 LAST_DATASET = None
 
@@ -651,13 +651,13 @@ def condition_column(df) -> str | None:
 
 def read_conditions(path, report: dict | None = None) -> pd.DataFrame | None:
     """The conditions table ``[condition, stimulus, perturbation, dose, description, ...]``; an absent path ("",
-    None, "NA", "-") gives None (one implicit condition, ``phoskintime.networkmodel.conditions.DEFAULT_CONDITION``).
+    None, "NA", "-") gives None (one implicit condition, ``phoskintime.networkmodel.data.conditions.DEFAULT_CONDITION``).
 
     One row per condition of the experiment (issue #82). ``condition`` is the identifier the observation files refer
     to in their own ``Condition`` column; ``stimulus`` and ``description`` are free text; ``perturbation`` is the
     declared intervention in the vocabulary of ``phoskintime.networkmodel.sim.experiments`` (``inhibit``,
     ``knockout``, ``knockdown``, ``remove_edge``, ``set``, ``pulse``) -- see
-    ``phoskintime.networkmodel.conditions.parse_perturbations`` for its two written forms -- and ``dose`` is the
+    ``phoskintime.networkmodel.data.conditions.parse_perturbations`` for its two written forms -- and ``dose`` is the
     number it takes when the entry does not carry one. Any further column is kept unchanged (extensible columns).
 
     Identifiers are stripped and keep their case (as sites do); a row with an empty identifier is dropped and
@@ -857,7 +857,7 @@ def read_rna(path, *, time_points, scaling_method, report: dict | None = None) -
 def load_data(args):
     """Load every networkmodel input (see the module docstring) and return the seven tables.
 
-    A thin wrapper over ``phoskintime.networkmodel.dataset.load_dataset`` (S7, GitHub issue #79): it builds a
+    A thin wrapper over ``phoskintime.networkmodel.data.dataset.load_dataset`` (S7, GitHub issue #79): it builds a
     ``DatasetSpec`` from ``args`` and returns the ``Dataset``'s seven tables. The readers, their order and the
     tables are unchanged (tests/test_networkmodel_io.py compares them with the golden snapshot in
     tests/fixtures/dataset_golden).
@@ -877,7 +877,7 @@ def load_data(args):
         phospho and RNA observations (DataFrames), kinase-level β and TF-level β (dicts).
     """
     global LAST_DATASET
-    from phoskintime.networkmodel.dataset import DatasetSpec, load_dataset, spec_from_manifest
+    from phoskintime.networkmodel.data.dataset import DatasetSpec, load_dataset, spec_from_manifest
 
     manifest = _opt(args, "dataset_manifest", "") or ""
     if manifest:  # the input set comes from a manifest; the run records its hash (metadata.json "dataset")

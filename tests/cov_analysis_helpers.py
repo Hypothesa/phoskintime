@@ -1,8 +1,8 @@
 """Shared synthetic fit for the tests/test_cov_analysis_* files: one networkmodel run on the example inputs
-(phoskintime.networkmodel.example, via tests.synthetic_network), made once per test process in a temporary folder.
+(phoskintime.networkmodel.run.example, via tests.synthetic_network), made once per test process in a temporary folder.
 
 The run is done in a subprocess (the runner); the rebuild and the post-run analyses are called in-process. Before the
-rebuild, phoskintime.networkmodel.config is imported with the process's own (repository) configuration, whose model family is the
+rebuild, phoskintime.networkmodel.run.config is imported with the process's own (repository) configuration, whose model family is the
 run's (distributive); only run settings (number of starts, prior file) differ, and those are read from the run's own
 model_spec/.
 """
@@ -34,8 +34,8 @@ def synthetic_run() -> tuple[Path, Path]:
 @contextmanager
 def run_mode(run: Path):
     """Set the run's parameterisation mode and restore the process's previous mode afterwards."""
-    import phoskintime.networkmodel.config  # noqa: F401  (loaded with the process's configuration before any analysis)
-    from phoskintime.networkmodel import parameterisation as P
+    import phoskintime.networkmodel.run.config  # noqa: F401  (loaded with the process's configuration before any analysis)
+    from phoskintime.networkmodel.model import parameterisation as P
 
     previous = P._MODE
     P.set_mode_from_run(run)
@@ -48,7 +48,7 @@ def run_mode(run: Path):
 @functools.lru_cache(maxsize=1)
 def synthetic_problem():
     """The rebuilt problem of the shared run (do not leave its System's parameters changed: use ``at_theta_hat``)."""
-    from phoskintime.networkmodel.problem import load_problem
+    from phoskintime.networkmodel.fit.problem import load_problem
 
     out, _ = synthetic_run()
     with run_mode(out):
@@ -57,7 +57,7 @@ def synthetic_problem():
 
 def at_theta_hat(problem) -> dict:
     """Set the problem's System to θ̂ and return the physical parameters."""
-    from phoskintime.networkmodel.params import unpack_params
+    from phoskintime.networkmodel.model.params import unpack_params
 
     params = unpack_params(problem.theta_hat[: problem.n_model], problem.slices)
     problem.sys.update(**params)

@@ -1,7 +1,7 @@
 """Observable sensitivity matrix and Fisher information of a networkmodel run (T1.6; DYNESTYX memo §d).
 
 S(φ) = ∂ỹ/∂φ, φ = ln θ of the free parameters, ỹ_r = h_r(θ)/σ_r the model observables of the loss rows (the fit's own
-observables, phoskintime.networkmodel.objective_np.predict_observables on the run's SBML model), standardised by the per-row noise
+observables, phoskintime.networkmodel.fit.objective_np.predict_observables on the run's SBML model), standardised by the per-row noise
 scale: the LK-1 σ̂_m on the ln scale (observation_model log_fc_gaussian: h = ln FC) or, under the legacy data term, σ_m
 from the PROFILE_RULE approximation σ̂² = f_ref / n_eff with the λ_m-implied modality variances (h = FC).
 
@@ -15,7 +15,7 @@ of lognormal prior rows (priors_resolved.csv). From F: singular values of S, num
 near-null directions named by their loadings, predicted sd of ln θ_j (sqrt(diag F_post⁻¹)) and a predicted label
 "two-sided" when θ̂_j·exp(±1.96 sd_j) lies inside both bounds.
 
-Designs (extra rows evaluated with the same model and observables): see phoskintime.networkmodel.experiment_design. Entry points:
+Designs (extra rows evaluated with the same model and observables): see phoskintime.networkmodel.uncertainty.experiment_design. Entry points:
 `solve`, `central_jacobian`, `sensitivity_matrix` and `fisher_summary`.
 """
 from __future__ import annotations
@@ -40,8 +40,8 @@ def solve(problem, raw, grid) -> np.ndarray:
     initial_condition_policy steady_state_all from the accepted rest point under the drive held at ``grid[0]``; all
     NaN when there is none), at ``JACOBIAN_TOLERANCES``."""
     from phoskintime.common.initial_conditions import STEADY_STATE_TOL
-    from phoskintime.networkmodel.params import unpack_params
-    from phoskintime.networkmodel.simulate_sbml import simulate, steady_state
+    from phoskintime.networkmodel.model.params import unpack_params
+    from phoskintime.networkmodel.sim.simulate_sbml import simulate, steady_state
 
     raw = np.asarray(raw, dtype=float)
     n_model = max(int(sl.stop) for sl in problem.slices.values())
@@ -73,7 +73,7 @@ def central_jacobian(fun, theta_raw, free) -> np.ndarray:
     Returns:
         np.ndarray: rows × free parameters.
     """
-    from phoskintime.networkmodel import parameterisation as P
+    from phoskintime.networkmodel.model import parameterisation as P
 
     theta_raw = np.asarray(theta_raw, dtype=float)
     idx = np.flatnonzero(free)
@@ -90,13 +90,13 @@ def central_jacobian(fun, theta_raw, free) -> np.ndarray:
 
 
 def observable_function(problem, *, modalities=None):
-    """Build f(raw θ) -> standardised observables of the loss rows for a ``phoskintime.networkmodel.problem.Problem``.
+    """Build f(raw θ) -> standardised observables of the loss rows for a ``phoskintime.networkmodel.fit.problem.Problem``.
 
     Each loss row's observable h (ln h under the log_fc_gaussian observation model, floored at ``FC_FLOOR``) is
     multiplied by the square root of the row weight and divided by the modality's σ.
 
     Args:
-        problem (phoskintime.networkmodel.problem.Problem): The run's problem.
+        problem (phoskintime.networkmodel.fit.problem.Problem): The run's problem.
         modalities (Iterable[str] | None): Keep only these modalities' rows (default: all).
 
     Returns:
@@ -105,9 +105,9 @@ def observable_function(problem, *, modalities=None):
             likelihood rows per modality; ``table`` (list of dicts) has modality, row, protein_index and time_index
             per output row; ``log_model`` (bool) is True under log_fc_gaussian.
     """
-    from phoskintime.networkmodel.backend import OBS_KEYS, likelihood_rows
-    from phoskintime.networkmodel.baselines import FC_FLOOR
-    from phoskintime.networkmodel.objective_np import predict_observables
+    from phoskintime.networkmodel.model.backend import OBS_KEYS, likelihood_rows
+    from phoskintime.networkmodel.data.baselines import FC_FLOOR
+    from phoskintime.networkmodel.fit.objective_np import predict_observables
 
     lam = {"protein": problem.lambdas.get("protein", 1.0), "rna": problem.lambdas.get("rna", 1.0),
            "phospho": problem.lambdas.get("phospho", 1.0)}
@@ -140,7 +140,7 @@ def sensitivity_matrix(problem, theta_raw, sigma: dict, *, modalities=None) -> d
     """S at raw θ (central differences on the SBML model; see the module docstring).
 
     Args:
-        problem (phoskintime.networkmodel.problem.Problem): The run's problem.
+        problem (phoskintime.networkmodel.fit.problem.Problem): The run's problem.
         theta_raw (array-like): Raw parameter vector.
         sigma (dict): Noise scale per modality.
         modalities (Iterable[str] | None): Keep only these modalities' rows.
@@ -149,7 +149,7 @@ def sensitivity_matrix(problem, theta_raw, sigma: dict, *, modalities=None) -> d
         dict: ``S`` (rows × free params), ``y`` (standardised observables), ``free`` (bool mask), ``table`` (row
             table), ``log_model`` (bool) and ``phi`` (ln θ of the free parameters).
     """
-    from phoskintime.networkmodel import parameterisation as P
+    from phoskintime.networkmodel.model import parameterisation as P
 
     f, free, rows, table, log_model = observable_function(problem, modalities=modalities)
     theta_raw = np.asarray(theta_raw, dtype=float)

@@ -48,7 +48,7 @@ def run_row(label: str, run: Path, labels_dir: Path | None) -> dict:
     Returns:
         dict: Column name to value.
     """
-    from phoskintime.networkmodel.options import OPTIONS
+    from phoskintime.networkmodel.run.options import OPTIONS
 
     meta = json.loads((run / "metadata.json").read_text(encoding="utf-8"))
     eff = meta.get("effective_settings") or {}

@@ -29,10 +29,10 @@ def model():
 def test_the_layer_imports_nothing_from_the_fitting_stack():
     code = ("import sys; from phoskintime.networkmodel import sim; m = sim.load(r'%s'); "
             "sim.simulate(m, sim.preset('knockout', m, target='MAPK1', times=(0, 10)));"
-            "bad = sorted(n for n in sys.modules if n.startswith(('phoskintime.config_loader', 'phoskintime.networkmodel.config', "
-            "'phoskintime.networkmodel.runner', 'phoskintime.networkmodel.problem', 'phoskintime.networkmodel.fit_', "
+            "bad = sorted(n for n in sys.modules if n.startswith(('phoskintime.config_loader', 'phoskintime.networkmodel.run.config', "
+            "'phoskintime.networkmodel.run.runner', 'phoskintime.networkmodel.fit.problem', 'phoskintime.networkmodel.fit_', "
             "'phoskintime.networkmodel.exchange', 'phoskintime.networkmodel.Posterior', "
-            "'phoskintime.networkmodel.priors', 'phoskintime.networkmodel.io')));"
+            "'phoskintime.networkmodel.fit.priors', 'phoskintime.networkmodel.data.io')));"
             "print(bad); sys.exit(bool(bad))") % GOLDEN
     p = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, timeout=600)
     assert p.returncode == 0, p.stdout + p.stderr[-2000:]
@@ -103,7 +103,7 @@ def test_bands_over_draws_and_the_experiment_bundle(tmp_path, model):
 
 
 def test_api_and_command_line(tmp_path):
-    from phoskintime.networkmodel import api
+    from phoskintime.networkmodel.run import api
 
     res = api.simulate(GOLDEN, preset="timecourse", times=TIMES, out=tmp_path / "api")
     assert (tmp_path / "api" / "manifest.json").is_file() and len(res.trajectories)

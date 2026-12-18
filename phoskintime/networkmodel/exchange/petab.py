@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Export a finished networkmodel run as a PEtab v1 problem (VAL / T1.5 Stage 1; no new dependency).
 
-The run is rebuilt from its own model specification (model_spec/, phoskintime.networkmodel.problem.load_problem: the fit's
+The run is rebuilt from its own model specification (model_spec/, phoskintime.networkmodel.fit.problem.load_problem: the fit's
 network, settings, priors and θ̂; the rebuilt objective at θ̂ is checked against the fit's), so the exported problem is
 the fit's objective, not a re-implementation of the config:
 
@@ -11,7 +11,7 @@ the fit's objective, not a re-implementation of the config:
 - observables: protein total / its initial value, phospho site occupancy / its initial value (sequential: states
   j..n; combinatorial: patterns with bit j), mRNA R / R4. The fold-change floor 1e-12 is not encoded (checked inactive
   at θ̂). Under observation_model "log_fc_gaussian": observableTransformation "log" with σ_m = sigma_<m> estimated
-  with the problem's prior ln σ_m ~ N(ln δ_m, sd) (parameterScaleNormal, the bounds and θ̂'s σ_m of phoskintime.networkmodel.noise),
+  with the problem's prior ln σ_m ~ N(ln δ_m, sd) (parameterScaleNormal, the bounds and θ̂'s σ_m of phoskintime.networkmodel.fit.noise),
   or the fixed σ_m = δ_m under noise_sigma "fixed";
   under "linear_fc_mse": a normal noise with σ_m = sqrt(N_m / (2 λ_m)) (N_m the rows of the modality's MSE,
   baseline rows included), so the PEtab −log likelihood is the PhosKinTime data term plus a constant;
@@ -87,7 +87,7 @@ def refused_settings(eff: dict, opts: dict, prior, *, conditions=()) -> list[str
                    "one-condition problem, so a fit through it would pool the conditions onto one trajectory. The "
                    "condition table, the per-condition drives and the measurement table's simulationConditionId are "
                    "the remaining layer of GitHub issue #82; until then fit a multi-condition input set through "
-                   "phoskintime.networkmodel.conditions.MultiConditionObjective")
+                   "phoskintime.networkmodel.data.conditions.MultiConditionObjective")
     return why
 
 
@@ -108,7 +108,7 @@ def series_formula(plan, idx, y0, modality: str, p: int, s: int) -> tuple[str, s
     mRNA: ``R_<gene> / R4_<gene>``. Protein: sum of the gene's protein states divided by its initial value. Phospho:
     sum of the states carrying site ``s`` (distributive/saturation: the site state; sequential: states ``s`` to the
     last; combinatorial: patterns with bit ``s``) divided by its initial value. Numerator and denominator are floored
-    at ``phoskintime.networkmodel.baselines.FC_FLOOR`` as PhosKinTime's fold change (``max(x, 1e-12) / max(base, 1e-12)``; owner
+    at ``phoskintime.networkmodel.data.baselines.FC_FLOOR`` as PhosKinTime's fold change (``max(x, 1e-12) / max(base, 1e-12)``; owner
     decision 2026-12-02), so the PEtab observables equal PhosKinTime's predictions also where a state reaches 0.
 
     Args:
@@ -122,7 +122,7 @@ def series_formula(plan, idx, y0, modality: str, p: int, s: int) -> tuple[str, s
     Returns:
         tuple[str, str]: Observable id and observable formula.
     """
-    from phoskintime.networkmodel.baselines import FC_FLOOR
+    from phoskintime.networkmodel.data.baselines import FC_FLOOR
 
     floor = num(FC_FLOOR)
 
@@ -153,7 +153,7 @@ def series_formula(plan, idx, y0, modality: str, p: int, s: int) -> tuple[str, s
 def export(run: Path, out: Path, *, overwrite: bool = False) -> dict:
     """Export a finished run as a PEtab v1 problem (see the module docstring for the content).
 
-    Rebuilds the run's problem from ``<run>/model_spec/`` (``phoskintime.networkmodel.problem.load_problem``), writes the PEtab
+    Rebuilds the run's problem from ``<run>/model_spec/`` (``phoskintime.networkmodel.fit.problem.load_problem``), writes the PEtab
     files and the two ``phoskintime_reference`` files to ``out``.
 
     Args:
@@ -168,9 +168,9 @@ def export(run: Path, out: Path, *, overwrite: bool = False) -> dict:
         SystemExit: If ``problem.yaml`` exists without ``overwrite``, the run uses a refused setting, the
             protein/phospho reference time is not the first time, or the observable self-check fails.
     """
-    from phoskintime.networkmodel import parameterisation as P
-    from phoskintime.networkmodel.problem import ModelSpecError, load_problem
-    from phoskintime.networkmodel.run_settings import load_run_settings
+    from phoskintime.networkmodel.model import parameterisation as P
+    from phoskintime.networkmodel.fit.problem import ModelSpecError, load_problem
+    from phoskintime.networkmodel.run.run_settings import load_run_settings
 
     run, out = Path(run), Path(out)
     if (out / "problem.yaml").exists() and not overwrite:
@@ -186,27 +186,27 @@ def export(run: Path, out: Path, *, overwrite: bool = False) -> dict:
 
 def export_problem(problem_def, theta, out: Path, *, eff: dict, label: str = "", log_parameters: bool = False,
                    noise_variance: float = 0.5) -> dict:
-    """Write the PEtab v1 problem of a ``phoskintime.networkmodel.problem.Problem`` with nominal values ``theta`` (raw).
+    """Write the PEtab v1 problem of a ``phoskintime.networkmodel.fit.problem.Problem`` with nominal values ``theta`` (raw).
 
     The same content as ``export`` (see the module docstring); the SBML model is written with sbmlutils
     (``phoskintime.networkmodel.exchange.sbml_model``, R1/R2). Used by ``export`` for a finished run (θ̂) and by the fit
-    (``phoskintime.networkmodel.fit_sbmlsim``, θ_start) before the run has a θ̂.
+    (``phoskintime.networkmodel.fit.fit_sbmlsim``, θ_start) before the run has a θ̂.
 
     Args:
         problem_def: The finalised problem.
         theta (np.ndarray): Raw parameter vector (nominal values of the parameter table, the self-check's point).
         out (Path): Output folder (created).
-        eff (dict): The run's effective settings (``phoskintime.networkmodel.run_settings``).
+        eff (dict): The run's effective settings (``phoskintime.networkmodel.run.run_settings``).
         label (str): The run, recorded in ``phoskintime_reference.json``.
         log_parameters (bool): Estimate ℓ = ln θ instead of θ for every estimated parameter on the log scale (the
             model gets ``ln_<id>`` with θ = exp(ℓ) by an assignment rule; the table has bounds, nominal values and the
             prior on ℓ: ``normal`` for ``parameterScaleNormal``, ``uniform`` over the ln bounds otherwise). PEtab v2
             and sbmlsim define every prior as a density on the parameter's own value (their ``log-normal`` includes
             the 1/θ Jacobian), so this is how the fit in sbmlsim keeps PhosKinTime's prior, the normal density on
-            ln θ (V28, owner decision), and its MAP in log coordinates (phoskintime.networkmodel.fit_sbmlsim).
+            ln θ (V28, owner decision), and its MAP in log coordinates (phoskintime.networkmodel.fit.fit_sbmlsim).
         noise_variance (float): observation_model "linear_fc_mse": the residual variance s of the noise,
             σ_m = sqrt(s N_m / λ_m), so that the PEtab −llh is data term / (2 s) + constant. The default ½ gives
-            −llh = data term + constant. The profiles (phoskintime.networkmodel.profiles_sbmlsim) set s = σ̂² = f_ref / n_eff,
+            −llh = data term + constant. The profiles (phoskintime.networkmodel.uncertainty.profiles_sbmlsim) set s = σ̂² = f_ref / n_eff,
             so that the likelihood-ratio threshold χ²(1, 0.95)/2 of sbmlsim is PhosKinTime's profile threshold
             χ²(1, 0.95) f_ref / n_eff (DECISIONS_C1 item 1) on the data term.
 
@@ -217,12 +217,12 @@ def export_problem(problem_def, theta, out: Path, *, eff: dict, label: str = "",
         - [PEtab](https://github.com/PEtab-dev/PEtab) ([Schmiester et al. 2021](https://doi.org/10.1371/journal.pcbi.1008646)):
           [docs](https://petab.readthedocs.io/en/latest/), [tutorial](https://petab.readthedocs.io/en/latest/v1/tutorial/tutorial.html)
     """
-    from phoskintime.networkmodel import parameterisation as P
+    from phoskintime.networkmodel.model import parameterisation as P
     from phoskintime.networkmodel.exchange import sbml_model as sm
-    from phoskintime.networkmodel.options import from_run
-    from phoskintime.networkmodel.params import unpack_params
+    from phoskintime.networkmodel.run.options import from_run
+    from phoskintime.networkmodel.model.params import unpack_params
 
-    from phoskintime.networkmodel.baselines import FC_FLOOR
+    from phoskintime.networkmodel.data.baselines import FC_FLOOR
 
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
@@ -246,7 +246,7 @@ def export_problem(problem_def, theta, out: Path, *, eff: dict, label: str = "",
     # and every measurement is pre-equilibrated with the drive held at t0 (preeq_flag, t_drive; see _pre_equilibration)
     steady = str(getattr(sys_obj, "ic_policy", "data")) == "steady_state_all"
     if steady:
-        from phoskintime.networkmodel.simulate_sbml import _DataStart
+        from phoskintime.networkmodel.sim.simulate_sbml import _DataStart
 
         plan_sys = _DataStart(sys_obj)
     else:
@@ -276,7 +276,7 @@ def export_problem(problem_def, theta, out: Path, *, eff: dict, label: str = "",
            "phospho": problem.lambdas.get("phospho", 1.0)}
     times = np.asarray(problem.time_grid, dtype=float)
     obs_rows, meas_rows, ref_rows, formulas = {}, [], [], {}
-    from phoskintime.networkmodel.backend import OBS_KEYS
+    from phoskintime.networkmodel.model.backend import OBS_KEYS
 
     for m, df in tab.items():
         key = OBS_KEYS[m]
@@ -354,7 +354,7 @@ def export_problem(problem_def, theta, out: Path, *, eff: dict, label: str = "",
             par[col] = par[col].astype(object)
             par.loc[fixed, col] = None
     nz = problem_def.noise
-    if nz.n:  # the estimated σ_m: the problem's bounds, θ̂'s value and its prior (phoskintime.networkmodel.noise)
+    if nz.n:  # the estimated σ_m: the problem's bounds, θ̂'s value and its prior (phoskintime.networkmodel.fit.noise)
         lo_s, hi_s = nz.bounds_physical()
         sig_hat = np.asarray(P.to_physical_np(theta[np.asarray(nz.index)]), dtype=float)
         extra = [{"parameterId": f"sigma_{m}", "parameterName": f"sigma[{m}]", "parameterScale": "log",

@@ -1,4 +1,4 @@
-"""phoskintime.networkmodel.models: the numba right-hand-side kernels against independent reference implementations.
+"""phoskintime.networkmodel.model.models: the numba right-hand-side kernels against independent reference implementations.
 
 Compiled functions are not traced by coverage, so every kernel is evaluated both compiled and as Python
 (``.py_func``); both must equal the reference written here from the docstrings.
@@ -8,7 +8,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from phoskintime.networkmodel import models as M
+from phoskintime.networkmodel.model import models as M
 
 
 def synth(A, scale, u_raw):

@@ -49,17 +49,17 @@ max_timesteps = 12345
 
 
 def test_importing_runner_does_not_import_networkmodel_config_eagerly():
-    sys.modules.pop("phoskintime.networkmodel.config", None)
+    sys.modules.pop("phoskintime.networkmodel.run.config", None)
 
-    import phoskintime.networkmodel.runner as runner
+    import phoskintime.networkmodel.run.runner as runner
 
     assert runner.parse_config_path(["--conf", "custom.toml"]) == Path("custom.toml")
-    assert "phoskintime.networkmodel.config" not in sys.modules
+    assert "phoskintime.networkmodel.run.config" not in sys.modules
 
 
 def test_custom_conf_is_used_for_networkmodel_defaults(tmp_path, monkeypatch):
     pytest.importorskip("numpy")
-    from phoskintime.networkmodel import runner
+    from phoskintime.networkmodel.run import runner
 
     conf = tmp_path / "custom_config.toml"
     outdir = tmp_path / "configured-output"
@@ -88,7 +88,7 @@ def test_custom_conf_is_used_for_networkmodel_defaults(tmp_path, monkeypatch):
 
 def test_cli_flags_override_custom_conf(tmp_path):
     pytest.importorskip("numpy")
-    from phoskintime.networkmodel import runner
+    from phoskintime.networkmodel.run import runner
 
     conf = tmp_path / "custom_config.toml"
     configured_outdir = tmp_path / "configured-output"
@@ -110,7 +110,7 @@ def test_cli_flags_override_custom_conf(tmp_path):
 
 def test_default_config_is_used_when_conf_is_omitted():
     pytest.importorskip("numpy")
-    from phoskintime.networkmodel import runner
+    from phoskintime.networkmodel.run import runner
 
     args, _ = runner.parse_runtime_args([])
 
@@ -122,7 +122,7 @@ def test_default_config_is_used_when_conf_is_omitted():
 def test_networkmodel_initialization_writes_resolved_config_and_metadata(tmp_path):
     pytest.importorskip("numpy")
     pytest.importorskip("numba")
-    from phoskintime.networkmodel import runner
+    from phoskintime.networkmodel.run import runner
 
     conf = tmp_path / "custom_config.toml"
     outdir = tmp_path / "configured-output"
@@ -156,9 +156,9 @@ def test_removed_phospho_key_warns_and_is_ignored(tmp_path):
 
 
 def test_registered_options_reach_the_runner_arguments(tmp_path):
-    """A1: every registered option (phoskintime.networkmodel.options) is a config key and a command-line flag."""
-    from phoskintime.networkmodel import runner
-    from phoskintime.networkmodel.options import OPTIONS
+    """A1: every registered option (phoskintime.networkmodel.run.options) is a config key and a command-line flag."""
+    from phoskintime.networkmodel.run import runner
+    from phoskintime.networkmodel.run.options import OPTIONS
 
     conf = tmp_path / "c.toml"
     _write_network_config(conf, tmp_path / "out")

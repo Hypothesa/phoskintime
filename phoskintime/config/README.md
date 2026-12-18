@@ -3,7 +3,7 @@
 The **config** package holds the command line, the project paths and the logging setup.
 
 - **`cli.py`**: the `phoskintime` command line (typer): `prep` (preprocessing, `phoskintime.processing.cleanup`), `networkmodel`
-  (`phoskintime.networkmodel.runner`) and `clean` (caches and build artifacts). Run it as `pixi run phoskintime <command>`.
+  (`phoskintime.networkmodel.run.runner`) and `clean` (caches and build artifacts). Run it as `pixi run phoskintime <command>`.
 - **`constants.py`**: project paths from the `[paths]` table of `config.toml`: `DATA_DIR`, `RESULTS_DIR`, `LOGS_DIR`,
   `LOG_DIR` (default folder of `setup_logger`) and `OUT_DIR` (default output of the stand-alone table tool).
 - **`logconf.py`**: logging. `setup_logger` returns a logger with a coloured console handler and a rotating file

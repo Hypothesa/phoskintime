@@ -4,7 +4,7 @@ Sections and their keys (defaults equal ``config.toml``'s; ``tests/test_sections
 ``[analysis.cbc_dec_26]`` section is not in ``config.toml`` since v0.7.0: its defaults are the tool's):
 
 - ``[networkmodel.posterior]``: ``method`` ("none" | "laplace" | "mcmc"), ``laplace_draws``;
-- ``[networkmodel.posterior.mcmc]``: the zeus sampler (``phoskintime.networkmodel.posterior_zeus``);
+- ``[networkmodel.posterior.mcmc]``: the zeus sampler (``phoskintime.networkmodel.uncertainty.posterior_zeus``);
 - ``[analysis.ensemble]``: the dense posterior ensemble (``phoskintime.networkmodel.analysis.posterior_ensemble``);
 - ``[analysis.cbc_dec_26]``: the poster figures (``tools/cbc_dec_26.py``).
 

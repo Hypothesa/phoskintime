@@ -18,7 +18,7 @@ PhosKinTime builds the problem; sbmlsim fits it:
    PEtab constant).
 
 The likelihood of the PEtab problem equals PhosKinTime's data term plus a constant (``phoskintime_reference.json``,
-``constant_offset``); the posterior adds the prior in its PEtab form (``phoskintime.networkmodel.priors.Prior.to_petab``).
+``constant_offset``); the posterior adds the prior in its PEtab form (``phoskintime.networkmodel.fit.priors.Prior.to_petab``).
 
 Entry point: ``fit``.
 
@@ -81,7 +81,7 @@ def write_problem(problem_def, theta_start, output_dir: Path, *, eff: dict) -> t
 def unsupported(problem_def, eff: dict) -> list[str]:
     """The run settings the sbmlsim fit cannot take (those the PEtab export refuses); empty if it can fit the run."""
     from phoskintime.networkmodel.exchange.petab import refused_settings
-    from phoskintime.networkmodel.options import from_run
+    from phoskintime.networkmodel.run.options import from_run
 
     return refused_settings(eff, from_run(eff), problem_def.prior,
                             conditions=getattr(problem_def, "conditions", ()))
@@ -90,7 +90,7 @@ def unsupported(problem_def, eff: dict) -> list[str]:
 def _raw_vector(problem_def, values: dict[str, float]) -> np.ndarray:
     """PhosKinTime's raw parameter vector of sbmlsim's fitted values: ``ln_<id>`` (ℓ = ln θ, the estimated
     coordinate, see ``export_problem(log_parameters=True)``) or ``<id>`` (θ); fixed parameters stay at θ_start."""
-    from phoskintime.networkmodel import parameterisation as P
+    from phoskintime.networkmodel.model import parameterisation as P
     from phoskintime.networkmodel.exchange.petab import name_map
 
     nm = name_map(problem_def.idx)
@@ -119,7 +119,7 @@ def lsq_options(eff: dict) -> dict:
 
     Only the least-squares optimizer takes them; differential evolution is given none of them.
     """
-    from phoskintime.networkmodel.options import from_run
+    from phoskintime.networkmodel.run.options import from_run
 
     opts = from_run(eff)
     if str(opts.get("fit_algorithm", "least_square")) != "least_square":
@@ -143,7 +143,7 @@ def run_options(eff: dict) -> dict:
     """
     from sbmlsim.fit.options import OptimizationAlgorithmType, SamplingType
 
-    from phoskintime.networkmodel.options import from_run
+    from phoskintime.networkmodel.run.options import from_run
 
     opts = from_run(eff)
     out: dict = {
@@ -168,7 +168,7 @@ def fit_settings(eff: dict) -> dict:
     """
     from sbmlsim.fit.options import LossFunctionType, ResidualType
 
-    from phoskintime.networkmodel.options import from_run
+    from phoskintime.networkmodel.run.options import from_run
 
     opts = from_run(eff)
     return {"loss_function": LossFunctionType[str(opts.get("fit_loss", "linear")).upper()],
@@ -180,7 +180,7 @@ def fit(problem_def, theta_start, *, output_dir: Path, eff: dict, n_starts: int,
     """Fit the run's problem with sbmlsim and record it as PhosKinTime's multistart (see the module docstring).
 
     Args:
-        problem_def: The finalised ``phoskintime.networkmodel.problem.Problem``.
+        problem_def: The finalised ``phoskintime.networkmodel.fit.problem.Problem``.
         theta_start (np.ndarray): Raw start vector (nominal values of the PEtab table, the export's self-check).
         output_dir (Path): The run folder.
         eff (dict): The run's effective settings.
@@ -216,7 +216,7 @@ def fit(problem_def, theta_start, *, output_dir: Path, eff: dict, n_starts: int,
     prior_on = problem_def.prior is not None and bool(getattr(problem_def.prior, "active", False))
     objective = ObjectiveType.POSTERIOR if prior_on else ObjectiveType.LIKELIHOOD
     if rtol is None or atol is None:
-        from phoskintime.networkmodel.config import ODE_ABS_TOL, ODE_REL_TOL
+        from phoskintime.networkmodel.run.config import ODE_ABS_TOL, ODE_REL_TOL
 
         rtol = float(ODE_REL_TOL) if rtol is None else rtol
         atol = float(ODE_ABS_TOL) if atol is None else atol
@@ -262,7 +262,7 @@ def score_repeats(problem_def, repeats: list[dict], *, seed: int, output_dir: Pa
     engine fitted).
 
     Args:
-        problem_def: The run's ``phoskintime.networkmodel.problem.Problem``.
+        problem_def: The run's ``phoskintime.networkmodel.fit.problem.Problem``.
         repeats (list[dict]): Per repeat: ``start_id``, ``values`` ({PEtab parameter id: fitted value}; ``ln_<id>``
             for ℓ = ln θ), ``cost`` (the engine's objective), ``success``, ``runtime_seconds``, ``stop_reason``.
         seed (int): The fit's seed (recorded per repeat as seed + start_id).
@@ -344,10 +344,10 @@ def fit_once(problem_def, theta_start, folder: Path, *, eff: dict, cores: int = 
     from sbmlsim.fit.runner import run_optimization
 
     from phoskintime.networkmodel.exchange.petab import convert, export_problem, load_sbmlsim
-    from phoskintime.networkmodel.objective_np import Objective
+    from phoskintime.networkmodel.fit.objective_np import Objective
 
     if rtol is None or atol is None:
-        from phoskintime.networkmodel.config import ODE_ABS_TOL, ODE_REL_TOL
+        from phoskintime.networkmodel.run.config import ODE_ABS_TOL, ODE_REL_TOL
 
         rtol = float(ODE_REL_TOL) if rtol is None else rtol
         atol = float(ODE_ABS_TOL) if atol is None else atol

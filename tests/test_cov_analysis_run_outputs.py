@@ -1,4 +1,4 @@
-"""phoskintime.networkmodel.export, SteadyStateAnalysis and sensitivity on one synthetic fit (tests.cov_analysis_helpers)."""
+"""phoskintime.networkmodel.run.export, SteadyStateAnalysis and sensitivity on one synthetic fit (tests.cov_analysis_helpers)."""
 from __future__ import annotations
 
 import numpy as np
@@ -29,7 +29,7 @@ def fitted(problem):
 @pytest.fixture
 def frames(problem, fitted):
     """(observed protein, rna, phospho) and the predictions at θ̂ at the observed times."""
-    from phoskintime.networkmodel.simulate import simulate_and_measure
+    from phoskintime.networkmodel.sim.simulate import simulate_and_measure
 
     sys_, idx, _ = fitted
     net = problem.net
@@ -45,7 +45,7 @@ def png(path):
 # ------------------------------------------------------------------------------------------------ export
 
 def test_exported_tables_hold_the_system_parameters(tmp_path, fitted, frames):
-    from phoskintime.networkmodel.export import export_results
+    from phoskintime.networkmodel.run.export import export_results
 
     sys_, idx, _ = fitted
     obs, pred = frames
@@ -75,7 +75,7 @@ def test_exported_tables_hold_the_system_parameters(tmp_path, fitted, frames):
 
 
 def test_annotation_without_a_site_map_matches_by_prefix(tmp_path):
-    from phoskintime.networkmodel.export import annotate_parameter_tables
+    from phoskintime.networkmodel.run.export import annotate_parameter_tables
 
     pd.DataFrame({"Protein_Gene": ["A"], "Synthesis_A": [1.0], "Other": [0]}).to_csv(
         tmp_path / "model_parameters_genes.csv", index=False)
@@ -87,7 +87,7 @@ def test_annotation_without_a_site_map_matches_by_prefix(tmp_path):
 
 
 def test_standardized_fold_change_columns():
-    from phoskintime.networkmodel.export import _standardize_merged_fc as f
+    from phoskintime.networkmodel.run.export import _standardize_merged_fc as f
 
     ready = pd.DataFrame({"fc_obs": [1], "fc_pred": [2]})
     assert f(ready) is ready
@@ -100,7 +100,7 @@ def test_standardized_fold_change_columns():
 
 
 def test_goodness_of_fit_plots(tmp_path, frames):
-    from phoskintime.networkmodel.export import plot_goodness_of_fit
+    from phoskintime.networkmodel.run.export import plot_goodness_of_fit
 
     obs, pred = frames
     plot_goodness_of_fit(obs[0], pred[0], obs[1], pred[1], obs[2], pred[2], str(tmp_path), file_prefix="x_")
@@ -135,7 +135,7 @@ def expected_S(sys_, idx):
 
 
 def test_exported_rates_are_W_times_the_scaled_drive(tmp_path, fitted):
-    from phoskintime.networkmodel.export import export_S_rates, plot_s_rates_report
+    from phoskintime.networkmodel.run.export import export_S_rates, plot_s_rates_report
 
     sys_, idx, _ = fitted
     want = expected_S(sys_, idx)
@@ -156,7 +156,7 @@ def test_exported_rates_are_W_times_the_scaled_drive(tmp_path, fitted):
 
 
 def test_rate_report_of_single_time_rows_and_missing_columns(tmp_path):
-    from phoskintime.networkmodel.export import plot_s_rates_report
+    from phoskintime.networkmodel.run.export import plot_s_rates_report
 
     pd.DataFrame({"protein": ["A", "B"], "psite": ["S", "T"], "time": [1.0, 1.0], "S": [0.0, 2.0]}
                  ).to_csv(tmp_path / "s.csv", index=False)
@@ -168,7 +168,7 @@ def test_rate_report_of_single_time_rows_and_missing_columns(tmp_path):
 
 
 def test_combinatorial_rate_export_builds_the_same_matrix(tmp_path, fitted, monkeypatch):
-    from phoskintime.networkmodel import export as E
+    from phoskintime.networkmodel.run import export as E
 
     sys_, idx, _ = fitted
     monkeypatch.setattr(E, "MODEL", 2)
@@ -178,7 +178,7 @@ def test_combinatorial_rate_export_builds_the_same_matrix(tmp_path, fitted, monk
 
 
 def test_rate_export_refuses_a_wrong_site_map(tmp_path, fitted):
-    from phoskintime.networkmodel.export import export_S_rates
+    from phoskintime.networkmodel.run.export import export_S_rates
 
     sys_, idx, _ = fitted
     short = type("I", (), {"proteins": idx.proteins[:1], "sites": idx.sites[:1]})()
@@ -187,7 +187,7 @@ def test_rate_export_refuses_a_wrong_site_map(tmp_path, fitted):
 
 
 def test_dense_diagnostics_and_kinase_activities(tmp_path, fitted):
-    from phoskintime.networkmodel.export import export_dense_diagnostics, export_kinase_activities
+    from phoskintime.networkmodel.run.export import export_dense_diagnostics, export_kinase_activities
 
     sys_, idx, _ = fitted
     export_dense_diagnostics(sys_, idx, str(tmp_path), n_points=11)
@@ -209,7 +209,7 @@ def test_dense_diagnostics_and_kinase_activities(tmp_path, fitted):
 
 
 def test_residuals(tmp_path, fitted, frames):
-    from phoskintime.networkmodel.export import export_residuals
+    from phoskintime.networkmodel.run.export import export_residuals
 
     sys_, idx, _ = fitted
     obs, pred = frames
@@ -225,8 +225,8 @@ def test_residuals(tmp_path, fitted, frames):
 # ------------------------------------------------------------------------------------------------ steady state
 
 def test_steady_state_simulation_and_reports(tmp_path, fitted):
-    from phoskintime.networkmodel import SteadyStateAnalysis as SSA
-    from phoskintime.networkmodel.simulate import rhs_value
+    from phoskintime.networkmodel.uncertainty import steady_state_analysis as SSA
+    from phoskintime.networkmodel.sim.simulate import rhs_value
 
     sys_, idx, _ = fitted
     t, Y = SSA.simulate_until_steady(sys_, t_max=500.0, n_points=40)
@@ -265,7 +265,7 @@ def test_steady_state_simulation_and_reports(tmp_path, fitted):
 
 
 def test_steady_state_plots_pad_unlabelled_rows(tmp_path, fitted):
-    from phoskintime.networkmodel import SteadyStateAnalysis as SSA
+    from phoskintime.networkmodel.uncertainty import steady_state_analysis as SSA
 
     sys_, idx, _ = fitted
     # an index that names fewer sites than W has rows: the others get generic labels; short times: linear axis
@@ -281,7 +281,7 @@ def test_steady_state_plots_pad_unlabelled_rows(tmp_path, fitted):
 # ------------------------------------------------------------------------------------------------ Morris
 
 def test_one_perturbation_worker(fitted):
-    from phoskintime.networkmodel import sensitivity as S
+    from phoskintime.networkmodel.uncertainty import sensitivity as S
 
     sys_, idx, params = fitted
     shapes = S._infer_original_shapes(params)
@@ -294,7 +294,7 @@ def test_one_perturbation_worker(fitted):
 
 
 def test_a_non_finite_metric_aborts_the_worker(fitted, monkeypatch):
-    from phoskintime.networkmodel import sensitivity as S
+    from phoskintime.networkmodel.uncertainty import sensitivity as S
 
     sys_, idx, params = fitted
     shapes = S._infer_original_shapes(params)
@@ -306,7 +306,7 @@ def test_a_non_finite_metric_aborts_the_worker(fitted, monkeypatch):
 
 @pytest.fixture
 def morris(monkeypatch):
-    from phoskintime.networkmodel import sensitivity as S
+    from phoskintime.networkmodel.uncertainty import sensitivity as S
 
     # af79066 moved the Morris samples from a process per sample to a thread pool
     monkeypatch.setattr(S, "ThreadPoolExecutor", H.SyncExecutor)

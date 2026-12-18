@@ -1,7 +1,7 @@
 """Write the data-mode metadata and the scalar-objective table of a run.
 
 Entry points: `write_mode_metadata` (``mode_metadata.json``) and `write_scalar_result_tables`
-(``scalar_objective.csv``). Depends on `phoskintime.networkmodel.backend` (``DataMode``).
+(``scalar_objective.csv``). Depends on `phoskintime.networkmodel.model.backend` (``DataMode``).
 """
 from __future__ import annotations
 
@@ -11,11 +11,11 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from phoskintime.networkmodel.backend import DataMode
+from phoskintime.networkmodel.model.backend import DataMode
 
 
 def write_mode_metadata(output_dir: str | Path, mode: DataMode, *, objective_value: float | None = None,
-                        objective_backend: str = "sbmlsim least_squares (phoskintime.networkmodel.fit_sbmlsim)") -> Path:
+                        objective_backend: str = "sbmlsim least_squares (phoskintime.networkmodel.fit.fit_sbmlsim)") -> Path:
     """Write ``mode_metadata.json``: data mode, available layers, active and skipped loss terms, backends.
 
     Args:
@@ -45,7 +45,7 @@ def write_mode_metadata(output_dir: str | Path, mode: DataMode, *, objective_val
 
 
 def write_scalar_result_tables(output_dir: str | Path, mode: DataMode, objective_values,
-                               objective_backend: str = "sbmlsim least_squares (phoskintime.networkmodel.fit_sbmlsim)") -> dict[str, Path]:
+                               objective_backend: str = "sbmlsim least_squares (phoskintime.networkmodel.fit.fit_sbmlsim)") -> dict[str, Path]:
     """Write the scalar objective tables and the mode metadata.
 
     Writes ``scalar_objective.csv`` (objective, data mode, active layers) and `write_mode_metadata` with the first
