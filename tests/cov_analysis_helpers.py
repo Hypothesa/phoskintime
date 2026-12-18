@@ -65,7 +65,7 @@ def at_theta_hat(problem) -> dict:
 
 
 class SyncExecutor:
-    """In-process stand-in for ProcessPoolExecutor: every submitted task runs at once, in submission order."""
+    """In-process stand-in for a pool executor (thread or process): every submitted task runs at once, in order."""
 
     def __init__(self, *args, **kwargs):
         self.kwargs = kwargs

@@ -308,7 +308,8 @@ def test_a_non_finite_metric_aborts_the_worker(fitted, monkeypatch):
 def morris(monkeypatch):
     from phoskintime.networkmodel import sensitivity as S
 
-    monkeypatch.setattr(S, "ProcessPoolExecutor", H.SyncExecutor)
+    # af79066 moved the Morris samples from a process per sample to a thread pool
+    monkeypatch.setattr(S, "ThreadPoolExecutor", H.SyncExecutor)
     monkeypatch.setattr(S, "SENSITIVITY_TRAJECTORIES", 2)
     monkeypatch.setattr(S, "SENSITIVITY_TOP_CURVES", 3)
     return S

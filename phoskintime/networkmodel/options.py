@@ -151,10 +151,11 @@ OPTIONS: tuple[Option, ...] = (
     _opt("weight_smoothing_estimate", "bool", False,
          "Estimate λ_kin and λ_tf as two fitted parameters (one per matrix; LK-1); the configured λ is the start.",),
     # --- ingestion (A1) -------------------------------------------------------------------------------------------
-    _opt("missing_alpha_policy", "choice", "one",
-         "Network edges without a KinOpt/TFOpt α: one (legacy, α = 1.0, N35) | row_mean (mean α of the row's covered "
-         "edges: a site's kinase edges, a target's TF edges) | drop (edge removed).",
-         choices=("one", "row_mean", "drop")),
+    _opt("missing_alpha_policy", "choice", "row_mean",
+         "Network edges without a KinOpt/TFOpt α: row_mean (default, the mean α of the row's covered edges: a "
+         "site's kinase edges, a target's TF edges -- a typical share of its row) | one (the earlier default, "
+         "α = 1.0, which stands above every estimated weight in the row) | drop (edge removed).",
+         choices=("row_mean", "one", "drop"), run_default="one"),
     _opt("ck_prior_centre", "choice", "kinopt_beta",
          "Centre of the c_k prior and c_k's starting value: kinopt_beta (legacy; KinOpt's kinase-level β, a share "
          "inside KinOpt's activity mixture, not a scale; N38) | design (geometric middle of the c_k design box).",

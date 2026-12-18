@@ -27,6 +27,14 @@ Explorer and in every analysis, and their recorded numbers are untouched.
   `show_progress=False`.
 - `progressbar2[fast]` bars where sbmlsim is not the one working: the GeneID mapping of `processing/cleanup.py` and
   the Morris samples. `progressbar.streams.wrap_stderr` plus `wrap_logging` keep a logged line above a live bar.
+- `sensitivity_by_observable` (opt-in, off by default): a second Morris analysis through sbmlsim's own design,
+  written beside the run's table as `sensitivity_indices_by_observable.csv`, a row per parameter **and**
+  observable with mu, mu_star, sigma and mu_star_conf. The run's `sensitivity_indices.csv` keeps its one row per
+  parameter and is not changed: an elementary effect is linear in the observable, so signed effects add exactly,
+  but `mu_star` obeys only a triangle inequality and `sigma` would need the covariance across observables, and
+  sbmlsim exposes the indices rather than the effects -- so per-observable indices cannot be collapsed into that
+  table correctly. The observable of a row is a scalar reduction of a trajectory (`mean` by default, also `max`,
+  `min`, `last`), because an index per time point has no single row to go in.
 - `steady_state_summary/steady_state_convergence.csv`: per protein `reached`, `rel_tail_change` and
   `final_total_protein` from the post-fit steady-state check, which were previously only log lines.
 - `System.hold()` and `System.private()` (`networkmodel/network.py`): a System is one mutable parameter vector, and
