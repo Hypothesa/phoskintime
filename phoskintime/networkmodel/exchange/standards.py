@@ -83,7 +83,8 @@ def kinetic_parameters(sbml_path) -> list[str]:
 
 def write_bundle(plan, start, out: Path, *, times, name: str = "model", provenance: dict | None = None,
                  sensitivity: str = "morris", sensitivity_n: int = 16, seed: int = 0, petab_dir: Path | None = None,
-                 dense: int = 200) -> dict[str, Any]:
+                 dense: int = 200, uniprot: bool = True,
+                 gene_ontology: bool = True) -> dict[str, Any]:
     """Write every file of the archive into ``out/<name>/``, the archive ``out/<name>.omex``, and check them.
 
     Args:
@@ -98,6 +99,10 @@ def write_bundle(plan, start, out: Path, *, times, name: str = "model", provenan
         seed (int): Seed of the sensitivity design.
         petab_dir (Path | None): A PEtab v2 folder to include as ``./petab/``.
         dense (int): Points of the dense grid of the timecourse.
+        uniprot (bool): Resolve the proteins' UniProt accessions online (pymetadata's web service and cache).
+            False: the cache alone, no request.
+        gene_ontology (bool): Download the Gene Ontology to check the GO terms (goatools) when it is missing or
+            stale. False: the cached ontology alone; without one the terms are reported as unchecked.
 
     Returns:
         dict: The report (also written as ``<out>/<name>_standards_report.json``); ``report["ok"]`` is False if a
@@ -109,6 +114,8 @@ def write_bundle(plan, start, out: Path, *, times, name: str = "model", provenan
     from phoskintime.networkmodel.exchange import sbgn as sg
     from phoskintime.networkmodel.exchange import sbml_model as sm
     from phoskintime.networkmodel.exchange import sedml as sd
+    from phoskintime.networkmodel.exchange import gene_ontology as go
+    from phoskintime.networkmodel.exchange import uniprot as up
 
     root = Path(out) / name
     if root.exists():
@@ -119,11 +126,17 @@ def write_bundle(plan, start, out: Path, *, times, name: str = "model", provenan
 
     # R1, R2: SBML with units, SBO terms and annotations
     xml = root / "model.xml"
-    sbml_val = sm.write_sbml(plan, start, xml, provenance=provenance)
+    # the proteins' UniProt accessions (pymetadata's web service and cache); unresolved symbols keep their HGNC
+    # symbol alone, and the annotation check below validates whatever was written
+    accessions = up.for_plan(plan, online=uniprot, verify=uniprot)
+    sbml_val = sm.write_sbml(plan, start, xml, provenance=provenance, uniprot=accessions)
     checks["sbml"] = {"errors": sbml_val["errors"], "warnings": sbml_val["warnings"],
                       "ok": sbml_val["errors"] == 0}
     ann = cb.annotation_report(xml)
     checks["annotations"] = {**ann, "ok": not ann["invalid"]}
+    # identifiers.org says a GO id is well formed; goatools says it is a current biological process of the ontology
+    checks["gene_ontology"] = go.check(go.model_go_ids(xml), download=gene_ontology)
+    report["uniprot"] = {"symbols": len(up.symbols_of(plan)), "annotated": len(accessions), "online": bool(uniprot)}
 
     # R4: equations
     from sbmlode import OdeSystem
@@ -339,6 +352,34 @@ def _readme(name: str, sims: dict, sensitivity: str, petab: bool, tools: dict) -
     return "\n".join(lines) + "\n"
 
 
+def _provenance(run: Path) -> dict[str, str]:
+    """What the archive's model records about the run it came from (``build_model``'s ``provenance``).
+
+    The run folder, and every input with its SHA-256 as the run itself recorded it in ``metadata.json``
+    (``phoskintime.common.results.describe_inputs``). The hashes go into the SBML model's notes, so the archive says
+    which files the model was fitted to without the run folder beside it.
+
+    Args:
+        run (Path): The finished run directory.
+
+    Returns:
+        dict[str, str]: ``{"run": ..., "input <file name> (sha256)": <hash>, ...}``; the inputs are left out when the
+        run has no ``metadata.json``, it is unreadable, or no input recorded a hash.
+    """
+    out: dict[str, str] = {"run": str(run)}
+    meta = Path(run) / "metadata.json"
+    if not meta.is_file():
+        return out
+    try:
+        recorded = json.loads(meta.read_text(encoding="utf-8")).get("inputs", [])
+    except (OSError, ValueError):  # unreadable or not JSON: provenance is reported, never fatal to the export
+        return out
+    for item in recorded:
+        if isinstance(item, dict) and item.get("sha256") and item.get("path"):
+            out[f"input {Path(str(item['path'])).name} (sha256)"] = str(item["sha256"])
+    return out
+
+
 def export(run: Path, out: Path, *, sensitivity: str = "morris", sensitivity_n: int = 16, petab: bool = True,
            overwrite: bool = False) -> dict[str, Any]:
     """Export a finished run (see the module docstring).
@@ -356,7 +397,7 @@ def export(run: Path, out: Path, *, sensitivity: str = "morris", sensitivity_n: 
     plan, start, _fitted, problem = fitted_plan(run)
     times = sorted({float(t) for t in np.asarray(problem.solver_times, dtype=float)})
     seed = int(getattr(problem, "seed", 0) or 0)
-    provenance = {"run": str(run)}
+    provenance = _provenance(run)
     with tempfile.TemporaryDirectory() as tmp:
         petab_dir = None
         if petab:

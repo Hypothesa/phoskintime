@@ -280,7 +280,10 @@ def _assert_sensitivity_netcdf(root, rep):
 def test_the_standards_archive_passes_every_check(tmp_path, model):
     s = Sys(model)
     plan = ex.make_plan(s, s.p, model_code=model)
-    rep = write_bundle(plan, s, tmp_path, times=TIMES, name=f"m{model}", sensitivity="morris", sensitivity_n=4)
+    # uniprot/gene_ontology off: the suite must not query UniProt or download the Gene Ontology. The online
+    # paths have their own tests (tests/test_uniprot_annotations.py, tests/test_gene_ontology.py).
+    rep = write_bundle(plan, s, tmp_path, times=TIMES, name=f"m{model}", sensitivity="morris",
+                       sensitivity_n=4, uniprot=False, gene_ontology=False)
     assert rep["ok"], json.dumps(rep["checks"], indent=1, default=str)[:3000]
     assert rep["checks"]["experiments_from_archive"]["max_rel_diff"] <= 1e-12
     locations = {e["location"] for e in rep["checks"]["omex"]["entries"]}
@@ -321,3 +324,37 @@ def test_export_standards_end_to_end(tmp_path):
     rep = export(out, tmp_path / "std", sensitivity="morris", sensitivity_n=4)
     assert rep["ok"], json.dumps(rep["checks"], indent=1, default=str)[:3000]
     assert rep["checks"]["petab_from_archive"]["experiments"] >= 1
+
+
+def test_the_model_carries_the_run_inputs_and_their_hashes(tmp_path):
+    """R2: the archive's model says which files the run was fitted to, so the hashes travel with the model instead
+    of only with the run folder (``metadata.json`` -> the model's provenance notes)."""
+    from phoskintime.networkmodel.exchange.sbml_model import _provenance_notes
+    from phoskintime.networkmodel.exchange.standards import _provenance
+
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "metadata.json").write_text(json.dumps({"inputs": [
+        {"path": "/d/input1.csv", "sha256": "a" * 64, "size_bytes": 1},
+        {"path": "/d/input2.csv", "sha256": "b" * 64},
+        {"path": "/d/gone.csv", "missing": True},  # never read: no hash to record
+    ]}), encoding="utf-8")
+
+    got = _provenance(run)
+    assert got == {"run": str(run),
+                   **{f"input input{i}.csv (sha256)": c * 64 for i, c in ((1, "a"), (2, "b"))}}
+
+    # the hashes reach the notes libSBML writes into the model
+    lines = _provenance_notes("CC-BY-4.0", got)
+    assert f"input input1.csv (sha256): {'a' * 64}" in lines
+
+
+def test_missing_or_unreadable_run_metadata_does_not_stop_the_export(tmp_path):
+    """Provenance is reported, never fatal: a run without a readable ``metadata.json`` still exports."""
+    from phoskintime.networkmodel.exchange.standards import _provenance
+
+    assert _provenance(tmp_path) == {"run": str(tmp_path)}  # no metadata.json at all
+    (tmp_path / "metadata.json").write_text("{ not json", encoding="utf-8")
+    assert _provenance(tmp_path) == {"run": str(tmp_path)}
+    (tmp_path / "metadata.json").write_text(json.dumps({"inputs": []}), encoding="utf-8")
+    assert _provenance(tmp_path) == {"run": str(tmp_path)}
