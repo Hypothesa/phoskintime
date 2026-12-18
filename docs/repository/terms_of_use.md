@@ -45,7 +45,7 @@ provenance, quality, and licensing of any data they supply.
 ## Citation
 
 If you use `phoskintime` in published research, please cite it using the
-metadata in [CITATION.cff](https://github.com/bibymaths/phoskintime/blob/global/CITATION.cff).
+metadata in [CITATION.cff](https://github.com/bibymaths/phoskintime/blob/develop/CITATION.cff).
 
 ## License
 

@@ -88,7 +88,7 @@ amici = ["amici==1.2.0", "pypesto==0.8.0", "fides==0.8.2", "petab==0.11.0"]
 Homepage = "https://bibymaths.github.io/phoskintime/"
 Documentation = "https://bibymaths.github.io/phoskintime/"
 Repository = "https://github.com/bibymaths/phoskintime"
-Changelog = "https://github.com/bibymaths/phoskintime/blob/global/CHANGELOG.md"
+Changelog = "https://github.com/bibymaths/phoskintime/blob/develop/CHANGELOG.md"
 Issues = "https://github.com/bibymaths/phoskintime/issues"
 
 [project.scripts]
@@ -126,7 +126,7 @@ python_files = ["test_*.py"]
 python_functions = ["test_*", "verify_*"]
 markers = ["slow: verification runs outside the default suite (also gated by an environment variable)"]
 
-# Moved from .coveragerc (D9). The report covers the library package (fail_under unchanged); tests, tools,
+# Moved from .coveragerc (D9). The report covers the library package (fail_under raised from 60 to 90 in v0.7.1); tests, tools,
 # notebooks and docs are not part of it.
 [tool.coverage.run]
 omit = [

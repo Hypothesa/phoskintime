@@ -269,6 +269,6 @@ problems; here it says `"clean": false`. Read it before you report a range. Samp
 - [ ] Is the claim about the model, and not stated as a measured biological fact?
 
 More: [09. Identifiability and the posterior](../tutorials/09_identifiability_and_posterior.md),
-[KNOWN_ISSUES.md](https://github.com/bibymaths/phoskintime/blob/global/KNOWN_ISSUES.md).
+[KNOWN_ISSUES.md](https://github.com/bibymaths/phoskintime/blob/develop/KNOWN_ISSUES.md).
 
 Next: [Simulate experiments](experiments.md).

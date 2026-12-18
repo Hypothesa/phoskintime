@@ -23,9 +23,9 @@ KinOpt and TFOpt. This page is the reference for developers of readers.
   `network.pkt.zip` from a small synthetic run (invented numbers; warning `synthetic`). phoskintime-vis's upstream
   contract check runs this command.
 - **The contract** is published as
-  [`contracts/phoskintime/1.1/manifest.schema.json`](https://github.com/bibymaths/phoskintime/blob/global/contracts/phoskintime/1.1/manifest.schema.json)
+  [`contracts/phoskintime/1.1/manifest.schema.json`](https://github.com/bibymaths/phoskintime/blob/develop/contracts/phoskintime/1.1/manifest.schema.json)
   (JSON Schema 2020-12) and
-  [`contracts/phoskintime/1.1/tables.json`](https://github.com/bibymaths/phoskintime/blob/global/contracts/phoskintime/1.1/tables.json);
+  [`contracts/phoskintime/1.1/tables.json`](https://github.com/bibymaths/phoskintime/blob/develop/contracts/phoskintime/1.1/tables.json);
   the schema is also at `phoskintime/common/bundle/schema/manifest-1.1.schema.json`, where phoskintime-vis's
   `npm run sync-contracts` reads it. The packaged copy (`phoskintime/common/bundle/contract/1.1/`) is the source;
   `pixi run build-contract` writes the published copies and the table section of this page.

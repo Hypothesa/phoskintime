@@ -29,7 +29,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 NOTEBOOKS = ROOT / "notebooks"
 OUT = ROOT / "docs" / "tutorials"
-SOURCE_URL = "https://github.com/bibymaths/phoskintime/blob/global/notebooks"
+SOURCE_URL = "https://github.com/bibymaths/phoskintime/blob/develop/notebooks"
 
 
 def notebooks() -> list:

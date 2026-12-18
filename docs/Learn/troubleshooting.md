@@ -137,6 +137,6 @@ value is not determined; see [Read the results](results.md).
 
 ## Still stuck
 
-Search [KNOWN_ISSUES.md](https://github.com/bibymaths/phoskintime/blob/global/KNOWN_ISSUES.md). Then open an issue at
+Search [KNOWN_ISSUES.md](https://github.com/bibymaths/phoskintime/blob/develop/KNOWN_ISSUES.md). Then open an issue at
 [github.com/bibymaths/phoskintime](https://github.com/bibymaths/phoskintime) with: the command, the last 30 lines of
 output, your version (`metadata.json`), and a small synthetic example. Never attach unpublished data.

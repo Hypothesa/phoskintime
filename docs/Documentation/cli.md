@@ -27,7 +27,7 @@ pixi run phoskintime bundle inspect my-project/results/results.pkt.zip
 | `bundle verify <bundle>` | Checks a bundle (folder or `.pkt.zip`) against the contract. |
 | `bundle inspect <bundle>` | Summarises a bundle: producer, model, tables, arrays, missing artifacts. |
 | `analyze <name> [options]` | Post-run analyses (below); `analyze --list`, `analyze <name> --help`. |
-| `export sbml\|petab\|standards [options]` | The fitted model as SBML, a PEtab v1 problem for AMICI/pyPESTO ([validation](https://github.com/bibymaths/phoskintime/tree/global/validation/petab)), or one COMBINE archive with the SBML model, its equations, SBGN maps, CellML, sbmlsim experiments and the same experiments as SED-ML, a global sensitivity and the PEtab v2 problem ([Standards and tools](standards.md)). |
+| `export sbml\|petab\|standards [options]` | The fitted model as SBML, a PEtab v1 problem for AMICI/pyPESTO ([validation](https://github.com/bibymaths/phoskintime/tree/develop/validation/petab)), or one COMBINE archive with the SBML model, its equations, SBGN maps, CellML, sbmlsim experiments and the same experiments as SED-ML, a global sensitivity and the PEtab v2 problem ([Standards and tools](standards.md)). |
 | `simulate run\|show\|web\|conformance` | [In-silico experiments](experiments.md) on a fitted model: interventions, bands, the experiment bundle, the browser engine and its conformance suite. |
 | `app [--port 8765] [--no-browser] [--workspace DIR]` | The [guided app](app.md) in the browser (local only). |
 | `prep` | Preprocessing of the raw inputs (`phoskintime.processing.cleanup`): writes `input1.csv` … `input4.csv` to `data/` ([Processing](processing/README.md)). |

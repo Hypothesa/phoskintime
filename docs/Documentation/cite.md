@@ -2,7 +2,7 @@
 
 ## PhosKinTime
 
-The citation metadata of PhosKinTime is [CITATION.cff](https://github.com/bibymaths/phoskintime/blob/global/CITATION.cff)
+The citation metadata of PhosKinTime is [CITATION.cff](https://github.com/bibymaths/phoskintime/blob/develop/CITATION.cff)
 (GitHub's "Cite this repository" button reads it).
 
 Mishra, A. (2026). phoskintime: ODE-based modeling of phosphorylation kinetics and transcriptional time-series

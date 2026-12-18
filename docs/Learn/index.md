@@ -13,7 +13,7 @@ You cannot break anything. A run only writes into its own output folder. Your in
 
 !!! warning "Under active development"
     Interfaces and defaults can change between releases. Open problems are listed in
-    [KNOWN_ISSUES.md](https://github.com/bibymaths/phoskintime/blob/global/KNOWN_ISSUES.md).
+    [KNOWN_ISSUES.md](https://github.com/bibymaths/phoskintime/blob/develop/KNOWN_ISSUES.md).
 
 ## The path
 

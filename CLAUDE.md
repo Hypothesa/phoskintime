@@ -89,8 +89,8 @@ The protein-wise model (`protwise`) and the `model` / `all` commands were remove
 6. Do not move a file and edit its content in the same commit.
 
 CI (`.github/workflows/tests.yml`) runs on pushes to `main` and on pull requests. Pushes to
-the `global` branch do not trigger it, so run the tests locally before pushing there. The documentation deploys
-from `main` (`deploy-docs.yml`): bring a release from `global` into `main` to publish it.
+the `develop` branch do not trigger it, so run the tests locally before pushing there. The documentation deploys
+from `main` (`deploy-docs.yml`): bring a release from `develop` into `main` to publish it.
 
 ## Pointers
 
