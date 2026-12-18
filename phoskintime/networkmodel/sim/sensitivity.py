@@ -216,12 +216,15 @@ def charts(result, observable: str, *, index: str = "mu_star", title: str | None
         title (str | None): Title of the charts.
 
     Returns:
-        dict: ``{"indices": Chart, "heatmap": Chart}`` and, for a Morris result, ``"morris"``.
+        dict: ``{"heatmap": Chart}``, with ``"indices"`` for a Sobol or FAST result and ``"morris"`` for a Morris one.
     """
     import sbmlsim.sensitivity as S
 
-    out = {"indices": S.plot_indices(result, observable, title=title),
-           "heatmap": S.plot_heatmap(result, index, title=title)}
+    out = {"heatmap": S.plot_heatmap(result, index, title=title)}
+    try:
+        out["indices"] = S.plot_indices(result, observable, title=title)
+    except (KeyError, ValueError, TypeError):
+        pass                      # not a Sobol or FAST result: it has no S1/ST to draw
     try:
         out["morris"] = S.plot_morris(result, observable, title=title)
     except (KeyError, ValueError, TypeError):
