@@ -356,9 +356,34 @@ def parse_runtime_args(argv: list[str] | None = None) -> tuple[argparse.Namespac
     return resolve_runtime_config(args, defaults), defaults
 
 
+def config_provenance(config_path) -> dict | None:
+    """The ``[provenance]`` table of a config file, as written, or None when it has none.
+
+    The table is the study's own record (a study key, its source and URL, the sha256 of the fetched records, a licence,
+    an attribution: whatever the author puts there). PhosKinTime does not interpret it; it is copied unchanged into
+    metadata.json and from there into the bundle manifest (``provenance``).
+
+    Args:
+        config_path (str | Path | None): The run's config.toml.
+
+    Returns:
+        dict | None: The table, or None (no file, no table, or a ``provenance`` key that is not a table).
+    """
+    import tomllib
+
+    try:
+        with open(config_path, "rb") as fh:
+            table = tomllib.load(fh).get("provenance")
+    except (OSError, TypeError, tomllib.TOMLDecodeError):
+        return None
+    return table if isinstance(table, dict) else None
+
+
 def _runtime_metadata_extra(args: argparse.Namespace) -> dict[str, Any]:
     """Config provenance, effective inputs and requested settings of the run for metadata.json."""
+    study = config_provenance(getattr(args, "resolved_config_path", None))
     return {
+        **({"provenance": study} if study is not None else {}),
         "supplied_config_path": args.conf,
         "resolved_config_path": args.resolved_config_path,
         "config_source": args.config_source,

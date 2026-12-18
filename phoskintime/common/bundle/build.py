@@ -698,6 +698,8 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
         "warnings": warnings,
         "known_issues_open": issues,
         **({"known_issues_source": issues_source} if issues_source else {}),
+        # the config's [provenance] table, unchanged and uninterpreted (schema 1.2); absent without one
+        **({"provenance": metadata["provenance"]} if isinstance(metadata.get("provenance"), dict) else {}),
     }
     manifest_bytes = (json.dumps(manifest, indent=2, ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8")
 
