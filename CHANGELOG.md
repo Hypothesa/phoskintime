@@ -18,6 +18,21 @@ Explorer and in every analysis, and their recorded numbers are untouched.
 
 ### Added
 
+- Monitoring of a run through sbmlsim's own progress (`config/progress.py`, new): `--progress auto|bar|log|none`
+  (run option `progress`, overridden by `SBMLSIM_PROGRESS`) resolves one reporter per run -- bars on a console, a
+  line per phase without one, and in every case the events as `progress.jsonl` in the run directory. PhosKinTime's
+  own phases report into the same tree with `sbmlsim.progress.activity`: the PEtab v1 problem and the v2
+  conversion, the profile walk's refits, the Laplace posterior, the W blocks of the network, a band's ensemble, the
+  steady-state check and the run bundle. `run_optimization` and `Simulator.run` are given the setting instead of
+  `show_progress=False`.
+- `progressbar2[fast]` bars where sbmlsim is not the one working: the GeneID mapping of `processing/cleanup.py` and
+  the Morris samples. `progressbar.streams.wrap_stderr` plus `wrap_logging` keep a logged line above a live bar.
+- `steady_state_summary/steady_state_convergence.csv`: per protein `reached`, `rel_tail_change` and
+  `final_total_protein` from the post-fit steady-state check, which were previously only log lines.
+- `System.hold()` and `System.private()` (`networkmodel/network.py`): a System is one mutable parameter vector, and
+  `update` writes it in place, so two threads that each update and then integrate both read whichever wrote last.
+  `hold` makes the update and the simulation that reads it one critical section; `private` gives a worker a System
+  of its own, sharing the topology and copying the parameters.
 - **Experiment Explorer** (the app's Explorer step) on a run's fitted SBML model: presets (time course, D5, inhibit,
   knockout, knockdown, dose response, stimulus withdrawal) and custom experiments, plots of any variable with bands
   over posterior draws, CSV/NPZ exports and PDF figures. Nothing is written into the run folder.
@@ -75,6 +90,17 @@ Explorer and in every analysis, and their recorded numbers are untouched.
 
 ### Fixed
 
+- **A shared `System` could be updated by one thread and integrated by another.** `System.update` writes the
+  parameters in place and rebuilds `W_global`, `tf_mat` and `tf_deg` on the object, so two threads that each update
+  and then integrate both read whatever was written last and each returns a trajectory of the other's parameters,
+  with nothing raised. Ten call sites update a shared System. `sensitivity_matrix.solve`, `objective_np.trajectory`,
+  the runner's Fréchet and post-fit blocks and `posterior_ensemble`'s per-draw loop now hold the System across the
+  update and the read (`System.hold`); the PEtab and SBML exports take a copy instead (`System.private`), since they
+  read it throughout and the state they left behind was dead. `posterior_ensemble` also reads `W_global` inside the
+  hold, which `update` rebuilds when the fit smooths the weights.
+- **`progressbar.streams.wrap_logging()` on its own does nothing**, so a logged line would still have been written
+  through a live bar: it retargets a handler only onto an already-wrapped stream, so `wrap_stderr()` has to come
+  first. Measured both ways on a handler built as `logging.StreamHandler()`.
 - **The web app rendered nothing at all.** Two independent faults, both browser-only, neither visible to the test
   suite. The app's `Content-Security-Policy` allowed no inline styles, and sbmlsim-web installs its component CSS
   as a `<style>` in each shadow root and writes every curve's paint as a `style=` attribute, so the whole app
@@ -134,6 +160,20 @@ Explorer and in every analysis, and their recorded numbers are untouched.
 
 ### Removed
 
+- One figure per gene: `timeseries_plots/<GENE>_dynamics.png` (`networkmodel/export.save_gene_timeseries_plots`) and
+  `steady_state_plots/<GENE>_dynamics.png` (`networkmodel/SteadyStateAnalysis.plot_steady_state_all`), 412 of a run's
+  443 PNGs, written twice over and read by nothing: not the run bundle, not the app, and no figure is named in
+  `docs/result_directory_contract.md`. A run writes 31. The Explorer and phoskintime-vis draw any protein from
+  `model_trajectories.csv` and the run's observations.
+- The elapsed-time column of `config/logconf.ColoredFormatter`, with the width, padding and ANSI-stripping that
+  right-aligned it. It timed its own formatter, one of which is built per module at import, so modules disagreed
+  about the same instant. Phase timings come from the progress activities.
+- `tqdm`, replaced by `progressbar2[fast]`; `config/logconf.TqdmToLogger`, which nothing used.
+- The JAX-era `xp` array-module argument of `Prior.residuals`, `Prior.neg_log_density`, `Prior._pooled`,
+  `NoiseModel.neg_log_prior`, `baselines.model_fold_change` and `KinaseDrive.evaluate`: JAX went in v0.7.0 and every
+  caller passed numpy.
+- `ProcessPoolExecutor` from the Morris sensitivity and `multiprocessing.Pool.map` from `build_W_parallel`'s result
+  collection; the finite-difference Jacobians of the band work, replaced by CVODES forward sensitivities.
 - The `coverage-badge` dependency and the `coverage-badge` and `coverage-all` tasks (the badge generator does not run
   on Python 3.14); `test-cov` reports coverage.
 
