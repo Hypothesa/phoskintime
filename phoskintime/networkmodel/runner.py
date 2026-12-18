@@ -805,6 +805,66 @@ def _run_fit_sbmlsim(problem_def, theta_start, args) -> dict:
     return ms
 
 
+
+def _run_exports(args) -> list[tuple[str, str]]:
+    """The exports a finished run writes, as ``(format, label)`` (the run option ``exports``).
+
+    ``sbml`` and ``petab`` are not here: the run writes ``model/model.xml`` itself and the fit writes the PEtab
+    problems, so asking for those formats again would only rewrite them.
+
+    Args:
+        args (argparse.Namespace): The run's settings.
+
+    Returns:
+        list[tuple[str, str]]: The format and a human label, in the order they are written.
+    """
+    wanted = str(getattr(args, "exports", "all") or "all").strip().lower()
+    if wanted in ("", "none", "off"):
+        return []
+    known = [("standards", "COMBINE archive"), ("webapp", "portable web app")]
+    if wanted == "all":
+        return known
+    chosen = {w.strip() for w in wanted.split(",") if w.strip()}
+    return [(n, label) for n, label in known if n in chosen]
+
+
+def _export_after_run(name: str, args) -> str:
+    """Write one export of the finished run and return where it went.
+
+    Args:
+        name (str): The export format (``phoskintime export --list``).
+        args (argparse.Namespace): The run's settings.
+
+    Returns:
+        str: The path the export wrote.
+
+    Raises:
+        RuntimeError: The export reported a failure.
+    """
+    from pathlib import Path as _P
+
+    # resolved: panels_bundle.build joins the run folder again internally, so a relative output_dir produced
+    # .../webapp/sbml/<run>/webapp/sbml/model.xml and a FileNotFoundError. standards.export resolves its own.
+    out = _P(args.output_dir).resolve()
+    if name == "standards":
+        from phoskintime.networkmodel.exchange.standards import export as _standards
+
+        res = _standards(out, out / "standards", overwrite=True)
+        # write_bundle reports a failure instead of raising ({"error": ..., "ok": False}), so a bad archive would
+        # otherwise be logged as a success. Its own checks also set ok=False for an invalid OMEX.
+        if res.get("ok") is False:
+            raise RuntimeError(res.get("error") or "the archive did not pass its own checks")
+        return str(res.get("archive", out / "standards"))
+    if name == "webapp":
+        # `build`, not `export`: it exports the bundle and verifies it, and returns the report the CLI prints.
+        # exchange/webapp.py is the command line around this; it has no function of its own to call.
+        from phoskintime.networkmodel.sim.panels_bundle import build as _webapp
+
+        report = _webapp(out, out / "webapp")
+        return str(report.get("path", out / "webapp"))
+    raise RuntimeError(f"no such export: {name}")
+
+
 def main():
     """Run the networkmodel entry point.
 
@@ -1553,6 +1613,19 @@ def main():
                 logger.warning(f"[Bundle] {_e}")
         except Exception as exc:  # noqa: BLE001
             logger.warning(f"[Bundle] Run bundle not written: {exc}")
+
+    # Every remaining export of the run (`phoskintime export --list`), written here so a finished run carries all
+    # of them without a second command. `sbml` and `petab` are already written above and by the fit; these are the
+    # two that used to need `phoskintime export <format>` by hand. Each is guarded exactly like the bundle: an
+    # export that fails is reported and never fails the run, because the fit and its tables are the result and
+    # these are derived from them.
+    for _name, _label in _run_exports(args):
+        try:
+            with _activity("export", _label):
+                _written = _export_after_run(_name, args)
+            logger.info("[Export] %s: %s", _label, _written)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("[Export] %s not written: %s", _label, exc)
     logger.info(f"[Complete] All results saved to: {args.output_dir}")
 
 

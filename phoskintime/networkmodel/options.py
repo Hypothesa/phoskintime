@@ -117,6 +117,12 @@ OPTIONS: tuple[Option, ...] = (
          "which keeps its one row per parameter and is not changed: per-observable indices cannot be collapsed "
          "into it (mu adds over observables, mu_star and sigma do not). It is a second set of simulations, so it "
          "is off by default.", run_default=False),
+    _opt("exports", "str", "all",
+         "Which exports a finished run writes after its bundle, comma separated: all (default: the COMBINE "
+         "archive and the portable web app) | standards | webapp | none. The fitted SBML (model/model.xml) and "
+         "the PEtab problems are written by the run itself whatever this says. An export that fails is reported "
+         "and never fails the run.",
+         run_default="none"),
     _opt("progress", "choice", "auto",
          "What a run shows while it works (`sbmlsim.progress.resolve`, overridden by the SBMLSIM_PROGRESS "
          "environment variable): auto (bars on a console, a line per activity without one) | bar | log | none. "
