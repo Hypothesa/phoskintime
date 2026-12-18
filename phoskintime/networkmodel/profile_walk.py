@@ -33,6 +33,8 @@ import math
 import multiprocessing
 import os
 from concurrent.futures import ProcessPoolExecutor
+
+from sbmlsim.progress import activity
 from dataclasses import asdict, dataclass, field
 
 import numpy as np
@@ -293,6 +295,8 @@ class Refitter:
         self.args = (str(yaml_file), float(rtol), float(atol), float(settings.tolerance), int(settings.max_nfev))
         self.workers = max(1, int(workers))
         self.pool = None
+        self._activity = None   # the walk's activity, opened in __enter__
+        self._step = None       # what __call__ advances per refit; None outside the context manager
         problem, self.lower, self.upper = _load(*self.args[:3])
         self.problem = problem
         self.pids = list(problem.pids)
@@ -316,9 +320,17 @@ class Refitter:
                                             initializer=_init, initargs=self.args)
         else:
             _init(*self.args)
+        # The walk is adaptive: how many refits it takes is not known before it ends, so the activity carries no
+        # total and counts the refits done. It lives as long as the pool does, which is the walk.
+        self._activity = activity("profiles", "walk, refits done", total=None,
+                                  workers=max(1, int(self.workers)))
+        self._step = self._activity.__enter__()
         return self
 
     def __exit__(self, *exc):
+        if getattr(self, "_activity", None) is not None:
+            self._activity.__exit__(*(exc if len(exc) == 3 else (None, None, None)))
+            self._activity = self._step = None
         if self.pool is not None:
             self.pool.shutdown(cancel_futures=True)
         for k, v in self._env.items():
@@ -330,7 +342,14 @@ class Refitter:
         return False
 
     def __call__(self, tasks: list[Task]) -> list[Refit]:
-        if self.pool is None:
-            return [_refit(t) for t in tasks]
-        return list(self.pool.map(_refit, tasks, chunksize=1))
+        # Advance the walk's activity as each refit returns, so a long walk shows the refits it has done rather
+        # than nothing between its steps. Executor.map already yields lazily and in order, which the walk relies
+        # on, so iterating it reports arrivals without changing what is returned.
+        source = (_refit(t) for t in tasks) if self.pool is None else self.pool.map(_refit, tasks, chunksize=1)
+        out = []
+        for refit in source:
+            out.append(refit)
+            if self._step is not None:
+                self._step.advance()
+        return out
 
