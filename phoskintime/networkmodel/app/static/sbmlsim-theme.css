@@ -207,3 +207,11 @@ sbmlsim-figure {
    with the shell that injects it (`webapp-shell.js`, SHADOW_CSS): a sheet out here cannot reach into a shadow
    root. The library draws x linearly -- `Panel` carries `x_label` and `x_max` and no scale -- and takes no band
    of ours, which is why a reader who asks for either gets our drawing of the same data in the same place. */
+
+/* the navigation: three dropdowns (view, gene, experiment) in place of a tab per page */
+.pkt-nav { display: flex; align-items: center; gap: .35rem; margin: 0 .9rem .45rem 0;
+           color: var(--pkv-ink-2); font-size: .82rem; }
+.pkt-nav-label { font-weight: 600; color: var(--pkv-ink-2); }
+.pkt-nav select { min-width: 8rem; }
+/* the Experiment view on a gene the model gives no phosphosite */
+.pkt-empty { color: var(--pkv-ink-2); font-size: .9rem; margin: .6rem 0; }

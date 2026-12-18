@@ -427,7 +427,7 @@ EXPERIMENT_NOTES = {
 
 def experiment_panels(gene: str, sites, end: float, model, *, start: float = 0.0, points: int = 300,
                       max_grid: int = 64, steps: int = 8, base: dict | None = None, own_state: bool = False,
-                      uncertainty=None) -> list:
+                      uncertainty=None, suffix: str | None = None) -> list:
     """The experiment pages: one page per experiment, each one panel carrying every site of the gene.
 
     ``pulse`` and ``remove_edge`` are not here, and cannot be until the exported SBML changes. The kinase drive
@@ -447,6 +447,8 @@ def experiment_panels(gene: str, sites, end: float, model, *, start: float = 0.0
         base (dict | None): The baseline of each variable, for the fold change.
         own_state (bool): Whether a site is its own state (the distributive family).
         uncertainty: Accepted and deliberately unused; see the note on the band in the body.
+        suffix (str | None): Appended to every panel id as ``__<suffix>`` -- the gene's slug when an app carries the
+            experiments of several genes (``build``), so a page can open the one of the gene a reader chose.
 
     Returns:
         list: ``(page id, page title, [Panel], (PageScan, ...))`` per experiment -- one panel each, carrying every
@@ -492,7 +494,8 @@ def experiment_panels(gene: str, sites, end: float, model, *, start: float = 0.0
         # per site repeated the same knobs down the page and gave each curve a frame too small to read; the point
         # of the page is how the sites respond to one intervention, which is a comparison within one plot.
         curves = [_curve(_site_var(gene, t, own_state), site_label(f"{gene}_{t}"), base) for t in sites]
-        made = [Panel(id=f"experiment_{eid}", title=f"{gene}: {title.lower()}", curves=curves, simulation=sim,
+        pid = f"experiment_{eid}" + (f"__{suffix}" if suffix else "")
+        made = [Panel(id=pid, title=f"{gene}: {title.lower()}", curves=curves, simulation=sim,
                       x_label="time (min)", y_label=Y_LABELS["phospho"], knobs=knobs, subtitle=note)]
         # `on=False`: the page opens as the other experiments do, one curve at the current setting, and the
         # reader switches the doses on. Opened with the scan already running it drew seven curves and a legend
@@ -571,13 +574,23 @@ def build(run_dir, *, genes=None, end: float | None = None, points: int = 300, d
     drive_ids = [p.id for p in drives]
     pages.append(AppPage(id="drives", title="Drives", panels=drive_ids))
     if experiments and chosen:
-        gene = chosen[0]
-        for page_id, page_title, made, scan in experiment_panels(
-                gene, sites.get(gene, []), end, model, points=points, base=base, own_state=own_state,
-                uncertainty=band):
-            for p in made:
-                panels[p.id] = p
-            ids = [p.id for p in made]
+        # The experiments of every gene the app carries, not only the first: a reader who picks a gene in the
+        # diagram or in the page's gene list expects that gene's experiment. A page per experiment holds the panel
+        # of each gene, ``experiment_<kind>__<gene slug>``, and the page shows the one of the gene chosen. The
+        # knobs and derived targets are model-wide; only the curves (the gene's sites) differ, so a gene costs one
+        # more panel per experiment. Measured on the TNBC run, 12 genes with phosphosites: 60 experiment panels,
+        # 0.5 MB of the bundle's 10.1 MB of answers, and an export no slower (42.7 s against 44.5 s). A gene without
+        # a phosphosite gets none: the experiments draw the gene's sites, and it has none to draw.
+        exp_pages: dict = {}
+        for gene in chosen:
+            for page_id, page_title, made, scan in experiment_panels(
+                    gene, sites.get(gene, []), end, model, points=points, base=base, own_state=own_state,
+                    uncertainty=band, suffix=_slug(gene)):
+                for p in made:
+                    panels[p.id] = p
+                entry = exp_pages.setdefault(page_id, (page_title, [], scan))
+                entry[1].extend(p.id for p in made)
+        for page_id, (page_title, ids, scan) in exp_pages.items():
             pages.append(AppPage(id=page_id, title=page_title, panels=ids, scan=scan))
     # the network as a block diagram a reader clicks to pick panels, and a page that shows it
     from phoskintime.networkmodel.app.figure import model_figure

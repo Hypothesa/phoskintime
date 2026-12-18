@@ -163,3 +163,85 @@ def test_the_exported_app_draws_in_a_real_browser(exported):
     assert int(res.get("curves", 0)) >= 1, res
     # the harness's own errors; one thrown inside the frame is not visible here (see the harness)
     assert json.loads(res.get("errors", "[]")) == [], f"the page logged errors: {res['errors']}"
+
+
+#: The bug path, in the browser: a link to MAPK1's experiment, then EGFR chosen from the gene list.
+NAV_HARNESS = """<!doctype html><meta charset="utf-8"><title>phoskintime webapp navigation check</title>
+<body><iframe id="app" src="./index.html?page=experiment&gene=MAPK1" style="width:1200px;height:900px;border:0">
+</iframe>
+<script>
+const started = Date.now(), steps = {};
+function report(fields) {
+  const q = new URLSearchParams({...fields, steps: JSON.stringify(steps)});
+  fetch("/__result?" + q.toString(), {keepalive: true}).then(() => setTimeout(() => window.close(), 50));
+}
+const doc = () => document.getElementById("app").contentWindow.document;
+const panels = () => [...doc().querySelectorAll("sbmlsim-panel")];
+const drawn = () => panels().some(p => p.shadowRoot && p.shadowRoot.querySelectorAll("svg path, canvas").length);
+function snap() {
+  const sel = (n) => doc().querySelector(`select[name="${n}"]`);
+  return {panels: panels().map(p => p.getAttribute("panel")), drawn: drawn(),
+          diagram: !!doc().querySelector(".pkt-figure svg"),
+          gene: sel("gene") ? sel("gene").value : null, view: sel("view") ? sel("view").value : null,
+          tabs: doc().querySelectorAll("button.pkt-tab:not(.pkt-export)").length};
+}
+function wait(cond, then, why) {
+  if (cond()) return then();
+  if (Date.now() - started > %(timeout)d * 1000) return report({ok: 0, why});
+  setTimeout(() => wait(cond, then, why), 250);
+}
+addEventListener("load", () => wait(drawn, () => {
+  steps.reload = snap();
+  const g = doc().querySelector('select[name="gene"]');
+  g.value = "EGFR";
+  g.dispatchEvent(new Event("change", {bubbles: true}));
+  wait(() => drawn() && panels().some(p => p.getAttribute("panel").endsWith("__EGFR")), () => {
+    steps.egfr = snap();
+    report({ok: 1, seconds: ((Date.now() - started) / 1000).toFixed(1)});
+  }, "EGFR's experiment never drew");
+}, "MAPK1's experiment never drew"));
+</script></body>
+"""
+
+
+def test_the_experiment_view_follows_the_chosen_gene_in_a_real_browser(exported):
+    """A link to one gene's experiment opens that gene's, with the diagram, and the gene list switches it.
+
+    The fault this pins was reported from the app: a block clicked in the diagram showed the right gene, but the
+    Experiment view opened the first protein, because the export carried no other gene's experiment.
+    """
+    _Recorder.result, _Recorder.seen = {}, threading.Event()
+    (exported / "__nav.html").write_text(NAV_HARNESS % {"timeout": int(TIMEOUT - 30)}, encoding="utf-8")
+    port, shutdown = _serve(exported)
+    proc = None
+    try:
+        profile = exported.parent / "firefox-profile-nav"
+        profile.mkdir(exist_ok=True)
+        proc = subprocess.Popen(
+            [FIREFOX, "--headless", "--no-remote", "--new-instance", "--profile", str(profile),
+             f"http://127.0.0.1:{port}/__nav.html"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        assert _Recorder.seen.wait(TIMEOUT), f"the page never reported back within {TIMEOUT:g} s"
+        res = _Recorder.result
+    finally:
+        if proc is not None:
+            try:
+                os.killpg(proc.pid, signal.SIGTERM)
+            except (ProcessLookupError, PermissionError):
+                proc.terminate()
+            try:
+                proc.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except (ProcessLookupError, PermissionError):
+                    proc.kill()
+        shutdown()
+
+    steps = json.loads(res.get("steps", "{}"))
+    assert res.get("ok") == "1", f"{res.get('why')!r}: {steps}"
+    assert steps["reload"]["panels"] == ["experiment_inhibit__MAPK1"], steps
+    assert steps["reload"]["gene"] == "MAPK1" and steps["reload"]["view"] == "experiment", steps
+    assert steps["reload"]["diagram"] is True, "the Experiment view drew no diagram"
+    assert steps["reload"]["tabs"] == 0, "the pages are still tab buttons"
+    assert steps["egfr"]["panels"] == ["experiment_inhibit__EGFR"] and steps["egfr"]["drawn"], steps

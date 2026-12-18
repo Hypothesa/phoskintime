@@ -467,6 +467,95 @@ def test_the_shell_mounts_a_page_and_switches_the_structure(tmp_path):
     assert sw["asked"][-1] == "no_MAPK1_EGFR_T_693:experiment_inhibit"
 
 
+_NAV_SCENARIO = r"""
+// a reload of a link: the Experiment view of MAPK1
+globalThis.location = { href: 'https://example.invalid/webapp?page=experiment&gene=MAPK1' };
+globalThis.history = { replaceState(_, __, u) { globalThis.location.href = String(u); } };
+const app = {
+  title: 'a run',
+  pages: [
+    { id: 'EGFR', title: 'EGFR', panels: ['EGFR_mrna', 'EGFR_phospho'] },
+    { id: 'MAPK1', title: 'MAPK1', panels: ['MAPK1_mrna'] },
+    { id: 'drives', title: 'Drives', panels: ['drive_K_EGFR'] },
+    { id: 'experiment', title: 'Inhibit', panels: ['experiment_inhibit__EGFR', 'experiment_inhibit__MAPK1'] },
+    { id: 'experiment_knockout', title: 'Knockout',
+      panels: ['experiment_knockout__EGFR', 'experiment_knockout__MAPK1'] },
+  ],
+  variants: [], variant: '',
+};
+const panelOf = (id) => Promise.resolve({ declaration: { panel: { title: id }, curves: [{ id: 'c', label: 'c' }] } });
+const host = new N('div');
+const opened = window.pktShell.mount({ endpoint: 'local:model', model: 'model', app, panelOf, host,
+                                       onExport: () => {} });
+const nodes = () => [...host.walk()];
+const shown = () => nodes().filter((n) => n.tagName === 'SBMLSIM-PANEL').map((n) => n.getAttribute('panel'));
+const select = (name) => nodes().find((n) => n.tagName === 'SELECT' && n.getAttribute('name') === name);
+const options = (name) => (select(name) ? select(name).children.map((o) => o.getAttribute('value')) : null);
+const choose = (name, value) => select(name).dispatch('change', { target: { value } });
+const state = () => ({ shown: shown(), view: select('view') && select('view').value,
+                       gene: select('gene') ? select('gene').value : null, experiment: options('experiment'),
+                       genes: options('gene'), url: new URL(location.href).search,
+                       buttons: nodes().filter((n) => n.tagName === 'BUTTON').map((n) => n.text()) });
+const steps = { opened, reload: state() };
+choose('gene', 'EGFR');                   steps.gene = state();
+choose('experiment', 'experiment_knockout'); steps.knockout = state();
+choose('view', 'gene');                   steps.geneView = state();
+choose('view', 'drives');                 steps.drives = state();
+choose('view', 'experiment');             steps.back = state();
+// the app inside the Explorer has no Export button; its row must not read "null" where the button would be
+const bare = new N('div');
+window.pktShell.mount({ endpoint: 'local:model', model: 'model', app, panelOf, host: bare });
+steps.noExport = [...bare.walk()].find((n) => n.className === 'pkt-tabs').text();
+console.log(JSON.stringify(steps));
+"""
+
+
+def test_the_shell_navigates_by_dropdowns_and_keeps_the_gene(tmp_path):
+    """The Experiment view opens the experiment of the gene the reader chose, and the views are dropdowns.
+
+    The bug this pins: an export carried the experiment panels of its first gene only, and the shell had no
+    notion of a chosen gene, so a reader who clicked MAPK1 in the diagram and went to Experiment saw the first
+    protein's experiment. Now every gene's experiment is exported (``experiment_<kind>__<gene>``), the gene is
+    one choice shared by every view and kept in the URL, and the row of a tab per page is three lists: the view,
+    the gene and the experiment.
+    """
+    import json as _json
+    import subprocess
+
+    from phoskintime.networkmodel.sim.web import node
+
+    exe = node()
+    if exe is None:
+        pytest.skip("node is not installed")
+    shell = Path("phoskintime/networkmodel/app/static/webapp-shell.js").resolve()
+    script = tmp_path / "nav.mjs"
+    script.write_text(_MOUNT_HARNESS.split("const appOf")[0] + _NAV_SCENARIO, encoding="utf-8")
+    done = subprocess.run([exe, str(script), str(shell)], capture_output=True, text=True, timeout=120)
+    assert done.returncode == 0, done.stderr[-2000:]
+    got = _json.loads(done.stdout.strip().splitlines()[-1])
+
+    # a reload of the link opens MAPK1's experiment, not the first gene's
+    assert got["opened"] == {"page": "experiment", "variant": "", "gene": "MAPK1"}
+    reload = got["reload"]
+    assert reload["shown"] == ["experiment_inhibit__MAPK1"]
+    assert reload["view"] == "experiment" and reload["gene"] == "MAPK1"
+    assert reload["genes"] == ["EGFR", "MAPK1"]
+    assert reload["experiment"] == ["experiment", "experiment_knockout"]
+    assert reload["buttons"] == ["Export ↓"], "a page is still a button: the navigation is the three lists"
+
+    # another gene in the list: the same experiment, on that gene, and the link says so
+    assert got["gene"]["shown"] == ["experiment_inhibit__EGFR"]
+    assert "gene=EGFR" in got["gene"]["url"]
+    # another experiment keeps the gene
+    assert got["knockout"]["shown"] == ["experiment_knockout__EGFR"]
+    # the Gene view opens the chosen gene's own page; the Drives view has no gene to choose
+    assert got["geneView"]["view"] == "gene" and got["geneView"]["shown"] == ["EGFR_mrna", "EGFR_phospho"]
+    assert got["drives"]["shown"] == ["drive_K_EGFR"] and got["drives"]["gene"] is None
+    # back to Experiment: the experiment and the gene the reader left it on
+    assert got["back"]["shown"] == ["experiment_knockout__EGFR"]
+    assert "null" not in got["noExport"], f"the navigation row reads {got['noExport']!r}"
+
+
 def test_the_exported_folder_opens_on_its_own(tmp_path):
     """The portable export: index.html beside the bundle, every path relative and really there.
 
@@ -546,12 +635,16 @@ def test_the_experiment_panel_declares_knobs_and_derived_targets(tmp_path):
     model = _model(1, tmp_path)
     app, panels = P.build(None, model=model, end=10.0, data=False)
     assert "experiment" in {page.id for page in app.pages}
-    panel = panels["experiment_inhibit"]
+    panel = panels["experiment_inhibit__EGFR"]
     ids = [k.id for k in panel.knobs]
     assert ids == ["inhibit_target", "inhibit_fraction"]
     assert all(k.target is None for k in panel.knobs)  # the derived formulas read them instead
     assert set(panel.simulation.derived) == {"ck_EGFR", "ck_MAPK1"}
     assert "inhibit_fraction" in panel.simulation.derived["ck_EGFR"]
+    # every gene gets the experiment, with the same model-wide knobs; only its curves are its own
+    other = panels["experiment_inhibit__MAPK1"]
+    assert [k.id for k in other.knobs] == ids and other.simulation.derived == panel.simulation.derived
+    assert {c.label for c in other.curves}.isdisjoint({c.label for c in panel.curves})
 
 
 def test_a_structural_experiment_becomes_a_variant_of_the_model(tmp_path):
@@ -714,21 +807,23 @@ def test_the_experiment_pages_mirror_the_explorer_presets(tmp_path):
     assert {"experiment", "experiment_knockout", "experiment_knockdown",
             "experiment_dose_response", "experiment_d5"} <= ids
     assert "experiment_pulse" not in ids and "experiment_remove_edge" not in ids
-    n_sites = len(panels["experiment_inhibit"].curves)
-    assert n_sites >= 1
+    n_sites = {g: len(panels[f"experiment_inhibit__{g}"].curves) for g in ("EGFR", "MAPK1")}
+    assert n_sites == {"EGFR": 2, "MAPK1": 1}
     for page in app.pages:
         if not page.id.startswith("experiment"):
             continue
-        # one panel, every site on it, one set of knobs that moves them together
-        assert len(page.panels) == 1, f"{page.id} is more than one panel"
-        panel = panels[page.panels[0]]
-        assert panel.knobs, f"{page.id} carries no knob"
-        assert len(panel.curves) == n_sites, f"{page.id} draws {len(panel.curves)} of {n_sites} sites"
+        # one panel per gene, every site of that gene on it, one set of knobs that moves them together
+        genes = [pid.rsplit("__", 1)[1] for pid in page.panels]
+        assert genes == ["EGFR", "MAPK1"], f"{page.id} carries the experiments of {genes}"
+        for pid, gene in zip(page.panels, genes):
+            panel = panels[pid]
+            assert panel.knobs, f"{pid} carries no knob"
+            assert len(panel.curves) == n_sites[gene], f"{pid} draws {len(panel.curves)} of {n_sites[gene]} sites"
     # knockout spends no grid on a fraction: its formula fixes it, so the whole budget buys targets
-    ko = panels["experiment_knockout"]
+    ko = panels["experiment_knockout__EGFR"]
     assert [k.id for k in ko.knobs] == ["knockout_target"]
     assert all("(1)" in f for f in ko.simulation.derived.values())
-    assert len(ko.knobs[0].choices) >= len(panels["experiment_inhibit"].knobs[0].choices)
+    assert len(ko.knobs[0].choices) >= len(panels["experiment_inhibit__EGFR"].knobs[0].choices)
 
 
 def test_the_dose_response_page_scans_the_explorer_fractions(tmp_path):
@@ -922,8 +1017,8 @@ def test_a_knob_changes_the_simulated_curves(tmp_path):
     out, _ = _bundle(tmp_path)
     flat = lambda r: (r["curves"]["Xsite_EGFR_T_693"][0]  # noqa: E731
                       if isinstance(r["curves"]["Xsite_EGFR_T_693"][0], list) else r["curves"]["Xsite_EGFR_T_693"])
-    base = _run_in_node(out["path"], "experiment_inhibit", {"inhibit_target": 0, "inhibit_fraction": 0})
-    full = _run_in_node(out["path"], "experiment_inhibit", {"inhibit_target": 0, "inhibit_fraction": 1})
+    base = _run_in_node(out["path"], "experiment_inhibit__EGFR", {"inhibit_target": 0, "inhibit_fraction": 0})
+    full = _run_in_node(out["path"], "experiment_inhibit__EGFR", {"inhibit_target": 0, "inhibit_fraction": 1})
     assert base["ok"] and full["ok"]
     assert flat(base) != flat(full), "inhibiting the kinase changed nothing"
 

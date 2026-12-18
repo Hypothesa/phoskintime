@@ -172,6 +172,15 @@ Explorer and in every analysis, and their recorded numbers are untouched.
 
 ### Fixed
 
+- **The web app's Experiment view always showed the first gene.** A gene clicked in the diagram opened the right
+  panels, but the Experiment view went back to the first protein: the export built the experiments of the first gene
+  only, and the page kept no chosen gene. Every gene with phosphosites now gets its experiments
+  (`experiment_<kind>__<gene>`; on the TNBC run, twelve such genes made 60 panels, 0.5 MB of a 10 MB bundle, and the
+  export took no longer). The gene is now one choice shared by every view and kept in the URL (`?gene=`). The
+  Experiment view draws the diagram too, and a click there switches the experiment to that gene. The row of a tab
+  per page (up to 50) is now three lists: **View** (Model, Gene, Drives, Experiment), **Gene** and **Experiment**.
+  An export built before this change still opens, showing the one gene it carries.
+
 - **The exported web app could not render at all.** `webapp-shell.js` looped over an undeclared `handles`
   inside `show_page`, which `mount` calls for its first page, so `mount` raised `ReferenceError` before a single
   panel existed and the page showed only its error line. A revert had removed the handle map's declaration and

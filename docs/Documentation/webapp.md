@@ -66,6 +66,26 @@ Any current browser can run it. sbmlsim-web states Chrome/Edge 123, Firefox 120 
 | `sbml/` | the model and the observed data as exported |
 | `web/` | the sbmlsim-web custom elements, with their licence and notices |
 
+## Finding your way in the page
+
+Three lists above the panels choose what is shown:
+
+| list | what it chooses |
+|---|---|
+| **View** | *Model* (the fitted network), *Gene*, *Drives* (one panel per kinase and factor input) or *Experiment* |
+| **Gene** | the gene, for the Gene and Experiment views; *Choose…* until one is chosen |
+| **Experiment** | *Inhibit*, *Knockout*, *Knockdown*, *Dose response* or *D5*, for the Experiment view |
+
+The gene is **one choice for every view**. Clicking a gene or one of its phosphosites in the diagram chooses it, as
+does the Gene list, and the Experiment view then runs the experiment on that gene. The Model and Experiment views
+both draw the diagram, so a click there changes the gene without leaving the view. The view and the gene ride in
+the URL (`?page=…&gene=…`), so a reload or a shared link opens on the same gene.
+
+An experiment draws the chosen gene's phosphosites, so only a gene with phosphosites has one; for a gene without,
+the Experiment view says so and offers the genes that do. The export builds the experiments of every gene it gives
+a page. On the TNBC run, twelve genes with phosphosites made 60 experiment panels, 0.5 MB of the bundle's 10 MB, and
+the export took no longer.
+
 ## What the panels show
 
 Curves and observed points are both **fold changes** against the run's first measured time, because that is the
@@ -203,7 +223,7 @@ Text the syntax cannot read costs the variant and never the bundle: it is report
 
 ### Choosing one in the page
 
-An export that carries variants shows a **Structure** picker above the panels, next to the Experiment sub-tabs:
+An export that carries variants shows a **Structure** picker above the panels, in the row below the View, Gene and Experiment lists:
 *all interactions*, or one of the removed ones. Picking one re-simulates the panels of the page on that model —
 the page asks the bundle for the declaration and the simulation of that variant, and the bundle answers from the
 model compiled for it. The choice holds across pages and rides in the URL (`?variant=`), so a reload opens on the

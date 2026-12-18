@@ -229,7 +229,7 @@
     // the variant a request names; the bundle answers a request without one with its default anyway
     const asked = () => (variant && variant !== home ? variant : '');
 
-    const tabs = el('div', { class: 'pkt-tabs', role: 'tablist' });
+    const tabs = el('div', { class: 'pkt-tabs', role: 'navigation', 'aria-label': 'what to show' });
     const subtabs = el('div', { class: 'pkt-subtabs', role: 'tablist' });
     const drawing = el('div', { class: 'pkt-figure' });
     const grid = el('div', { class: 'pkt-grid' });
@@ -241,18 +241,35 @@
       tabs, subtabs, drawing, grid, table);
     host.replaceChildren(page);
 
-    // The experiment pages are one view of one gene under different interventions, so they share a tab and get
-    // a second row of their own: a tab each at the top would bury the genes behind them.
+    // What the reader looks at is chosen from three lists instead of a row of tabs (a tab per gene buried the
+    // others): the view -- the model, a gene, the drives, an experiment --, the gene, and the experiment. The
+    // gene is one choice shared by every view, so a block clicked in the diagram is the gene the Experiment view
+    // opens; it rides in the URL with the page, so a reload keeps both.
     const isExp = (id) => id === 'experiment' || id.startsWith('experiment_');
-    const groups = [];
-    for (const q of pages) {
-      const last = groups[groups.length - 1];
-      if (isExp(q.id) && last && last.id === 'experiment') { last.pages.push(q); continue; }
-      groups.push(isExp(q.id)
-        ? { id: 'experiment', title: 'Experiment', pages: [q] }
-        : { id: q.id, title: q.title || q.id, pages: [q] });
-    }
-    const groupOf = (id) => groups.find((g) => g.pages.some((q) => q.id === id)) || groups[0];
+    const fixed = new Set(['model', 'drives']);
+    const genePages = pages.filter((q) => !fixed.has(q.id) && !isExp(q.id));
+    const expPages = pages.filter((q) => isExp(q.id));
+    const has = (id) => pages.some((q) => q.id === id);
+    const VIEWS = [['model', 'Model'], ['gene', 'Gene'], ['drives', 'Drives'], ['experiment', 'Experiment']]
+      .filter(([v]) => (v === 'gene' ? genePages.length : v === 'experiment' ? expPages.length : has(v)));
+    const viewOf = (id) => (isExp(id) ? 'experiment' : fixed.has(id) ? id : 'gene');
+    const slugs = genePages.map((q) => q.id).sort((a, b) => b.length - a.length);   // longest first
+    /** The gene a panel id belongs to: ``<gene>_mrna`` and the like, or the ``__<gene>`` of an experiment. */
+    const geneOf = (pid) => {
+      const tail = pid.lastIndexOf('__');
+      if (tail >= 0) return pid.slice(tail + 2);
+      return slugs.find((g) => pid === g || pid.startsWith(`${g}_`)) || '';
+    };
+    /** The experiment panels of a page for the chosen gene. An export from before experiments were made per gene
+     * tags none of them: it carries one gene's, and they are all shown, as they always were. */
+    const tagged = (page) => (page.panels || []).filter((x) => x.includes('__'));
+    const expGenes = [...new Set(expPages.flatMap((q) => tagged(q).map(geneOf)))];
+    const expFor = (page) => (tagged(page).length
+      ? tagged(page).filter((x) => geneOf(x) === gene) : (page.panels || []));
+    const titleOf = (slug) => (genePages.find((q) => q.id === slug) || {}).title || slug;
+    let gene = url.searchParams.get('gene') || '';
+    if (!genePages.some((q) => q.id === gene)) gene = genePages.length ? genePages[0].id : '';
+    if (genePages.some((q) => q.id === current)) gene = current;
 
     /** What every panel of the page drew: its rows for the table, and the data its figure redraws from. */
     const seen = new Map();   // panel id -> { label, rows, got, labels, xUnit }
@@ -309,13 +326,15 @@
      */
     function figureFor(page, pick) {
       const fig = app.figure;
-      if (!page.figure || !fig || !fig.svg) { drawing.replaceChildren(); return null; }
+      if (!(page.figure || isExp(page.id)) || !fig || !fig.svg) { drawing.replaceChildren(); return null; }
       const box = el('figure', { class: 'pkt-figure-box' });
       box.innerHTML = fig.svg;                 // trusted markup from the package that built the app
       const caption = el('figcaption', {},
         el('strong', {}, fig.title || 'The model'),
         fig.credit ? el('span', { class: 'pkt-credit' }, ` ${fig.credit}`) : null,
-        el('span', { class: 'pkt-hint' }, ' — click a block to open its panels'));
+        el('span', { class: 'pkt-hint' }, isExp(page.id)
+          ? ' — click a gene or a phosphosite to run the experiment on that gene'
+          : ' — click a block to open its panels'));
       box.addEventListener('click', (e) => {
         const parts = [];
         for (let node = e.target; node && node !== box; node = node.parentNode) {
@@ -323,16 +342,28 @@
           if (k) parts.unshift(k);
         }
         if (!parts.length) return;
-        const ids = (fig.panels || {})[parts.join('/')];
+        const key = parts.join('/');
+        const ids = (fig.panels || {})[key];
         if (ids && ids.length) {
           for (const g of box.querySelectorAll('[data-k][aria-current]')) g.removeAttribute('aria-current');
           const hit = e.target.closest && e.target.closest('[data-k]');
           if (hit) hit.setAttribute('aria-current', 'true');
-          pick([...ids]);
+          pick([...ids], key);
         }
       });
       drawing.replaceChildren(box, caption);
-      return [...(page.shown || [])];
+      // the chosen gene's block is the one marked, whichever view drew the diagram
+      for (const g of box.querySelectorAll(`[data-k="genes:${gene}"]`)) g.setAttribute('aria-current', 'true');
+      const mine = (fig.panels || {})[`genes:${gene}`];
+      return mine && mine.length && !isExp(page.id) ? [...mine] : [...(page.shown || [])];
+    }
+
+    /** The gene a click on the diagram names: a gene's block, a phosphosite's, or a kinase that is also a gene. */
+    function geneOfKey(key, ids) {
+      const [column, slug] = key.split('/').pop().split(':');
+      if (column === 'genes' && genePages.some((q) => q.id === slug)) return slug;
+      if (column === 'drives') return genePages.some((q) => q.id === slug) ? slug : '';
+      return ids.map(geneOf).find(Boolean) || '';
     }
 
     /** The scan a page declares, or null; and which pages have it switched on. */
@@ -463,27 +494,64 @@
         el('span', { class: 'pkt-variant-label' }, 'Structure'), select);
     }
 
-    function show_page(id) {
-      current = id;
-      const group = groupOf(id);
-      for (const b of tabs.children) {
-        if (b.dataset.group) b.setAttribute('aria-selected', String(b.dataset.group === group.id));
+    /** A labelled dropdown of the navigation; ``value`` is selected, or a "Choose…" line when it is none of them. */
+    function nav(label, name, options, value, onchange) {
+      const chosen = options.some(([v]) => v === value);
+      const select = el('select', { class: `pkt-variant-select pkt-nav-${name}`, name, 'aria-label': label, onchange },
+        chosen ? null : el('option', { value: '' }, 'Choose…'),
+        options.map(([v, t]) => el('option', { value: v }, t)));
+      select.value = chosen ? value : '';
+      return el('label', { class: 'pkt-nav' }, el('span', { class: 'pkt-nav-label' }, label), select);
+    }
+
+    /** The page a view opens: the gene's own page, the last experiment shown, or the view's one page. */
+    let lastExp = expPages.length ? expPages[0].id : '';
+    const pageOfView = (v) => (v === 'gene' ? gene : v === 'experiment' ? lastExp : v);
+
+    function navigation(view, here) {
+      const items = [nav('View', 'view', VIEWS, view, (e) => show_page(pageOfView(e.target.value)))];
+      if (view === 'gene' || view === 'experiment') {
+        const offered = view === 'experiment' && expGenes.length ? expGenes : genePages.map((q) => q.id);
+        items.push(nav('Gene', 'gene', offered.map((g) => [g, titleOf(g)]), gene, (e) => {
+          if (!e.target.value) return;
+          gene = e.target.value;
+          show_page(view === 'gene' ? gene : here.id);
+        }));
       }
-      const tabsOf = group.pages.length > 1 ? group.pages.map((q) => el('button', {
-        type: 'button', role: 'tab', class: 'pkt-tab', 'data-page': q.id,
-        'aria-selected': String(q.id === id), onclick: () => show_page(q.id),
-      }, q.title || q.id)) : [];
-      const here = pages.find((q) => q.id === id);
-      const scan = here ? scanOf(here) : null;
+      if (view === 'experiment' && expPages.length > 1) {
+        items.push(nav('Experiment', 'experiment', expPages.map((q) => [q.id, q.title || q.id]), here.id,
+          (e) => show_page(e.target.value)));
+      }
+      // (replaceChildren writes a null as the text "null", which el() would have dropped: push, do not pass null)
+      if (onExport) {
+        items.push(el('button', {
+          type: 'button', class: 'pkt-tab pkt-export', onclick: onExport,
+          title: 'download this app as a folder that runs in any browser, with no server',
+        }, 'Export ↓'));
+      }
+      tabs.replaceChildren(...items);
+    }
+
+    function show_page(id) {
+      const p = pages.find((q) => q.id === id) || pages[0];
+      if (!p) { tabs.replaceChildren(); grid.replaceChildren(); return; }
+      current = p.id;
+      const view = viewOf(current);
+      if (view === 'gene') gene = current;
+      if (view === 'experiment') lastExp = current;
+      navigation(view, p);
+
+      const tabsOf = [];
+      const scan = scanOf(p);
       if (scan) {
         // the panels read the scan from an attribute they are given once, so switching it rebuilds them
         tabsOf.push(el('label', { class: 'pkt-scan' },
           el('input', {
             type: 'checkbox',
-            checked: scanOn.has(id),
+            checked: scanOn.has(current),
             onchange: (e) => {
-              if (e.target.checked) scanOn.add(id); else scanOn.delete(id);
-              show_page(id);
+              if (e.target.checked) scanOn.add(current); else scanOn.delete(current);
+              show_page(current);
             },
           }),
           el('span', {}, `one curve per ${scan.values.length} values of ${scan.knob.replace(/_/g, ' ')}`)));
@@ -491,13 +559,11 @@
       const picker = variantPicker();
       if (picker) tabsOf.push(picker);
       subtabs.replaceChildren(...tabsOf);
-      const p = pages.find((q) => q.id === id) || pages[0];
       // (there is nothing to dispose of here: a panel element is removed with the grid below, and `seen` is the
       // only state a page leaves behind. A loop over an undeclared `handles` stood here and threw a
       // ReferenceError out of mount() on the very first page, so the page showed its error line and no panels.)
       seen.clear();
       render();
-      if (!p) { grid.replaceChildren(); return; }
       const open = (ids) => {
         const panels = ids || [];
         // three or four panels sit abreast in one row; more than that fill the window as a matrix
@@ -506,27 +572,38 @@
         render();
         grid.replaceChildren(...panels.map((pid, i) => cellOf(pid, i, p)));
       };
-      const start = figureFor(p, open);
-      // a page with a figure opens on the panels it names and waits for a click; any other shows all of its own
-      open(start === null ? (p.panels || []) : start);
+      const pick = (ids, key) => {
+        const g = geneOfKey(key || '', ids);
+        if (view === 'experiment') {         // a click picks the gene the experiment runs on
+          if (g && g !== gene) { gene = g; show_page(current); }
+          return;
+        }
+        if (g) gene = g;
+        open(ids);
+      };
+      const start = figureFor(p, pick);
+      if (view === 'experiment') {
+        const ids = expFor(p);
+        if (ids.length) open(ids);
+        else {
+          open([]);
+          grid.replaceChildren(el('p', { class: 'pkt-empty' },
+            `${titleOf(gene) || 'This gene'} has no phosphosite in the model, so no experiment acts on it here. `
+            + 'Choose a gene in the list above, or click one in the diagram.'));
+        }
+      } else {
+        // a page with a figure opens on the panels it names and waits for a click; any other shows all of its own
+        open(start === null ? (p.panels || []) : start);
+      }
       const u = new URL(location.href);
-      u.searchParams.set('page', id);
+      u.searchParams.set('page', current);
+      if (gene) u.searchParams.set('gene', gene);
       if (variants.length > 1) u.searchParams.set('variant', variant);
       history.replaceState(null, '', u);
     }
 
-    tabs.replaceChildren(
-      ...groups.map((g) => el('button', {
-        type: 'button', role: 'tab', class: 'pkt-tab', 'data-group': g.id,
-        'aria-selected': String(g.pages.some((q) => q.id === current)),
-        onclick: () => show_page(g.pages[0].id),
-      }, g.title)),
-      onExport ? el('button', {
-        type: 'button', class: 'pkt-tab pkt-export', onclick: onExport,
-        title: 'download this app as a folder that runs in any browser, with no server',
-      }, 'Export ↓') : null);
     show_page(pages.some((p) => p.id === current) ? current : (pages[0] && pages[0].id));
-    return { page: current, variant };
+    return { page: current, variant, gene };
   }
 
   window.pktShell = { mount, kinetics, spread, QUANTITIES };
