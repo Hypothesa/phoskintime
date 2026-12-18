@@ -201,6 +201,17 @@ def test_the_standards_archive_passes_every_check(tmp_path, model):
     assert fmt == "http://identifiers.org/combine.specifications/sed-ml.level-1.version-4"
     assert rep["checks"]["sedml"]["errors"] == 0 and not rep["checks"]["sedml"]["uncovered_times"]
     assert rep["checks"]["sedml_from_archive"]["ok"], rep["checks"]["sedml_from_archive"]["messages"]
+    # The archive's claim is that *every* experiment it carries is described in a standard format, so the SED-ML
+    # and the JSON must name the same set, with nothing described that is not carried and nothing carried that is
+    # not described. They are built from one dict, so this pins that they stay built from one dict.
+    carried = {loc.rsplit("/", 1)[-1].removesuffix(".json")
+               for loc in locations if loc.startswith("./experiments/") and loc.endswith(".json")}
+    root = _sedml_tree(tmp_path / f"m{model}" / "experiments.sedml")
+    described = {t.get("id").removeprefix("task_") for t in root.findall(".//sed:task", SEDML_NS)}
+    assert carried and described == carried, (sorted(described - carried), sorted(carried - described))
+    for tag in ("model", "simulation", "report"):
+        found = root.findall(f".//sed:{tag}", SEDML_NS) or root.findall(".//sed:uniformTimeCourse", SEDML_NS)
+        assert len(found) == len(carried), (tag, len(found), len(carried))
 
 
 @pytest.mark.skipif(os.environ.get("PHOSKINTIME_E2E") != "1", reason="end-to-end runner runs: set PHOSKINTIME_E2E=1")
