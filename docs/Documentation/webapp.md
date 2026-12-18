@@ -176,6 +176,40 @@ one the Explorer applies, so a variant behaves as the Explorer's own preset does
     27 kinases would be hundreds of megabytes — and none is shipped unless asked for
     (`sim.panels_bundle.STRUCTURAL`).
 
+### Naming the variants an export carries
+
+Nothing has to be edited to ship one. Name them on the command line:
+
+```bash
+pixi run phoskintime export webapp --run results_... \
+    --remove-edge 'MAPK1->EGFR_T_693' --remove-edge 'tf:MYC->ABL2' --pulse 'EGFR@30'
+```
+
+| form | what it removes |
+|---|---|
+| `<kinase>-><gene>_<site>` | that kinase's term in the site's kinase inflow |
+| `tf:<tf>-><gene>` | that factor's term in the gene's TF input |
+| `pulse:<kinase>@<t_off>[/<tau>]` | the stimulus of that kinase from `t_off` on (minutes, tau 60) |
+
+The app builds its bundle in process and takes no such argument, so the variants of **that** build are named in
+the environment, in the same syntax, comma separated:
+
+```bash
+PHOSKINTIME_WEBAPP_VARIANTS='MAPK1->EGFR_T_693' pixi run app
+```
+
+Text the syntax cannot read costs the variant and never the bundle: it is reported and the export goes on
+(`sim.panels_bundle.structural_spec`, `structural_default`).
+
+### Choosing one in the page
+
+An export that carries variants shows a **Structure** picker above the panels, next to the Experiment sub-tabs:
+*all interactions*, or one of the removed ones. Picking one re-simulates the panels of the page on that model —
+the page asks the bundle for the declaration and the simulation of that variant, and the bundle answers from the
+model compiled for it. The choice holds across pages and rides in the URL (`?variant=`), so a reload opens on the
+same structure. Which interactions are *offered* is fixed when the folder is exported: a static page cannot zero
+an edge the export did not build, because the exported SBML has no per-edge parameter to turn.
+
 ## The model it simulates
 
 The exported copy also carries one parameter per knob of the Experiment page, with the rules that apply it, so a

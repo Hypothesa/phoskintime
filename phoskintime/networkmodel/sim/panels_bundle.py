@@ -402,16 +402,19 @@ def project_of(run_dir, out_dir, *, genes=None, points: int = 300, data: bool = 
                              uncertainty=declared > 0)
     data_path = write_datasets(run_dir, out_dir / "data") if data else None
     extra = {"data_path": data_path} if data_path is not None else {}
-    # the variants are derived from the exported copy, which carries the occupancy rules and the knob parameters
-    # the panels read: a variant of the run's own model would answer every curve of every panel with null
-    panel_model = FittedModel.from_sbml(copy.read_text(encoding="utf-8"), str(copy))
     wanted = structural_default() if structural is None else structural
-    extra_variants, declared = structural_variants(panel_model, out_dir, wanted)
-    if declared:
+    extra_variants: dict = {}
+    named: tuple = ()
+    if wanted:
+        # a variant is derived from the exported copy, which carries the occupancy rules and the knob parameters
+        # the panels read: one of the run's own model would answer every curve of every panel with null
+        panel_model = FittedModel.from_sbml(copy.read_text(encoding="utf-8"), str(copy))
+        extra_variants, named = structural_variants(panel_model, out_dir, wanted)
+    if named:
         # the default is named too, so the reader's picker offers the whole model as a choice and not only the
         # removals: the library shows the picker for more than one variant and marks the one it is in by id
         app = app.model_copy(update={"variants": (AppVariant(id="default", label="all interactions"),
-                                                  *app.variants, *declared)})
+                                                  *app.variants, *named)})
     project = Project(name=app.title, root=out_dir, variants={"default": copy, **extra_variants},
                       panels=panel_map, app=app, **extra)
     return project, app
@@ -748,7 +751,11 @@ def report(bundle_dir) -> dict:
     bundle_dir = Path(bundle_dir)
     path = _bundle_json(bundle_dir)
     doc = json.loads(path.read_text(encoding="utf-8")) if path is not None else {}
-    files = {p.name: p.stat().st_size for p in sorted(bundle_dir.rglob("*")) if p.is_file()}
+    sizes = {p.relative_to(bundle_dir).as_posix(): p.stat().st_size
+             for p in sorted(bundle_dir.rglob("*")) if p.is_file()}
+    # by name, as a caller asks for one ("model.wasm" in files); the bytes are of every file, because the
+    # variants of a bundle carry one model.wasm each and a sum over the names counts them once
+    files = {Path(name).name: size for name, size in sizes.items()}
     # the declaration is answered per variant: answers.<variant>.{app,panels,maps}
     default = doc.get("variant") or "default"
     answers = (doc.get("answers") or {}).get(default) or {}
@@ -757,7 +764,7 @@ def report(bundle_dir) -> dict:
     return {"contract": doc.get("contract"), "title": doc.get("title"),
             "pages": len(app.get("pages") or []), "panels": len(answers.get("panels") or {}),
             "maps": len(answers.get("maps") or {}), "variants": [default, *others],
-            "bytes": sum(files.values()), "files": files}
+            "bytes": sum(sizes.values()), "files": files}
 
 
 def verify(bundle_dir, *, contract: str = BUNDLE_CONTRACT) -> dict:

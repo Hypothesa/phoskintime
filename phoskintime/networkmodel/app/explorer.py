@@ -1616,7 +1616,10 @@ class Explorer:
         # the fingerprint of the export recipe belongs in the key: a bundle is derived, and verify() accepts a
         # stale one as sound, so without it a change to the declaration is served from an old directory for ever
         recipe = panels_bundle.recipe_fingerprint()
-        token = hashlib.sha256(f"{run_dir}|{chosen}|{points}|{recipe}".encode()).hexdigest()[:12]
+        # and the structural variants it carries: they are named in the environment for this build
+        # (``PHOSKINTIME_WEBAPP_VARIANTS``), and a key without them serves the bundle of the old selection
+        variants = tuple(vid for vid, _label, _perts in panels_bundle.structural_default())
+        token = hashlib.sha256(f"{run_dir}|{chosen}|{points}|{variants}|{recipe}".encode()).hexdigest()[:12]
         with self._webapp_lock:
             hit = self._webapp.get(token)
             if hit is not None:

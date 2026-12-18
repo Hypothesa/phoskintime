@@ -334,6 +334,139 @@ def test_the_kernels_of_the_parameter_table(tmp_path):
     assert got["quantities"] == ["peak", "tPeak", "tHalf", "area", "plateau", "tSettle"]
 
 
+_MOUNT_HARNESS = r"""
+// the shell is a browser script: give it a window and the few DOM calls mount() touches
+globalThis.window = globalThis;
+const { readFileSync } = await import('node:fs');
+
+class N {
+  constructor(tag) {
+    this.tagName = String(tag).toUpperCase();
+    this.attrs = {}; this.children = []; this.listeners = {}; this.dataset = {};
+    this.className = ''; this.textContent = ''; this.value = ''; this.parentNode = null;
+    if (this.tagName === 'SBMLSIM-PANEL') {
+      // what a panel element hands the table once it has drawn
+      this.drawn = () => ({ x: [0, 1, 2], curves: { c: [1, 2, 1.5] }, units: { x: 'min' } });
+      this.activate = () => {};
+    }
+  }
+  setAttribute(k, v) { this.attrs[k] = String(v); }
+  getAttribute(k) { return Object.hasOwn(this.attrs, k) ? this.attrs[k] : null; }
+  removeAttribute(k) { delete this.attrs[k]; }
+  append(...kids) {
+    for (const k of kids.flat()) {
+      if (k instanceof N) { k.parentNode = this; this.children.push(k); } else { this.textContent += String(k); }
+    }
+  }
+  replaceChildren(...kids) { this.children = []; this.textContent = ''; this.append(...kids); }
+  remove() { if (this.parentNode) this.parentNode.children = this.parentNode.children.filter((c) => c !== this); }
+  addEventListener(name, fn) { (this.listeners[name] ||= []).push(fn); }
+  removeEventListener() {}
+  dispatch(name, event) { for (const fn of [...(this.listeners[name] || [])]) fn(event); }
+  querySelectorAll() { return []; }
+  closest() { return null; }
+  *walk() { yield this; for (const c of this.children) yield* c.walk(); }
+  text() { return this.children.reduce((out, c) => out + c.text(), this.textContent); }
+}
+globalThis.Node = N;
+globalThis.document = { createElement: (t) => new N(t), createElementNS: (ns, t) => new N(t) };
+globalThis.location = { href: 'https://example.invalid/webapp' };
+globalThis.history = { replaceState() {} };
+globalThis.getComputedStyle = () => ({ getPropertyValue: () => '' });
+
+new Function(readFileSync(process.argv[2], 'utf8'))();
+
+const appOf = (variants) => ({
+  title: 'a run', pages: [{ id: 'experiment', title: 'Experiment', panels: ['experiment_inhibit'] },
+                          { id: 'drives', title: 'Drives', panels: ['drive_K_EGFR'] }],
+  variants, variant: variants.length ? 'default' : '',
+});
+const asked = [];
+const panelOf = (id, variant) => {
+  asked.push(`${variant || '(default)'}:${id}`);
+  return Promise.resolve({ declaration: { panel: { title: id }, curves: [{ id: 'c', label: 'a curve' }] } });
+};
+const run = async (variants) => {
+  asked.length = 0;
+  const host = new N('div');
+  const opened = window.pktShell.mount({ endpoint: 'local:model', model: 'model', app: appOf(variants),
+                                         panelOf, host });
+  const nodes = () => [...host.walk()];
+  const panels = () => nodes().filter((n) => n.tagName === 'SBMLSIM-PANEL');
+  const picks = () => nodes().filter((n) => n.className === 'pkt-variant-select');
+  for (const p of panels()) p.dispatch('sbmlsim-shown');
+  await new Promise((ok) => setTimeout(ok, 0));
+  const before = { panels: panels().length, variant: panels().map((p) => p.getAttribute('variant')) };
+  const options = picks().length ? picks()[0].children.map((o) => [o.getAttribute('value'), o.text()]) : [];
+  let after = null;
+  if (picks().length) {
+    picks()[0].dispatch('change', { target: { value: variants[variants.length - 1].id } });
+    for (const p of panels()) p.dispatch('sbmlsim-shown');
+    await new Promise((ok) => setTimeout(ok, 0));
+    after = { panels: panels().length, variant: panels().map((p) => p.getAttribute('variant')),
+              value: picks()[0].value };
+  }
+  const table = nodes().filter((n) => n.className === 'pkt-table');
+  return { opened, pickers: picks().length, options, before, after, asked: [...asked],
+           rows: table.length ? table[0].text() : '' };
+};
+
+console.log(JSON.stringify({
+  plain: await run([]),
+  switched: await run([{ id: 'default', label: 'all interactions' },
+                       { id: 'no_MAPK1_EGFR_T_693', label: 'without MAPK1 on EGFR T693' }]),
+}));
+"""
+
+
+def test_the_shell_mounts_a_page_and_switches_the_structure(tmp_path):
+    """mount() builds a page, and with variants a picker that re-simulates the panels in the one it names.
+
+    This is the one check short of a browser, and it is here because the shell shipped twice without rendering:
+    a loop over an undeclared ``handles`` threw a ReferenceError out of ``mount`` at its first page, so the page
+    showed its error line and no panels at all. Every assertion below is of what the shell *built*; nothing here
+    can say that a browser paints it.
+
+    A removed interaction is a model of its own and not a knob (`panels_bundle.STRUCTURAL`), so the picker
+    chooses among the variants the export carries: the panel elements are given the chosen variant and the
+    library asks the bundle for that variant's declaration and simulation.
+    """
+    import json as _json
+    import subprocess
+
+    from phoskintime.networkmodel.sim.web import node
+
+    exe = node()
+    if exe is None:
+        pytest.skip("node is not installed")
+    shell = Path("phoskintime/networkmodel/app/static/webapp-shell.js").resolve()
+    script = tmp_path / "mount.mjs"
+    script.write_text(_MOUNT_HARNESS, encoding="utf-8")
+    done = subprocess.run([exe, str(script), str(shell)], capture_output=True, text=True, timeout=120)
+    assert done.returncode == 0, done.stderr[-2000:]
+    got = _json.loads(done.stdout.strip().splitlines()[-1])
+
+    # an export without variants: the page is what it always was, and no picker is offered
+    plain = got["plain"]
+    assert plain["opened"]["page"] == "experiment"
+    assert plain["pickers"] == 0 and plain["before"]["panels"] == 1
+    assert plain["before"]["variant"] == [None], "a panel of an export with one model names no variant"
+    assert plain["asked"] == ["(default):experiment_inhibit"]
+    assert "peak fold change" in plain["rows"], "the quantities table did not render"
+
+    # with variants: one option each, the labels the export declared, and the default first
+    sw = got["switched"]
+    assert sw["opened"]["variant"] == "default"
+    assert sw["pickers"] == 1
+    assert sw["options"] == [["default", "all interactions"],
+                             ["no_MAPK1_EGFR_T_693", "without MAPK1 on EGFR T693"]]
+    assert sw["before"]["variant"] == [None], "the page opens on the model itself"
+    # picking one rebuilds the panels in it, and the declaration is read from that variant too
+    assert sw["after"]["variant"] == ["no_MAPK1_EGFR_T_693"]
+    assert sw["after"]["value"] == "no_MAPK1_EGFR_T_693"
+    assert sw["asked"][-1] == "no_MAPK1_EGFR_T_693:experiment_inhibit"
+
+
 def test_the_exported_folder_opens_on_its_own(tmp_path):
     """The portable export: index.html beside the bundle, every path relative and really there.
 
@@ -450,6 +583,74 @@ def test_a_structural_experiment_becomes_a_variant_of_the_model(tmp_path):
     assert "piecewise" in rewritten and "exp" in rewritten
     # and nothing is written for an empty request
     assert panels_bundle.structural_variants(model, tmp_path, ()) == ({}, ())
+
+
+def test_the_variants_of_an_export_are_named_and_not_edited_into_the_code(monkeypatch):
+    """Which interactions an export ships is a caller's choice: a spec string, not a constant in this module.
+
+    ``phoskintime export webapp --remove-edge`` reads it on the command line; the app builds its bundle in
+    process and takes no argument, so the environment names the variants of that build.
+    """
+    from phoskintime.networkmodel.sim import panels_bundle as pb
+
+    got = pb.structural_spec("MAPK1->EGFR_T_693, tf:MYC->ABL2, pulse:EGFR@30/90")
+    assert [v[0] for v in got] == ["no_MAPK1_EGFR_T_693", "no_tf_MYC_ABL2", "pulse_EGFR_30"]
+    assert [v[1] for v in got] == ["without MAPK1 on EGFR T693", "without MYC on ABL2",
+                                   "EGFR withdrawn at 30 min"]
+    edge, tf, pulse = (v[2][0] for v in got)
+    assert (edge.kind, edge.kinase, edge.site) == ("remove_edge", "MAPK1", "EGFR_T_693")
+    assert (tf.kind, tf.tf, tf.gene) == ("remove_edge", "MYC", "ABL2")
+    assert (pulse.kind, pulse.target, pulse.t_off, pulse.tau) == ("pulse", "EGFR", 30.0, 90.0)
+    assert pb.structural_spec("") == () and pb.structural_spec(None) == ()
+    with pytest.raises(ValueError, match="an interaction is"):
+        pb.structural_spec("MAPK1 EGFR_T_693")
+
+    # the default of an export nobody named one for: empty, or what the environment names
+    monkeypatch.delenv(pb.VARIANTS_ENV, raising=False)
+    assert pb.structural_default() == ()
+    monkeypatch.setenv(pb.VARIANTS_ENV, "MAPK1->EGFR_T_693")
+    assert [v[0] for v in pb.structural_default()] == ["no_MAPK1_EGFR_T_693"]
+    # a typo in the environment costs the variant, never the bundle
+    monkeypatch.setenv(pb.VARIANTS_ENV, "not an interaction")
+    assert pb.structural_default() == ()
+
+
+def test_a_bundle_of_a_variant_carries_a_model_of_it_the_page_can_switch_to(tmp_path):
+    """The whole route: a named interaction becomes a second compiled model the exported page offers.
+
+    The variant is derived from the **exported copy** and not from the run's model: the panels read the knob
+    parameters and the occupancy rules `exchange.panels_sbml.enriched` adds, and a variant without them answers
+    every curve of every panel with null.
+    """
+    import libsbml
+
+    from phoskintime.networkmodel.sim import panels_bundle as pb
+
+    model = _model(1, tmp_path)
+    out = pb.build(None, tmp_path / "export", model=model, points=20, data=False,
+                   structural=pb.structural_spec("MAPK1->EGFR_T_693"))
+    d = Path(out["path"])
+    assert out["variants"] == ["default", "no_MAPK1_EGFR_T_693"]
+    for folder in ("default", "no_MAPK1_EGFR_T_693"):
+        for needed in ("model.xml", "model.wasm", "model.json"):
+            assert (d / "models" / folder / needed).is_file(), f"{folder}/{needed}"
+
+    doc = json.loads((d / "bundle.json").read_text(encoding="utf-8"))
+    app = doc["answers"]["default"]["app"]
+    assert [(v["id"], v["label"]) for v in app["variants"]] == [
+        ("default", "all interactions"), ("no_MAPK1_EGFR_T_693", "without MAPK1 on EGFR T693")]
+    # the panels of a variant are the panels of the default: the same page, the other model under it
+    assert list(doc["answers"]["no_MAPK1_EGFR_T_693"]["panels"]) == list(doc["answers"]["default"]["panels"])
+
+    text = (d / "models" / "no_MAPK1_EGFR_T_693" / "model.xml").read_text(encoding="utf-8")
+    assert "inhibit_target" in text, "the variant is of the run's model, not of the copy the panels read"
+    doc_sbml = libsbml.readSBMLFromString(text)      # the document has to outlive the rule read out of it
+    rule = doc_sbml.getModel().getAssignmentRule("S_EGFR_T_693")
+    assert "0 dimensionless * Kt_MAPK1" in libsbml.formulaToL3String(rule.getMath())
+
+    # the portable page loads a compiled model per directory the bundle names, not the first one alone
+    page = (d / "index.html").read_text(encoding="utf-8")
+    assert "dirsOf" in page and "models[key]" in page, "the page would 404 on the variant's model.wasm"
 
 
 def test_the_model_figure_binds_blocks_to_panels_the_app_carries(tmp_path):
