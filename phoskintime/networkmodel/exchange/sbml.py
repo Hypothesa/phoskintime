@@ -811,7 +811,7 @@ def plan_at(problem, theta, eff: dict):
 
     n_model = max(int(sl.stop) for sl in problem.slices.values())
     fitted = unpack_params(np.asarray(theta, float)[:n_model], problem.slices)
-    sys_obj = problem.sys
+    sys_obj = problem.sys.private()   # this export reads the System throughout; a copy cannot be raced against
     sys_obj.update(**fitted)
     # the initial amounts of the model are the state the fit starts from
     rest = str(getattr(sys_obj, "ic_policy", "data")) == "steady_state_all"

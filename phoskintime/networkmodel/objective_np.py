@@ -176,17 +176,21 @@ class Objective:
         from phoskintime.networkmodel.simulate_sbml import simulate, steady_state
 
         theta = np.asarray(theta, dtype=float)
-        self.sys.update(**unpack_params(theta[: self.n_model], self.p.slices))
-        y0 = None
-        if self.ic_policy == "steady_state_all":
-            tol = getattr(self.sys, "steady_state_tol", None)
-            y0 = steady_state(self.sys, t0=float(self.time_grid[0]), guess=self.sys.data_y0(),
-                              tol=STEADY_STATE_TOL if tol is None else float(tol))
-            if y0 is None:
-                return self.time_grid, np.full((self.time_grid.size, self.sys.idx.state_dim), np.nan)
-        else:
-            y0 = self.sys.data_y0()
-        return self.time_grid, simulate(self.sys, self.time_grid, y0=y0, **self.tol)
+        # the update and everything that reads it are one critical section: `update` writes the parameters into
+        # the System in place, so a second thread updating between here and `simulate` would have this one
+        # integrate its parameters instead, with nothing raised (`System.hold`)
+        with self.sys.hold():
+            self.sys.update(**unpack_params(theta[: self.n_model], self.p.slices))
+            y0 = None
+            if self.ic_policy == "steady_state_all":
+                tol = getattr(self.sys, "steady_state_tol", None)
+                y0 = steady_state(self.sys, t0=float(self.time_grid[0]), guess=self.sys.data_y0(),
+                                  tol=STEADY_STATE_TOL if tol is None else float(tol))
+                if y0 is None:
+                    return self.time_grid, np.full((self.time_grid.size, self.sys.idx.state_dim), np.nan)
+            else:
+                y0 = self.sys.data_y0()
+            return self.time_grid, simulate(self.sys, self.time_grid, y0=y0, **self.tol)
 
     def terms(self, theta) -> dict:
         """objective, data_term, prior_term and the breakdown at raw ``theta``."""

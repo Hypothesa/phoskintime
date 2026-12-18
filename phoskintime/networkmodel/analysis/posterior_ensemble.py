@@ -854,8 +854,9 @@ def run_ensemble(run_dir, settings: dict, out_dir=None, *, conf_paths: dict | No
         # network PCA basis from the best fit on the thinned grid
         pca = None
         if "phase" in outputs:
-            run.sys.update(**params[0])
-            nominal = run.simulate(grid[thin_idx], y_state[0], [])[:, : run.n_state]
+            with run.sys.hold():     # update and the simulation that reads it are one section (`System.hold`)
+                run.sys.update(**params[0])
+                nominal = run.simulate(grid[thin_idx], y_state[0], [])[:, : run.n_state]
             pca = pca_basis(nominal)
         thin_vals = np.full((D, thin_idx.size, ns), np.nan)
         thin_pcs = np.full((D, thin_idx.size, PCA_COMPONENTS), np.nan)
@@ -867,14 +868,18 @@ def run_ensemble(run_dir, settings: dict, out_dir=None, *, conf_paths: dict | No
             arr = np.full((D, b - a, ns), np.nan)
             for d in np.flatnonzero(ok):
                 try:
-                    run.sys.update(**params[d])
-                    res = run.simulate(ts, y_state[d], series.extra)
+                    # one draw's parameters and its simulation, held together: a second updater between the two
+                    # would have this draw integrated with another draw's parameters and nothing would raise
+                    with run.sys.hold():
+                        run.sys.update(**params[d])
+                        res = run.simulate(ts, y_state[d], series.extra)
+                        weights = run.sys.W_global.tocsr()
                     if a > 0:
                         res = res[1:]
                     if not np.all(np.isfinite(res[:, : run.n_state])):
                         raise RuntimeError("non-finite states")
                     y_state[d] = res[-1, : run.n_state]
-                    arr[d] = series.values(run, res, bases[d], run.sys.W_global.tocsr())
+                    arr[d] = series.values(run, res, bases[d], weights)
                     in_chunk = (thin_idx >= a) & (thin_idx < b)
                     if in_chunk.any() and pca is not None:
                         thin_pcs[d, in_chunk] = project(res[thin_idx[in_chunk] - a, : run.n_state], *pca[:4])

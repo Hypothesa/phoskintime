@@ -1115,8 +1115,9 @@ def main():
     # 11) Fréchet distances of the kept fit (fit_sbmlsim keeps the start with the lowest PhosKinTime objective; there
     # is one kept vector): per layer, weighted by the lambdas into the total (optimization/frechet_selection.csv).
     theta_kept = X[0].astype(float)
-    sys.update(**unpack_params(theta_kept, slices))
-    dfp_temp, dfr_temp, dfph_temp = _simulate_current(theta_kept)
+    with sys.hold():      # the update and the simulation that reads it are one critical section (`System.hold`)
+        sys.update(**unpack_params(theta_kept, slices))
+        dfp_temp, dfr_temp, dfph_temp = _simulate_current(theta_kept)
     frechet_breakdown = {"prot": {}, "rna": {}, "phospho": {}}
     for key, obs_df, pred_df, col in (("prot", df_prot, dfp_temp, "protein"), ("rna", df_rna, dfr_temp, "protein"),
                                       ("phospho", df_pho, dfph_temp, "psite")):
@@ -1153,10 +1154,11 @@ def main():
             for j, h in enumerate(nm_prior.hyper_rows)}})
     params = unpack_params(theta_best[: max(sl.stop for sl in slices.values())], slices)
 
-    sys.update(**params)
+    with sys.hold():      # the update and what reads the System after it are one critical section
+        sys.update(**params)
 
-    if getattr(sys, "ic_policy", "data") == "steady_state_all":
-        _record_pre_equilibration(args.output_dir, sys, idx)
+        if getattr(sys, "ic_policy", "data") == "steady_state_all":
+            _record_pre_equilibration(args.output_dir, sys, idx)
 
     if args.sensitivity:
         run_sensitivity_analysis(

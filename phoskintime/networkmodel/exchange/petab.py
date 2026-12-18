@@ -229,6 +229,10 @@ def export_problem(problem_def, theta, out: Path, *, eff: dict, label: str = "",
     theta = np.asarray(theta, dtype=float)
     n_model = max(sl.stop for sl in slices.values())
     fitted = unpack_params(theta[:n_model], slices)
+    # a System of this export's own: the rest of this function reads it throughout, and it is the objective's
+    # own shared System, which every objective evaluation re-updates anyway -- so the state an export used to
+    # leave behind was dead, and a copy cannot be raced against (`System.private`)
+    sys_obj = sys_obj.private()
     sys_obj.update(**fitted)
     model_code = int(eff.get("model_code", 0))
     # initial_condition_policy steady_state_all (PHASE_FINAL_ADD7 item 10): the model starts at the data-built state
