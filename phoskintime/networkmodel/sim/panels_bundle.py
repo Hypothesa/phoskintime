@@ -212,8 +212,48 @@ def seed_ensemble_draws(bundle_dir, run_dir, *, seed: int = 0) -> int:
     return changed
 
 
+#: the structural experiments the app can offer, as ``(variant id, label, [Perturbation])``.
+#:
+#: Each one is a **separate model**: `pulse` and `remove_edge` rewrite the SBML's assignment rules rather than
+#: set a parameter (`phoskintime.networkmodel.sim.experiments.apply_structure`), so no knob can express them --
+#: a knob sets a value, these change what the model *is*. The library's own mechanism for that is a variant of
+#: the project which a reader switches to (`sbmlsim.panel.AppVariant`), and `compile_models` compiles every
+#: variant the bundle carries. That is the cost: one more SBML and one more compiled model each, so the set has
+#: to be chosen rather than enumerated. Empty by default; a caller names what it wants.
+STRUCTURAL: tuple = ()
+
+
+def structural_variants(model, out_dir, wanted) -> tuple:
+    """Write one SBML per structural experiment and return ``({variant id: path}, (AppVariant, ...))``.
+
+    Args:
+        model: A ``FittedModel``.
+        out_dir (Path): Where the variant SBML is written, beside the default copy.
+        wanted (iterable): ``(variant id, label, [Perturbation])`` as in ``STRUCTURAL``.
+
+    Returns:
+        tuple: the project's extra variants, and their declarations for ``App.variants``.
+    """
+    from sbmlsim.panel import AppVariant
+
+    from phoskintime.networkmodel.sim.experiments import SpecError, apply_structure
+
+    paths: dict = {}
+    declared: list = []
+    for vid, label, perturbations in wanted or ():
+        try:
+            sbml = apply_structure(model, list(perturbations))
+        except (SpecError, ValueError, KeyError):
+            continue            # a target this model does not have: the variant is skipped, not faked
+        path = Path(out_dir) / f"{vid}.xml"
+        path.write_text(sbml, encoding="utf-8")
+        paths[vid] = path
+        declared.append(AppVariant(id=vid, label=label))
+    return paths, tuple(declared)
+
+
 def project_of(run_dir, out_dir, *, genes=None, points: int = 300, data: bool = True, model=None,
-               bands: bool = True):
+               bands: bool = True, structural=STRUCTURAL):
     """The ``sbmlsim.project.Project`` of a run, with its enriched SBML copy written into ``out_dir``.
 
     Args:
@@ -250,12 +290,16 @@ def project_of(run_dir, out_dir, *, genes=None, points: int = 300, data: bool = 
                              uncertainty=declared > 0)
     data_path = write_datasets(run_dir, out_dir / "data") if data else None
     extra = {"data_path": data_path} if data_path is not None else {}
-    project = Project(name=app.title, root=out_dir, variants={"default": copy}, panels=panel_map, app=app, **extra)
+    extra_variants, declared = structural_variants(model, out_dir, structural)
+    if declared:
+        app = app.model_copy(update={"variants": tuple(app.variants) + declared})
+    project = Project(name=app.title, root=out_dir, variants={"default": copy, **extra_variants},
+                      panels=panel_map, app=app, **extra)
     return project, app
 
 
 def export(run_dir, out_dir, *, genes=None, points: int = 300, data: bool = True, model=None,
-           model_id: str = MODEL_ID, bands: bool = True) -> Path:
+           model_id: str = MODEL_ID, bands: bool = True, structural=STRUCTURAL) -> Path:
     """Write the static bundle of a run and return its directory (``out_dir/<model_id>``).
 
     Args:
@@ -268,6 +312,8 @@ def export(run_dir, out_dir, *, genes=None, points: int = 300, data: bool = True
         model_id (str): The model id inside the bundle.
         bands (bool): Write the run's parameter distributions into the exported model, so every panel draws an
             uncertainty band the reader's own engine samples (``write_bands``).
+        structural (iterable): Structural experiments to carry as variants a reader switches to
+            (``structural_variants``); each costs one more SBML and one more compiled model.
 
     Returns:
         Path: The bundle directory, holding ``bundle/bundle.json`` and the compiled model.
@@ -280,7 +326,7 @@ def export(run_dir, out_dir, *, genes=None, points: int = 300, data: bool = True
 
     out_dir = Path(out_dir)
     project, app = project_of(run_dir, out_dir / "sbml", genes=genes, points=points, data=data, model=model,
-                              bands=bands)
+                              bands=bands, structural=structural)
     registry = ModelRegistry({model_id: ModelEntry(id=model_id, project=project, title=app.title)})
     written = export_bundles(registry, out_dir)
     bundle_dir = written[0]

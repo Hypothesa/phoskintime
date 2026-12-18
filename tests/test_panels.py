@@ -421,6 +421,37 @@ def test_the_experiment_panel_declares_knobs_and_derived_targets(tmp_path):
     assert "inhibit_fraction" in panel.simulation.derived["ck_EGFR"]
 
 
+def test_a_structural_experiment_becomes_a_variant_of_the_model(tmp_path):
+    """`pulse` and `remove_edge` rewrite the model's rules, so they are variants and not knobs.
+
+    `experiments.apply_structure` is what the Explorer applies: `remove_edge` replaces a driver with `0 * driver`
+    in an assignment rule, and `pulse` simulates to `t_off`, reads the drive there, and rewrites the
+    `K_<kinase>` rule to a piecewise that relaxes back to 1 with time constant tau. Neither is a value a knob can
+    set, so the library's own answer is a variant of the project a reader switches to (`AppVariant`), which
+    `compile_models` then compiles. The cost is one SBML and one compiled model each, which is why the set is
+    named by the caller rather than enumerated.
+    """
+    from phoskintime.networkmodel.sim import panels_bundle
+    from phoskintime.networkmodel.sim.experiments import Perturbation
+
+    model = _model(1, tmp_path)
+    kinase = model.kinases[0]
+    want = [(f"pulse_{kinase}_30", f"{kinase} withdrawn at 30 min",
+             [Perturbation("pulse", kinase, t_off=30.0, tau=60.0)]),
+            ("pulse_NOT_A_KINASE_30", "a kinase the model does not have",
+             [Perturbation("pulse", "NOT_A_KINASE", t_off=30.0, tau=60.0)])]
+    paths, declared = panels_bundle.structural_variants(model, tmp_path, want)
+
+    assert list(paths) == [f"pulse_{kinase}_30"], "a target the model lacks must be skipped, not faked"
+    assert [v.id for v in declared] == [f"pulse_{kinase}_30"]
+    rewritten = paths[f"pulse_{kinase}_30"].read_text(encoding="utf-8")
+    assert rewritten != model.sbml, "the variant is the same model"
+    # the kinase drive now relaxes after t_off: a piecewise with an exponential, as the Explorer writes it
+    assert "piecewise" in rewritten and "exp" in rewritten
+    # and nothing is written for an empty request
+    assert panels_bundle.structural_variants(model, tmp_path, ()) == ({}, ())
+
+
 def test_the_model_figure_binds_blocks_to_panels_the_app_carries(tmp_path):
     """The network as blocks a reader clicks, bound by the key path of each part.
 
