@@ -2,7 +2,7 @@
 
 Entry points: `simulate_until_steady` (simulation of the System's SBML model in roadrunner with the fit's solver
 tolerances, ``STEADY_STATE_SOLVER_SETTINGS``, N5), `steady_state_tail_report` (per-protein check, N11) and
-`plot_steady_state_all` (plots and tables under ``steady_state_plots/`` and ``steady_state_summary/``). Depends on
+`plot_steady_state_all` (tables under ``steady_state_summary/``). Depends on
 `phoskintime.networkmodel.config` and `phoskintime.networkmodel.simulate`.
 """
 
@@ -90,9 +90,10 @@ def steady_state_tail_report(Y, idx, window=10, tol=1e-4):
 def plot_steady_state_all(t, Y, sys, idx, output_dir):
     """Write steady-state diagnostic plots and tables.
 
-    Writes one dynamics plot per protein to ``<output_dir>/steady_state_plots/`` and, to
-    ``<output_dir>/steady_state_summary/``, the |dy/dt| at the final time (the right-hand side of the System's SBML
-    model), per-protein phospho fractions, kinase-drive, dominant kinase and S_all summaries.
+    Writes to ``<output_dir>/steady_state_summary/`` the |dy/dt| at the final time (the right-hand side of the
+    System's SBML model), per-protein phospho fractions, kinase-drive, dominant kinase and S_all summaries. The
+    per-protein figures it used to write were removed in v0.7.1: the Explorer and phoskintime-vis draw any
+    protein from the run's tables.
 
     Args:
         t (array-like): Times.

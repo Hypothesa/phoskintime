@@ -1322,33 +1322,36 @@ def main():
     # observed points and a hover, from model_trajectories.csv and the run's observations. The goodness-of-fit
     # figures, which the docs show and `plots/` carries, are written above.
 
-    logger.info("[Simulate] Running post-optimization dynamics check...")
-
     # 1. Simulate to see long-term behavior
-    logger.info("[Simulate] Simulating system for 14 days to assess steady-state behavior.")
-    t_check, Y_check = simulate_until_steady(
-        sys,
-        t_max=24 * 14 * 60,
-    )
-
-    # Log for each protein whether it approximately reached steady state (N11: Y_check is
-    # (n_times, n_states); the check uses the protein's own states over the last 10 time points).
-    for rep in steady_state_tail_report(Y_check, idx, window=10, tol=1e-4):
-        logger.info(
-            f"Protein {rep['protein']}: Steady state reached? {rep['reached']} "
-            f"| final total protein={rep['final_total_protein']:.6g}, rel_tail_change={rep['rel_tail_change']:.3e}"
+    with _activity("steady state", "14 days of dynamics, to see where the fit settles"):
+        t_check, Y_check = simulate_until_steady(
+            sys,
+            t_max=24 * 14 * 60,
         )
 
-    # 2. Plot every single protein
-    plot_steady_state_all(
-        t_check,
-        Y_check,
-        sys,
-        idx,
-        output_dir=args.output_dir,
-    )
+        # Whether each protein approximately reached steady state (N11: Y_check is (n_times, n_states); the
+        # check uses the protein's own states over the last 10 time points). This used to be one log line per
+        # protein, 206 of them on a TNBC run, and it was the only place the numbers existed. They go to a table
+        # beside the other steady-state tables now, and the log keeps the part worth acting on: how many
+        # settled, and which did not.
+        _report = steady_state_tail_report(Y_check, idx, window=10, tol=1e-4)
+        _summary_dir = Path(args.output_dir) / "steady_state_summary"
+        _summary_dir.mkdir(parents=True, exist_ok=True)
+        pd.DataFrame(_report).to_csv(_summary_dir / "steady_state_convergence.csv", index=False)
+        _unsettled = [r["protein"] for r in _report if not r["reached"]]
+        logger.info("[Simulate] Steady state reached by %d of %d proteins (steady_state_convergence.csv)%s",
+                    len(_report) - len(_unsettled), len(_report),
+                    "" if not _unsettled else f"; not reached: {', '.join(map(str, _unsettled[:20]))}"
+                    + (f" and {len(_unsettled) - 20} more" if len(_unsettled) > 20 else ""))
 
-    logger.info("[Simulate] Check complete. Inspect 'steady_state_plots' folder.")
+        # 2. The steady-state tables (no per-protein figure since v0.7.1; the Explorer draws any protein)
+        plot_steady_state_all(
+            t_check,
+            Y_check,
+            sys,
+            idx,
+            output_dir=args.output_dir,
+        )
 
     if dfp is not None and dfr is not None and dfph is not None:
         export_results(sys, idx, df_prot, df_rna, df_pho, dfp, dfr, dfph, args.output_dir,

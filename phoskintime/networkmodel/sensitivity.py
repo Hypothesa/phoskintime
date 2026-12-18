@@ -425,8 +425,8 @@ def run_sensitivity_analysis(sys, idx, fitted_params, output_dir, metric="l2_nor
     # One seed for Morris sampling and the bootstrap confidence intervals (S7); the runner passes --seed.
     seed = int(SEED if seed is None else seed)
 
-    logger.info(
-        "[Sensitivity] Starting Morris analysis "
+    logger.info(      # the design, kept as provenance; the counts and the pace are the bar's job now
+        "[Sensitivity] Morris analysis "
         "(N=%s, levels=%s, perturbation=%s).",
         SENSITIVITY_TRAJECTORIES,
         SENSITIVITY_LEVELS,
@@ -459,12 +459,6 @@ def run_sensitivity_analysis(sys, idx, fitted_params, output_dir, metric="l2_nor
         seed=seed,
     )
 
-    logger.info(
-        "[Sensitivity] Generated %d Morris model evaluations for %d parameters.",
-        len(param_values),
-        problem["num_vars"],
-    )
-
     results_y = np.full(len(param_values), np.nan, dtype=np.float64)
     trajectory_storage = []
     failed_rows = []
@@ -475,13 +469,6 @@ def run_sensitivity_analysis(sys, idx, fitted_params, output_dir, metric="l2_nor
         n_workers = max(1, int(cpu_count * 0.75))  # 8 -> 6
     else:
         n_workers = max(1, int(cpu_count * 0.85))  # 96 -> 81
-
-    logger.info(
-        "[Sensitivity] Simulating with %d worker threads "
-        "(CPU count detected: %d).",
-        n_workers,
-        cpu_count,
-    )
 
     tasks = [
         _make_task(
@@ -502,7 +489,8 @@ def run_sensitivity_analysis(sys, idx, fitted_params, output_dir, metric="l2_nor
             for task in tasks
         }
 
-        bar = progressbar.ProgressBar(max_value=len(futures), prefix="Sensitivity samples ",
+        bar = progressbar.ProgressBar(max_value=len(futures),
+                                      prefix=f"Sensitivity samples ({n_workers} threads) ",
                                       redirect_stdout=True)
         for fut in bar(as_completed(futures)):
             sample_id = futures[fut]
@@ -569,8 +557,6 @@ def run_sensitivity_analysis(sys, idx, fitted_params, output_dir, metric="l2_nor
             f"See {response_path}."
         )
 
-    logger.info("[Sensitivity] Computing Morris indices.")
-
     si = analyze(
         problem,
         param_values,
@@ -615,8 +601,6 @@ def run_sensitivity_analysis(sys, idx, fitted_params, output_dir, metric="l2_nor
 
     _plot_sensitivity_indices(df_sens.head(30), output_dir)
     _plot_perturbation_cloud(trajectory_storage, output_dir, idx)
-
-    logger.info("[Sensitivity] Analysis complete.")
 
     return df_sens
 
