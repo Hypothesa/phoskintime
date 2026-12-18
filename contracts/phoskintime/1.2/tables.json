@@ -62,6 +62,12 @@
           "dtype": "string",
           "nullable": false,
           "description": "Since 1.2. observed, or prescribed for a row the run's prescribed option names: a model input the user prescribes (a drive or a pool), not an observation; metrics leave prescribed rows out."
+        },
+        {
+          "name": "condition",
+          "dtype": "string",
+          "nullable": true,
+          "description": "Since 1.2. The experimental condition (the run's conditions table, manifest conditions[].id); null for a run without a conditions table (one implicit condition)."
         }
       ]
     },
@@ -120,6 +126,12 @@
           "dtype": "string",
           "nullable": false,
           "description": "Since 1.2. observed, or prescribed for a row the run's prescribed option names: a model input the user prescribes (a drive or a pool), not an observation; metrics leave prescribed rows out."
+        },
+        {
+          "name": "condition",
+          "dtype": "string",
+          "nullable": true,
+          "description": "Since 1.2. The experimental condition (the run's conditions table, manifest conditions[].id); null for a run without a conditions table (one implicit condition)."
         }
       ]
     },
@@ -263,6 +275,12 @@
           "name": "scenario",
           "dtype": "string",
           "nullable": false
+        },
+        {
+          "name": "condition",
+          "dtype": "string",
+          "nullable": true,
+          "description": "Since 1.2. The condition a metric is computed over; null for metrics pooled over all conditions and for run-level metrics. A run with several conditions has pooled rows (null) and one set per condition."
         },
         {
           "name": "layer",

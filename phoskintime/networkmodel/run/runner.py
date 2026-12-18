@@ -379,11 +379,40 @@ def config_provenance(config_path) -> dict | None:
     return table if isinstance(table, dict) else None
 
 
+def declared_conditions(path) -> list | None:
+    """The conditions table of a run as manifest entries: ``[{"id", "stimulus", "perturbation", "dose",
+    "description", ...}]`` in the table's order (empty cells left out), or None without a table.
+
+    Args:
+        path (str | Path | None): The ``conditions`` option.
+
+    Returns:
+        list | None: The entries.
+    """
+    import pandas as pd
+
+    if not path or not Path(path).is_file():
+        return None
+    out = []
+    for row in pd.read_csv(path, dtype=str, keep_default_na=False).to_dict("records"):
+        entry = {"id": str(row.pop("condition", "")).strip()}
+        entry.update({str(k): str(v).strip() for k, v in row.items() if str(v).strip()})
+        if "dose" in entry:
+            try:
+                entry["dose"] = float(entry["dose"])
+            except ValueError:
+                pass
+        out.append(entry)
+    return out
+
+
 def _runtime_metadata_extra(args: argparse.Namespace) -> dict[str, Any]:
     """Config provenance, effective inputs and requested settings of the run for metadata.json."""
     study = config_provenance(getattr(args, "resolved_config_path", None))
+    declared = declared_conditions(getattr(args, "conditions", ""))
     return {
         **({"provenance": study} if study is not None else {}),
+        **({"conditions": declared} if declared else {}),
         "supplied_config_path": args.conf,
         "resolved_config_path": args.resolved_config_path,
         "config_source": args.config_source,

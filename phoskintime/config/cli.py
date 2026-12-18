@@ -238,7 +238,7 @@ def bundle_create(
                                               help="Folder of a finished network-model run."),
         out: Path | None = typer.Option(None, "--out", help="Bundle folder or, with --zip, zip file "
                                         "(default: <run>/<run name>.pkt[.zip]); with --synthetic-fixtures the folder "
-                                        "for network.pkt and network.pkt.zip."),
+                                        "for network.pkt, network.pkt.zip and network_multicondition.pkt."),
         as_zip: bool = typer.Option(False, "--zip", help="Write <name>.pkt.zip instead of a folder."),
         max_input_mb: float = typer.Option(50.0, "--max-input-mb", help="Copy inputs up to this size; larger ones "
                                            "are referenced by sha256."),

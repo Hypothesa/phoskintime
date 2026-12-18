@@ -283,13 +283,23 @@ def read_results(run_dir) -> dict:
     Args:
         run_dir (str | Path): The run folder.
 
+    A run with a conditions table (issue #82) has a ``condition`` column in ``trajectories``,
+    ``trajectories_dense`` and ``metrics`` (null for a run without one; in ``metrics`` also for the pooled and the
+    run-level rows), and ``conditions`` lists the declared conditions as the manifest does.
+
     Returns:
-        dict: table name -> DataFrame, plus ``missing`` (table -> reason, for missing and skipped tables).
+        dict: table name -> DataFrame, plus ``missing`` (table -> reason, for missing and skipped tables) and
+        ``conditions`` (the run's conditions, ``[{"id", ...}]``; empty for one implicit condition).
     """
+    import json
+
     from phoskintime.common.bundle import build_tables
 
     built = build_tables(run_dir)
-    return {**built.tables, "missing": {m["artifact"]: m["reason"] for m in built.missing + built.skipped}}
+    meta = Path(run_dir) / "metadata.json"
+    conditions = json.loads(meta.read_text(encoding="utf-8")).get("conditions") if meta.is_file() else None
+    return {**built.tables, "missing": {m["artifact"]: m["reason"] for m in built.missing + built.skipped},
+            "conditions": list(conditions or [])}
 
 
 def simulate(model, experiments=None, *, preset: str | None = None, draws=None, out=None, **preset_options):

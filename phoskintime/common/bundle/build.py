@@ -155,6 +155,14 @@ def _roles(traj: pd.DataFrame, prescribed: set) -> list:
             for lay, p, s in zip(traj["layer"], traj["protein"], traj["psite"])]
 
 
+def _conditions(df: pd.DataFrame) -> list:
+    """The experimental condition of each row (schema 1.2): the run file's ``condition`` column, or null for a run
+    without a conditions table (one implicit condition)."""
+    if "condition" not in df.columns:
+        return [None] * len(df)
+    return [None if pd.isna(c) else str(c) for c in df["condition"]]
+
+
 def _trajectories(run: Path, out: BuiltTables):
     """Build ``trajectories`` and ``state_index`` from model_trajectories.csv; unknown layer types are left out."""
     df = _read_csv(run / "model_trajectories.csv")
@@ -175,6 +183,7 @@ def _trajectories(run: Path, out: BuiltTables):
         "time": df["time"].astype(float).to_numpy(),
         "value_obs": df["fc_obs"].astype(float).to_numpy(), "value_pred": df["fc_pred"].astype(float).to_numpy()})
     traj["role"] = _roles(traj, _prescribed(run))
+    traj["condition"] = _conditions(df)
     out.tables["trajectories"] = traj
     order = traj.drop_duplicates("state")[["state", "layer", "protein", "psite"]].reset_index(drop=True)
     order.insert(0, "index", np.arange(len(order), dtype=np.int64))
@@ -199,6 +208,7 @@ def _trajectories_dense(run: Path, out: BuiltTables):
         "state": [_state(lay, p, s) for lay, p, s in zip(layer, df["protein"].astype(str), psite)],
         "time": df["time"].astype(float).to_numpy(), "value_pred": df["fc_pred"].astype(float).to_numpy()})
     dense["role"] = _roles(dense, _prescribed(run))
+    dense["condition"] = _conditions(df)
     out.tables["trajectories_dense"] = dense
 
 
@@ -243,12 +253,19 @@ def _metrics(run: Path, traj: pd.DataFrame, out: BuiltTables):
     ok = traj.dropna(subset=["value_obs", "value_pred"])
     if "role" in ok.columns:  # rows the user prescribes are model inputs, not observations (schema 1.2)
         ok = ok[ok["role"] != "prescribed"]
-    for (layer, protein), g in [((None, None), ok)] + [((lay, None), g) for lay, g in ok.groupby("layer")] + \
-            [((lay, p), g) for (lay, p), g in ok.groupby(["layer", "protein"])]:
+    # pooled over the conditions (condition null), and per condition when the run has several (schema 1.2)
+    named = ok["condition"].notna() if "condition" in ok.columns else pd.Series(False, index=ok.index)
+    scopes = [(None, ok)] + ([(c, g) for c, g in ok[named].groupby("condition")] if named.any() else [])
+    groups = []
+    for cond, part in scopes:
+        groups += [((cond, None, None), part)] + [((cond, lay, None), g) for lay, g in part.groupby("layer")] + \
+            [((cond, lay, p), g) for (lay, p), g in part.groupby(["layer", "protein"])]
+    for (cond, layer, protein), g in groups:
         r = g["value_pred"] - g["value_obs"]
         for metric, value in (("rmse", float(np.sqrt(np.mean(r ** 2)))), ("mae", float(np.mean(np.abs(r)))),
                               ("n_obs", float(len(g)))):
-            rows.append({"workflow": WORKFLOW, "scenario": "fit", "layer": layer, "protein": protein,
+            rows.append({"workflow": WORKFLOW, "scenario": "fit", "condition": cond, "layer": layer,
+                         "protein": protein,
                          "metric": metric, "value": value})
     so = _first(run, "scalar_objective.csv", "tables/scalar_objective.csv")
     if so is not None:
@@ -272,7 +289,10 @@ def _metrics(run: Path, traj: pd.DataFrame, out: BuiltTables):
             v = r.get(key)
             rows.append({"workflow": WORKFLOW, "scenario": "fit", "layer": None, "protein": None, "metric": metric,
                          "value": float(v) if v is not None else None})
-    out.tables["metrics"] = pd.DataFrame(rows)
+    metrics = pd.DataFrame(rows)
+    # the run-level metrics (objective, Fréchet, profile reference) belong to no single condition: null
+    metrics["condition"] = [c if isinstance(c, str) else None for c in metrics.get("condition", [None] * len(metrics))]
+    out.tables["metrics"] = metrics
 
 
 def _multistart(run: Path, out: BuiltTables):
@@ -828,6 +848,8 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
         **({"known_issues_source": issues_source} if issues_source else {}),
         "initial_state": _initial_state(es),
         **({"portable_paths": True} if portable else {}),
+        # the run's conditions table (issue #82), in its order; absent for a run with one implicit condition
+        **({"conditions": metadata["conditions"]} if isinstance(metadata.get("conditions"), list) else {}),
         # the config's [provenance] table, unchanged and uninterpreted (schema 1.2); absent without one
         **({"provenance": metadata["provenance"]} if isinstance(metadata.get("provenance"), dict) else {}),
     }

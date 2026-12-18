@@ -122,6 +122,7 @@ Observed and predicted values per state over time. value_obs and value_pred are 
 | `value_obs` | float64 | yes |  |
 | `value_pred` | float64 | yes |  |
 | `role` | string | no |  |
+| `condition` | string | yes |  |
 
 ### `trajectories_dense`
 
@@ -139,6 +140,7 @@ Since 1.2. The fitted model's predicted values on a dense time grid (config key 
 | `time` | float64 | no | from manifest |
 | `value_pred` | float64 | yes |  |
 | `role` | string | no |  |
+| `condition` | string | yes |  |
 
 ### `parameters` (core)
 
@@ -185,6 +187,7 @@ Scalar metrics in long form. protein and layer are null for overall metrics.
 |---|---|---|---|
 | `workflow` | string | no |  |
 | `scenario` | string | no |  |
+| `condition` | string | yes |  |
 | `layer` | string | yes |  |
 | `protein` | string | yes |  |
 | `metric` | string | no |  |

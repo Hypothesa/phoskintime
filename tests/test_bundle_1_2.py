@@ -338,3 +338,63 @@ def test_only_a_phoskintime_checkout_gives_a_commit(tmp_path, monkeypatch):
     assert results.code_provenance()["git_commit"] is None and results.code_provenance()["git_dirty"] is None
     monkeypatch.setattr(results, "CODE_ROOT", ours)
     assert results.git_commit() == "f" * 40
+
+
+# -------------------------------------------------------------------------------- conditions (item 10)
+
+def test_a_single_condition_bundle_has_null_conditions(run, tmp_path):
+    import pandas as pd
+
+    out = make_bundle(run, tmp_path / "b.pkt")
+    assert "conditions" not in _manifest(out)
+    for table in ("trajectories", "metrics"):
+        df = pd.read_parquet(out / "tables" / f"{table}.parquet")
+        assert df["condition"].isna().all(), table
+
+
+def test_the_multi_condition_fixture(tmp_path):
+    """The example bundle vis builds against: three conditions, one trajectory set each, metrics pooled and per
+    condition, the conditions listed in the manifest."""
+    import pandas as pd
+
+    from phoskintime.common.bundle.synthetic import CONDITIONS, write_synthetic_fixtures
+    from phoskintime.networkmodel.run.api import read_results
+
+    paths = write_synthetic_fixtures(tmp_path / "fixtures")
+    assert [p.name for p in paths] == ["network.pkt", "network.pkt.zip", "network_multicondition.pkt"]
+    for p in paths:
+        assert check_bundle(p).ok, (p.name, check_bundle(p).errors)
+    multi = paths[2]
+    m = _manifest(multi)
+    assert [c["id"] for c in m["conditions"]] == ["ctrl", "egf", "egf_inh"]
+    assert m["conditions"][2]["perturbation"] == "inhibit:K1@0.8"
+    traj = pd.read_parquet(multi / "tables" / "trajectories.parquet")
+    assert set(traj["condition"]) == {"ctrl", "egf", "egf_inh"}
+    per = traj.groupby("condition").size()
+    assert per.nunique() == 1, "every condition has the same rows"
+    state_index = pd.read_parquet(multi / "tables" / "state_index.parquet")
+    assert state_index["state"].is_unique, "the states are the model's, shared by the conditions"
+    metrics = pd.read_parquet(multi / "tables" / "metrics.parquet")
+    n_obs = metrics[(metrics["metric"] == "n_obs") & metrics["layer"].isna() & metrics["protein"].isna()]
+    pooled = float(n_obs[n_obs["condition"].isna()]["value"].iloc[0])
+    by = n_obs.dropna(subset=["condition"]).set_index("condition")["value"]
+    assert set(by.index) == {"ctrl", "egf", "egf_inh"} and pooled == by.sum()
+
+    run = write_synthetic_run(tmp_path / "run", git_commit=COMMIT, conditions=CONDITIONS)
+    res = read_results(run)
+    assert [c["id"] for c in res["conditions"]] == ["ctrl", "egf", "egf_inh"]
+    assert set(res["trajectories"]["condition"]) == {"ctrl", "egf", "egf_inh"}
+    assert read_results(write_synthetic_run(tmp_path / "one", git_commit=COMMIT))["conditions"] == []
+
+
+def test_the_run_records_its_declared_conditions(tmp_path):
+    from phoskintime.networkmodel.run.runner import declared_conditions
+
+    table = tmp_path / "conditions.csv"
+    table.write_text("condition,stimulus,perturbation,dose,description,batch\n"
+                     "ctrl,none,,,control,b1\negf_inh,EGF,inhibit:EGFR@0.5,10,EGF + inhibitor,b2\n")
+    assert declared_conditions(table) == [
+        {"id": "ctrl", "stimulus": "none", "description": "control", "batch": "b1"},
+        {"id": "egf_inh", "stimulus": "EGF", "perturbation": "inhibit:EGFR@0.5", "dose": 10.0,
+         "description": "EGF + inhibitor", "batch": "b2"}]
+    assert declared_conditions("") is None and declared_conditions(tmp_path / "none.csv") is None

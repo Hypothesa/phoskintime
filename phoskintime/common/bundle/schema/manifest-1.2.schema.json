@@ -355,6 +355,21 @@
         "max_pho_frac": {"type": "number", "minimum": 0, "description": "Largest phosphorylated fraction of a protein at the start (config key max_pho_frac, default 0.3); used by the policy data."}
       }
     },
+    "conditions": {
+      "type": "array",
+      "description": "Since 1.2. The experimental conditions of the run (its conditions table, issue #82), in the table's order; trajectories.condition, trajectories_dense.condition and metrics.condition name them by id. Absent for a run with one implicit condition (those columns are then null). Further columns of the table are kept as further keys.",
+      "items": {
+        "type": "object",
+        "required": ["id"],
+        "properties": {
+          "id": {"type": "string", "minLength": 1},
+          "stimulus": {"type": "string"},
+          "perturbation": {"type": "string", "description": "In the vocabulary of phoskintime.networkmodel.sim.experiments, e.g. inhibit:EGFR@0.5."},
+          "dose": {"type": ["number", "string"]},
+          "description": {"type": "string"}
+        }
+      }
+    },
     "portable_paths": {
       "type": "boolean",
       "description": "Since 1.2. True when the bundle's paths are portable (config key portable_paths): paths under the project folder are relative to it, the code folder reads phoskintime==<version> and the home folder ~, in the provenance copies and inputs[].source_path; config_sha256 is then of the rewritten copy. Absent: the paths are as the run recorded them, usually absolute."
