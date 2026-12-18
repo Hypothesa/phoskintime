@@ -20,6 +20,11 @@ except ModuleNotFoundError:  # pragma: no cover
     import tomli as tomllib  # py<3.11
 
 
+#: The stable surface of this module (see `phoskintime.networkmodel.run.api`); tests/test_stable_api.py pins it.
+__all__ = ["INITIAL_CONDITION_POLICIES", "PhosKinConfig", "check_retired_keys", "find_config", "load",
+           "load_config_toml", "project_info", "shipped_file"]
+
+
 def find_config(folder: Path) -> Path | None:
     """The configuration file of the project folder ``folder``: ``configs/config.toml`` (a clone of PhosKinTime), else
     ``config.toml`` (a project of your own, e.g. from ``phoskintime example``).

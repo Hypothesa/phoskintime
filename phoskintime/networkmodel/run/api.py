@@ -23,6 +23,11 @@ from pathlib import Path
 
 from phoskintime.config_loader import _code_root
 
+#: The stable surface: these names keep their module and signature within a minor series. A name that moves keeps an
+#: alias here, with a DeprecationWarning, for one minor release (tests/test_stable_api.py pins the list).
+__all__ = ["ValidationReport", "bundle_path", "check_bundle", "default_config", "load_config", "make_bundle",
+           "problem", "read_results", "run", "simulate", "validate_inputs", "write_example"]
+
 #: The folder holding the ``phoskintime`` package (the repository root in a clone): the working directory and the
 #: PYTHONPATH of every subprocess a run starts. ``_code_root()``, not ``parents[n]`` of this file, so that moving
 #: this module inside the package cannot change it.

@@ -37,3 +37,22 @@ The post-run analyses and exports are importable too: `phoskintime.networkmodel.
 The model itself (data loading, the network, the mechanism file and SBML model, the objective, the fit engines,
 profiles, posterior) is documented in the [API Reference](../reference.md) and on the
 [Global Network Model](global/README.md) page.
+
+## What stays put
+
+These names are the **stable surface**. Other projects import them (a project kit, the viewer), so within a minor
+series they keep their module and their parameters; new optional parameters may be added.
+
+| module | names |
+|---|---|
+| `phoskintime.networkmodel.run.api` | `validate_inputs`, `problem`, `run`, `read_results`, `simulate`, `make_bundle`, `check_bundle`, `write_example`, `bundle_path`, `default_config`, `load_config`, `ValidationReport` |
+| `phoskintime.networkmodel.run.example` | `config_text` (fills a config template), `write_example_project`, `write_inputs` |
+| `phoskintime.config_loader` | `shipped_file`, `load_config_toml`, `PhosKinConfig`, `find_config`, `load`, `project_info`, `check_retired_keys`, `INITIAL_CONDITION_POLICIES` |
+
+Each module's `__all__` lists them, and `tests/test_stable_api.py` fails if one moves. **A name that moves keeps an
+alias at its old path that raises a `DeprecationWarning`, for one minor release**, before the old path goes.
+
+v0.7.1 is the exception this rule was written after: it moved `phoskintime.networkmodel.api` to
+`phoskintime.networkmodel.run.api` and `phoskintime.networkmodel.example` to `phoskintime.networkmodel.run.example`
+with no alias. Import the new paths.
+

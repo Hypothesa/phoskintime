@@ -227,6 +227,13 @@ Explorer and in every analysis, and their recorded numbers are untouched.
 
 ### Changed
 
+- **Breaking: the library interface moved, with no alias.** `phoskintime.networkmodel.api` is now
+  `phoskintime.networkmodel.run.api`, and `phoskintime.networkmodel.example` (with `config_text`) is now
+  `phoskintime.networkmodel.run.example`; the old paths raise `ImportError` (the release notes list every moved
+  module). The library's names are now a declared **stable surface**: `__all__` in `run.api`, `run.example` and
+  `config_loader` (with `shipped_file`), pinned by `tests/test_stable_api.py`. From now on a moved name keeps an
+  alias with a `DeprecationWarning` for one minor release (Library page, "What stays put").
+
 - **`networkmodel/` is organised into subpackages** (40347c5 moves, 6f3abfe imports, 3bacb2b, 1b481ac, 9ad4b0a):
   `data/`, `model/`, `fit/`, `uncertainty/`, `sim/`, `run/`, with `utils.py` and `insights.py` at the top. The six
   CamelCase modules are renamed to snake_case with the move, and `sim/simulate.py` became `sim/trajectory.py`,

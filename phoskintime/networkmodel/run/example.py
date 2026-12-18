@@ -30,6 +30,10 @@ def _curve(t, amp, tau, base=1.0):
     return base * (1.0 + amp * (t / tau) * np.exp(1.0 - t / tau))
 
 
+#: Stable (see `phoskintime.networkmodel.run.api`): `config_text` fills a config template, as a project kit does.
+__all__ = ["config_text", "write_example_project", "write_inputs"]
+
+
 def write_inputs(folder, *, flat_kinases: bool = False) -> dict[str, Path]:
     """Write the four input CSVs and the two workbooks.
 
