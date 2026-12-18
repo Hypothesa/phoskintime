@@ -191,6 +191,12 @@ OPTIONS: tuple[Option, ...] = (
     _opt("collectri", "path", "processing/raw/CollecTRI.csv",
          "CollecTRI file with source_genesymbol, target_genesymbol, is_stimulation, is_inhibition (signs for "
          "tf_sign_source = network); its sha256 is recorded."),
+    _opt("conditions", "path", "",
+         "Conditions table of a multi-condition input set (issue #82): condition, stimulus, perturbation, dose, "
+         "description, and any further column. Empty (the default) means the observations form one implicit "
+         "condition and every table is exactly what it was. The observation files name their condition in a "
+         "Condition column; a condition's perturbation is written in the vocabulary of "
+         "phoskintime.networkmodel.sim.experiments (see phoskintime.networkmodel.conditions)."),
     _opt("kinopt_alpha_source", "choice", "workbook",
          "KinOpt α: workbook (the selected start, legacy) | ensemble_mean (mean α over the accepted KinOpt starts "
          "within kinopt_ensemble_tol of the best; needs kinopt_run_dir) | ensemble_member (one start, "

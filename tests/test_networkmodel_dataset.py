@@ -45,6 +45,8 @@ def _base() -> dict:
         "kinopt_beta": {"Kinase": ["K1", "K2"], "Psite": [None, None], "Beta": [0.7, 0.3]},
         "tfopt_alpha": {"mRNA": ["A", "B"], "TF": ["T1", "T1"], "Value": [1.0, 1.0]},
         "tfopt_beta": {"TF": ["T1"], "PSite": [None], "Value": [1.0]},
+        # issue #82: no conditions file and no Condition column -- one implicit condition, as every input set was
+        "conditions": None,
     }
 
 
@@ -60,7 +62,19 @@ def _write(folder: Path, tables: dict) -> dict:
         with pd.ExcelWriter(paths[key]) as w:
             for sheet, name in sheets.items():
                 pd.DataFrame(tables[name]).to_excel(w, sheet_name=sheet, index=False)
+    if tables.get("conditions") is not None:  # issue #82
+        paths["conditions"] = folder / "conditions.csv"
+        pd.DataFrame(tables["conditions"]).to_csv(paths["conditions"], index=False)
     return {k: str(v) for k, v in paths.items()}
+
+
+def _with_condition(tables: dict, *rows) -> None:
+    """Give the observation files a ``Condition`` column (issue #82): ``rows`` is the condition of each MS row (one
+    value repeats for every row); the mRNA rows take the first."""
+    ms, rna = tables["ms"], tables["rna"]
+    values = list(rows) if len(rows) > 1 else [rows[0]] * len(ms["GeneID"])
+    ms["Condition"] = values
+    rna["Condition"] = [values[0]] * len(rna["GeneID"])
 
 
 def _append(table: dict, **row) -> dict:
@@ -96,6 +110,15 @@ FIXTURES = {
     "site_level_beta_not_used": lambda t: t.update(
         kinopt_beta=_append(t["kinopt_beta"], Kinase="K1", Psite="T_3", Beta=0.2)),
     "values_dropped": lambda t: t["ms"].update(x3=[np.nan, 3.0, 2.4, 2.8, 4.0, 3.6, 3.2]),
+    # --- conditions (issue #82) ---------------------------------------------------------------------------------
+    "duplicate_condition_id": lambda t: (t.update(conditions={"condition": ["c1", "c1"], "stimulus": ["EGF", "EGF"]}),
+                                         _with_condition(t, "c1")),
+    "condition_not_declared": lambda t: (t.update(conditions={"condition": ["c1"], "stimulus": ["EGF"]}),
+                                         _with_condition(t, "c2")),
+    "condition_without_data": lambda t: (t.update(conditions={"condition": ["c1", "c2"], "stimulus": ["EGF", "NGF"]}),
+                                         _with_condition(t, "c1")),
+    "perturbation_target_unknown": lambda t: (
+        t.update(conditions={"condition": ["c1"], "perturbation": ["inhibit:ZZZ@0.5"]}), _with_condition(t, "c1")),
 }
 #: the two rules the readers raise before a Dataset exists (strictness does not apply to them)
 READER_RULES = ("required_column_missing", "time_columns_exceed_grid")

@@ -14,6 +14,8 @@ KinOpt          kinopt_results.xlsx: "Alpha Values" (edge α), "Beta Values" (ki
 TFOpt           tfopt_results.xlsx: "Alpha Values" (edge α), "Beta Values" (TF-level β: empty PSite)       read_tfopt
 CollecTRI       source_genesymbol, target_genesymbol, is_stimulation, is_inhibition (TF edge signs;        read_collectri_signs
                 read only with tf_sign_source = "network")
+conditions      condition, stimulus, perturbation, dose, description (optional; issue #82). Without it     read_conditions
+                the observations form one implicit condition and every table is exactly as before.
 ==============  ==========================================================================================  =====================
 
 One loader runs them: ``phoskintime.networkmodel.dataset.load_dataset(spec)`` (S7, GitHub issue #79), which also
@@ -624,6 +626,86 @@ def attach_tf_signs(df_tf: pd.DataFrame, *, source: str, missing: str, signs: di
 
 
 # --------------------------------------------------------------------------------------------------------------------
+# conditions (issue #82)
+# --------------------------------------------------------------------------------------------------------------------
+#: The columns of the conditions table the model reads; every other column of the file is kept as given.
+CONDITION_COLUMNS = ("condition", "stimulus", "perturbation", "dose", "description")
+#: Column labels accepted for the condition identifier (case-insensitive, spaces as underscores).
+CONDITION_ID_ALIASES = ("condition", "condition_id", "conditionid", "id")
+
+
+def condition_column(df) -> str | None:
+    """The condition column of a wide input file, by its own label, or None (issue #82).
+
+    Args:
+        df (pd.DataFrame): A wide input file as read (labels not normalised).
+
+    Returns:
+        str | None: The file's own label of the condition column.
+    """
+    for c in df.columns:
+        if str(c).strip().lower().replace(" ", "_") in ("condition", "condition_id", "conditionid"):
+            return c
+    return None
+
+
+def read_conditions(path, report: dict | None = None) -> pd.DataFrame | None:
+    """The conditions table ``[condition, stimulus, perturbation, dose, description, ...]``; an absent path ("",
+    None, "NA", "-") gives None (one implicit condition, ``phoskintime.networkmodel.conditions.DEFAULT_CONDITION``).
+
+    One row per condition of the experiment (issue #82). ``condition`` is the identifier the observation files refer
+    to in their own ``Condition`` column; ``stimulus`` and ``description`` are free text; ``perturbation`` is the
+    declared intervention in the vocabulary of ``phoskintime.networkmodel.sim.experiments`` (``inhibit``,
+    ``knockout``, ``knockdown``, ``remove_edge``, ``set``, ``pulse``) -- see
+    ``phoskintime.networkmodel.conditions.parse_perturbations`` for its two written forms -- and ``dose`` is the
+    number it takes when the entry does not carry one. Any further column is kept unchanged (extensible columns).
+
+    Identifiers are stripped and keep their case (as sites do); a row with an empty identifier is dropped and
+    counted. Duplicate identifiers are kept and counted here (the rule ``duplicate_condition_id`` reports them).
+
+    Args:
+        path (str | Path | None): The conditions CSV/TSV, or an absent-path marker.
+        report (dict | None): Filled with the counts (path, sha256, rows, conditions, duplicates, dropped).
+
+    Returns:
+        pd.DataFrame | None: The table, or None when no file is given.
+
+    Raises:
+        FileNotFoundError: If a non-absent path does not exist.
+        InputError: If the file has no condition identifier column.
+    """
+    report = {} if report is None else report
+    if _is_missing_input_path(path):
+        return None  # nothing is recorded: the counts of an input set without conditions stay what they were
+    p = Path(str(path).strip())
+    if not p.is_file():
+        raise FileNotFoundError(f"conditions file does not exist: {str(p)!r}. Use an empty string, None, 'NA' or '-' "
+                                "when the data form one condition.")
+    raw = _normcols(pd.read_csv(p, sep="\t" if p.suffix.lower() in (".tsv", ".tab") else ","))
+    col = _find_col(raw, list(CONDITION_ID_ALIASES))
+    if col is None:
+        raise InputError(f"conditions file {p}: needs a condition identifier column (one of "
+                         f"{', '.join(CONDITION_ID_ALIASES)}); found {list(raw.columns)}")
+    out = raw.rename(columns={col: "condition"})
+    blank = out["condition"].map(_blank).to_numpy(bool)
+    out = out.loc[~blank].copy()
+    out["condition"] = out["condition"].astype(str).str.strip()
+    for name in ("stimulus", "perturbation", "description"):
+        out[name] = out[name].fillna("").astype(str).str.strip() if name in out.columns else ""
+    out["dose"] = pd.to_numeric(out["dose"], errors="coerce") if "dose" in out.columns else np.nan
+    rest = [c for c in out.columns if c not in CONDITION_COLUMNS]
+    out = out[[*CONDITION_COLUMNS, *rest]].reset_index(drop=True)
+    report.update({"path": str(p), "resolved_path": str(p.resolve()), "sha256": file_sha256(p),
+                   "rows": int(len(raw)), "conditions": int(out["condition"].nunique()),
+                   "duplicate_ids": int(len(out) - out["condition"].nunique()),
+                   "rows_with_empty_cell_dropped": int(blank.sum()),
+                   "extra_columns": [str(c) for c in rest]})
+    logger.info("[Data] Loaded %d condition(s): %s", out["condition"].nunique(),
+                ", ".join(map(str, out["condition"].unique()[:10])))
+    return out
+
+
+# --------------------------------------------------------------------------------------------------------------------
 # observations
 # --------------------------------------------------------------------------------------------------------------------
 def _time_columns(df) -> list[str]:
@@ -669,30 +751,38 @@ def read_ms(path, *, time_points, scaling_method, report: dict | None = None):
     report = {} if report is None else report
     raw = pd.read_csv(path)
     xcols = _check_time_columns(raw, time_points, path, "MS")
+    cond_raw = condition_column(raw)  # issue #82: one row per (entity, site, condition) when the file declares one
     SCALING_REPORT["ms"] = {}
-    tidy = _normcols(process_and_scale_raw_data(raw, time_points=time_points, id_cols=["GeneID", "Psite"],
+    tidy = _normcols(process_and_scale_raw_data(raw, time_points=time_points,
+                                                id_cols=["GeneID", "Psite", *( [cond_raw] if cond_raw else [])],
                                                 scale_method=scaling_method, report=SCALING_REPORT["ms"]))
     gcol, scol = _find_col(tidy, ["geneid", "protein"]), _find_col(tidy, ["psite", "site"])
+    ccol = _find_col(tidy, ["condition", "condition_id", "conditionid"]) if cond_raw else None
     if gcol is None:
         raise InputError(f"MS file {path}: no GeneID column; found {list(raw.columns)}")
     if scol is None:
         tidy["psite"], scol = "", "psite"
     else:
         tidy[scol] = tidy[scol].fillna("").astype(str).str.strip().replace({"nan": "", "NaN": ""})
-    out = tidy[[gcol, scol, "time", "fc"]].copy()
-    out.columns = ["protein", "psite", "time", "fc"]
+    out = tidy[[gcol, scol, "time", "fc", *([ccol] if ccol else [])]].copy()
+    out.columns = ["protein", "psite", "time", "fc", *(["condition"] if ccol else [])]
     out["protein"] = out["protein"].astype(str).str.strip().str.upper()
     out["fc"] = pd.to_numeric(out["fc"], errors="coerce")
     out["time"] = pd.to_numeric(out["time"], errors="coerce")
+    if ccol:
+        out["condition"] = out["condition"].astype(str).str.strip()
     n = len(out)
     out = out.dropna(subset=["fc", "time"])
     is_prot = out["psite"].str.len().eq(0)
-    df_prot = out.loc[is_prot, ["protein", "time", "fc"]].reset_index(drop=True)
-    df_pho = out.loc[~is_prot, ["protein", "psite", "time", "fc"]].reset_index(drop=True)
+    tail = ["condition"] if ccol else []
+    df_prot = out.loc[is_prot, ["protein", "time", "fc", *tail]].reset_index(drop=True)
+    df_pho = out.loc[~is_prot, ["protein", "psite", "time", "fc", *tail]].reset_index(drop=True)
     report.update({"path": str(path), "rows": int(len(raw)), "time_columns": len(xcols),
                    "missing_values_dropped": _n_missing(raw, xcols), "values_after_scaling": int(n),
                    "non_finite_after_scaling_dropped": int(n - len(out)),
                    "protein_values": int(len(df_prot)), "phospho_values": int(len(df_pho))})
+    if ccol:
+        report["conditions"] = sorted(set(out["condition"]))
     return df_prot, df_pho
 
 
@@ -732,22 +822,31 @@ def read_rna(path, *, time_points, scaling_method, report: dict | None = None) -
                          f"gene, protein. Found columns: {list(raw.columns)}")
     xcols = _check_time_columns(raw, time_points, rna_path, "RNA")
     raw = raw.rename(columns={gcol: "protein"})
+    ccol = condition_column(raw)  # issue #82
     SCALING_REPORT["rna"] = {}
-    df = _normcols(process_and_scale_raw_data(raw, time_points=time_points, id_cols=["protein"],
+    df = _normcols(process_and_scale_raw_data(raw, time_points=time_points,
+                                              id_cols=["protein", *([ccol] if ccol else [])],
                                               scale_method=scaling_method, report=SCALING_REPORT["rna"]))
     missing = {"protein", "time", "fc"} - set(df.columns)
     if missing:
         raise ValueError(f"Processed RNA table is missing required columns: {missing}. Found columns: "
                          f"{list(df.columns)}")
-    df = df[["protein", "time", "fc"]].copy()
+    tail = ["condition"] if ccol else []
+    if ccol:
+        df = df.rename(columns={_find_col(df, ["condition", "condition_id", "conditionid"]): "condition"})
+    df = df[["protein", "time", "fc", *tail]].copy()
     df["protein"] = df["protein"].astype(str).str.strip().str.upper()
     df["time"] = pd.to_numeric(df["time"], errors="coerce")
     df["fc"] = pd.to_numeric(df["fc"], errors="coerce")
+    if ccol:
+        df["condition"] = df["condition"].astype(str).str.strip()
     n = len(df)
     df = df.dropna(subset=["protein", "time", "fc"]).reset_index(drop=True)
     report.update({"path": rna_path, "rows": int(len(raw)), "time_columns": len(xcols),
                    "missing_values_dropped": _n_missing(raw, xcols), "values_after_scaling": int(n),
                    "non_finite_after_scaling_dropped": int(n - len(df))})
+    if ccol:
+        report["conditions"] = sorted(set(df["condition"]))
     logger.info(f"[Data] Loaded {len(df)} RNA points.")
     return df
 

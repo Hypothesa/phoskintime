@@ -675,7 +675,8 @@ def initialize_run_contract(args: argparse.Namespace) -> argparse.Namespace:
         workflow="networkmodel.runner",
         args=args,
         inputs=[args.kinase_net, args.tf_net, args.ms, args.rna, args.kinopt, args.tfopt,
-                *([args.collectri] if getattr(args, "tf_sign_source", "beta") == "network" else [])],
+                *([args.collectri] if getattr(args, "tf_sign_source", "beta") == "network" else []),
+                *([args.conditions] if getattr(args, "conditions", "") else [])],
         extra=_runtime_metadata_extra(args),
     )
     return args

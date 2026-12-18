@@ -76,21 +76,28 @@ def name_map(idx) -> dict[str, str]:
     return out
 
 
-def refused_settings(eff: dict, opts: dict, prior) -> list[str]:
+def refused_settings(eff: dict, opts: dict, prior, *, conditions=()) -> list[str]:
     """The run settings that have no PEtab v1 form here (see the module docstring); empty if the run exports."""
     why = []
     if prior is not None and prior.n_hyper and prior.mode != "penalty":
         why.append("prior hyperparameters (pooling fixed_tau) outside mode 'penalty'")
+    if len(tuple(conditions)) > 1:
+        ids = ", ".join(str(getattr(c, "id", c)) for c in conditions)
+        why.append(f"the input set declares {len(tuple(conditions))} conditions ({ids}); this export writes a "
+                   "one-condition problem, so a fit through it would pool the conditions onto one trajectory. The "
+                   "condition table, the per-condition drives and the measurement table's simulationConditionId are "
+                   "the remaining layer of GitHub issue #82; until then fit a multi-condition input set through "
+                   "phoskintime.networkmodel.conditions.MultiConditionObjective")
     return why
 
 
-def _refuse(eff: dict, opts: dict, prior) -> None:
+def _refuse(eff: dict, opts: dict, prior, *, conditions=()) -> None:
     """Stop the export for run settings that have no PEtab v1 form here (``refused_settings``).
 
     Raises:
         SystemExit: Listing every refused setting.
     """
-    why = refused_settings(eff, opts, prior)
+    why = refused_settings(eff, opts, prior, conditions=conditions)
     if why:
         raise SystemExit("PEtab export refused: " + "; ".join(why))
 
@@ -221,10 +228,10 @@ def export_problem(problem_def, theta, out: Path, *, eff: dict, label: str = "",
     out.mkdir(parents=True, exist_ok=True)
     run = label
     opts = from_run(eff)
-    # the reference the problem is checked against: the objective on the SBML model (phoskintime.networkmodel.objective_np)
-    problem = problem_def.numpy_objective()
     prior = problem_def.prior
-    _refuse(eff, opts, prior)
+    _refuse(eff, opts, prior, conditions=getattr(problem_def, "conditions", ()))
+    # the reference the problem is checked against: the objective on the SBML model
+    problem = problem_def.numpy_objective()
     sys_obj, idx, slices = problem.sys, problem.sys.idx, problem.slices
     theta = np.asarray(theta, dtype=float)
     n_model = max(sl.stop for sl in slices.values())

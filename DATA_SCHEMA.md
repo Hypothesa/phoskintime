@@ -1,8 +1,14 @@
-# DATA_SCHEMA v1
+# DATA_SCHEMA v1.1
 
 The inputs of a networkmodel run: the files, the tables they become, the rules they are checked against and the
 records a run keeps of them. Version 1 (S7, [issue #79](https://github.com/bibymaths/phoskintime/issues/79);
 adopted from IO_SCHEMA §2 with the owner's DECISIONS_IO amendments).
+
+**v1.1** adds the experimental conditions ([issue #82](https://github.com/bibymaths/phoskintime/issues/82)): the
+`conditions` input file, the `condition` key of the observations and four rules. It is a **compatible** addition --
+an input set that declares no condition is read exactly as v1 read it, table for table, count for count and value
+for value (`tests/fixtures/dataset_golden`, `tests/test_multicondition.py`), and the manifest schema string stays
+`phoskintime.dataset/1`, so manifests written by v1 still read.
 
 Code: `phoskintime/networkmodel/dataset.py` (`DatasetSpec`, `Dataset`, `load_dataset`, `RULES`, `dataset_manifest`),
 with one reader per file in `phoskintime/networkmodel/io.py` and the KinOpt/TFOpt file contract in
@@ -20,6 +26,7 @@ with one reader per file in `phoskintime/networkmodel/io.py` and the KinOpt/TFOp
 | `kinopt` | `kinopt_results.xlsx` or `*.kinopt.zip` | `kinopt_workbook` / `kinopt_bundle` | see the [External tools](docs/Documentation/external_tools.md) page |
 | `tfopt` | `tfopt_results.xlsx` or `*.tfopt.zip` | `tfopt_workbook` / `tfopt_bundle` | same |
 | `collectri` | CollecTRI CSV | `collectri_csv` | `source_genesymbol`, `target_genesymbol`, `is_stimulation`, `is_inhibition` (only for `tf_sign_source = "network"`) |
+| `conditions` | conditions CSV/TSV | `conditions_csv` | `condition`, `stimulus`, `perturbation`, `dose`, `description`, and any further column (v1.1, optional) |
 
 Column names are matched case-insensitively with the alternatives the readers document. The `x` columns of a wide
 file are mapped **in order** to the file's time grid; more `x` columns than grid points is an error. Identifiers are
@@ -40,8 +47,34 @@ sample is a model-side step, not a property of the file.
 | `tf_beta` | {tf: β} (the regulator-level rows of the TFOpt β) | tf |
 
 A site is written `<S|T|Y>_<position>`. Site-level β rows are kept in the schema and counted, and are not used by
-the model (DECISIONS_IO 3.4). Not yet in v1, planned with multi-condition data (issue #82): the `condition` key of
-the observations and the `conditions` table.
+the model (DECISIONS_IO 3.4).
+
+### The conditions (v1.1, issue #82)
+
+| Table | Columns | Key |
+|---|---|---|
+| `conditions` | `condition`, `stimulus`, `perturbation`, `dose`, `description`, + the file's own columns | condition |
+
+One row per experiment of the input set. An observation file names its condition in a `Condition` column; then every
+observation table gains a `condition` column as its **last** column, and `(entity, site, time, condition)` is the key
+of an observation. Without that column -- and without a `conditions` file -- the observations are **one implicit
+condition**, `default`, no column is added, and nothing changes.
+
+- `condition` is the identifier the observation files refer to. It is stripped and keeps its case (as a site does).
+- `stimulus` and `description` are free text. `dose` is the number a perturbation takes when its own entry carries
+  none.
+- `perturbation` is the declared intervention, in the one experiment vocabulary
+  (`phoskintime.networkmodel.sim.experiments.Perturbation`: `inhibit`, `knockout`, `knockdown`, `remove_edge`,
+  `set`, `pulse`), written compactly (`inhibit:MAPK1@0.5`, `knockdown:ABL2@0.7`, `pulse:EGFR@30`,
+  `MAPK1->EGFR_T_693`, `tf:MYC->ABL2`) or as JSON; several per cell, separated by `;` or `,`. The structural forms
+  are read by the parser the Explorer's panels use. `phoskintime.networkmodel.conditions.parse_perturbations` is the
+  one reader.
+- Every further column is kept unchanged (extensible columns).
+- The scaling is per row, so with `fc_start` **each condition's series is divided by its own first sample**.
+- The kinetic parameters are shared by every condition; a condition has its own data, kinase drive, initial state
+  and declared perturbations, and nothing is fitted per condition (owner's decision of 2026-12-02 on issue #82). The
+  model is solved on **one time axis per condition**: the union of that condition's own observation times and the
+  baseline times.
 
 ## 3. The rules
 
@@ -67,6 +100,10 @@ the observations and the `conditions` table.
 | `duplicate_edges_removed` | info | exact duplicate network edges (the reader removes them) |
 | `site_level_beta_not_used` | info | site-level β rows of the workbooks |
 | `values_dropped` | info | values dropped as missing or not finite after scaling |
+| `duplicate_condition_id` | error | the conditions table declares the same identifier twice (v1.1) |
+| `condition_not_declared` | error | an observation names a condition the conditions table does not declare (v1.1) |
+| `condition_without_data` | warning | a declared condition with no observation (v1.1) |
+| `perturbation_target_unknown` | warning | a condition's perturbation names a kinase or gene that is not in the network (v1.1) |
 
 ### Strictness (`[networkmodel] input_strictness`)
 
@@ -133,6 +170,8 @@ dropped, edges without α) stay where they are; the report adds the rules, their
 - No scaling, filtering or α default moved: `fc_start`, the mechanistic site filter, `missing_alpha_policy` and the
   orphan-TF policy stay model-side steps of `build_run_system`, each recording its own counts as before.
 - The seven tables are value for value those of v0.7.0 (`tests/fixtures/dataset_golden`, compared on the example
-  project, on synthetic inputs and -- by digest -- on the reference inputs).
+  project, on synthetic inputs and -- by digest -- on the reference inputs). v1.1 adds nothing to them, and nothing
+  to the counts, for an input set that declares no condition: the `conditions` reader records nothing when it has no
+  file to read.
 - Still open from KNOWN_ISSUES N37: the `x`-columns are still mapped by position (now with a length check), and
   input paths given in `config.toml` still resolve against the working directory (a manifest's do not).

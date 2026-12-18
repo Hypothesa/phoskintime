@@ -57,6 +57,7 @@ also resolve against the config file's folder. The run records every input with 
 | `tf_sign_source` | `beta` | `beta` \| `network` (CollecTRI) \| `none` |
 | `tf_sign_policy_missing` | `activating` | `activating` \| `drop` \| `error` |
 | `collectri` | `processing/raw/CollecTRI.csv` | CollecTRI file for `tf_sign_source = "network"` |
+| `conditions` | `""` | conditions table of a multi-condition input set (`condition`, `stimulus`, `perturbation`, `dose`, `description`); empty means the observations form one implicit condition ([DATA_SCHEMA.md](https://github.com/bibymaths/phoskintime/blob/global/DATA_SCHEMA.md) v1.1, [#82](https://github.com/bibymaths/phoskintime/issues/82)) |
 | `input_strictness` | `legacy` | `legacy` \| `strict` \| `lenient`: what the input rules of [DATA_SCHEMA.md](https://github.com/bibymaths/phoskintime/blob/global/DATA_SCHEMA.md) do when they fire (count only, stop the run, or drop and count the offending rows) |
 | `dataset_manifest` | `""` | a dataset manifest to read the input set from instead of the six input keys; the run records its hash |
 | `ck_prior_centre` | `kinopt_beta` | `kinopt_beta` \| `design` |

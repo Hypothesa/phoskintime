@@ -139,6 +139,23 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
     report = {}
 
     df_kin, df_tf, df_prot, df_pho, df_rna, kin_beta_map, tf_beta_map = load_data(args)
+    # Issue #82: the conditions of this input set. Without a conditions table and without a Condition column in the
+    # observation files this is the one implicit condition "default" and nothing below changes.
+    from phoskintime.networkmodel import conditions as _conditions
+    from phoskintime.networkmodel import io as _nm_io
+
+    _table = getattr(_nm_io.LAST_DATASET, "conditions", None)
+    _observed = [c for df in (df_prot, df_pho, df_rna) if df is not None and "condition" in getattr(df, "columns", ())
+                 for c in df["condition"].astype(str).unique()]
+    conditions = _conditions.conditions_of(_table, observed=_observed)
+    report["conditions"] = {"n": len(conditions), "ids": [c.id for c in conditions],
+                            "declared": _table is not None,
+                            "perturbations": {c.id: [p.kind for p in c.perturbations] for c in conditions
+                                              if c.perturbations}}
+    if len(conditions) > 1:
+        log.info("[Conditions] %d conditions: %s (issue #82: the kinetic parameters are shared; each condition has "
+                 "its own data, drive, initial state and declared perturbations)", len(conditions),
+                 ", ".join(c.id for c in conditions))
 
     if args.normalize_fc_steady:
         df_prot = normalize_fc_to_t0(df_prot)
@@ -192,7 +209,10 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
     log.info(f"[Data] Observation filtering by model index | Protein: {n_counts[0]} → {len(df_prot)}, "
              f"RNA: {n_counts[1]} → {len(df_rna)}, Phospho: {n_counts[2]} → {len(df_pho)}")
 
-    df_prot_kin = df_prot_raw[df_prot_raw["protein"].isin(idx.kinases)].copy()
+    # The shared System's drive is the first condition's (with one condition: all of the data, as before); every
+    # condition builds its own drive from its own rows (phoskintime.networkmodel.conditions.condition_system).
+    df_prot_kin = _conditions.split(df_prot_raw, conditions[0].id)
+    df_prot_kin = df_prot_kin[df_prot_kin["protein"].isin(idx.kinases)].copy()
     kin_in = KinaseInput(idx.kinases, df_prot_kin, grid=args.time_points_protein)
 
     weight_cfg = build_weight_functions(
@@ -262,13 +282,20 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
     sys_obj.noise_delta = _options.noise_delta(opts)
 
     if args.use_initial_condition_from_data:
-        sys_obj.attach_initial_condition_data(df_prot=df_prot, df_rna=df_rna, df_pho=df_pho)
+        # With several conditions this System's initial state is the first condition's: every condition builds its
+        # own (phoskintime.networkmodel.conditions.condition_system), and this one is the fallback the shared
+        # System keeps for the pooled views (bounds, exports).
+        first = conditions[0].id
+        sys_obj.attach_initial_condition_data(df_prot=_conditions.split(df_prot, first),
+                                             df_rna=_conditions.split(df_rna, first),
+                                             df_pho=_conditions.split(df_pho, first))
         sys_obj.set_initial_conditions()
 
     return SimpleNamespace(idx=idx, df_kin=df_kin, df_tf_model=df_tf_model, tf_info=tf_info, df_prot=df_prot,
                            df_rna=df_rna, df_pho=df_pho, df_prot_raw=df_prot_raw, kin_in=kin_in, W_global=W_global,
                            tf_mat=tf_mat, tf_deg=tf_deg, defaults=defaults, sys=sys_obj, kin_beta_map=kin_beta_map,
-                           tf_beta_map=tf_beta_map, options=opts, report=report, weight_cfg=weight_cfg)
+                           tf_beta_map=tf_beta_map, options=opts, report=report, weight_cfg=weight_cfg,
+                           conditions=conditions)
 
 
 LAMBDA_START_MIN = 1e-3  # weight_smoothing_estimate: λ starts at max(configured λ, 1e-3) (positive coordinate)

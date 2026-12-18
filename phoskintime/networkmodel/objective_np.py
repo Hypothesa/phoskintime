@@ -129,6 +129,10 @@ class Objective:
         self.P = P
         self.sys = problem.sys
         self.prior_off = bool(prior_off)
+        #: Optional hook run between the parameter update and the solve, inside ``System.hold()`` -- how a
+        #: condition's declared perturbations reach the model (phoskintime.networkmodel.conditions, issue #82).
+        #: None (the default) changes nothing: a single-condition objective never calls it.
+        self.param_hook = None
         self.ic_policy = str(getattr(self.sys, "ic_policy", "data"))
         if self.ic_policy not in ("data", "steady_state_all"):
             raise ValueError(f"initial_condition_policy must be 'data' or 'steady_state_all', got {self.ic_policy!r}")
@@ -181,6 +185,8 @@ class Objective:
         # integrate its parameters instead, with nothing raised (`System.hold`)
         with self.sys.hold():
             self.sys.update(**unpack_params(theta[: self.n_model], self.p.slices))
+            if self.param_hook is not None:  # issue #82: this condition's known parameter changes
+                self.param_hook()
             y0 = None
             if self.ic_policy == "steady_state_all":
                 tol = getattr(self.sys, "steady_state_tol", None)
@@ -210,6 +216,30 @@ class Objective:
             data, br = log_fc_gaussian(preds, self.rows, sigma)
             for m, (pred, obs, w) in preds.items():
                 br[f"mse_{m}"] = _weighted_mse(pred, obs, w)
+        prior_term = self.prior_terms(theta, br, sig)
+        total = data + prior_term
+        return {"objective": total, "data_term": data, "prior_term": prior_term, "breakdown": br}
+
+    def prior_terms(self, theta, br: dict | None = None, sig=None) -> float:
+        """The prior term at raw ``theta``: the parameters' prior and, with an estimated σ, its prior.
+
+        Split out of ``terms`` unchanged, so that an objective over several conditions can add it once instead of
+        once per condition (phoskintime.networkmodel.conditions, issue #82). ``terms`` passes the σ it already read
+        from θ; called on its own, σ is read here the same way.
+
+        Args:
+            theta (array-like): Raw θ.
+            br (dict | None): Breakdown to fill ("prior", "noise_prior").
+            sig (np.ndarray | None): The physical σ_m, when the caller already has them.
+
+        Returns:
+            float: The prior term (0.0 without a prior and without an estimated σ).
+        """
+        theta = np.asarray(theta, dtype=float)
+        br = {} if br is None else br
+        if sig is None and self.rows is not None and \
+                str(getattr(self.sys, "noise_sigma", "estimated")) == "estimated":
+            sig = np.asarray(self.P.to_physical_np(theta[np.asarray(self.p.noise.index)]), float)
         prior_term = 0.0
         if self.prior is not None:
             rates = np.asarray(self.P.to_physical_np(theta[: self.n_model]), float)
@@ -230,8 +260,7 @@ class Objective:
             br["noise_prior"] = noise_term
             prior_term += noise_term
             br["prior"] = prior_term
-        total = data + prior_term
-        return {"objective": total, "data_term": data, "prior_term": prior_term, "breakdown": br}
+        return prior_term
 
     def _objective_raw(self, theta):
         """(objective, breakdown) at raw ``theta`` (the JAX objective object's form)."""

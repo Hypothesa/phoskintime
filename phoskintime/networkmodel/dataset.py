@@ -55,7 +55,8 @@ ALPHA_SUM_TOL = 1e-6
 
 #: The inputs of one dataset: role -> the adapter that reads it (phoskintime.networkmodel.io).
 ADAPTERS = {"kinase_net": "net_input2", "tf_net": "net_input4", "ms": "wide_input1", "rna": "wide_input3",
-            "kinopt": "kinopt_workbook", "tfopt": "tfopt_workbook", "collectri": "collectri_csv"}
+            "kinopt": "kinopt_workbook", "tfopt": "tfopt_workbook", "collectri": "collectri_csv",
+            "conditions": "conditions_csv"}
 #: A KinOpt/TFOpt input may also be the tool's run bundle; then the adapter is "<role>_bundle".
 #: What the values of an observation file are (DECISIONS_IO 3.1: MS and RNA are fold changes against an
 #: unstimulated control; the fc_start scaling to the first sample is a model-side step, not a property of the file).
@@ -116,6 +117,14 @@ RULES: tuple[Rule, ...] = (
     Rule("site_level_beta_not_used", "info", "weights",
          "site-level β rows of the workbooks (kept in the schema, not used by the model)"),
     Rule("values_dropped", "info", "observations", "values dropped as missing or not finite after scaling"),
+    # --- conditions (issue #82) ---------------------------------------------------------------------------------
+    Rule("duplicate_condition_id", "error", "conditions",
+         "the conditions table declares the same condition identifier twice"),
+    Rule("condition_not_declared", "error", "observations",
+         "an observation names a condition the conditions table does not declare", drops=True),
+    Rule("condition_without_data", "warning", "conditions", "a declared condition with no observation"),
+    Rule("perturbation_target_unknown", "warning", "conditions",
+         "a condition's perturbation names a kinase or gene that is not in the network"),
 )
 BY_ID = {r.id: r for r in RULES}
 
@@ -207,6 +216,8 @@ class DatasetSpec:
         kinopt (str | None): The KinOpt result workbook, or None.
         tfopt (str | None): The TFOpt result workbook, or None.
         collectri (str): The CollecTRI file (only for ``tf_sign_source = "network"``).
+        conditions (str | None): The conditions table (issue #82), or an absent-path marker: then the observations
+            form one implicit condition.
         time_points (Mapping[str, tuple]): The wide files' grids, by modality ("protein", "rna").
         scaling_method (str): The scaling of the observation files.
         options (Mapping[str, Any]): The ingestion options (missing_alpha_policy, tf_sign_source, kinopt_*).
@@ -222,6 +233,7 @@ class DatasetSpec:
     kinopt: str | None = None
     tfopt: str | None = None
     collectri: str = ""
+    conditions: str | None = None
     time_points: Mapping[str, Any] = field(default_factory=dict)
     scaling_method: str = ""
     options: Mapping[str, Any] = field(default_factory=dict)
@@ -251,6 +263,7 @@ class DatasetSpec:
         return cls(
             kinase_net=opt("kinase_net"), tf_net=opt("tf_net"), ms=opt("ms"), rna=opt("rna"),
             kinopt=opt("kinopt"), tfopt=opt("tfopt"), collectri=opt("collectri", "") or "",
+            conditions=opt("conditions", "") or "",
             time_points={"protein": tuple(np.asarray(TIME_POINTS_PROTEIN if tp_prot is None else tp_prot, float)),
                          "rna": tuple(np.asarray(TIME_POINTS_RNA if tp_rna is None else tp_rna, float))},
             scaling_method=str(opt("scaling_method") or SCALING_METHOD),
@@ -263,6 +276,7 @@ class DatasetSpec:
         """The spec as the ``args`` the readers of :mod:`phoskintime.networkmodel.io` expect."""
         return SimpleNamespace(kinase_net=self.kinase_net, tf_net=self.tf_net, ms=self.ms, rna=self.rna,
                                kinopt=self.kinopt, tfopt=self.tfopt, collectri=self.collectri,
+                               conditions=self.conditions,
                                scaling_method=self.scaling_method,
                                time_points_protein=np.asarray(self.time_points.get("protein", ()), float),
                                time_points_rna=np.asarray(self.time_points.get("rna", ()), float),
@@ -286,6 +300,8 @@ class Dataset:
         protein (pd.DataFrame): ``[protein, time, fc]``.
         phospho (pd.DataFrame): ``[protein, psite, time, fc]``.
         rna (pd.DataFrame): ``[protein, time, fc]``.
+        conditions (pd.DataFrame | None): The conditions table ``[condition, stimulus, perturbation, dose,
+            description, ...]`` (issue #82), or None when the input set declares none (one implicit condition).
         kinase_beta (dict): Kinase-level β.
         tf_beta (dict): TF-level β.
         spec (DatasetSpec): What was read.
@@ -303,6 +319,7 @@ class Dataset:
     kinase_beta: dict
     tf_beta: dict
     spec: DatasetSpec
+    conditions: Any = None
     counts: dict = field(default_factory=dict)
     scaling: dict = field(default_factory=dict)
     provenance: list = field(default_factory=list)
@@ -345,7 +362,7 @@ def load_dataset(spec: DatasetSpec) -> Dataset:
     nm_io.SCALING_REPORT.clear()
     nm_io.INPUT_REPORT.clear()
     rep = {k: {} for k in ("kinase_network", "kinopt", "kinase_alpha", "tf_network", "tfopt", "tf_alpha", "ms", "rna",
-                           "collectri")}
+                           "collectri", "conditions")}
     policy = spec.option("missing_alpha_policy", "one")
 
     nm_io.logger.info(f"[Data] Loading Kinase Net: {spec.kinase_net}")
@@ -377,10 +394,11 @@ def load_dataset(spec: DatasetSpec) -> Dataset:
     nm_io.logger.info(f"[Data] Loading RNA: {spec.rna}")
     df_rna = nm_io.read_rna(spec.rna, time_points=args.time_points_rna, scaling_method=spec.scaling_method,
                             report=rep["rna"])
+    df_cond = nm_io.read_conditions(spec.conditions, rep["conditions"])  # issue #82; None = one implicit condition
     nm_io.INPUT_REPORT.update({k: v for k, v in rep.items() if v})
 
     ds = Dataset(kinase_edges=df_kin, tf_edges=df_tf, protein=df_prot, phospho=df_pho, rna=df_rna,
-                 kinase_beta=kin_beta, tf_beta=tf_beta, spec=spec,
+                 kinase_beta=kin_beta, tf_beta=tf_beta, spec=spec, conditions=df_cond,
                  counts={k: dict(v) for k, v in nm_io.INPUT_REPORT.items()},
                  scaling={k: dict(v) for k, v in nm_io.SCALING_REPORT.items()},
                  provenance=[dict(p) for p in nm_io.EXTERNAL_RESULTS_PROVENANCE],
@@ -413,10 +431,14 @@ def _count(ds: Dataset, *path, default=0):
 
 
 def _observation_tables(ds: Dataset):
-    """(name, frame, key columns, modality) of the three observation tables."""
-    return (("protein", ds.protein, ["protein", "time"], "protein"),
-            ("phospho", ds.phospho, ["protein", "psite", "time"], "phospho"),
-            ("rna", ds.rna, ["protein", "time"], "mrna"))
+    """(name, frame, key columns, modality) of the three observation tables. The key gains ``condition`` on a table
+    that carries one (issue #82): the same entity, site and time in two conditions are two observations."""
+    def keys(df, base):
+        return [*base, "condition"] if "condition" in getattr(df, "columns", ()) else list(base)
+
+    return (("protein", ds.protein, keys(ds.protein, ["protein", "time"]), "protein"),
+            ("phospho", ds.phospho, keys(ds.phospho, ["protein", "psite", "time"]), "phospho"),
+            ("rna", ds.rna, keys(ds.rna, ["protein", "time"]), "mrna"))
 
 
 def validate(ds: Dataset, *, alpha_tables: Mapping[str, Any] | None = None) -> ValidationReport:
@@ -532,7 +554,60 @@ def validate(ds: Dataset, *, alpha_tables: Mapping[str, Any] | None = None) -> V
     idle = sorted((prot_with_data | rna_with_data | {p for p, _ in sites_with_data}) - roles)
     _fire(ds, "data_without_network_role", len(idle), f"{len(idle)} entity(ies) with data have no network role",
           idle[:10])
+
+    # --- the conditions (issue #82) ------------------------------------------------------------------------------
+    _validate_conditions(ds)
     return ds.report
+
+
+def _validate_conditions(ds: Dataset) -> None:
+    """The rules of the conditions table and the observations' ``condition`` key (issue #82).
+
+    Without a conditions table nothing fires: the observations are one implicit condition, as every input set was
+    before this schema version.
+    """
+    from phoskintime.networkmodel.conditions import DEFAULT_CONDITION, parse_perturbations
+
+    declared: list[str] = []
+    if ds.conditions is not None and len(ds.conditions):
+        ids = [str(c) for c in ds.conditions["condition"]]
+        declared = list(dict.fromkeys(ids))
+        dup = [c for c in declared if ids.count(c) > 1]
+        _fire(ds, "duplicate_condition_id", len(dup),
+              f"the conditions table declares {len(dup)} identifier(s) more than once", dup[:10])
+        known = set(ds.kinase_edges.get("kinase", pd.Series(dtype=object))) | set(ds.protein.get(
+            "protein", pd.Series(dtype=object))) | set(ds.rna.get("protein", pd.Series(dtype=object)))
+        unknown = []
+        for row in ds.conditions.itertuples():
+            # an entry that is no perturbation of the experiment vocabulary raises here (SpecError), as a reader
+            # error does: the conditions table cannot be read as written
+            perts = parse_perturbations(getattr(row, "perturbation", ""), dose=getattr(row, "dose", None),
+                                        what=f"condition {row.condition}")
+            for pert in perts:
+                target = pert.target or pert.kinase or pert.tf or pert.gene or ""
+                if pert.kind == "set":  # "<group>@<entity>": the entity is what the network must have
+                    target = str(target).partition("@")[2]
+                if target and str(target).upper() not in {str(k).upper() for k in known}:
+                    unknown.append(f"{row.condition}: {pert.kind} {target}")
+        _fire(ds, "perturbation_target_unknown", len(unknown),
+              f"{len(unknown)} perturbation(s) name a target that is not in the network or the data", unknown[:10])
+
+    seen: set[str] = set()
+    for name, df, _keys, _modality in _observation_tables(ds):
+        if df.empty or "condition" not in df.columns:
+            continue
+        values = df["condition"].astype(str)
+        seen |= set(values)
+        if not declared:
+            continue
+        bad = ~values.isin(declared).to_numpy(bool)
+        _fire(ds, "condition_not_declared", int(bad.sum()),
+              f"{name}: {int(bad.sum())} observation(s) name a condition the conditions table does not declare",
+              sorted(set(values[bad]))[:10], rows=(name, df.index[bad]))
+    if declared:
+        empty = [c for c in declared if c not in (seen or {DEFAULT_CONDITION})]
+        _fire(ds, "condition_without_data", len(empty),
+              f"{len(empty)} declared condition(s) have no observation", empty[:10])
 
 
 def _enforce(ds: Dataset) -> None:

@@ -45,7 +45,7 @@ SPEC_DIR = "model_spec"
 SPEC_FILE = "spec.json"
 FIT_FILE = "fit.json"
 SPEC_FORMAT = "phoskintime.model_spec/1"
-INPUT_KEYS = ("kinase_net", "tf_net", "ms", "rna", "kinopt", "tfopt", "collectri", "mechanism")
+INPUT_KEYS = ("kinase_net", "tf_net", "ms", "rna", "kinopt", "tfopt", "collectri", "conditions", "mechanism")
 ARRAY_FILES = {"lower": "lower.npy", "upper": "upper.npy", "fixed_mask": "fixed_mask.npy",
                "theta_start": "theta_start.npy"}
 THETA_HAT_FILE = "theta_hat.npy"
@@ -406,20 +406,40 @@ class Problem:
             why.append("fitted prior hyperparameters (pooling fixed_tau) outside mode 'penalty'")
         return why
 
+    @property
+    def conditions(self) -> tuple:
+        """The experimental conditions of the input set (issue #82); one implicit condition for an input set that
+        declares none."""
+        from phoskintime.networkmodel.conditions import conditions_of
+
+        return tuple(getattr(self.net, "conditions", None) or conditions_of(None))
+
     def numpy_objective(self, *, prior_off: bool = False):
-        """The objective on the SBML model (``phoskintime.networkmodel.objective_np.Objective``), built once each.
+        """The objective on the SBML model, built once each.
+
+        One condition -- every input set without a conditions table -- gives
+        ``phoskintime.networkmodel.objective_np.Objective``, unchanged. Several conditions give
+        ``phoskintime.networkmodel.conditions.MultiConditionObjective``: the same objective per condition, on that
+        condition's own time axis, drive, initial state and declared perturbations, summed, with the prior added
+        once (issue #82; the kinetic parameters are shared, so θ is the same either way).
 
         Args:
             prior_off (bool): The data-only objective.
 
         Returns:
-            phoskintime.networkmodel.objective_np.Objective: The objective.
+            The objective (``Objective`` or ``MultiConditionObjective``).
         """
         from phoskintime.networkmodel.objective_np import Objective
 
         key = ("numpy", bool(prior_off))
         if key not in self._objectives:
-            self._objectives[key] = Objective(self, prior_off=prior_off)
+            conditions = self.conditions
+            if len(conditions) > 1:
+                from phoskintime.networkmodel.conditions import MultiConditionObjective
+
+                self._objectives[key] = MultiConditionObjective(self, conditions, prior_off=prior_off)
+            else:
+                self._objectives[key] = Objective(self, prior_off=prior_off)
         return self._objectives[key]
 
     def value(self, theta, *, prior_off: bool = False) -> float:

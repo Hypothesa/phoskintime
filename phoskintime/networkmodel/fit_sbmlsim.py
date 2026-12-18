@@ -83,7 +83,8 @@ def unsupported(problem_def, eff: dict) -> list[str]:
     from phoskintime.networkmodel.exchange.petab import refused_settings
     from phoskintime.networkmodel.options import from_run
 
-    return refused_settings(eff, from_run(eff), problem_def.prior)
+    return refused_settings(eff, from_run(eff), problem_def.prior,
+                            conditions=getattr(problem_def, "conditions", ()))
 
 
 def _raw_vector(problem_def, values: dict[str, float]) -> np.ndarray:
