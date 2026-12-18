@@ -1603,7 +1603,8 @@ class Explorer:
             project (str | None): The project, or None with a bundle.
             run (str): The run name.
             bundle (str | None): An opened run bundle instead of a project run.
-            genes (list | None): The genes to give a page; the run's first ``WEBAPP_GENES`` by default.
+            genes (list | None): The genes to give a page; by default ``panels.build``'s own choice (up to
+                ``DEFAULT_MAX_GENES``, genes with phosphosites first).
             points (int): Points per curve.
 
         Returns:

@@ -505,6 +505,24 @@ def experiment_panels(gene: str, sites, end: float, model, *, start: float = 0.0
     return out
 
 
+def default_genes(all_genes, sites, cap: int | None = None) -> list:
+    """The genes an app gives a page when none are named: those with phosphosites first, each group in order.
+
+    Only a gene with phosphosites has experiments. On the TNBC run 17 of 206 genes have sites, and the model's own
+    order put one of them among the first twelve, so the Experiment view offered almost nothing.
+
+    Args:
+        all_genes (list): The model's genes, in its order.
+        sites (dict): Gene -> its phosphosites.
+        cap (int | None): How many; ``DEFAULT_MAX_GENES`` when omitted.
+
+    Returns:
+        list: At most ``cap`` genes.
+    """
+    cap = DEFAULT_MAX_GENES if cap is None else cap
+    return ([g for g in all_genes if sites.get(g)] + [g for g in all_genes if not sites.get(g)])[:cap]
+
+
 def build(run_dir, *, genes=None, end: float | None = None, points: int = 300, data: bool = True,
           model=None, family: str | None = None, title: str | None = None, experiments: bool = True,
           uncertainty: bool | None = None):
@@ -513,8 +531,8 @@ def build(run_dir, *, genes=None, end: float | None = None, points: int = 300, d
     Args:
         run_dir (Path | None): The run folder, for the title, the family and the observed points. ``None`` builds
             from ``model`` alone (a test, or a model without a run).
-        genes (list | None): The genes to give a page, in order. ``None`` takes the model's first
-            ``DEFAULT_MAX_GENES``.
+        genes (list | None): The genes to give a page, in order. ``None`` takes up to ``DEFAULT_MAX_GENES``, the
+            genes with phosphosites first (only they have experiments), each group in the model's order.
         end (float | None): The last time (minutes); the run's observed last time when it can be read, else 960.
         points (int): Points per curve.
         data (bool): Attach the observed points.
@@ -547,7 +565,9 @@ def build(run_dir, *, genes=None, end: float | None = None, points: int = 300, d
     for gene, site in carriers:
         sites.setdefault(gene, []).append(site)
     all_genes = list(model.genes)
-    chosen = [g for g in (genes if genes is not None else all_genes[:DEFAULT_MAX_GENES]) if g in set(all_genes)]
+    if genes is None:
+        genes = default_genes(all_genes, sites)
+    chosen = [g for g in genes if g in set(all_genes)]
     if end is None:
         end = _last_time(run_dir)
     if family is None and run_dir is not None:

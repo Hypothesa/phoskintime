@@ -83,7 +83,7 @@ the URL (`?page=…&gene=…`), so a reload or a shared link opens on the same g
 
 An experiment draws the chosen gene's phosphosites, so only a gene with phosphosites has one; for a gene without,
 the Experiment view says so and offers the genes that do. The export builds the experiments of every gene it gives
-a page. On the TNBC run, twelve genes with phosphosites made 60 experiment panels, 0.5 MB of the bundle's 10 MB, and
+a page, and when no genes are named it takes those with phosphosites first. On the TNBC run, twelve genes with phosphosites made 60 experiment panels, 0.5 MB of the bundle's 10 MB, and
 the export took no longer.
 
 ## What the panels show

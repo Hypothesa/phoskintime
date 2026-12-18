@@ -180,6 +180,8 @@ Explorer and in every analysis, and their recorded numbers are untouched.
   Experiment view draws the diagram too, and a click there switches the experiment to that gene. The row of a tab
   per page (up to 50) is now three lists: **View** (Model, Gene, Drives, Experiment), **Gene** and **Experiment**.
   An export built before this change still opens, showing the one gene it carries.
+  When no genes are named, the export now takes the genes with phosphosites first (each group in the model's
+  order), because only they have experiments: on the TNBC run all 17 now come before the first gene without.
 
 - **The exported web app could not render at all.** `webapp-shell.js` looped over an undeclared `handles`
   inside `show_page`, which `mount` calls for its first page, so `mount` raised `ReferenceError` before a single

@@ -803,6 +803,15 @@ def test_the_drives_are_one_panel_per_entity(tmp_path):
     assert all(c.startswith(("K_", "TFD_")) for c in drawn)
 
 
+def test_the_default_genes_put_those_with_phosphosites_first():
+    """Only a gene with phosphosites has experiments, so the default selection takes those first, in order."""
+    genes = ["AR", "ABL2", "ATF1", "EGFR", "BRCA1", "MAPK1"]
+    sites = {"ABL2": ["Y_439"], "EGFR": ["T_693"], "MAPK1": ["T_185"], "ATF1": []}
+    assert P.default_genes(genes, sites, cap=4) == ["ABL2", "EGFR", "MAPK1", "AR"]
+    assert P.default_genes(genes, sites) == ["ABL2", "EGFR", "MAPK1", "AR", "ATF1", "BRCA1"]
+    assert P.default_genes(genes, {}, cap=2) == ["AR", "ABL2"], "with no sites at all, the model's order"
+
+
 def test_the_experiment_pages_mirror_the_explorer_presets(tmp_path):
     """One page per experiment, each with a panel of every site and one panel per site.
 
