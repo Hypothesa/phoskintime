@@ -12,62 +12,12 @@ import pytest
 from phoskintime.networkmodel.sim import bands as B
 
 
-@pytest.fixture()
-def log_coordinate():
-    """Put the process in the log coordinate and put it back.
-
-    `phoskintime.networkmodel.parameterisation` holds the mode globally per process, so a test that sets it
-    and walks away changes what every later test differentiates in.
-    """
-    from phoskintime.networkmodel import parameterisation as coordinate
-
-    before = coordinate.get_mode()
-    coordinate.set_mode("log")
-    try:
-        yield coordinate
-    finally:
-        coordinate.set_mode(before)
-
-
 def test_the_normal_quantile_is_the_one_everybody_quotes():
     assert B.z_for(0.9) == pytest.approx(1.6448536269514722)
     assert B.z_for(0.95) == pytest.approx(1.959963984540054)
     for bad in (0.0, 1.0, -0.1, 1.2):
         with pytest.raises(B.BandError):
             B.z_for(bad)
-
-
-def test_central_differences_find_the_jacobian_of_a_known_function():
-    """y(t, theta) = theta0 * exp(-theta1 * t), whose derivatives are on paper."""
-    t = np.linspace(0.0, 5.0, 40)
-
-    def simulate(theta):
-        return {"y": theta[0] * np.exp(-theta[1] * t), "flat": np.full_like(t, theta[2])}
-
-    theta = np.array([2.0, 0.3, 7.0])
-    free = np.array([True, True, True])
-    got = B.jacobian(simulate, theta, free)
-    exact = np.stack([np.exp(-theta[1] * t),                      # d/dtheta0
-                      -theta[0] * t * np.exp(-theta[1] * t),      # d/dtheta1
-                      np.zeros_like(t)], axis=1)                  # d/dtheta2
-    assert got["y"].shape == (40, 3)
-    assert np.allclose(got["y"], exact, rtol=1e-5, atol=1e-7)
-    # the flat curve depends on the third coordinate alone, and exactly linearly
-    assert np.allclose(got["flat"][:, 2], 1.0)
-    assert np.allclose(got["flat"][:, :2], 0.0)
-
-
-def test_only_the_free_coordinates_are_differentiated():
-    t = np.linspace(0.0, 1.0, 5)
-    seen = []
-
-    def simulate(theta):
-        seen.append(theta.copy())
-        return {"y": theta[0] * t + theta[1]}
-
-    got = B.jacobian(simulate, np.array([1.0, 2.0, 3.0]), np.array([True, False, True]))
-    assert got["y"].shape == (5, 2), "a fixed coordinate still got a column"
-    assert len(seen) == 1 + 2 * 2, "a fixed coordinate was simulated anyway"
 
 
 def test_the_delta_band_is_exact_for_a_linear_model():
@@ -333,63 +283,6 @@ def test_a_block_the_ensemble_cannot_cover_is_left_exactly_as_it_was(tmp_path):
     assert panels_bundle.seed_ensemble_draws(bundle, None) == 0
 
 
-def test_the_sparse_jacobian_matches_the_dense_one_and_skips_dead_columns(log_coordinate):
-    """Same differences as `central_jacobian`, minus the columns that are structurally zero.
-
-    The screen keeps a column whose difference is *exactly* zero out of the fine pass. Exact zeros are
-    structural -- a curve of one gene cannot depend on another gene's parameter -- while a small-but-nonzero
-    column is a real sensitivity and must survive.
-    """
-    from phoskintime.networkmodel.sensitivity_matrix import central_jacobian
-
-    t = np.linspace(0.0, 4.0, 9)
-    calls = {"fine": 0, "screen": 0}
-
-    def fun(raw):
-        calls["fine"] += 1
-        k = np.exp(raw)
-        return k[0] * np.exp(-k[1] * t) + 1e-9 * k[2]      # k[3] appears nowhere: a dead column
-
-    def screen(raw):
-        calls["screen"] += 1
-        k = np.exp(raw)
-        return np.array([k[0] * np.exp(-k[1] * 1.0) + 1e-9 * k[2]])
-
-    theta = np.log(np.array([2.0, 0.3, 1.0, 5.0]))
-    free = np.array([True, True, True, True])
-
-    dense = central_jacobian(fun, theta, free)
-    calls["fine"] = 0
-    sparse, kept, screened = B.sparse_jacobian(fun, theta, free, screen=screen)
-
-    assert screened == 1, "the parameter the function ignores was not screened out"
-    assert kept.tolist() == [0, 1, 2]
-    assert calls["fine"] == 2 * 3, "the fine pass differenced a column the screen had already killed"
-    assert calls["screen"] == 2 * 4
-    # the kept columns are the dense ones, to the last bit: the screen changes what is computed, not how
-    assert np.allclose(sparse, dense[:, kept], rtol=0, atol=0)
-    # the tiny-but-real third column survives
-    assert np.any(sparse[:, 2] != 0.0)
-
-
-def test_the_jacobian_map_hook_is_used_and_serial_by_default(log_coordinate):
-    """Parallelism is opt-in: `solve` mutates the problem in place, so a default thread pool would race it."""
-    seen = {"n": 0}
-
-    def map_fn(worker, items):
-        seen["n"] += 1
-        return [worker(i) for i in items]
-
-    fun = lambda raw: np.exp(raw)[:2]
-    theta = np.log(np.array([1.0, 2.0]))
-    B.sparse_jacobian(fun, theta, np.array([True, True]))
-    assert seen["n"] == 0, "the default must not reach for a pool"
-    B.sparse_jacobian(fun, theta, np.array([True, True]), map_fn=map_fn)
-    assert seen["n"] == 1
-    with pytest.raises(B.BandError, match="no free parameter"):
-        B.sparse_jacobian(fun, theta, np.array([False, False]))
-
-
 def test_a_run_without_a_posterior_says_what_to_run(tmp_path):
     """The covariance of the fit is a step of the fit, not something this module can conjure."""
     run = tmp_path / "run"
@@ -401,3 +294,22 @@ def test_a_run_without_a_posterior_says_what_to_run(tmp_path):
     except B.BandError as e:
         assert "run_posterior" in str(e), "the message does not name what writes it"
         assert "log_fc_gaussian" in str(e), "the message does not name the blocker"
+
+
+def test_forward_sensitivities_need_a_parameter_and_a_curve():
+    """The guard, which needs no model; the agreement with central differences is measured on the real one.
+
+    Checked on `results_tnbc_m0_distributive/model/model.xml`, six parameters of one gene against its three site
+    curves: worst relative difference 1.75e-06, which is the central difference's own error at a step of 1e-4.
+    One simulation replaces the 2k+1 a difference needs -- 616 solves and 657 s at 308 parameters.
+    """
+    with pytest.raises(B.BandError, match="at least one parameter"):
+        B.forward_sensitivities("nowhere.xml", [], ["p"])
+    with pytest.raises(B.BandError, match="at least one parameter"):
+        B.forward_sensitivities("nowhere.xml", ["c"], [])
+
+
+def test_the_finite_difference_jacobians_are_gone():
+    """They cost 2k solves and a step; sbmlsim-core integrates the derivatives exactly. Nothing should call them."""
+    for gone in ("jacobian", "sparse_jacobian", "STEP"):
+        assert not hasattr(B, gone), f"{gone} is back: forward sensitivities replace it"

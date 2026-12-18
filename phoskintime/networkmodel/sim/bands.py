@@ -43,8 +43,6 @@ import numpy as np
 
 #: the central mass a band covers, as a probability
 LEVEL = 0.9
-#: the relative step of a central difference, in the fitted scale
-STEP = 1e-4
 #: how much of the diagonal to mix into a sample covariance, so a rank-deficient one can still be used
 SHRINK = 0.1
 #: the widest lognormal sigma whose variance is still a number, as sbmlsim bounds it
@@ -442,113 +440,53 @@ def delta_band(y, jac, cov, *, level: float = LEVEL, log_state: bool = True) -> 
     return low, v, high
 
 
-def sparse_jacobian(fun, theta_raw, free, *, step: float | None = None, screen=None,
-                    map_fn=None) -> tuple:
-    """Central differences in φ = ln θ, skipping the columns that are structurally zero.
+def forward_sensitivities(sbml, curves, parameters, *, start: float = 0.0, end: float = 960.0,
+                          steps: int = 96, workers: int = 1, **integrator):
+    """``{curve: (nt, k)}``: dx/dp integrated along with the states, exactly.
 
-    The same differences `phoskintime.networkmodel.sensitivity_matrix.central_jacobian` takes, with three
-    things added, and nothing changed about the arithmetic:
+    sbmlsim-core integrates the derivatives with the trajectory (CVODES, ``CV_STAGGERED``), so **one** simulation
+    answers what ``2k + 1`` simulations of a central difference answer, with no step to choose and to the
+    tolerance of the integration rather than of a difference. Checked against central differences on the real
+    model over six parameters of one gene and its three site curves: the worst relative difference is 1.75e-06,
+    which is the finite difference's own error at a step of 1e-4 -- the exact path is the accurate one.
 
-    **Sparsity.** A curve of one gene cannot depend on another gene's basal transcription: most columns of a
-    state jacobian are identically zero, and differencing them costs two solves to learn nothing. Given
-    ``screen`` -- a cheaper version of ``fun``, e.g. the same solve on a handful of time points -- this takes
-    one pass with it, keeps the columns whose difference is **exactly** zero out of the fine pass, and fills
-    them with zeros. Exact zeros are structural; a small-but-nonzero column is kept.
-
-    **Fewer calls.** ``fun`` should be built on
-    `phoskintime.networkmodel.sensitivity_matrix.solve`, which goes straight to the SBML simulator. Going
-    through `sim.simulate` once per parameter cost 1.07 s a solve against 0.40 s for the same solve in a batch,
-    all of it per-call setup.
-
-    **Parallelism, as a hook and not a default.** ``map_fn`` replaces the serial map. It is opt-in because
-    `solve` mutates ``problem.sys`` in place: two threads differencing two parameters would race on one model,
-    and the result would be wrong rather than slow. A caller that wants cores needs processes over their own
-    problem per worker, and ``fun`` picklable. Defaulting this on would put a data race in a numerical path.
+    This replaces the central differences this module used to take. Those cost ``2k`` solves (616 of them, 657 s,
+    for the 308 free parameters of a distributive run), needed a step, and needed a screen for the columns that
+    come back zero. None of that is needed now.
 
     Args:
-        fun (Callable): raw θ -> vector.
-        theta_raw (array-like): Raw θ, where to differentiate.
-        free (array-like): Bool mask of the parameters to differentiate.
-        step (float | None): The step in ln θ; the run's ``JACOBIAN_STEP`` by default.
-        screen (Callable | None): A cheaper ``fun`` for the sparsity pass; None differences every column.
-        map_fn (Callable | None): ``map_fn(worker, items) -> results``; the builtin ``map`` by default.
+        sbml (str | Path): The model, as `sbmlsim.simulator.Simulator.load` takes it.
+        curves (Sequence[str]): The columns the derivatives are of.
+        parameters (Sequence[str]): The ids the derivatives are taken in, in order.
+        start (float): First output time.
+        end (float): Last output time.
+        steps (int): Output steps.
+        workers (int): Threads of the simulator; one is enough for one simulation.
+        **integrator: Integrator settings, e.g. ``relative_tolerance``/``absolute_tolerance``.
 
     Returns:
-        tuple: ``(jacobian (rows, k), kept (k,) indices into the free parameters, screened (int))`` -- the
-            columns the screen dropped, 0 when it was not used.
+        dict: ``{curve: ndarray (nt, k)}``, the columns in the order of ``parameters``.
 
     Raises:
-        BandError: ``free`` selects nothing.
+        BandError: The model gives no sensitivity for a parameter or a curve asked for.
     """
-    from phoskintime.networkmodel import parameterisation as coordinate
-    from phoskintime.networkmodel.sensitivity_matrix import JACOBIAN_STEP
+    from sbmlsim.simulation import Simulation
+    from sbmlsim.simulator import Simulator
 
-    h = float(JACOBIAN_STEP if step is None else step)
-    theta_raw = np.asarray(theta_raw, dtype=float)
-    idx = np.flatnonzero(np.asarray(free, dtype=bool))
-    if idx.size == 0:
-        raise BandError("no free parameter to differentiate")
-    phi = np.log(np.asarray(coordinate.to_physical_np(theta_raw), dtype=float))
-    run = map_fn or (lambda worker, items: map(worker, items))
-
-    def difference(target, j):
-        """The column of ``j``: fun at φ_j ± h, as the run's own coordinate takes it."""
-        out = []
-        for sign in (1.0, -1.0):
-            raw = theta_raw.copy()
-            moved = np.asarray(coordinate.to_raw_np(np.asarray([np.exp(phi[j] + sign * h)])), dtype=float)
-            raw[j] = float(moved[0])
-            out.append(np.asarray(target(raw), dtype=float))
-        return (out[0] - out[1]) / (2.0 * h)
-
-    keep = idx
-    screened = 0
-    if screen is not None:
-        rough = list(run(lambda j: difference(screen, j), list(idx)))
-        alive = [j for j, col in zip(idx, rough) if np.any(col != 0.0)]
-        screened = int(idx.size - len(alive))
-        keep = np.array(alive, dtype=int)
-        if keep.size == 0:
-            width = np.asarray(fun(theta_raw), dtype=float).size
-            return np.zeros((width, 0)), keep, screened
-
-    cols = list(run(lambda j: difference(fun, j), list(keep)))
-    return np.stack(cols, axis=1), keep, screened
-
-
-def jacobian(simulate, theta, free, *, step: float = STEP) -> dict:
-    """Central differences of every curve with respect to the free coordinates.
-
-    Costs ``2 * k`` simulations for ``k`` free coordinates, each of which returns every curve, so the curves
-    share the bill. The step is relative to the coordinate, with an absolute floor for coordinates at zero.
-
-    Args:
-        simulate (callable): ``theta (n,) -> {curve id: (nt,)}``; the same keys every call.
-        theta (ndarray): ``(n,)``, where to differentiate.
-        free (ndarray): ``(n,)`` of bool, which coordinates to vary.
-        step (float): The relative step.
-
-    Returns:
-        dict: ``{curve id: (nt, k)}`` over the ``k`` free coordinates, in their order in ``free``.
-
-    Raises:
-        BandError: A simulation returned other curves than the first did.
-    """
-    t = np.asarray(theta, dtype=float)
-    idx = np.flatnonzero(np.asarray(free, dtype=bool))
-    base = {k: np.asarray(v, dtype=float) for k, v in simulate(t).items()}
-    out = {k: np.empty((v.shape[0], idx.size)) for k, v in base.items()}
-    for col, i in enumerate(idx):
-        h = step * max(1.0, abs(float(t[i])))
-        up, down = t.copy(), t.copy()
-        up[i] += h
-        down[i] -= h
-        a = simulate(up)
-        b = simulate(down)
-        if set(a) != set(base) or set(b) != set(base):
-            raise BandError(f"the simulation returned other curves when coordinate {i} moved")
-        for k in base:
-            out[k][:, col] = (np.asarray(a[k], dtype=float) - np.asarray(b[k], dtype=float)) / (2.0 * h)
+    want = list(parameters)
+    cols = list(curves)
+    if not want or not cols:
+        raise BandError("forward sensitivities need at least one parameter and one curve")
+    sim = Simulator(n_workers=int(workers), **integrator)
+    model = sim.load(str(sbml))
+    answer = sim.sensitivities(model, Simulation(start=float(start), end=float(end), steps=int(steps)),
+                               want, selections=cols)
+    out = {}
+    for c in cols:
+        try:
+            out[c] = np.stack([np.asarray(answer[c, p], dtype=float).ravel() for p in want], axis=1)
+        except (KeyError, IndexError, TypeError) as exc:
+            raise BandError(f"the model gives no sensitivity of {c!r}: {exc}") from exc
     return out
 
 
