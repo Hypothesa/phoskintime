@@ -1881,7 +1881,14 @@ def scenario_sbml(model, perturbations, meta: dict, scenario: str, check: bool =
     import contextlib
 
     with contextlib.redirect_stdout(io.StringIO()):  # sbmlutils prints a one-line report
-        result = validate_doc(doc, options=ValidationOptions(log_errors=False, modeling_practice=False),
+        # units_consistency off: it is the whole cost of validating a model of this size and it finds nothing.
+        # Measured on a 206-gene run (6.5 MB): the unit category alone 650.9 s and 0 messages, every other
+        # category together 1.08 s and 0 messages (V47; the same check and the same figure as
+        # `exchange.sbml_model.validate_sbml`, which skips it for the export, the fit and every simulated
+        # System). The scenario differs from the fitted model only in parameter values and event assignments,
+        # which carry the unit of the parameter they set, so there is no new unit for the check to look at.
+        result = validate_doc(doc, options=ValidationOptions(log_errors=False, modeling_practice=False,
+                                                             units_consistency=False),
                               title=scenario)
     if not result.is_valid():
         errors = [doc.getError(i).getMessage().strip() for i in range(doc.getNumErrors())

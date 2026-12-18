@@ -105,8 +105,12 @@ Explorer and in every analysis, and their recorded numbers are untouched.
   more than once per run — the PEtab export writes the model at θ_start for the fit and again at θ̂, `verify_rhs`
   writes a throwaway copy to check the right-hand side in roadrunner, and every `simulate_sbml` System writes one,
   which is what made the first call of a sensitivity jacobian take minutes. Nothing about the model changes; one
-  class of check the writer has never failed is no longer run by default. The Explorer's own scenario download
-  runs the same check on another path and is unchanged (`KNOWN_ISSUES` V47).
+  class of check the writer has never failed is no longer run by default.
+
+  The Explorer's "SBML of <scenario>" download ran the same check through `sbmlutils`
+  (`ValidationOptions(units_consistency=False)` now), which is what made it take about eleven minutes on a large
+  model; every other category still runs, so a malformed scenario is still refused. `KNOWN_ISSUES` V47 is fixed on
+  both paths.
 
 - **sbmlsim 0.63.0 → 0.81.0 and sbmlsim-core 0.58.0 → 0.93.0**, with sbmlutils 0.24.0, pymetadata 0.10.0,
   python-libsbml 5.22.0, petab 0.11.0 and sbmlode 0.3.4. The two fit together again, so KNOWN_ISSUES V34 is resolved

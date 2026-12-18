@@ -191,6 +191,26 @@ def test_the_shell_hands_a_page_its_layout_and_its_scan(server):
     assert "JSON.stringify({ knob:" in text, "the scan attribute is JSON on the element"
 
 
+def test_the_scenario_sbml_skips_the_unit_check(tmp_path):
+    """V47: validating a scenario took about eleven minutes, all of it the unit category, which finds nothing.
+
+    Measured on a 206-gene run (6.5 MB SBML): `LIBSBML_CAT_UNITS_CONSISTENCY` alone 650.9 s and 0 messages, every
+    other category together 1.08 s and 0 messages. The scenario differs from the fitted model only in parameter
+    values and event assignments, and an assignment carries the unit of the parameter it sets, so the check has
+    no new unit to look at. The other categories still run, so a malformed scenario is still refused.
+    """
+    import inspect
+
+    from phoskintime.networkmodel.app import explorer as ex
+
+    src = inspect.getsource(ex.scenario_sbml)
+    assert "units_consistency=False" in src, "the unit check is back: that is eleven minutes a download"
+    for kept in ("log_errors=False", "modeling_practice=False"):
+        assert kept in src, kept
+    # the validation is still there and still raises: only one category was dropped
+    assert "validate_doc" in src and "is not valid" in src
+
+
 def test_the_shell_leaves_the_figure_to_the_library(server):
     """The panel draws its own figure, and the shell must not try to draw one beside or instead of it.
 
