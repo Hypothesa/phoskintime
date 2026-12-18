@@ -105,7 +105,7 @@ jobs:
           /tmp/smoke/bin/pip install --quiet dist/*.whl
           mkdir -p /tmp/smoke-project
           cd /tmp/smoke-project
-          /tmp/smoke/bin/python -c "import phoskintime.networkmodel.api, phoskintime.common.bundle, phoskintime.config.cli; print('installed package imports ok')"
+          /tmp/smoke/bin/python -c "import phoskintime.networkmodel.run.api, phoskintime.common.bundle, phoskintime.config.cli; print('installed package imports ok')"
           /tmp/smoke/bin/phoskintime --help
           /tmp/smoke/bin/phoskintime example proj
           /tmp/smoke/bin/phoskintime validate --conf proj/config.toml

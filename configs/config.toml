@@ -20,7 +20,7 @@ data_dir = ""
 
 # ============================================================
 # NETWORK MODEL
-# Used by: phoskintime.networkmodel.runner
+# Used by: phoskintime.networkmodel.run.runner
 # ============================================================
 
 [networkmodel]
@@ -30,7 +30,7 @@ data_dir = ""
 # ------------------------------------------------------------
 # Relative paths are read from the working directory (run from the project root).
 #
-# The inputs are read by phoskintime.networkmodel.io.load_data() (one loader per input; documented in phoskintime/networkmodel/io.py and on
+# The inputs are read by phoskintime.networkmodel.data.io.load_data() (one loader per input; documented in phoskintime/networkmodel/io.py and on
 # the docs page "Configuration reference"). Rows of the MS file with an empty Psite are protein observations, rows with a Psite phosphosite
 # observations; RNA may be "" when transcriptomics are not available. Counts of what was read, dropped or defaulted
 # are written to metadata.json "inputs_report".
@@ -164,8 +164,8 @@ seed = 42
 # ------------------------------------------------------------
 # The fit: the run's PEtab problem, n_starts repeats on `cores` processes.
 # fit_engine:
-#   "sbmlsim" (default): trust-region reflective least squares in sbmlsim (phoskintime.networkmodel.fit_sbmlsim).
-#   "pypesto": AMICI forward/adjoint sensitivities with the fides optimizer (phoskintime.networkmodel.fit_pypesto); needs the
+#   "sbmlsim" (default): trust-region reflective least squares in sbmlsim (phoskintime.networkmodel.fit.fit_sbmlsim).
+#   "pypesto": AMICI forward/adjoint sensitivities with the fides optimizer (phoskintime.networkmodel.fit.fit_pypesto); needs the
 #              amici environment (pixi run -e amici ...). Profiles, the posterior and empirical Bayes run in sbmlsim.
 # Both engines score every repeat with PhosKinTime's own objective. Keys of the former JAX optimizers (optimizer,
 # max_iter, lbfgsb_*, slsqp_*, multistart_parallel; fit_engine = "jax") were removed in v0.7.0 and are refused.
@@ -389,7 +389,7 @@ profile_likelihood = false
 # Leave empty to disable profiling even if profile_likelihood is true.
 profile_indices = ""
 
-# Data-only profile likelihoods (phoskintime.networkmodel.profiles_sbmlsim) with PhosKinTime's reference, threshold and refinement
+# Data-only profile likelihoods (phoskintime.networkmodel.uncertainty.profiles_sbmlsim) with PhosKinTime's reference, threshold and refinement
 # rules; the refits run on sbmlsim-core's residuals.
 # profile_walk: "restarts" (default): adaptive steps from the reference; every step is re-optimised from the previous
 #   point and from profile_restarts copies of it jittered with standard deviations 0.5, 2 and 6 in ln theta, in turn,
@@ -416,8 +416,8 @@ sigma_prior_sd = 1.0
 # The posterior after the fit. Needs observation_model = "log_fc_gaussian" and a priors file in mode "likelihood" or
 # "none" (under the legacy data term the run stops at start, KNOWN_ISSUES N6). The density is the fit's objective
 # on ln θ (normal prior on ln θ, no Jacobian; KNOWN_ISSUES V28), so the MAP, Laplace and MCMC agree by construction.
-# laplace: sbmlsim's Laplace approximation at the MAP (posterior/; phoskintime.networkmodel.posterior_sbmlsim).
-# mcmc: Laplace, then zeus (ensemble slice sampling) from it (mcmc/<protein>/; phoskintime.networkmodel.posterior_zeus); for long
+# laplace: sbmlsim's Laplace approximation at the MAP (posterior/; phoskintime.networkmodel.uncertainty.posterior_sbmlsim).
+# mcmc: Laplace, then zeus (ensemble slice sampling) from it (mcmc/<protein>/; phoskintime.networkmodel.uncertainty.posterior_zeus); for long
 # runs over MPI on a finished fit: MCMC_NP=8 pixi run posterior-mcmc --run <run folder>.
 # Every key below is refused if misspelled; the values used are recorded in metadata.json effective_settings.
 [networkmodel.posterior]

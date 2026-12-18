@@ -568,7 +568,10 @@ def main(argv=None) -> int:
     p.add_argument("--conf", default=None, help="config file with [networkmodel.posterior.mcmc] (default: the "
                                                 "repository's configs/config.toml)")
     a = p.parse_args(argv)
-    conf = Path(a.conf) if a.conf else Path(__file__).resolve().parents[2] / "configs" / "config.toml"
+    from phoskintime.config_loader import _code_root
+
+    # _code_root(), not parents[n] of this file: the package folder, wherever in it this module sits
+    conf = Path(a.conf) if a.conf else _code_root() / "configs" / "config.toml"
     settings = sections.read(conf)["mcmc"]
     try:
         from mpi4py import MPI

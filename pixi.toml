@@ -143,7 +143,7 @@ prep = "python -m phoskintime.processing.cleanup"
 # Run the network model: pixi run run --conf configs/config.toml (or: pixi run phoskintime run ...).
 run = "python -m phoskintime.config.cli run"
 # Former name of `run`.
-networkmodel = "python -m phoskintime.networkmodel.runner"
+networkmodel = "python -m phoskintime.networkmodel.run.runner"
 
 # Run bundles (<run>.pkt / .pkt.zip) for phoskintime-vis: create / verify / inspect.
 bundle = "python -m phoskintime.config.cli bundle"
@@ -159,9 +159,9 @@ build-contract = "python tools/build_contract.py"
 build-brand = "python tools/build_brand.py"
 
 # Time-resolved export of a finished networkmodel run (no refit): --run-dir <dir> [--t-end] [--export-fluxes].
-time-resolved = "python -m phoskintime.networkmodel.time_resolved"
-# zeus MCMC on a finished fit over MPI (MCMC_NP processes; phoskintime.networkmodel.posterior_zeus)
-posterior-mcmc = "mpiexec -n ${MCMC_NP:-4} python -m phoskintime.networkmodel.posterior_zeus"
+time-resolved = "python -m phoskintime.networkmodel.sim.time_resolved"
+# zeus MCMC on a finished fit over MPI (MCMC_NP processes; phoskintime.networkmodel.uncertainty.posterior_zeus)
+posterior-mcmc = "mpiexec -n ${MCMC_NP:-4} python -m phoskintime.networkmodel.uncertainty.posterior_zeus"
 # dense posterior ensemble, phase portraits, flux, smoothing and equations ([analysis.ensemble])
 ensemble = "python -m phoskintime.config.cli analyze ensemble"
 # the CBC Dec 2026 poster figures for the proteins of [analysis.cbc_dec_26]

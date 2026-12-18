@@ -51,7 +51,10 @@ def _models_dir() -> Path:
     ``<prefix>/share/phoskintime/models/`` in an installed wheel (as ``phoskintime.config_loader.shipped_file``)."""
     import sysconfig
 
-    here = Path(__file__).resolve().parents[2] / "models"
+    from phoskintime.config_loader import _code_root
+
+    # _code_root(), not parents[n] of this file: the folder holding the package, wherever in it this module sits
+    here = _code_root() / "models"
     return here if here.is_dir() else Path(sysconfig.get_path("data")) / "share" / "phoskintime" / "models"
 
 

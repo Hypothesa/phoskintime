@@ -12,12 +12,22 @@ The library is the package `phoskintime/` at the repository root (no `src/`).
 - `configs/` – `config.toml`, the single config file for all workflows, and the prior files (`priors_*.toml`).
 - `phoskintime/processing/` – preprocessing and mapping (`pixi run prep`); its raw inputs and intermediate files stay in
   the git-ignored data folder `processing/` at the root.
-- `models/` – mechanism files: the reactions and rate laws of each model family (`phoskintime/networkmodel/mechanism.py`).
+- `models/` – mechanism files: the reactions and rate laws of each model family
+  (`phoskintime/networkmodel/model/mechanism.py`).
 - `phoskintime/networkmodel/` – global network model: SBML model, PEtab fit (sbmlsim, pyPESTO), profiles, posterior
-  (`pixi run phoskintime run`); also the
-  library interface (`api.py`), the example project (`example.py`), post-run analyses (`analysis/`,
-  `phoskintime analyze`), SBML/PEtab exports (`exchange/`, `phoskintime export`) and the guided app (`app/`,
-  `phoskintime app`).
+  (`pixi run phoskintime run`), in subpackages by what they do:
+    - `data/` – reading an input set: the readers (`io.py`), the one loader and its manifest (`dataset.py`), the
+      experimental conditions (`conditions.py`), baselines, orphan TFs, and the arrays the objective reads (`cache.py`).
+    - `model/` – the `System` itself (`network.py`), the model families and their mechanisms, the weight matrices,
+      the kinase drive, the initial state and the parameter layout.
+    - `fit/` – the estimation problem (`problem.py`), the objective (`objective_np.py`), the two engines
+      (`fit_sbmlsim.py`, `fit_pypesto.py`), the prior and the noise model.
+    - `uncertainty/` – profiles, posterior samples, empirical Bayes, sensitivity, the steady state and the designs.
+    - `sim/` – simulating a fitted model, and the in-silico experiments (`phoskintime simulate`).
+    - `run/` – the run (`runner.py`), its settings (`config.py`, `options.py`), the library interface (`api.py`),
+      the example project (`example.py`) and the result files it writes.
+  Beside them: post-run analyses (`analysis/`, `phoskintime analyze`), SBML/PEtab exports (`exchange/`,
+  `phoskintime export`) and the guided app (`app/`, `phoskintime app`).
 - `phoskintime/networkpruning/` – network pruning.
 - `phoskintime/common/bundle/` – the run bundle (`phoskintime bundle`); its contract is published to
   `contracts/phoskintime/` by `pixi run build-contract` (never edit the published copies by hand).

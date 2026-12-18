@@ -21,7 +21,12 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+from phoskintime.config_loader import _code_root
+
+#: The folder holding the ``phoskintime`` package (the repository root in a clone): the working directory and the
+#: PYTHONPATH of every subprocess a run starts. ``_code_root()``, not ``parents[n]`` of this file, so that moving
+#: this module inside the package cannot change it.
+ROOT = _code_root()
 
 def default_config() -> Path:
     """PhosKinTime's own config.toml: ``configs/`` of a clone, ``share/phoskintime`` of an installed package."""
