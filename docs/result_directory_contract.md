@@ -10,6 +10,8 @@ or `--output-dir`). Use a new folder for every run. The main files:
 | `parameter_status.csv` | Every fitted parameter with its value, bounds, identifiability label, data-only value and profile interval (see the README's Known limitations). |
 | `model_parameters_*.csv` | Fitted parameters per gene, per site and per kinase. |
 | `model_trajectories.csv`, `residuals_table.csv` | Observed and predicted fold changes at the observation times, residuals. |
+| `model_inputs.csv` | v0.7.1, when a TF is data-driven: the data each driven TF reads (`fc_obs`) beside the drive's value the model uses there (`fc_input`). These data left the loss and are not in `model_trajectories.csv`. |
+| `model_trajectories_dense.csv` | v0.7.1, with `dense_trajectory_points` > 0: the fitted model between the observation times. |
 | `inputs/` | The run's input set: `dataset_manifest.json` (every input file with its sha256, the adapter that reads it, the time grids, the scaling method, the ingestion options and the KinOpt/TFOpt versions and DOIs) and `validation_report.json` (the rules of [DATA_SCHEMA.md](https://github.com/bibymaths/phoskintime/blob/develop/DATA_SCHEMA.md) that fired, with their level, count and examples). |
 | `observations_scaled/` | The scaled observations the fit used (the raw inputs are not changed). |
 | `optimization/` | `multistart_summary.csv` (every start: objective, convergence, acceptance), `multistart_parameters.csv`, `best_fit.csv`, `sbmlsim_runs/` (sbmlsim's record of every start), `frechet_selection.csv` (the Fréchet distances of the kept fit by layer and in total). |

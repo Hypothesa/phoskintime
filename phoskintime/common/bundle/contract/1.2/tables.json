@@ -67,7 +67,7 @@
           "name": "role",
           "dtype": "string",
           "nullable": false,
-          "description": "Since 1.2. observed; prescribed for a model input the user or the run prescribes, not an observation (the config key prescribed, and the series a data-driven regulator follows, metadata regulators.data_driven); unobserved for a state with no observation at any time (in its condition). Metrics count observed rows only."
+          "description": "Since 1.2. observed; prescribed for a model input the user or the run prescribes, not an observation (the config key prescribed, and the series a data-driven regulator follows, metadata regulators.data_driven); unobserved for a state with no observation at any time (in its condition). Metrics count observed rows only. On the series a data-driven regulator reads (the run file model_inputs.csv), value_obs is the data and value_pred the drive's value there: the model's input, not a prediction."
         }
       ]
     },

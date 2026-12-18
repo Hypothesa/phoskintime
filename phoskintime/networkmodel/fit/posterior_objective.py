@@ -193,6 +193,9 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
         measurement=str(opts["tf_data_drive_measurement"]), fallback=str(opts["data_drive_fallback"]),
         lambda_kin=float(opts["weight_smoothing_kin"]), lambda_tf=float(opts["weight_smoothing_tf"]),
         signed=str(opts["weight_smoothing_signed"]), estimate=bool(opts["weight_smoothing_estimate"]), log=log)
+    from phoskintime.networkmodel.data.tf_orphans import driven_inputs
+
+    inputs = driven_inputs(tf_info, df_prot, df_rna, df_pho)  # model_inputs.csv: what the driven TFs read
     df_prot, df_rna, df_pho = drop_driven_observations(tf_info, df_prot, df_rna, df_pho, log=log)
 
     n_counts = (len(df_prot), len(df_rna), len(df_pho))
@@ -296,7 +299,7 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
                            df_rna=df_rna, df_pho=df_pho, df_prot_raw=df_prot_raw, kin_in=kin_in, W_global=W_global,
                            tf_mat=tf_mat, tf_deg=tf_deg, defaults=defaults, sys=sys_obj, kin_beta_map=kin_beta_map,
                            tf_beta_map=tf_beta_map, options=opts, report=report, weight_cfg=weight_cfg,
-                           conditions=conditions)
+                           conditions=conditions, driven_inputs=inputs)
 
 
 LAMBDA_START_MIN = 1e-3  # weight_smoothing_estimate: λ starts at max(configured λ, 1e-3) (positive coordinate)

@@ -1,6 +1,7 @@
 """Bundle schema 1.2: what it adds for the project kit and the viewer, and that it adds only that.
 
-Each addition is optional: a 1.2 bundle that uses none of them must check as a 1.1 bundle apart from its version.
+It only adds: a 1.2 bundle must check as a 1.1 bundle when relabelled 1.1 (the reverse does not hold: a 1.2 bundle
+always has trajectories.role and .condition, and has or lists trajectories_dense).
 """
 from __future__ import annotations
 
@@ -435,3 +436,51 @@ def test_a_strict_run_says_so_in_the_manifest(run, tmp_path):
     (run / "metadata.json").write_text(json.dumps(meta))
     m = _manifest(make_bundle(run, tmp_path / "b.pkt"))
     assert m["input_strictness"] == "strict"
+
+
+# -------------------------------------------------------------------------------- the inputs of data-driven TFs
+
+def test_the_data_a_driven_tf_reads_replace_its_own_state_in_the_bundle(run, tmp_path):
+    """vis: T1 is driven by its mRNA, yet T1's mRNA row had no value_obs and showed T1's own simulated mRNA."""
+    import pandas as pd
+
+    traj = pd.read_csv(run / "model_trajectories.csv")
+    gene = traj.loc[traj["type"] == "RNA", "protein"].iloc[0]
+    times = sorted(traj.loc[(traj["type"] == "RNA") & (traj["protein"] == gene), "time"])
+    pd.DataFrame({"type": "RNA", "protein": gene, "psite": None, "time": times, "fc_obs": [1.0 + 0.1 * i for i in
+                  range(len(times))], "fc_input": [1.0 + 0.1 * i for i in range(len(times))]}).to_csv(
+        run / "model_inputs.csv", index=False)
+    # a site of a phospho-driven TF has no state in the model: left out, with a warning
+    pd.concat([pd.read_csv(run / "model_inputs.csv"), pd.DataFrame(
+        {"type": ["Phosphorylation"], "protein": ["T9"], "psite": ["S_9"], "time": [0.0], "fc_obs": [1.0],
+         "fc_input": [1.0]})]).to_csv(run / "model_inputs.csv", index=False)
+    meta = _meta(run)
+    meta["regulators"] = {"data_driven": {gene: {"measurement": "mrna", "psites": []}}}
+    (run / "metadata.json").write_text(json.dumps(meta))
+
+    out = make_bundle(run, tmp_path / "b.pkt")
+    assert check_bundle(out).ok, check_bundle(out).errors
+    t = pd.read_parquet(out / "tables" / "trajectories.parquet")
+    mine = t[(t["layer"] == "rna") & (t["protein"] == gene)].sort_values("time")
+    assert set(mine["role"]) == {"prescribed"} and len(mine) == len(times)
+    assert list(mine["value_obs"]) == list(mine["value_pred"]) == [1.0 + 0.1 * i for i in range(len(times))]
+    assert "T9" not in set(t["protein"])
+    states = pd.read_parquet(out / "tables" / "state_index.parquet")["state"]
+    assert states.is_unique and not any("T9" in s for s in states)
+    m = _manifest(out)
+    assert any(w["code"] == "input_without_state" for w in m["warnings"])
+    assert any(f["path"] == "provenance/model_inputs.csv" for f in m["files"])
+
+
+def test_driven_inputs_pairs_each_point_with_its_knot():
+    import numpy as np
+    import pandas as pd
+
+    from phoskintime.networkmodel.data.tf_orphans import driven_inputs
+
+    rna = pd.DataFrame({"protein": ["T1", "T1", "T1", "A"], "time": [0.0, 5.0, 5.0, 0.0], "fc": [1.0, 2.0, 4.0, 9.0]})
+    info = {"driven": {"T1": {"measurement": "mrna", "psites": []}}, "drive_grid": np.array([0.0, 5.0]),
+            "drive_values": {"T1": np.array([1.0, 3.0])}}
+    out = driven_inputs(info, None, rna, None)
+    assert list(out["fc_obs"]) == [1.0, 2.0, 4.0] and list(out["fc_input"]) == [1.0, 3.0, 3.0]
+    assert set(out["type"]) == {"RNA"} and driven_inputs({"driven": {}}, None, rna, None) is None

@@ -96,6 +96,7 @@ condition**, `default`, no column is added, and nothing changes.
 | `edge_without_alpha` | warning | a network edge the KinOpt/TFOpt estimate does not cover (`missing_alpha_policy` decides) |
 | `weights_without_edge` | warning | an α or β row that matches no edge or regulator of the network |
 | `network_entity_without_data` | warning | a kinase without protein data (constant drive), a network site without phospho data, a target without mRNA |
+| `driven_tf_data_unused` | info | an orphan TF driven by its own data (`tf_data_drive_measurement`, default `mrna`) also has data in another layer; those values are neither an observation nor the drive (v0.7.1) |
 | `data_without_network_role` | info | an entity with data and no role in either network |
 | `duplicate_edges_removed` | info | exact duplicate network edges (the reader removes them) |
 | `site_level_beta_not_used` | info | site-level β rows of the workbooks |

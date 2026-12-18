@@ -1,7 +1,8 @@
 # Run bundle (schema 1.2)
 
-Schema 1.2 (PhosKinTime 0.7.1) is additive: a 1.2 bundle that uses none of its options is a valid 1.1 bundle apart
-from `bundle_schema`. It adds the manifest fields `provenance`, `portable_paths`, `initial_state`,
+Schema 1.2 (PhosKinTime 0.7.1) is additive: a 1.2 bundle passes the 1.1 contract with `bundle_schema` set to
+`"1.1"` (1.1 readers ignore what it adds). The reverse does not hold: every 1.2 bundle has the `trajectories`
+columns `role` and `condition` and has `trajectories_dense` or lists it in `missing`. It adds the manifest fields `provenance`, `portable_paths`, `initial_state`,
 `input_strictness` and `conditions`; the `trajectories` columns `role` (`observed` | `prescribed` | `unobserved`)
 and `condition`; the `metrics` column `condition`; the optional table `trajectories_dense`; and lets
 `producer.git_commit` be null when the code did not run from a PhosKinTime checkout. `bundle verify` checks 1.0, 1.1
@@ -76,7 +77,7 @@ KinOpt and TFOpt. This page is the reference for developers of readers.
 | `inputs` | name, sha256, bytes, `source_path`, `copied`, `path` of the copy; 1.2 allows a `role` (`observed` \| `prescribed`), which PhosKinTime does not write: it marks the rows of `trajectories` instead |
 | `files` | every file except `manifest.json`: path, sha256, bytes, kind (`provenance`, `table`, `array`); tables with rows and columns (name, dtype, unit, nullable), arrays with dtype, shape, axes |
 | `missing`, `skipped` | `{artifact, reason, workflow}` for every contract table or array not in the bundle |
-| `warnings` | `{code, message}`, e.g. `input_not_copied`, `posterior_fixed_parameters`, `synthetic` |
+| `warnings` | `{code, message}`, e.g. `input_not_copied`, `posterior_fixed_parameters`, `synthetic`, `input_without_state` |
 | `provenance` | since 1.2: the top-level `[provenance]` table of the run's config.toml, copied unchanged; absent without one |
 | `portable_paths` | since 1.2: `true` when the provenance copies and `inputs[].source_path` had their absolute paths replaced (`.` project folder, `phoskintime==<version>` code root, `~` home); absent otherwise |
 | `initial_state` | since 1.2: `{policy, max_pho_frac}`, the run's `initial_condition_policy` (`data`, `steady_state_all`, `model_defaults`) and phosphorylated-fraction cap |

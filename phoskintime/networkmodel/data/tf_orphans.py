@@ -394,6 +394,43 @@ def drop_driven_observations(info, *frames, log=None):
     return out
 
 
+def driven_inputs(info, df_prot, df_rna, df_pho):
+    """The data each data-driven TF is driven by, beside the value the model uses: ``model_inputs.csv``.
+
+    One row per measured point of the drive's layer (``tf_data_drive_measurement``; for ``phospho`` each listed
+    site): ``type``, ``protein``, ``psite``, ``time``, ``fc_obs`` (the measured fold change) and ``fc_input`` (the
+    drive's knot at that time: the data averaged over the TF's rows at that time, floored at 1e-6, as
+    ``prepare_regulators`` builds it). The model reads ``fc_input``; nothing here is a prediction.
+
+    Args:
+        info (dict): Info from `prepare_regulators`.
+        df_prot, df_rna, df_pho (pd.DataFrame): The observations BEFORE `drop_driven_observations`.
+
+    Returns:
+        pd.DataFrame | None: The rows, or None when no TF is driven.
+    """
+    import pandas as pd
+
+    driven = info.get("driven") or {}
+    grid = np.asarray(info.get("drive_grid", ()), float)
+    if not driven or not len(grid):
+        return None
+    frames = {"mrna": (df_rna, "RNA"), "protein": (df_prot, "Protein"), "phospho": (df_pho, "Phosphorylation")}
+    rows = []
+    for tf, how in driven.items():
+        frame, typ = frames[how["measurement"]]
+        if frame is None or frame.empty:
+            continue
+        sub = frame[frame["protein"] == tf].dropna(subset=["time", "fc"])
+        knots = dict(zip(grid, np.asarray(info["drive_values"][tf], float)))
+        for r in sub.itertuples(index=False):
+            t = float(r.time)
+            rows.append({"type": typ, "protein": tf,
+                         "psite": getattr(r, "psite", np.nan) if typ == "Phosphorylation" else np.nan,
+                         "time": t, "fc_obs": float(r.fc), "fc_input": float(knots.get(t, np.nan))})
+    return pd.DataFrame(rows, columns=["type", "protein", "psite", "time", "fc_obs", "fc_input"]) if rows else None
+
+
 def attach_tf_drive(sys, idx, info) -> None:
     """Set sys.tf_drive (driven proteins' activity = PCHIP drive through their data) when the policy asks for it.
 

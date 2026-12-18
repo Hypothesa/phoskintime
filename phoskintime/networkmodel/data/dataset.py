@@ -116,6 +116,9 @@ RULES: tuple[Rule, ...] = (
          "a kinase with protein data has no value at a time of the protein grid: its drive would be 1.0 there "
          "(model.network.KinaseInput), not a measured value"),
     Rule("data_without_network_role", "info", "observations", "an entity with data and no role in either network"),
+    Rule("driven_tf_data_unused", "info", "observations",
+         "an orphan TF driven by its own data (tf_data_drive_measurement) has data in another layer: those values "
+         "are neither an observation nor the drive (tf_orphans.drop_driven_observations)", drops=False),
     Rule("duplicate_edges_removed", "info", "edges", "exact duplicate network edges (removed by the reader)"),
     Rule("site_level_beta_not_used", "info", "weights",
          "site-level β rows of the workbooks (kept in the schema, not used by the model)"),
@@ -227,6 +230,9 @@ class DatasetSpec:
         strictness (str): "legacy" (default), "strict" or "lenient".
         manifest_path (str | None): The manifest this spec was read from, if any.
         manifest_sha256 (str | None): That manifest's hash.
+        tf_drive_measurement (str): The layer that drives an orphan TF (``tf_data_drive_measurement``: "mrna",
+            "protein" or "phospho"); read by the rule ``driven_tf_data_unused`` only, and not part of the manifest
+            or its hash.
     """
 
     kinase_net: str
@@ -243,6 +249,7 @@ class DatasetSpec:
     strictness: str = "legacy"
     manifest_path: str | None = None
     manifest_sha256: str | None = None
+    tf_drive_measurement: str = "mrna"
 
     @classmethod
     def from_args(cls, args) -> "DatasetSpec":
@@ -273,6 +280,7 @@ class DatasetSpec:
             options={k: opt(k) for k in MANIFEST_OPTIONS if opt(k) is not None},
             strictness=str(opt("input_strictness", "legacy") or "legacy"),
             manifest_path=opt("dataset_manifest") or None,
+            tf_drive_measurement=str(opt("tf_data_drive_measurement", "mrna") or "mrna"),
         )
 
     def to_namespace(self) -> SimpleNamespace:
@@ -566,6 +574,7 @@ def validate(ds: Dataset, *, alpha_tables: Mapping[str, Any] | None = None) -> V
         _fire(ds, "kinase_value_missing", len(holes),
               f"{len(holes)} kinase value(s) missing on the protein grid; the drive is 1.0 at each (a measured "
               "value, or input_strictness = 'legacy' to accept it)", holes[:10])
+    _driven_tf_data_unused(ds, prot_with_data, rna_with_data, sites_with_data, {p for p, _ in net_sites}, kinases)
     roles = kinases | {p for p, _ in net_sites} | targets
     roles |= set(ds.tf_edges["tf"]) if not ds.tf_edges.empty else set()
     idle = sorted((prot_with_data | rna_with_data | {p for p, _ in sites_with_data}) - roles)
@@ -575,6 +584,32 @@ def validate(ds: Dataset, *, alpha_tables: Mapping[str, Any] | None = None) -> V
     # --- the conditions (issue #82) ------------------------------------------------------------------------------
     _validate_conditions(ds)
     return ds.report
+
+
+def _driven_tf_data_unused(ds: Dataset, prot_with_data, rna_with_data, sites_with_data, proteins_with_sites,
+                           kinases) -> None:
+    """The rule ``driven_tf_data_unused``: an orphan TF (a TF of the TF network that is not a protein with sites of
+    the kinase network) with data in the drive's layer is driven by those data and its other data leave the loss
+    (``tf_orphans.prepare_regulators``, ``drop_driven_observations``); name them, one example per layer and site."""
+    if ds.tf_edges.empty:
+        return
+    universe = proteins_with_sites | kinases | prot_with_data | rna_with_data | {p for p, _ in sites_with_data}
+    edges = ds.tf_edges[ds.tf_edges["target"].isin(universe)]
+    orphans = sorted(set(edges["tf"].astype(str)) - set(map(str, proteins_with_sites)))
+    measurement = str(ds.spec.tf_drive_measurement or "mrna")
+    drive_layer = {"mrna": rna_with_data, "protein": prot_with_data,
+                   "phospho": {p for p, _ in sites_with_data}}.get(measurement, rna_with_data)
+    unused = []
+    for tf in (t for t in orphans if t in drive_layer):
+        if measurement != "protein" and tf in prot_with_data:
+            unused.append(f"protein:{tf}")
+        if measurement != "mrna" and tf in rna_with_data:
+            unused.append(f"rna:{tf}")
+        if measurement != "phospho":
+            unused += [f"phospho:{tf}:{s}" for p, s in sorted(sites_with_data) if p == tf]
+    _fire(ds, "driven_tf_data_unused", len(unused),
+          f"{len(unused)} series of data-driven TFs are not used (the drive reads their {measurement} data; "
+          "tf_data_drive_measurement chooses the layer)", unused[:10])
 
 
 def _validate_conditions(ds: Dataset) -> None:

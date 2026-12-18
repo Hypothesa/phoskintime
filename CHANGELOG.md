@@ -169,8 +169,9 @@ Explorer and in every analysis, and their recorded numbers are untouched.
 - **The model names its inputs** (`exchange/standards.py`, `_provenance`): the SBML notes list every input the run
   recorded in `metadata.json`, with its SHA-256.
 - `phoskintime export standards --no-uniprot --no-gene-ontology`, threaded through `export()` to `write_bundle`.
-- **Run bundle schema 1.2** (additive; `bundle verify` still checks 1.0 and 1.1, and a 1.2 bundle that uses none of
-  the new options is a valid 1.1 bundle apart from `bundle_schema`; [Run bundle](docs/Documentation/bundle.md)):
+- **Run bundle schema 1.2** (additive; `bundle verify` still checks 1.0 and 1.1, and a 1.2 bundle passes the 1.1
+  contract with its version set to 1.1 -- not the reverse: every 1.2 bundle has `trajectories.role` and
+  `.condition` and has or lists `trajectories_dense`; [Run bundle](docs/Documentation/bundle.md)):
     - manifest `provenance`: a top-level `[provenance]` table of config.toml is copied into `metadata.json` and the
       manifest unchanged;
     - `portable_paths` (run option, default `false`; `make_bundle(portable=...)`): the bundle's provenance copies and
@@ -189,6 +190,11 @@ Explorer and in every analysis, and their recorded numbers are untouched.
       multi-condition input set still cannot be fitted by `phoskintime run` (V49).
 - Run option `max_pho_frac` (default `0.3`, the value that was fixed in the code): the cap on the phosphorylated
   fraction of the data-built initial state. Owner-approved; the default leaves every run unchanged.
+- **The data a data-driven TF reads are written** (`model_inputs.csv`: `fc_obs`, and `fc_input`, the drive's knot):
+  in the bundle they replace that TF's own simulated state of the layer as `prescribed` rows with `value_obs` set
+  (an input without a model state, a site under `phospho`, is left out with the warning `input_without_state`).
+  New info rule `driven_tf_data_unused`: the driven TF's data in other layers, which nothing uses (the example's
+  T1 S_9). Reported by phoskintime-vis; `model_trajectories.csv` is unchanged.
 - Validation rule `kinase_value_missing` (error): a kinase with protein data has no value at a protein time point,
   so its drive would be 1.0 there. Reported under `legacy`, raised under `strict`.
 - `__all__` in `phoskintime.networkmodel.run.api`, `run.example` and `phoskintime.config_loader`, pinned by

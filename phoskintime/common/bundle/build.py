@@ -37,7 +37,7 @@ LAYER_LABELS = {"rna": "mRNA", "protein": "Protein", "phospho": "Phosphosite"}
 PROVENANCE_FILES = ("metadata.json", "command.txt", "console.log", "config_resolved.yaml", "priors_resolved.csv",
                     "mode_metadata.json", "fitted_params_picked.json", "parameter_status.csv",
                     "profiles/profile_reference.json", "profiles/profile_walk.json", "model/model.xml", "posterior/posterior_diagnostics.json",
-                    "posterior/posterior_summary.csv")
+                    "posterior/posterior_summary.csv", "model_inputs.csv")
 #: Files of each MCMC job (mcmc/<job>/) copied to provenance/mcmc/<job>/ (plus its corner*.png).
 MCMC_FILES = ("posterior_summary.csv", "laplace_vs_mcmc.csv", "diagnostics.json", "state.json")
 NOT_PRODUCED = "not produced by the network model"
@@ -185,6 +185,43 @@ def _roles(traj: pd.DataFrame, prescribed: set) -> list:
     return out
 
 
+def _with_inputs(run: Path, traj: pd.DataFrame, out: BuiltTables) -> pd.DataFrame:
+    """The data the data-driven TFs read (model_inputs.csv, schema 1.2) on their own series: ``value_obs`` the data,
+    ``value_pred`` the drive's value there (the model's input, not a prediction; the role is ``prescribed``).
+
+    The series replaces the TF's own simulated state of that layer, which drives nothing. A series with no state of
+    its own in the model (the sites of a TF driven by ``phospho``) is left out, so ``state_index`` keeps the model's
+    states only, and is named in a warning ``input_without_state``.
+    """
+    path = _first(run, "model_inputs.csv", "tables/model_inputs.csv")
+    if path is None:
+        return traj
+    inputs = pd.read_csv(path)
+    inputs = inputs[inputs["type"].isin(list(LAYERS))]
+    if inputs.empty:
+        return traj
+    layer = inputs["type"].map(LAYERS)
+    psite = [(_nullable_str(p) if lay == "phospho" else None) for p, lay in zip(inputs["psite"], layer)]
+    states = [_state(lay, str(p), s_) for lay, p, s_ in zip(layer, inputs["protein"], psite)]
+    have = set(traj["state"])
+    keep = [st in have for st in states]
+    lost = sorted({st for st, k in zip(states, keep) if not k})
+    if lost:
+        out.warnings.append({"code": "input_without_state", "message": f"{len(lost)} input series of data-driven "
+                             f"TFs have no state in the model and are not in trajectories: {', '.join(lost[:10])} "
+                             "(provenance/model_inputs.csv has them)"})
+    rows = pd.DataFrame({
+        "workflow": WORKFLOW, "scenario": "fit", "sample_id": "best", "layer": layer.to_numpy(),
+        "protein": inputs["protein"].astype(str).to_numpy(), "psite": psite, "state": states,
+        "time": inputs["time"].astype(float).to_numpy(), "value_obs": inputs["fc_obs"].astype(float).to_numpy(),
+        "value_pred": inputs["fc_input"].astype(float).to_numpy(), "condition": None})[keep]
+    if rows.empty:
+        return traj
+    replaced = traj["state"].isin(set(rows["state"]))
+    return pd.concat([traj[~replaced], rows], ignore_index=True).sort_values(
+        ["layer", "protein", "psite", "time"], na_position="first", kind="stable").reset_index(drop=True)
+
+
 def _conditions(df: pd.DataFrame) -> list:
     """The experimental condition of each row (schema 1.2): the run file's ``condition`` column, or null for a run
     without a conditions table (one implicit condition)."""
@@ -213,6 +250,7 @@ def _trajectories(run: Path, out: BuiltTables):
         "time": df["time"].astype(float).to_numpy(),
         "value_obs": df["fc_obs"].astype(float).to_numpy(), "value_pred": df["fc_pred"].astype(float).to_numpy()})
     traj["condition"] = _conditions(df)
+    traj = _with_inputs(run, traj, out)
     traj["role"] = _roles(traj, _prescribed(run))
     out.tables["trajectories"] = traj
     order = traj.drop_duplicates("state")[["state", "layer", "protein", "psite"]].reset_index(drop=True)
@@ -240,6 +278,11 @@ def _trajectories_dense(run: Path, out: BuiltTables):
     dense["condition"] = _conditions(df)
     dense["role"] = _roles(dense, _prescribed(run))
     traj = out.tables.get("trajectories")
+    inputs = _first(run, "model_inputs.csv", "tables/model_inputs.csv")
+    if inputs is not None and traj is not None:
+        # a series a data-driven TF reads: its simulated own state drives nothing; the input is in trajectories
+        replaced = set(traj.loc[traj["role"] == "prescribed", "state"])
+        dense = dense[~dense["state"].isin(replaced)].reset_index(drop=True)
     if traj is not None:  # the dense table has no observations: a state unobserved there is unobserved here
         gone = {(st, c) for st, c, r in zip(traj["state"], traj["condition"], traj["role"]) if r == "unobserved"}
         dense["role"] = ["unobserved" if r == "observed" and (st, c) in gone else r

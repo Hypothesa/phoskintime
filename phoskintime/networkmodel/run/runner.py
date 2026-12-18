@@ -1636,6 +1636,10 @@ def main():
                        param_status=param_status)
     if int(getattr(args, "dense_trajectory_points", 0) or 0) > 0:
         write_dense_trajectory(sys, idx, args, int(args.dense_trajectory_points))
+    # the data the data-driven TFs read, beside the drive's value: not observations (they left the loss), so not in
+    # model_trajectories.csv, whose readers score fc_obs against fc_pred
+    if getattr(net, "driven_inputs", None) is not None:
+        net.driven_inputs.to_csv(os.path.join(args.output_dir, "model_inputs.csv"), index=False)
 
     logger.info("[Done] Exported results saved.")
 

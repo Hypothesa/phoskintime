@@ -39,9 +39,13 @@ def write_inputs(folder, *, flat_kinases: bool = False) -> dict[str, Path]:
 
     Args:
         folder (str | Path): Where to write (created).
-        flat_kinases (bool): Constant kinase protein data and constant data of the data-driven TFs (T1, T3), so every
-            drive is constant (an oracle case: under pre-equilibration the model stays at rest and every predicted
-            fold change is 1).
+        flat_kinases (bool): Constant kinase protein data and constant data of the orphan TFs (T1's mRNA and site,
+            T3's protein), so every drive is constant (an oracle case: under pre-equilibration the model stays at
+            rest and every predicted fold change is 1). Under the default ``tf_data_drive_measurement = "mrna"``
+            only T1 is data-driven, by its mRNA; T1's site S_9 is then unused (validation rule
+            ``driven_tf_data_unused``) and T3, which has no mRNA, falls back to a state of its own
+            (``data_drive_fallback = "state"``) whose protein is fitted. With ``"protein"`` T3 is driven instead,
+            with ``"phospho"`` T1 by S_9.
 
     Returns:
         dict[str, Path]: ``kinase_net``, ``tf_net``, ``ms``, ``rna``, ``kinopt``, ``tfopt``.

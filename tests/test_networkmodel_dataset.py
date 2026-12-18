@@ -105,6 +105,10 @@ FIXTURES = {
     "network_entity_without_data": lambda t: t.update(
         ms={k: [v[i] for i in range(len(v)) if i != 3] for k, v in t["ms"].items()}),  # K2 has no protein data
     "kinase_value_missing": lambda t: t["ms"].update(x2=[3.0, 2.5, np.nan, 2.4, 3.0, 2.8, 2.6]),  # K1 at t2
+    # T1 (an orphan TF) gets mRNA, so the drive reads it, and a protein row, which nothing then uses
+    "driven_tf_data_unused": lambda t: t.update(
+        rna=_append(t["rna"], GeneID="T1", x1=3.0, x2=3.2),
+        ms=_append(t["ms"], GeneID="T1", Psite="", x1=2.0, x2=2.1, x3=2.2)),
     "data_without_network_role": lambda t: t.update(
         ms=_append(t["ms"], GeneID="Q", Psite="", x1=2.0, x2=3.0, x3=4.0)),
     "duplicate_edges_removed": lambda t: t.update(kin=_append(t["kin"], GeneID="A", Psite="S_1", Kinase="{K1}")),
