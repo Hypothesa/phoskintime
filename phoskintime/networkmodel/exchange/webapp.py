@@ -43,6 +43,14 @@ def main(argv=None) -> int:
                     help="Leave the uncertainty band out: do not write the run's parameter distributions into "
                          "the exported model. The band is drawn by the reader's own engine, per knob setting, "
                          "and costs it one extra simulation per draw.")
+    ap.add_argument("--remove-edge", action="append", default=[], metavar="EDGE",
+                    help="An interaction the app can switch off, as a structural variant of the model: "
+                         "'<kinase>-><gene>_<site>' (e.g. MAPK1->EGFR_T_693) or 'tf:<tf>-><gene>'. Repeatable. "
+                         "Each costs one more SBML and one more compiled model in the folder, and appears in the "
+                         "page's Structure picker beside 'all interactions'.")
+    ap.add_argument("--pulse", action="append", default=[], metavar="KINASE@T_OFF",
+                    help="A withdrawn stimulus as a structural variant: '<kinase>@<t_off>[/<tau>]' in minutes "
+                         "(tau 60). Repeatable; costs as much as --remove-edge.")
     args = ap.parse_args(argv)
 
     from phoskintime.networkmodel.sim import panels_bundle
@@ -53,10 +61,18 @@ def main(argv=None) -> int:
         return 1
     out_dir = args.out or (run_dir / "webapp")
     genes = [g.strip() for g in args.genes.split(",") if g.strip()] if args.genes else None
+    # the variants the reader switches between; none named here leaves it to the environment
+    # (``PHOSKINTIME_WEBAPP_VARIANTS``), which is what the app's own build reads
+    asked = [*args.remove_edge, *(f"pulse:{p}" for p in args.pulse)]
+    try:
+        structural = panels_bundle.structural_spec(",".join(asked)) if asked else None
+    except ValueError as exc:
+        print(f"the variant cannot be read: {exc}", file=sys.stderr)
+        return 1
 
     try:
         info = panels_bundle.build(run_dir, out_dir, genes=genes, points=int(args.points), data=not args.no_data,
-                                   bands=not args.no_bands)
+                                   bands=not args.no_bands, structural=structural)
     except (OSError, ValueError, KeyError) as exc:
         print(f"the web app could not be exported: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 1
@@ -64,6 +80,8 @@ def main(argv=None) -> int:
     where = Path(info["path"])
     print(f"web app written to {where}")
     print(f"  {info['pages']} pages, {info['panels']} panels, {info['bytes'] / 1e6:.1f} MB, {info['contract']}")
+    if len(info.get("variants") or []) > 1:
+        print(f"  structure: {', '.join(info['variants'])} (the page's Structure picker switches between them)")
     print(f"  open it with:  cd {where} && python -m http.server")
     print("  (opening index.html from disk cannot work: see README.md beside it)")
     return 0

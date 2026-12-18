@@ -188,7 +188,11 @@ def seed_ensemble_draws(bundle_dir, run_dir, *, seed: int = 0) -> int:
     except (B.BandError, OSError, KeyError, ValueError):
         return 0
     payload = json.loads(path.read_text(encoding="utf-8"))
-    panels = (payload.get("answers", {}).get("default", {}) or {}).get("panels", {}) or {}
+    # every variant is answered separately and each carries its own draws: a bundle with structural variants
+    # would otherwise keep the independent marginals in all but the default one
+    panels = {f"{variant}/{pid}": panel
+              for variant, answers in (payload.get("answers") or {}).items()
+              for pid, panel in ((answers or {}).get("panels") or {}).items()}
     changed = 0
     for panel in panels.values():
         run = panel.get("run") or {}
@@ -219,15 +223,119 @@ def seed_ensemble_draws(bundle_dir, run_dir, *, seed: int = 0) -> int:
 #: a knob sets a value, these change what the model *is*. The library's own mechanism for that is a variant of
 #: the project which a reader switches to (`sbmlsim.panel.AppVariant`), and `compile_models` compiles every
 #: variant the bundle carries. That is the cost: one more SBML and one more compiled model each, so the set has
-#: to be chosen rather than enumerated. Empty by default; a caller names what it wants.
+#: to be chosen rather than enumerated.
+#:
+#: Empty by default -- an export nobody asked for a variant costs nothing -- and overridden per call: ``export``
+#: and ``project_of`` take ``structural``, ``phoskintime export webapp`` takes ``--remove-edge`` (and
+#: ``--pulse``), and a build no argument reaches, the app's own, reads the environment variable ``VARIANTS_ENV``
+#: (`structural_default`). Nothing here has to be edited to ship a variant.
 STRUCTURAL: tuple = ()
+
+#: the environment variable naming the structural variants of an export, in the syntax of `structural_spec`
+VARIANTS_ENV = "PHOSKINTIME_WEBAPP_VARIANTS"
+
+
+def structural_spec(text) -> tuple:
+    """Read structural variants from text: ``(variant id, label, [Perturbation])`` per entry, as ``STRUCTURAL``.
+
+    One entry per comma, each naming an interaction to remove or a stimulus to withdraw:
+
+    | entry | what it is |
+    |---|---|
+    | ``MAPK1->EGFR_T_693`` | the kinase MAPK1 leaves the inflow of the site ``EGFR_T_693`` (``<kinase>-><gene>_<site>``) |
+    | ``tf:MYC->ABL2`` | the transcription factor MYC leaves the TF input of the gene ABL2 |
+    | ``pulse:EGFR@30`` | the stimulus of the kinase EGFR is withdrawn at 30 min (``@<t_off>[/<tau>]``, tau 60) |
+
+    The ids are the model's own names, as a perturbation of `experiments` takes them; a target the model does not
+    have is skipped where the variant is written (`structural_variants`), not here.
+
+    Args:
+        text (str | None): The entries, comma separated; ``None`` or empty text is no variant.
+
+    Returns:
+        tuple: ``(variant id, label, [Perturbation])`` per entry, in the order they are named.
+
+    Raises:
+        ValueError: Naming the entry, for one this syntax cannot read.
+    """
+    from phoskintime.networkmodel.sim.experiments import Perturbation
+    from phoskintime.networkmodel.sim.model import sbml_id
+
+    out: list = []
+    for raw in str(text or "").split(","):
+        entry = raw.strip()
+        if not entry:
+            continue
+        if entry.lower().startswith("pulse:"):
+            body = entry.split(":", 1)[1].strip()
+            kinase, _, timing = body.partition("@")
+            t_off, _, tau = timing.partition("/")
+            try:
+                off = float(t_off)
+                relax = float(tau) if tau.strip() else 60.0
+            except ValueError:
+                raise ValueError(f"{entry!r}: a pulse is '<kinase>@<t_off>' in minutes, e.g. 'pulse:EGFR@30'") from None
+            vid = f"pulse_{sbml_id(kinase.strip())}_{off:g}"
+            out.append((vid, f"{kinase.strip()} withdrawn at {off:g} min",
+                        [Perturbation("pulse", kinase.strip(), t_off=off, tau=relax)]))
+            continue
+        is_tf = entry.lower().startswith("tf:")
+        body = entry.split(":", 1)[1].strip() if is_tf else entry
+        source, sep, target = (s.strip() for s in body.partition("->"))
+        if not sep or not source or not target:
+            raise ValueError(f"{entry!r}: an interaction is '<kinase>-><gene>_<site>', 'tf:<tf>-><gene>' or "
+                             f"'pulse:<kinase>@<t_off>'")
+        if is_tf:
+            out.append((f"no_tf_{sbml_id(source)}_{sbml_id(target)}", f"without {source} on {target}",
+                        [Perturbation("remove_edge", tf=source, gene=target)]))
+        else:
+            import re
+
+            # '<gene>_<residue>_<position>' reads as '<gene> <residue><position>' in the picker
+            shown = re.sub(r"_([A-Za-z])_(\d+)$", r" \1\2", target).replace("_", " ")
+            out.append((f"no_{sbml_id(source)}_{sbml_id(target)}", f"without {source} on {shown}",
+                        [Perturbation("remove_edge", kinase=source, site=target)]))
+    return tuple(out)
+
+
+def structural_default() -> tuple:
+    """The structural variants of an export no caller named any for: ``STRUCTURAL``, or what the environment names.
+
+    The app builds its bundle in process (`networkmodel.app.explorer.Explorer.webapp`) and takes no such argument,
+    so the owner names the variants of *that* build in the environment -- ``PHOSKINTIME_WEBAPP_VARIANTS``, read
+    here -- rather than by editing `STRUCTURAL`. Unreadable text is reported and no variant is carried: a bundle
+    is worth more than the typo in a variable.
+
+    Returns:
+        tuple: ``(variant id, label, [Perturbation])`` per variant; empty when neither names one.
+    """
+    import os
+
+    if STRUCTURAL:
+        return tuple(STRUCTURAL)
+    text = os.environ.get(VARIANTS_ENV, "")
+    if not text.strip():
+        return ()
+    try:
+        return structural_spec(text)
+    except ValueError as exc:
+        import logging
+
+        logging.getLogger(__name__).warning(
+            f"{VARIANTS_ENV} names no structural variant the export can read: {exc}")
+        return ()
 
 
 def structural_variants(model, out_dir, wanted) -> tuple:
     """Write one SBML per structural experiment and return ``({variant id: path}, (AppVariant, ...))``.
 
+    ``model`` is the model the panels run on and not the run's own: a variant is simulated by the same panels as
+    the default, whose curves read the occupancy rules and whose knobs read the parameters that
+    `exchange.panels_sbml.enriched` adds. Derived from the run's model instead, a variant would be missing both,
+    and every curve of it would come back null.
+
     Args:
-        model: A ``FittedModel``.
+        model: A ``FittedModel`` of the **exported** copy (`project_of` passes the enriched one).
         out_dir (Path): Where the variant SBML is written, beside the default copy.
         wanted (iterable): ``(variant id, label, [Perturbation])`` as in ``STRUCTURAL``.
 
@@ -253,7 +361,7 @@ def structural_variants(model, out_dir, wanted) -> tuple:
 
 
 def project_of(run_dir, out_dir, *, genes=None, points: int = 300, data: bool = True, model=None,
-               bands: bool = True, structural=STRUCTURAL):
+               bands: bool = True, structural=None):
     """The ``sbmlsim.project.Project`` of a run, with its enriched SBML copy written into ``out_dir``.
 
     Args:
@@ -265,14 +373,18 @@ def project_of(run_dir, out_dir, *, genes=None, points: int = 300, data: bool = 
         model: A ``FittedModel``; read from ``run_dir`` when omitted.
         bands (bool): Write the run's parameter distributions into the exported copy, so every panel draws a
             band the reader's own engine samples (``write_bands``).
+        structural (iterable | None): Structural experiments to carry as variants (``structural_variants``);
+            ``None`` takes `structural_default`.
 
     Returns:
         tuple: ``(Project, App)``.
     """
+    from sbmlsim.panel import AppVariant
     from sbmlsim.project import Project
 
     from phoskintime.networkmodel.app import panels as P
     from phoskintime.networkmodel.exchange import panels_sbml
+    from phoskintime.networkmodel.sim.model import FittedModel
 
     run_dir = Path(run_dir) if run_dir is not None else None
     out_dir = Path(out_dir)
@@ -290,16 +402,23 @@ def project_of(run_dir, out_dir, *, genes=None, points: int = 300, data: bool = 
                              uncertainty=declared > 0)
     data_path = write_datasets(run_dir, out_dir / "data") if data else None
     extra = {"data_path": data_path} if data_path is not None else {}
-    extra_variants, declared = structural_variants(model, out_dir, structural)
+    # the variants are derived from the exported copy, which carries the occupancy rules and the knob parameters
+    # the panels read: a variant of the run's own model would answer every curve of every panel with null
+    panel_model = FittedModel.from_sbml(copy.read_text(encoding="utf-8"), str(copy))
+    wanted = structural_default() if structural is None else structural
+    extra_variants, declared = structural_variants(panel_model, out_dir, wanted)
     if declared:
-        app = app.model_copy(update={"variants": tuple(app.variants) + declared})
+        # the default is named too, so the reader's picker offers the whole model as a choice and not only the
+        # removals: the library shows the picker for more than one variant and marks the one it is in by id
+        app = app.model_copy(update={"variants": (AppVariant(id="default", label="all interactions"),
+                                                  *app.variants, *declared)})
     project = Project(name=app.title, root=out_dir, variants={"default": copy, **extra_variants},
                       panels=panel_map, app=app, **extra)
     return project, app
 
 
 def export(run_dir, out_dir, *, genes=None, points: int = 300, data: bool = True, model=None,
-           model_id: str = MODEL_ID, bands: bool = True, structural=STRUCTURAL) -> Path:
+           model_id: str = MODEL_ID, bands: bool = True, structural=None) -> Path:
     """Write the static bundle of a run and return its directory (``out_dir/<model_id>``).
 
     Args:
@@ -312,8 +431,9 @@ def export(run_dir, out_dir, *, genes=None, points: int = 300, data: bool = True
         model_id (str): The model id inside the bundle.
         bands (bool): Write the run's parameter distributions into the exported model, so every panel draws an
             uncertainty band the reader's own engine samples (``write_bands``).
-        structural (iterable): Structural experiments to carry as variants a reader switches to
-            (``structural_variants``); each costs one more SBML and one more compiled model.
+        structural (iterable | None): Structural experiments to carry as variants a reader switches to
+            (``structural_variants``); each costs one more SBML and one more compiled model. ``None`` takes
+            `structural_default`, which reads the environment.
 
     Returns:
         Path: The bundle directory, holding ``bundle/bundle.json`` and the compiled model.
@@ -418,47 +538,71 @@ _STANDALONE = """<!DOCTYPE html>
   }).then(function (b) { return new Uint8Array(b); }); }
 
   var C = '%(compiled)s/';
-  Promise.all([
-    fetch('bundle.json').then(function (r) { return r.text(); }),
-    bytes(C + 'engine.wasm'), bytes(C + 'mathlib.wasm'), bytes(C + 'plot.wasm'),
-    bytes(C + 'model.wasm'), bytes(C + 'model.json'), bytes(C + 'model.xml')
-  ]).then(function (got) {
-    var files = {};
-    files['%(compiled)s/model.wasm'] = got[4];
-    files['%(compiled)s/model.json'] = got[5];
-    files['%(compiled)s/model.xml'] = got[6];
-    // a renderer is the object of four pieces: sbmlsim-web calls attachFigure(figure, plot, spec) and checks that
-    // boxStats and histogram are functions. Registered as the Plot alone, every panel simulates and draws nothing.
-    return window.sbmlsimCore.loadPlot(got[3]).then(function (drawer) {
-      window.sbmlsimWeb.registerRenderer({
-        plot: drawer,
-        attachFigure: window.sbmlsimCore.attachFigure,
-        boxStats: window.sbmlsimCore.boxStats,
-        histogram: window.sbmlsimCore.histogram
-      });
-      var endpoint = window.sbmlsimCore.createInlineEndpoint({
-        bundle: got[0], files: files, engine: got[1], mathlib: got[2]
-      });
-      // the name carries the local: prefix itself, and the panels name the very same string
-      window.sbmlsimWeb.registerEndpoint('local:%(model)s', endpoint);
-      // the page is composed from <sbmlsim-panel> elements, so the parameter table can read what they drew
-      var BASE = 'https://phoskintime.invalid';
-      var ask = function (path) {
-        return endpoint(BASE + path).then(function (r) {
-          if (!r.ok) { throw new Error(path + ' (' + r.status + ')'); }
-          return r.json();
+  // Each variant of the model has a compiled model of its own, under the path the bundle names for it, and the
+  // endpoint asks for those paths as it answers: the page cannot know them before it has read bundle.json, so
+  // the files go in after it. The engine, the math library and the renderer are the same for every variant.
+  var dirsOf = function (text) {
+    var seen = ['%(compiled)s'];
+    var models = (JSON.parse(text) || {}).models || {};
+    Object.keys(models).forEach(function (key) {
+      var dir = String((models[key] || {}).compiled || '').replace(/[/]+$/, '');
+      if (dir && seen.indexOf(dir) < 0) { seen.push(dir); }
+    });
+    return seen;
+  };
+  fetch('bundle.json').then(function (r) {
+    if (!r.ok) { throw new Error('bundle.json (' + r.status + ')'); }
+    return r.text();
+  }).then(function (text) {
+    var names = [];
+    dirsOf(text).forEach(function (dir) {
+      names.push(dir + '/model.wasm', dir + '/model.json', dir + '/model.xml');
+    });
+    return Promise.all([
+      bytes(C + 'engine.wasm'), bytes(C + 'mathlib.wasm'), bytes(C + 'plot.wasm'),
+      Promise.all(names.map(bytes))
+    ]).then(function (got) {
+      var files = {};
+      names.forEach(function (name, i) { files[name] = got[3][i]; });
+      // a renderer is the object of four pieces: sbmlsim-web calls attachFigure(figure, plot, spec) and checks
+      // that boxStats and histogram are functions. As the Plot alone, every panel simulates and draws nothing.
+      return window.sbmlsimCore.loadPlot(got[2]).then(function (drawer) {
+        window.sbmlsimWeb.registerRenderer({
+          plot: drawer,
+          attachFigure: window.sbmlsimCore.attachFigure,
+          boxStats: window.sbmlsimCore.boxStats,
+          histogram: window.sbmlsimCore.histogram
         });
-      };
-      var seen = {};
-      var panelOf = function (id) {
-        if (!seen[id]) { seen[id] = ask('/api/models/%(model)s/panels/' + encodeURIComponent(id)); }
-        return seen[id];
-      };
-      return ask('/api/models/%(model)s/app').then(function (declaration) {
-        msg.remove();
-        window.pktShell.mount({
-          endpoint: 'local:%(model)s', model: '%(model)s', app: declaration,
-          panelOf: panelOf, host: document.getElementById('host')
+        var endpoint = window.sbmlsimCore.createInlineEndpoint({
+          bundle: text, files: files, engine: got[0], mathlib: got[1]
+        });
+        // the name carries the local: prefix itself, and the panels name the very same string
+        window.sbmlsimWeb.registerEndpoint('local:%(model)s', endpoint);
+        // the page is composed from <sbmlsim-panel> elements, so the parameter table can read what they drew
+        var BASE = 'https://phoskintime.invalid';
+        var ask = function (path) {
+          return endpoint(BASE + path).then(function (r) {
+            if (!r.ok) { throw new Error(path + ' (' + r.status + ')'); }
+            return r.json();
+          });
+        };
+        var seen = {};
+        // the declaration of a panel is the one of the variant shown: a reader switching the structure gets the
+        // curve labels and units of the model it switched to
+        var panelOf = function (id, variant) {
+          var key = (variant || '') + ' ' + id;
+          if (!seen[key]) {
+            seen[key] = ask('/api/models/%(model)s/panels/' + encodeURIComponent(id)
+                            + (variant ? '?variant=' + encodeURIComponent(variant) : ''));
+          }
+          return seen[key];
+        };
+        return ask('/api/models/%(model)s/app').then(function (declaration) {
+          msg.remove();
+          window.pktShell.mount({
+            endpoint: 'local:%(model)s', model: '%(model)s', app: declaration,
+            panelOf: panelOf, host: document.getElementById('host')
+          });
         });
       });
     });
@@ -502,6 +646,9 @@ Safari 17.5 and later).
 - `bundle.json` -- the panels, and the recipe of each simulation
 - `%(compiled)s/` -- the compiled model and the solver (`model.wasm`, `engine.wasm`, `mathlib.wasm`, `plot.wasm`)
 - `%(compiled)s/model.xml` -- the SBML the panels read, with the reporting rules added
+- `models/<variant>/` -- one SBML and one compiled model per structural variant the export carries (an
+  interaction removed); the **Structure** picker above the panels switches between them, and a page without one
+  carries only the model itself
 - `sbml/` -- the model and the observed data as exported
 - `web/` -- the sbmlsim-web custom elements, with their licence and notices
 
@@ -595,18 +742,22 @@ def report(bundle_dir) -> dict:
         bundle_dir (Path): The directory ``export`` returned.
 
     Returns:
-        dict: ``{"contract", "pages", "panels", "bytes", "files"}``.
+        dict: ``{"contract", "title", "pages", "panels", "maps", "variants", "bytes", "files"}``; ``variants``
+            are the ids a reader can switch to, the default one first.
     """
     bundle_dir = Path(bundle_dir)
     path = _bundle_json(bundle_dir)
     doc = json.loads(path.read_text(encoding="utf-8")) if path is not None else {}
     files = {p.name: p.stat().st_size for p in sorted(bundle_dir.rglob("*")) if p.is_file()}
     # the declaration is answered per variant: answers.<variant>.{app,panels,maps}
-    answers = (doc.get("answers") or {}).get(doc.get("variant") or "default") or {}
+    default = doc.get("variant") or "default"
+    answers = (doc.get("answers") or {}).get(default) or {}
     app = answers.get("app") or {}
+    others = sorted(k for k in (doc.get("answers") or {}) if k != default)
     return {"contract": doc.get("contract"), "title": doc.get("title"),
             "pages": len(app.get("pages") or []), "panels": len(answers.get("panels") or {}),
-            "maps": len(answers.get("maps") or {}), "bytes": sum(files.values()), "files": files}
+            "maps": len(answers.get("maps") or {}), "variants": [default, *others],
+            "bytes": sum(files.values()), "files": files}
 
 
 def verify(bundle_dir, *, contract: str = BUNDLE_CONTRACT) -> dict:

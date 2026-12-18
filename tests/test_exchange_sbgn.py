@@ -87,3 +87,28 @@ def test_validation_reports_a_broken_map(tmp_path):
     path = tmp_path / "broken.sbgn"
     L.write_sbgn_to_file(L.Sbgn(map=[mp]), path)
     assert sbgn.validate_map(path)["errors"]
+
+
+def test_a_zero_weight_tf_edge_is_modulation_not_inhibition(tmp_path):
+    """V46: a TF whose fitted weight is exactly 0 has no direction, so it is drawn as modulation.
+
+    The class rule was ``stimulation if w > 0 else inhibition``, so an exact zero fell to inhibition -- 28 such
+    transcription arcs on the TNBC M0 distributive model. A zero weight removes the edge; it does not repress.
+    The fixture's own repressing edge (MAPK1 <- EGFR, weight -0.2) is what the other tests pin, so every TF input
+    is zeroed here, not just one gene's.
+    """
+    plan = _plan(0)
+    tf_inputs = [k for k in plan.assignments if k.startswith("TFinput_")]
+    assert tf_inputs, sorted(plan.assignments)[:5]
+    for key in tf_inputs:
+        drivers = sbgn._terms(plan.assignments[key])
+        assert drivers, (key, plan.assignments[key])
+        plan.assignments[key] = " + ".join(f"(0) * {d}" for d in drivers)
+
+    classes = [a.class_value for a in sbgn.pd_map(plan).arc]
+    assert L.ArcClass.MODULATION in classes, "a zero-weight transcription modifier must be modulation"
+    assert classes.count(L.ArcClass.INHIBITION) == 0, "no arc may be inhibition when every TF weight is zero"
+
+    af_classes = [a.class_value for a in sbgn.af_map(plan).arc]
+    assert L.ArcClass.UNKNOWN_INFLUENCE in af_classes
+    assert af_classes.count(L.ArcClass.NEGATIVE_INFLUENCE) == 0

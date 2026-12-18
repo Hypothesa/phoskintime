@@ -13,13 +13,13 @@ sha256s recorded; every label in a release report uses it).
 | phase | content | status |
 |---|---|---|
 | MX | method engineering and prior architecture: PRIOR-A/B, T1.1–T1.3, pooling, N31/N32 options | in v0.7.0a1 |
-| Final phase (v0.7.0) | ingestion cleanup with the options registry (missing_alpha_policy, tf_sign_source from CollecTRI, ck_prior_centre, KinOpt per-start ensemble, provenance of the code that ran); scipy-slsqp with the KinOpt/TFOpt acceptance record and process-parallel multistart; LK-1 likelihood (log fold-change residuals, per-modality σ and δ, exact χ² thresholds, profile continuation, N36 n_eff, control reference, fitted λ, signed smoothing); LK-2 Bayesian posterior (NUTS, half-normal τ, hierarchical pooling, contraction); VAL (PEtab export of every model family, AMICI/pyPESTO comparison); T1.6 experiment design, milestone profiles, summary table; script fixes (N8, N31) | implemented as options, defaults unchanged until the v0.7.0 contract-freeze decision |
+| Final phase (v0.7.0) | ingestion cleanup with the options registry (missing_alpha_policy, tf_sign_source from CollecTRI, ck_prior_centre, KinOpt per-start ensemble, provenance of the code that ran); scipy-slsqp with the KinOpt/TFOpt acceptance record and process-parallel multistart; LK-1 likelihood (log fold-change residuals, per-modality σ and δ, exact χ² thresholds, profile continuation, n_eff from the residual autocorrelation, control reference, fitted λ, signed smoothing); LK-2 Bayesian posterior (NUTS, half-normal τ, hierarchical pooling, contraction); VAL (PEtab export of every model family, AMICI/pyPESTO comparison); T1.6 experiment design, milestone profiles, summary table; script fixes (N8, N31) | implemented as options, defaults unchanged until the v0.7.0 contract-freeze decision |
 | protwise | the per-protein ODE workflow | removed in v0.7.0 (owner decision 2026-11-30) |
 | v0.7.0 freeze | every named default change with its evidence, for the owner's approval | proposal after the pre-release verification |
 
 Entry checks of the phases implemented in v0.7.0 (run in the pre-release verification):
 - LK-1: on synthetic data with known σ, σ is recovered and profile intervals have ≈ 95 % coverage; the profile fix
-  finds a valley the old walk misses; GP-smoothed data measure the coverage loss (N36)
+  finds a valley the old walk misses; GP-smoothed data measure the coverage loss
   (`tools/lk1_entry_checks.py`).
 - LK-2: simulation-based calibration and clean diagnostics (R-hat, ESS, divergences) on a small model; agreement with
   LK-1 profiles (`tools/lk2_sbc.py`).

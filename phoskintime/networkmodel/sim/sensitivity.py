@@ -39,6 +39,12 @@ import numpy as np
 DESIGNS = ("morris", "sobol", "fast", "lhs", "random", "local")
 #: how wide a parameter is varied around its fitted value when no bounds are given, as a factor
 SPREAD = 2.0
+#: the Morris indices of a scan, the columns of ``morris_table``
+MORRIS_INDICES = ("mu", "mu_star", "sigma", "mu_star_conf")
+#: how a trajectory becomes one number per observable (``scalar_observables``)
+REDUCTIONS = ("mean", "max", "min", "last")
+#: the file ``write_by_observable`` writes, beside the run's own sensitivity_indices.csv
+BY_OBSERVABLE_CSV = "sensitivity_indices_by_observable.csv"
 
 
 class SensitivityError(ValueError):
@@ -154,7 +160,8 @@ def indices(kind: str, result, *, observables=None, conf_level: float = 0.95, nu
 
 
 def run_design(sbml, built, *, end: float, start: float = 0.0, steps: int = 96, keep=None, workers: int | None = None,
-               backend: str | None = None, progress: str | bool | None = None, **integrator):
+               backend: str | None = None, progress: str | bool | None = None, observables=None, simulation=None,
+               **integrator):
     """Evaluate a design and return its ``ScanResult``.
 
     The engine's own threads evaluate the points (`Simulator.run`). Nothing here opens a process pool: a pool of
@@ -171,6 +178,12 @@ def run_design(sbml, built, *, end: float, start: float = 0.0, steps: int = 96, 
         backend (str | None): ``native-jit`` | ``native-c`` | ``native-tiered``; None for the engine's default.
         progress (str | bool | None): What the engine shows while it evaluates the points, see
             `phoskintime.config.progress.shown`; None follows the run's setting (SBMLSIM_PROGRESS).
+        observables (Sequence | None): What the run computes from every simulation
+            (`sbmlsim.simulation.observables`), e.g. the scalar reductions of ``scalar_observables``; None leaves
+            the model's selections as the result's variables.
+        simulation (sbmlsim.simulation.Simulation | None): The simulation the points share; None builds one from
+            ``start``, ``end`` and ``steps``. A design built for a simulation (``design(..., simulation=sim)``)
+            is evaluated with that same object.
         **integrator: Integrator settings, e.g. ``relative_tolerance``.
 
     Returns:
@@ -183,8 +196,10 @@ def run_design(sbml, built, *, end: float, start: float = 0.0, steps: int = 96, 
 
     sim = Simulator(n_workers=workers, **({"backend": backend} if backend else {}), **integrator)
     model = sim.load(str(sbml))
-    scan = Scan(Simulation(start=float(start), end=float(end), steps=int(steps)), [built])
-    return sim.run(model, scan, keep=list(keep) if keep else None, progress=shown(progress))
+    tc = simulation if simulation is not None else Simulation(start=float(start), end=float(end), steps=int(steps))
+    scan = Scan(tc, [built])
+    return sim.run(model, scan, list(observables) if observables else None, keep=list(keep) if keep else None,
+                   progress=shown(progress))
 
 
 def charts(result, observable: str, *, index: str = "mu_star", title: str | None = None) -> dict:
@@ -212,6 +227,219 @@ def charts(result, observable: str, *, index: str = "mu_star", title: str | None
     except (KeyError, ValueError, TypeError):
         pass                      # not a Morris result: it has no mu/sigma to draw
     return out
+
+
+def scalar_observables(model, names=None, *, reduce: str = "mean", end: float | None = None) -> list:
+    """One scalar observable per name: a reduction of its trajectory over the time of a simulation.
+
+    The indices of `sbmlsim.sensitivity` are computed per observable; an observable that is a timecourse carries
+    an index per time point, and only a **scalar** observable gives the one row per (parameter, observable) that
+    ``morris_table`` writes. These are the reductions sbmlsim's formulas offer
+    (`sbmlsim.simulator.formula`): ``mean`` (the time-weighted mean), ``max``, ``min`` and ``last`` (the value at
+    the last output time, ``at(x, end)``).
+
+    Args:
+        model: A ``FittedModel`` (`phoskintime.networkmodel.sim.model`); its ``species`` are the default names.
+        names (Sequence[str] | Mapping[str, str] | None): The observables. A sequence gives the selections to
+            reduce, each one its own observable, e.g. species ids; a mapping gives ``{id: expression}``, so a sum
+            of species (a protein's total amount) is one observable. None takes every state of the model.
+        reduce (str): The reduction, one of ``REDUCTIONS``.
+        end (float | None): The time of ``last``; required for it.
+
+    Returns:
+        list: The ``sbmlsim.simulation.observables.Formula`` observables, in the order of ``names``.
+
+    Raises:
+        SensitivityError: An unknown reduction, ``last`` without ``end``, or no name at all.
+    """
+    from sbmlsim.simulation.observables import Formula
+
+    if reduce not in REDUCTIONS:
+        raise SensitivityError(f"unknown reduction {reduce!r}; known: {', '.join(REDUCTIONS)}")
+    if reduce == "last" and end is None:
+        raise SensitivityError("the reduction 'last' needs the last output time (end)")
+    if names is None:
+        items = {f"{s}__{reduce}": str(s) for s in model.species}
+    elif isinstance(names, dict):
+        items = {str(k): str(v) for k, v in names.items()}
+    else:
+        items = {f"{s}__{reduce}": str(s) for s in names}
+    if not items:
+        raise SensitivityError("no observable: the model has no state, or the names are empty")
+    return [Formula(id=oid, formula=(f"at({expr}, {float(end)})" if reduce == "last" else f"{reduce}({expr})"))
+            for oid, expr in items.items()]
+
+
+def morris_table(result, *, indices=MORRIS_INDICES):
+    """The Morris indices of every scalar observable as one table, a row per parameter and observable.
+
+    The indices are read as they are (`SensitivityResult.index`), never averaged over the observables: an
+    elementary effect is linear in the observable, so ``mu`` adds under a weighted sum of observables, but
+    ``mu_star`` only obeys a triangle inequality and ``sigma`` would need the covariance across observables. That
+    is why this is a table of its own and not a column of ``sensitivity_indices.csv``, whose rows are the indices
+    of the run's single scalar response (`phoskintime.networkmodel.sensitivity`).
+
+    Args:
+        result: A ``SensitivityResult`` of a Morris design.
+        indices (Sequence[str]): The indices to read, the columns of the table.
+
+    Returns:
+        pandas.DataFrame: ``Parameter``, ``observable`` and one column per index, sorted by observable and then by
+        ``mu_star`` descending.
+
+    Raises:
+        SensitivityError: The result has no scalar observable with these indices, or an index is spread over more
+            than (parameter, observable).
+    """
+    import pandas as pd
+
+    frames = {}
+    for name in indices:
+        try:
+            da = result.index(name)
+        except (KeyError, ValueError) as exc:
+            raise SensitivityError(f"the result has no scalar observable with the index {name!r}: {exc}") from exc
+        if tuple(da.dims) != ("parameter", "observable"):
+            raise SensitivityError(f"the index {name!r} is spread over {tuple(da.dims)}; a table of one row per "
+                                   f"parameter and observable needs scalar observables (see scalar_observables)")
+        frames[name] = da.to_series()
+    out = pd.DataFrame(frames).reset_index()
+    out = out.rename(columns={"parameter": "Parameter"})
+    out["Parameter"] = out["Parameter"].astype(str)
+    out["observable"] = out["observable"].astype(str)
+    sort = ["observable"] + (["mu_star"] if "mu_star" in out.columns else [])
+    return out.sort_values(sort, ascending=[True] + [False] * (len(sort) - 1)).reset_index(drop=True)
+
+
+def by_observable(sbml, parameters, *, observables=None, reduce: str = "mean", trajectories: int = 10,
+                  levels: int = 4, seed: int = 0, start: float = 0.0, end: float = 120.0, steps: int = 96,
+                  lower=None, upper=None, spread: float = SPREAD, conf_level: float = 0.95,
+                  num_resamples: int = 100, workers: int | None = None, backend: str | None = None,
+                  progress: str | bool | None = None, **integrator):
+    """Morris indices of a fitted model per parameter **and observable**, in sbmlsim.
+
+    One Morris design over ``parameters`` (log-uniform in the bounds, see ``bound_distributions``), one scan of
+    ``trajectories * (len(parameters) + 1)`` simulations, and the indices of every observable of that one scan
+    (`sbmlsim.sensitivity.morris`), each a scalar reduction of its trajectory (``scalar_observables``). It is a
+    second analysis beside `phoskintime.networkmodel.sensitivity`, which reduces a whole simulation to one number
+    before it analyses it, and it leaves that one alone.
+
+    Args:
+        sbml (str | Path): The model (an SBML file, a run folder or a bundle; `phoskintime.networkmodel.sim.model`).
+        parameters (Sequence[str]): The SBML parameter ids to vary.
+        observables (Sequence[str] | Mapping[str, str] | Sequence | None): The observables; strings or a mapping
+            are reduced by ``scalar_observables``, ready-made observables are taken as they are, None takes every
+            state of the model.
+        reduce (str): How a trajectory becomes one number per observable (``REDUCTIONS``).
+        trajectories (int): Morris trajectories.
+        levels (int): Levels of the Morris grid.
+        seed (int): Seed of the design and of the bootstrap.
+        start (float): First output time.
+        end (float): Last output time.
+        steps (int): Output steps.
+        lower (Mapping[str, float] | None): Lower bounds by parameter id; a parameter without one uses ``spread``.
+        upper (Mapping[str, float] | None): Upper bounds by parameter id.
+        spread (float): The factor above and below the fitted value when a bound is missing.
+        conf_level (float): Confidence level of the bootstrap intervals of ``mu_star_conf``.
+        num_resamples (int): Bootstrap resamples.
+        workers (int | None): Engine threads; None lets the engine choose.
+        backend (str | None): The backend the model is compiled with; None for the engine's default.
+        progress (str | bool | None): What the engine shows while it evaluates the points.
+        **integrator: Integrator settings, e.g. ``relative_tolerance``.
+
+    Returns:
+        tuple: The table of ``morris_table`` and the ``SensitivityResult`` it was read from (the charts of
+        ``morris_charts`` are drawn from the result).
+
+    Raises:
+        SensitivityError: A parameter the model does not carry, a parameter whose range is not positive, or a
+            result without scalar observables.
+    """
+    from sbmlsim.simulation import Simulation
+
+    from phoskintime.networkmodel.sim.model import load as load_model
+
+    model = load_model(sbml)
+    names = list(parameters)
+    if not names:
+        raise SensitivityError("no parameter to vary")
+    distributions = bound_distributions(model, names, lower=lower, upper=upper, spread=spread)
+    given = None if observables is None or isinstance(observables, dict) else list(observables)
+    obs = (given if given and all(hasattr(o, "id") for o in given)     # ready-made observables, taken as they are
+           else scalar_observables(model, observables, reduce=reduce, end=end))
+    simulation = Simulation(start=float(start), end=float(end), steps=int(steps))
+    built = design("morris", distributions, int(trajectories), seed=int(seed), levels=int(levels),
+                   model=Path(model.source), simulation=simulation)
+    result = run_design(model.source, built, start=start, end=end, steps=steps, keep=[o.id for o in obs],
+                        observables=obs, simulation=simulation, workers=workers, backend=backend,
+                        progress=progress, **integrator)
+    si = indices("morris", result, conf_level=float(conf_level), num_resamples=int(num_resamples))
+    return morris_table(si), si
+
+
+def write_by_observable(table, out_dir, *, name: str = BY_OBSERVABLE_CSV) -> Path:
+    """Write the per-observable table beside a run's other sensitivity files.
+
+    Args:
+        table (pandas.DataFrame): The table of ``morris_table``.
+        out_dir (str | Path): The folder (created).
+        name (str): The file name.
+
+    Returns:
+        Path: The written file.
+    """
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    path = out / name
+    table.to_csv(path, index=False)
+    return path
+
+
+def morris_charts(result, observable: str | None = None, *, index: str = "mu_star", observables=None,
+                  title: str | None = None) -> dict:
+    """The library's own figures of a Morris result, as `sbmlsim_core.chart` charts.
+
+    A chart is an object a caller renders where it belongs -- the Explorer, a page, a report -- next to the PNGs
+    `phoskintime.networkmodel.sensitivity` writes, never in place of them. ``save_charts`` writes one as the JSON
+    of the figure contract (`sbmlsim_core.chart`: ``Chart.save`` takes ``.svg``, ``.png`` and ``.json``).
+
+    `sbmlsim.sensitivity.plot_indices` is not here: it draws the S1 and ST of a Sobol or FAST analysis, which a
+    Morris result does not have.
+
+    Args:
+        result: A ``SensitivityResult`` of a Morris design.
+        observable (str | None): The observable of the mu/sigma scatter; None leaves it out.
+        index (str): The index the heatmap draws, e.g. ``mu_star``.
+        observables (Sequence[str] | None): The observables of the heatmap; None takes every scalar one.
+        title (str | None): Title of the charts.
+
+    Returns:
+        dict: ``{"heatmap": Chart}`` and, with an observable, ``"morris"``.
+    """
+    import sbmlsim.sensitivity as S
+
+    out = {"heatmap": S.plot_heatmap(result, index, observables=list(observables) if observables else None,
+                                     title=title)}
+    if observable is not None:
+        out["morris"] = S.plot_morris(result, observable, title=title)
+    return out
+
+
+def save_charts(charts: dict, out_dir, *, prefix: str = "sensitivity_by_observable", suffix: str = ".json") -> dict:
+    """Write the charts of ``morris_charts`` as files, ``<prefix>_<name><suffix>``.
+
+    Args:
+        charts (dict): The charts, by name.
+        out_dir (str | Path): The folder (created).
+        prefix (str): First part of every file name.
+        suffix (str): ``.json`` (the figure contract's spec), ``.svg`` or ``.png``; what ``Chart.save`` takes.
+
+    Returns:
+        dict: ``{name: Path}``.
+    """
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    return {name: Path(chart.save(out / f"{prefix}_{name}{suffix}")) for name, chart in charts.items()}
 
 
 def population_design(function, covariates, n: int, *, seed: int = 0, method: str = "random", model=None,

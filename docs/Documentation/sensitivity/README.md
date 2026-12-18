@@ -25,6 +25,23 @@ This module performs trajectory-based perturbation sensitivity analysis for the 
 The sensitivity metric (how the trajectory is collapsed to a scalar) is controlled by
 `sensitivity_metric` in `config.toml` (`total_signal`, `mean`, `variance`, `l2_norm`).
 
+### Per observable (opt-in): `sensitivity_indices_by_observable.csv`
+
+`sensitivity_analysis` collapses a whole simulation to one number before SALib analyses it, so
+`sensitivity_indices.csv` has one row per parameter — the run bundle's contract artifact, which nothing changes.
+With `sensitivity_by_observable = true` a **second** Morris analysis runs in sbmlsim on the model at θ̂
+(`phoskintime.networkmodel.sim.sensitivity.by_observable`) and writes `sensitivity_indices_by_observable.csv`
+beside it: a row per parameter **and** observable with `mu`, `mu_star`, `sigma` and `mu_star_conf`, the
+observables being the time-weighted mean of every state over the run's observation window, the varied parameters
+the kinase scales `ck_*` and `tf_scale` within `sensitivity_perturbation` of their fitted value.
+
+The two tables cannot be one: an elementary effect is linear in the observable, so `mu` adds under a weighted sum
+of observables, but `mu_star` only obeys a triangle inequality (an average over observables is an upper bound, not
+an index) and `sigma` would need the covariance across observables. It is a second set of simulations
+(`sensitivity_trajectories * (parameters + 1)`), hence off by default. The figures of this path are
+`sbmlsim_core.chart` chart objects (`morris_charts`, saved as the figure contract's JSON by `save_charts`), not
+the PNGs of the run.
+
 ### Configuration (in `config.toml`)
 
 ```toml

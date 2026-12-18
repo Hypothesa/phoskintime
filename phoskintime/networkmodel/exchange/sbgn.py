@@ -20,7 +20,7 @@ Two maps per model, built from the reaction plan of ``phoskintime.networkmodel.e
                                     source and sink
   kinase drive as modifier          catalysis (the site's kinase drives of a modification)
   modifier of transcription         stimulation or inhibition by the sign of the TF weight in ``TFinput_<gene>``
-                                    (modulation when no sign is found)
+                                    (modulation when no sign is found, and when the weight is exactly zero)
   other modifier (mRNA of a         necessary stimulation
   translation)
   ================================  ===========================================================================
@@ -29,7 +29,7 @@ Two maps per model, built from the reaction plan of ``phoskintime.networkmodel.e
   drive, every phosphosite ("<gene> <site>"), every gene's expression and every TF source that is a protein or a data
   drive; influence arcs kinase -> site from the site inflow ``S_<gene>_<site>`` (positive or negative influence by the
   sign of the weight) and TF source -> target expression from ``TFinput_<gene>`` (positive or negative influence by
-  the sign of the weight, unknown influence when it cannot be read).
+  the sign of the weight, unknown influence when it cannot be read or is exactly zero).
 
 Validation (``validate_map``): libsbgnpy's ``validate`` (the SBGN-ML XSD schema plus the specification rules of
 ``libsbgnpy.specification``) and ``validate_schematron`` (libsbgn's schematron rules of the map's language); rules
@@ -231,7 +231,9 @@ def pd_map(plan, map_id: str = "pd"):
         for j, s in enumerate(rx.modifiers):
             if gene is not None:  # transcription: the TF sources, by the sign of their weight
                 w = _modifier_weight(s, roles, tf_terms[gene])
-                cls = (L.ArcClass.MODULATION if w is None else
+                # An exact zero carries no direction: the regulator is in the network but its fitted weight
+                # removes it, which is modulation, not inhibition (owner decision, KNOWN_ISSUES V46).
+                cls = (L.ArcClass.MODULATION if w is None or w == 0 else
                        L.ArcClass.STIMULATION if w > 0 else L.ArcClass.INHIBITION)
             elif roles.get(s, {}).get("kind") == "kinase":  # the site's kinase drives of a modification
                 cls = L.ArcClass.CATALYSIS
@@ -295,7 +297,9 @@ def af_map(plan, map_id: str = "af"):
             node(f"site:{gene}:{site}", f"{gene} {site}", "ct:phosphosite", c, r)
 
     def influence(src_key: str, tgt_key: str, w: float | None, n: int):
-        cls = (L.ArcClass.UNKNOWN_INFLUENCE if w is None else
+        # Same rule as the process description's modifiers: an exact zero is a weight that removes the edge, so it
+        # gets the map's own "no direction" class rather than a negative influence (V46).
+        cls = (L.ArcClass.UNKNOWN_INFLUENCE if w is None or w == 0 else
                L.ArcClass.POSITIVE_INFLUENCE if w > 0 else L.ArcClass.NEGATIVE_INFLUENCE)
         m.arc.append(_arc(L, f"influence_{n}", cls, nodes[src_key], nodes[tgt_key],
                           _centre(boxes[src_key]), _centre(boxes[tgt_key])))

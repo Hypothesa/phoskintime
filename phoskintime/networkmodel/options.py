@@ -110,6 +110,13 @@ OPTIONS: tuple[Option, ...] = (
          "Backend sbmlsim-core compiles a model with (`sbmlsim.simulator.Simulator(backend=)`): empty for its own "
          "default (native-jit) | native-jit | native-c | native-tiered. Only the speed of a simulation changes.",
          choices=("", "native-jit", "native-c", "native-tiered"), run_default=""),
+    _opt("sensitivity_by_observable", "bool", False,
+         "With sensitivity_analysis: also run sbmlsim's own Morris design over the kinase scales and write "
+         "sensitivity_indices_by_observable.csv (a row per parameter and observable with mu, mu_star, sigma and "
+         "mu_star_conf; phoskintime.networkmodel.sim.sensitivity). An addition beside sensitivity_indices.csv, "
+         "which keeps its one row per parameter and is not changed: per-observable indices cannot be collapsed "
+         "into it (mu adds over observables, mu_star and sigma do not). It is a second set of simulations, so it "
+         "is off by default.", run_default=False),
     _opt("progress", "choice", "auto",
          "What a run shows while it works (`sbmlsim.progress.resolve`, overridden by the SBMLSIM_PROGRESS "
          "environment variable): auto (bars on a console, a line per activity without one) | bar | log | none. "

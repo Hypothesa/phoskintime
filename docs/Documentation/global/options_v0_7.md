@@ -56,7 +56,7 @@ refused ([Configuration](../configuration.md#removed-keys)).
 | `noise_sigma` | `estimated` (default) \| `fixed` | `log_fc_gaussian`: σ_m is a parameter of the problem with the prior ln σ_m ~ N(ln δ_m, `sigma_prior_sd`), or σ_m = `noise_delta_<m>` (replaces the former `profiled`) |
 | `noise_delta_protein`, `noise_delta_mrna`, `noise_delta_phospho` | 0.1 | per-modality δ (sd of ln FC): the fixed σ and the centre of the σ prior |
 | `observable_reference` | `baseline_time` (default) \| `control` | data scaled to their first time and the model divided by its value there, or data as fold changes against the control as given (`scaling_method = "none"`) and the model divided by its pre-stimulus steady state (`initial_condition_policy = "steady_state_all"`) |
-| `n_eff_rule` | `rows` (default) \| `autocorrelation` | effective sample size behind the profile threshold; `autocorrelation`: n·(1 − ρ)/(1 + ρ) per modality from the lag-1 autocorrelation of the residuals (GP-smoothed MS means, N36) |
+| `n_eff_rule` | `rows` (default) \| `autocorrelation` | effective sample size behind the profile threshold; `autocorrelation`: n·(1 − ρ)/(1 + ρ) per modality from the lag-1 autocorrelation of the residuals (the MS means are GP-smoothed) |
 
 With `log_fc_gaussian` the observations are z_r = ln obs_r ~ N(ln pred_r, σ_m² / w_r) per modality m (protein, mRNA,
 phospho), over the rows with weight > 0 except baseline rows whose observed fold change is exactly 1:

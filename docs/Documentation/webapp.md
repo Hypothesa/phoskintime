@@ -129,7 +129,7 @@ sees is the ensemble's own.
 
     These are the vectors the optimiser stopped at, not draws from a posterior. The band says *how far the good
     fits that were found disagree*, which is a lower bound on the uncertainty and not a probability statement. See
-    also `KNOWN_ISSUES.md` N27: most parameters of this model are not identifiable from these data.
+    most parameters of this model are not identifiable from these data.
 
     The proper version is the Laplace posterior of the fit, which
     `phoskintime.networkmodel.posterior_sbmlsim.run_posterior` writes --- but it needs the fit's

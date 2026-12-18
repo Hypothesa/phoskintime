@@ -559,6 +559,85 @@ def _record_pre_equilibration(output_dir, sys, idx):
                 at_rest["max_real_eigenvalue"])
 
 
+def _sensitivity_by_observable(args, sys, idx) -> None:
+    """The opt-in second Morris analysis, per parameter **and observable** (``sensitivity_by_observable``).
+
+    `phoskintime.networkmodel.sensitivity` reduces every simulation to one number before SALib analyses it, so its
+    sensitivity_indices.csv has one row per parameter; that file is this run's contract artifact and nothing here
+    touches it. This writes sensitivity_indices_by_observable.csv beside it: the same kind of Morris indices, but
+    of every observable of the model on its own (`phoskintime.networkmodel.sim.sensitivity.by_observable`). The
+    two cannot be one table: an elementary effect is linear in the observable, so mu adds under a weighted sum of
+    observables, but mu_star only obeys a triangle inequality and sigma would need the covariance across them.
+
+    It costs a second set of simulations (SENSITIVITY_TRAJECTORIES * (parameters + 1)), which is why the option is
+    off by default. Varied: the kinase scales ``ck_*`` and ``tf_scale``, log-uniform within the run's own
+    SENSITIVITY_PERTURBATION of the fitted value (a parameter whose fitted value is not positive has no
+    log-uniform range and is left out). Observables: the time-weighted mean of every state of the model over the
+    run's observation window. A failure is logged and does not stop the run: the file is an addition, nothing
+    reads it.
+
+    Args:
+        args (argparse.Namespace): The run's arguments (output_dir, seed, time points, backend, progress).
+        sys (System): The fitted System, with the picked parameters.
+        idx (Index): Network index (its kinases name the varied parameters).
+    """
+    import tempfile
+
+    import phoskintime.networkmodel.config as _nmc
+    from phoskintime.networkmodel.exchange import sbml as _ex
+    from phoskintime.networkmodel.exchange import sbml_model as _sm
+    from phoskintime.networkmodel.sim import sensitivity as _sens
+    from phoskintime.networkmodel.sim.model import load as _load_model
+    from phoskintime.networkmodel.simulate_sbml import _DataStart, _RestStart, _parameters
+
+    times = np.concatenate([np.asarray(getattr(args, f"time_points_{layer}", default), dtype=float).reshape(-1)
+                            for layer, default in (("protein", _nmc.TIME_POINTS_PROTEIN),
+                                                   ("rna", _nmc.TIME_POINTS_RNA),
+                                                   ("phospho", _nmc.TIME_POINTS_PHOSPHO))])
+    with tempfile.TemporaryDirectory(prefix="phoskintime_sensitivity_") as tmp:
+        # the model at the picked parameters, written for this analysis only (the run's own model/model.xml is
+        # written by `phoskintime export sbml` and is not touched here). Its initial amounts are the run's start
+        # state at θ̂ (phoskintime.networkmodel.exchange.sbml.plan_at), which every sample of the design starts
+        # from: the scan varies the parameters, not the initial state.
+        rest = str(getattr(sys, "ic_policy", "data")) == "steady_state_all"
+        start = _RestStart(sys) if rest else _DataStart(sys)
+        plan = _ex.make_plan(start, _parameters(sys), model_code=int(_nmc.MODEL),
+                             drive_extrapolation=_nmc.DRIVE_EXTRAPOLATION,
+                             drive_baseline_tau=_nmc.DRIVE_BASELINE_TAU)
+        xml = Path(tmp) / "model.xml"
+        res = _sm.write_sbml(plan, start, xml)
+        if res["errors"]:
+            raise RuntimeError(f"the SBML model of the fitted System has {res['errors']} errors: {res['messages']}")
+        model = _load_model(xml)
+        perturbation = float(_nmc.SENSITIVITY_PERTURBATION)
+        names, dropped = [], []
+        for pid in [f"ck_{k}" for k in map(str, idx.kinases)] + ["tf_scale"]:
+            value = float(model.parameters.get(pid, 0.0)) if pid in model.parameters else None
+            if value is None:
+                continue
+            (names if value > 0.0 else dropped).append(pid)
+        if not names:
+            logger.warning("[Sensitivity] By observable: no parameter with a positive fitted value; skipped.")
+            return
+        if dropped:
+            logger.info("[Sensitivity] By observable: %d parameter(s) left out (a log-uniform range needs a "
+                        "positive fitted value): %s", len(dropped), ", ".join(dropped))
+        trajectories = int(_nmc.SENSITIVITY_TRAJECTORIES)
+        logger.info("[Sensitivity] By observable: Morris over %d parameters, %d trajectories "
+                    "(%d simulations), %d observables.", len(names), trajectories,
+                    trajectories * (len(names) + 1), len(model.species))
+        table, _result = _sens.by_observable(
+            xml, names,
+            lower={p: float(model.parameters[p]) * (1.0 - perturbation) for p in names},
+            upper={p: float(model.parameters[p]) * (1.0 + perturbation) for p in names},
+            trajectories=trajectories, levels=int(_nmc.SENSITIVITY_LEVELS), seed=int(args.seed),
+            start=float(np.min(times)), end=float(np.max(times)),
+            backend=(getattr(args, "simulator_backend", "") or None), progress=getattr(args, "progress", None),
+        )
+    path = _sens.write_by_observable(table, args.output_dir)
+    logger.info("[Sensitivity] By observable: %d rows (parameter x observable) saved to %s", len(table), path)
+
+
 def initialize_run_contract(args: argparse.Namespace) -> argparse.Namespace:
     """Create output/provenance files after config and CLI precedence are resolved.
 
@@ -1185,6 +1264,12 @@ def main():
             metric=args.sensitivity_metric,
             seed=args.seed,
         )
+        # the opt-in second analysis, per parameter and observable; it adds a file and changes none
+        if _as_bool(getattr(args, "sensitivity_by_observable", False)):
+            try:
+                _sensitivity_by_observable(args, sys, idx)
+            except Exception as exc:  # noqa: BLE001 - an addition: it never stops a run
+                logger.error("[Sensitivity] By observable: not written (%s: %s)", type(exc).__name__, exc)
 
     # 1. Export Dynamic Kinase Activities (Mechanism check)
     export_kinase_activities(sys, idx, args.output_dir)

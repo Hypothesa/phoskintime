@@ -131,6 +131,7 @@ restarts, and the results do not depend on the number of workers.
 | `sensitivity_trajectories` | `100` | Morris trajectories |
 | `sensitivity_levels` | `40` | Morris grid levels |
 | `sensitivity_metric` | `l2_norm` | `total_signal` \| `mean` \| `variance` \| `l2_norm` |
+| `sensitivity_by_observable` | `false` | also run sbmlsim's own Morris design over the kinase scales and write `sensitivity_indices_by_observable.csv` (a row per parameter and observable); a second set of simulations, and `sensitivity_indices.csv` is unchanged |
 
 ### Metadata
 

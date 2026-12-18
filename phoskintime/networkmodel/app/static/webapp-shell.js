@@ -204,17 +204,30 @@
    * @param {object} o
    * @param {string} o.endpoint the registered endpoint name, `local:` prefix included
    * @param {string} o.model the model id of the bundle
-   * @param {object} o.app the app declaration (`title`, `subtitle`, `pages`)
-   * @param {(id: string) => Promise<object>} o.panelOf the declaration of one panel, for its curve labels and units
+   * @param {object} o.app the app declaration (`title`, `subtitle`, `pages`, `variants`, `variant`)
+   * @param {(id: string, variant: string) => Promise<object>} o.panelOf the declaration of one panel in a variant
+   *   (the empty string for the bundle's default), for its curve labels and units
    * @param {HTMLElement} o.host where to mount
    * @param {(() => void)|null} [o.onExport] what the Export button does, or null for no button
-   * @returns {object} `{ page }`, the id of the page shown
+   * @returns {object} `{ page, variant }`, the page shown and the structural variant it is simulated in
    */
   function mount(o) {
     const { endpoint, model, app, panelOf, host, onExport = null } = o;
     const pages = (app.pages || []).filter((p) => (p.panels || []).length);
     const url = new URL(location.href);
     let current = url.searchParams.get('page') || (pages[0] && pages[0].id) || '';
+
+    // The structural variants of the model, which the picker below switches the panels between. A removed
+    // interaction is a *model* and not a knob -- its SBML has that regulator's term zeroed in the rule that
+    // carries it -- so the export compiles one model per variant and the reader chooses among the ones it
+    // carries; `app.variants` is what the bundle declares and `app.variant` the one its default answers are.
+    // An export without variants declares none, and then there is nothing to pick and no picker.
+    const variants = (app.variants || []).filter((v) => v && v.id);
+    const home = app.variant || (variants[0] && variants[0].id) || '';
+    let variant = url.searchParams.get('variant') || home;
+    if (!variants.some((v) => v.id === variant)) variant = home;
+    // the variant a request names; the bundle answers a request without one with its default anyway
+    const asked = () => (variant && variant !== home ? variant : '');
 
     const tabs = el('div', { class: 'pkt-tabs', role: 'tablist' });
     const subtabs = el('div', { class: 'pkt-subtabs', role: 'tablist' });
@@ -332,7 +345,7 @@
       try { got = node.drawn(); } catch { got = null; }
       if (!got || !Array.isArray(got.x)) return;
       let decl = null;
-      try { decl = await panelOf(id); } catch { decl = null; }
+      try { decl = await panelOf(id, asked()); } catch { decl = null; }
       const labels = new Map();
       for (const c of (decl && decl.declaration && decl.declaration.curves) || []) {
         labels.set(c.id, c.label || c.id);
@@ -382,6 +395,10 @@
       node.setAttribute('endpoint', endpoint);
       node.setAttribute('model', model);
       node.setAttribute('panel', pid);
+      // The variant the reader picked. The element takes it as a property and asks the endpoint for the
+      // declaration and the simulation of that variant, which the bundle answers from the model compiled for
+      // it. It is left off for the bundle's own default, so an export without variants is unchanged.
+      if (asked()) node.setAttribute('variant', asked());
       // A page of one panel stacks: the knobs in a row on top and the figure the full width of the window under
       // them, which is the whole point of giving an intervention a page. Panels that share a row keep the knobs
       // in a sidebar, because a column of controls over a 320px figure leaves nothing for the figure.
@@ -425,6 +442,27 @@
       return cell;
     }
 
+    /**
+     * The picker of the structural variant, or null when the export carries only the model itself.
+     *
+     * Switching it rebuilds the panels of the page rather than retargeting the elements: a panel reads its
+     * variant where it mounts, and a fresh element is the one path this shell already exercises on every page
+     * change. The choice holds across pages -- it is the model being simulated, not a setting of one page --
+     * and rides in the URL, so a reload opens on the same structure.
+     *
+     * @returns {HTMLElement|null} the label with its select
+     */
+    function variantPicker() {
+      if (variants.length < 2) return null;
+      const select = el('select', {
+        class: 'pkt-variant-select', name: 'variant', 'aria-label': 'the structure of the model',
+        onchange: (e) => { variant = e.target.value; show_page(current); },
+      }, variants.map((v) => el('option', { value: v.id }, v.label || v.id)));
+      select.value = variant;
+      return el('label', { class: 'pkt-variant' },
+        el('span', { class: 'pkt-variant-label' }, 'Structure'), select);
+    }
+
     function show_page(id) {
       current = id;
       const group = groupOf(id);
@@ -450,12 +488,13 @@
           }),
           el('span', {}, `one curve per ${scan.values.length} values of ${scan.knob.replace(/_/g, ' ')}`)));
       }
+      const picker = variantPicker();
+      if (picker) tabsOf.push(picker);
       subtabs.replaceChildren(...tabsOf);
       const p = pages.find((q) => q.id === id) || pages[0];
-      for (const handle of handles.values()) {
-        try { handle.dispose(); } catch { /* the element is going away with it */ }
-      }
-      handles.clear();
+      // (there is nothing to dispose of here: a panel element is removed with the grid below, and `seen` is the
+      // only state a page leaves behind. A loop over an undeclared `handles` stood here and threw a
+      // ReferenceError out of mount() on the very first page, so the page showed its error line and no panels.)
       seen.clear();
       render();
       if (!p) { grid.replaceChildren(); return; }
@@ -472,6 +511,7 @@
       open(start === null ? (p.panels || []) : start);
       const u = new URL(location.href);
       u.searchParams.set('page', id);
+      if (variants.length > 1) u.searchParams.set('variant', variant);
       history.replaceState(null, '', u);
     }
 
@@ -486,7 +526,7 @@
         title: 'download this app as a folder that runs in any browser, with no server',
       }, 'Export ↓') : null);
     show_page(pages.some((p) => p.id === current) ? current : (pages[0] && pages[0].id));
-    return { page: current };
+    return { page: current, variant };
   }
 
   window.pktShell = { mount, kinetics, spread, QUANTITIES };

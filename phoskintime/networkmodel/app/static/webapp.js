@@ -89,10 +89,18 @@
       histogram: window.sbmlsimCore.histogram,
     });
 
+    // One compiled model per structural variant the export carries, each under the path the bundle names for it:
+    // the endpoint answers from memory, so every one of them has to be here before a reader switches to it.
+    const dirs = ['models/default'];
+    for (const entry of Object.values(JSON.parse(bundle).models || {})) {
+      const dir = String((entry || {}).compiled || '').replace(/\/+$/, '');
+      if (dir && !dirs.includes(dir)) dirs.push(dir);
+    }
+
     const endpoint = window.sbmlsimCore.createInlineEndpoint({
       bundle,
       files: await files(built.id,
-        ['models/default/model.wasm', 'models/default/model.json', 'models/default/model.xml']),
+        dirs.flatMap((d) => [`${d}/model.wasm`, `${d}/model.json`, `${d}/model.xml`])),
       engine: new Uint8Array(engine),
       mathlib: new Uint8Array(mathlib),
     });
@@ -111,9 +119,14 @@
     };
     const declaration = await ask(`/api/models/${MODEL}/app`);
     const seen = new Map();
-    const panelOf = (id) => {
-      if (!seen.has(id)) seen.set(id, ask(`/api/models/${MODEL}/panels/${encodeURIComponent(id)}`));
-      return seen.get(id);
+    // the declaration of a panel in the variant shown: the labels and units of the model being simulated
+    const panelOf = (id, variant) => {
+      const key = `${variant || ''} ${id}`;
+      if (!seen.has(key)) {
+        seen.set(key, ask(`/api/models/${MODEL}/panels/${encodeURIComponent(id)}`
+          + (variant ? `?variant=${encodeURIComponent(variant)}` : '')));
+      }
+      return seen.get(key);
     };
     msg.remove();
     // Export: the built directory, zipped. It is already the portable copy -- every path in it relative, no

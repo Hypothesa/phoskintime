@@ -138,7 +138,7 @@ PEtab exports contain the measurements: keep those of unpublished data local.
   influence. Values with those labels are model settings that reproduce the fit, not measurements.
 - Under the default data term (a sum of modality MSEs) the profile threshold is approximate (KNOWN_ISSUES N6); with
   `observation_model = "log_fc_gaussian"` it is the likelihood-ratio threshold (N30).
-- On the ABL2 subnetwork only 1 to 2 of 15 to 16 interior parameters per model were two-sided estimates (N27).
+- On the ABL2 subnetwork only 1 to 2 of 15 to 16 interior parameters per model were two-sided estimates.
 - **Input weights (N38):** KinOpt workbooks written before KinOpt 0.11.0 build each kinase's activity from another
   protein's series, so every α and β in them is suspect; use KinOpt 0.11.0 or later and TFOpt 0.2.0 or later.
 - KinOpt and TFOpt solutions can sit on simplex vertices, which removes edges in effect
