@@ -236,6 +236,11 @@ OPTIONS: tuple[Option, ...] = (
          "state; needs initial_condition_policy steady_state_all and scaling_method none).",
          choices=("baseline_time", "control")),
     # --- posterior (Laplace in sbmlsim) and the σ prior -------------------------------------------------------
+    # --- what a run records (bundle schema 1.2) ----------------------------------------------------------------
+    _opt("portable_paths", "bool", False,
+         "Bundle paths: false (legacy) writes the run's paths as they are, absolute; true writes paths under the "
+         "project folder relative to it, the code folder as phoskintime==<version> and the home folder as ~, so a "
+         "published bundle does not show the machine's folder names (manifest portable_paths)."),
     _opt("sigma_prior_sd", "float", 1.0, "sd of ln σ_m ~ N(ln δ_m, sd): the σ_m prior of log_fc_gaussian (fit, "
          "profiles, PEtab and the posterior; formerly bayes_sigma_prior_sd).", low=0.0),
 )

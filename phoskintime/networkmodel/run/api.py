@@ -353,7 +353,8 @@ def write_example(folder, **kwargs) -> Path:
     return write_example_project(folder, **kwargs)
 
 
-def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0) -> Path:  # noqa: A002
+def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0, *,  # noqa: A002
+                portable: bool | None = None) -> Path:
     """Write a run bundle (`phoskintime.common.bundle.make_bundle`).
 
     Args:
@@ -361,6 +362,8 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
         out (str | Path | None): Bundle folder or, with ``zip``, zip file (default: `phoskintime.common.bundle.default_output`).
         zip (bool): Write ``<name>.pkt.zip`` instead of a folder.
         max_input_mb (float): Inputs up to this size (MB) are copied into the bundle; larger ones are referenced.
+        portable (bool | None): Portable paths (relative to the project folder; see the ``portable_paths`` config key).
+            ``None`` takes the run's own setting.
 
     Returns:
         Path: the bundle folder or zip; `phoskintime.common.bundle.make_bundle` raises ``BundleError`` if ``run_dir`` is not a
@@ -368,7 +371,7 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
     """
     from phoskintime.common.bundle import make_bundle as _make
 
-    return _make(run_dir, out, zip=zip, max_input_mb=max_input_mb)
+    return _make(run_dir, out, zip=zip, max_input_mb=max_input_mb, portable=portable)
 
 
 def check_bundle(path):

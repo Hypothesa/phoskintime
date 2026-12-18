@@ -1,4 +1,4 @@
-"""Run bundles (phoskintime/common/bundle): writer, checker, contract copies, CLI (contracts/phoskintime/1.1; 1.0 still checked)."""
+"""Run bundles (phoskintime/common/bundle): writer, checker, contract copies, CLI (contracts/phoskintime/1.2; 1.0 and 1.1 still checked)."""
 from __future__ import annotations
 
 import hashlib
@@ -10,7 +10,7 @@ import pytest
 
 pytest.importorskip("pyarrow")
 
-from phoskintime.common.bundle import BundleError, check_bundle, load_contract, make_bundle  # noqa: E402
+from phoskintime.common.bundle import BUNDLE_SCHEMA, BundleError, check_bundle, load_contract, make_bundle  # noqa: E402
 from phoskintime.common.bundle.synthetic import write_synthetic_run  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -41,7 +41,7 @@ def test_round_trip_is_valid(run, tmp_path, as_zip):
     res = check_bundle(path)
     assert res.ok, res.errors
     m = res.manifest
-    assert m["bundle_schema"] == "1.1" and m["workflows"] == ["networkmodel"]
+    assert m["bundle_schema"] == BUNDLE_SCHEMA and m["workflows"] == ["networkmodel"]
     assert m["producer"]["git_commit"] == COMMIT
     tables = {f["table"] for f in m["files"] if f["kind"] == "table"}
     assert {"trajectories", "parameters", "state_index", "metrics", "multistart", "profile_likelihood",
@@ -131,11 +131,12 @@ def test_schema_violations_are_reported(run, tmp_path):
 
 
 def test_published_contract_copies_are_identical_and_docs_in_sync():
-    src = ROOT / "phoskintime" / "common" / "bundle" / "contract" / "1.1"
-    for name in ("manifest.schema.json", "tables.json"):
-        assert (ROOT / "contracts" / "phoskintime" / "1.1" / name).read_bytes() == (src / name).read_bytes()
-    assert (ROOT / "phoskintime" / "common" / "bundle" / "schema" / "manifest-1.1.schema.json").read_bytes() == \
-        (src / "manifest.schema.json").read_bytes()
+    for version in ("1.0", "1.1", BUNDLE_SCHEMA):  # the earlier versions stay published, unchanged
+        src = ROOT / "phoskintime" / "common" / "bundle" / "contract" / version
+        for name in ("manifest.schema.json", "tables.json"):
+            assert (ROOT / "contracts" / "phoskintime" / version / name).read_bytes() == (src / name).read_bytes()
+        assert (ROOT / "phoskintime" / "common" / "bundle" / "schema" / f"manifest-{version}.schema.json"
+                ).read_bytes() == (src / "manifest.schema.json").read_bytes()
     from tools.build_contract import targets
     for path, content in targets().items():
         assert path.read_text(encoding="utf-8") == content, f"{path} is out of date: run pixi run build-contract"

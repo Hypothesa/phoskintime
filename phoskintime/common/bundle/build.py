@@ -573,7 +573,61 @@ def default_output(run_dir, zip: bool = False) -> Path:
     return run / f"{run.name}.pkt{'.zip' if zip else ''}"
 
 
-def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0, *, synthetic: bool = False) -> Path:
+#: Provenance copies whose text may carry the run's paths; rewritten when the bundle is portable.
+_TEXT_SUFFIXES = (".json", ".yaml", ".yml", ".txt", ".log", ".csv", ".xml")
+
+
+def portable_roots(metadata: dict, run: Path) -> list[tuple[str, str]]:
+    """The folder prefixes a portable bundle replaces, longest first: ``(absolute prefix, replacement)``.
+
+    The project folder (the folder relative paths of the config are read from: the config's own folder, or the code
+    root when the config lies inside it, as for the shipped ``configs/config.toml``) becomes relative to itself; the
+    code folder becomes ``phoskintime==<version>``; the home folder becomes ``~``.
+
+    Args:
+        metadata (dict): The run's metadata.json.
+        run (Path): The run folder (resolved).
+
+    Returns:
+        list[tuple[str, str]]: Replacements, applied in this order.
+    """
+    from phoskintime.common.results import code_provenance
+
+    code_root = str((metadata.get("code") or {}).get("code_root") or code_provenance().get("code_root") or "")
+    conf = metadata.get("resolved_config_path")
+    project = Path(conf).parent if conf else run.parent
+    if code_root and (project == Path(code_root) or Path(code_root) in project.parents):
+        project = Path(code_root)
+    version = metadata.get("package_version") or _writer_version()
+    roots = {str(project): "."}
+    if code_root and code_root not in roots:
+        roots[code_root] = f"phoskintime=={version}"
+    home = str(Path.home())
+    if home not in roots and len(home) > 1:
+        roots[home] = "~"
+    return sorted(roots.items(), key=lambda kv: len(kv[0]), reverse=True)
+
+
+def portable_text(text: str, roots) -> str:
+    """``text`` with every root replaced (``<root>/x`` -> ``x`` for the project folder ``.``, else ``<new>/x``).
+
+    Args:
+        text (str): The text of a provenance file.
+        roots: `portable_roots`.
+
+    Returns:
+        str: The rewritten text.
+    """
+    for old, new in roots:
+        if new == ".":
+            text = text.replace(old + "/", "").replace(old, ".")
+        else:
+            text = text.replace(old, new)
+    return text
+
+
+def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0, *, synthetic: bool = False,
+                portable: bool | None = None) -> Path:
     """Write the bundle of a finished network-model run.
 
     Args:
@@ -583,6 +637,8 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
         max_input_mb (float): Inputs up to this size are copied to ``provenance/inputs/``; larger ones are referenced
             by sha256 (warning ``input_not_copied``).
         synthetic (bool): Mark the bundle as built from synthetic data (warning ``synthetic``).
+        portable (bool | None): Write paths portable (`portable_roots`): the provenance copies and the inputs'
+            ``source_path``. ``None`` takes the run's ``portable_paths`` option (default false, paths as recorded).
 
     Returns:
         Path: the bundle folder or zip.
@@ -617,10 +673,23 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
     if synthetic:
         warnings.append({"code": "synthetic", "message": "built from a synthetic run folder (test fixture), not data"})
 
+    if portable is None:
+        portable = bool(((metadata.get("effective_settings") or {}).get("options") or {}).get("portable_paths", False))
+    roots = portable_roots(metadata, run) if portable else []
+
+    def _copy(path: Path) -> bytes:
+        data = path.read_bytes()
+        if roots and path.suffix in _TEXT_SUFFIXES:
+            try:
+                data = portable_text(data.decode("utf-8"), roots).encode("utf-8")
+            except UnicodeDecodeError:
+                pass
+        return data
+
     for rel in PROVENANCE_FILES:
         p = run / rel
         if p.is_file():
-            files[f"provenance/{rel}"] = (p.read_bytes(), {"kind": "provenance"})
+            files[f"provenance/{rel}"] = (_copy(p), {"kind": "provenance"})
     # the MCMC posterior per job (phoskintime.networkmodel.uncertainty.posterior_zeus): summaries, the Laplace comparison, diagnostics and the
     # corner plots (the draws stay in the run folder; the bundle's posterior_draws are the Laplace draws)
     for p in sorted((run / "mcmc").glob("*/*")) if (run / "mcmc").is_dir() else []:
@@ -635,7 +704,8 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
             continue
         src = Path(item.get("resolved_path") or item.get("path") or "")
         entry = {"name": Path(str(item.get("path") or src)).name, "sha256": item["sha256"],
-                 "bytes": int(item.get("size_bytes") or 0), "source_path": str(item.get("path") or src),
+                 "bytes": int(item.get("size_bytes") or 0),
+                 "source_path": portable_text(str(item.get("path") or src), roots),
                  "copied": False}
         if src.is_file() and src.stat().st_size <= max_input_mb * 2 ** 20:
             data = src.read_bytes()
@@ -683,7 +753,8 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
         "model": {"model_id": str(es.get("model") or "networkmodel"),
                   **({"variant": f"model_code {es['model_code']}"} if es.get("model_code") is not None else {}),
                   "description": "PhosKinTime global network model (signalling and gene-regulatory ODE system)"},
-        "config_sha256": _sha256(cfg.read_bytes()),
+        # of the copy in the bundle (provenance/config_resolved.yaml): the run's own file unless the paths are portable
+        "config_sha256": _sha256(_copy(cfg)),
         "parameter_order_sha256": order_sha256(best["name"]),
         "state_order_sha256": order_sha256(built.tables["state_index"]["state"]),
         "layers": _layers(metadata),
@@ -698,6 +769,7 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
         "warnings": warnings,
         "known_issues_open": issues,
         **({"known_issues_source": issues_source} if issues_source else {}),
+        **({"portable_paths": True} if portable else {}),
         # the config's [provenance] table, unchanged and uninterpreted (schema 1.2); absent without one
         **({"provenance": metadata["provenance"]} if isinstance(metadata.get("provenance"), dict) else {}),
     }

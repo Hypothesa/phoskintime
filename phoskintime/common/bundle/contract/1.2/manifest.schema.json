@@ -341,6 +341,10 @@
         }
       }
     },
+    "portable_paths": {
+      "type": "boolean",
+      "description": "Since 1.2. True when the bundle's paths are portable (config key portable_paths): paths under the project folder are relative to it, the code folder reads phoskintime==<version> and the home folder ~, in the provenance copies and inputs[].source_path; config_sha256 is then of the rewritten copy. Absent: the paths are as the run recorded them, usually absolute."
+    },
     "provenance": {
       "type": "object",
       "description": "Since 1.2. The run config's [provenance] table, copied unchanged and not interpreted by PhosKinTime (for example a study key, the source study's id and URL, the sha256 of the fetched records, a licence id and the attribution). Absent when the config has no such table."
