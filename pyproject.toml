@@ -133,6 +133,12 @@ omit = [
     ".pixi/*",
     "*/site-packages/*",
 ]
+# Measure the child processes too: python -m subprocesses (exchange/sedml.py runs libsedml in one, the CLI tests run
+# phoskintime in one) and process pools. Without this their code counts as missed although the tests run it.
+patch = ["subprocess"]
+concurrency = ["thread", "multiprocessing"]
+# A long-lived child (the Explorer's simulation process) is ended with SIGTERM: save its data then, or it is lost.
+sigterm = true
 
 [tool.coverage.report]
 fail_under = 60

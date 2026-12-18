@@ -132,10 +132,12 @@ test = "pytest"
 test-notebooks = "pytest --nbmake --nbmake-timeout=900 notebooks/*.ipynb"  # per cell, as tools/build_tutorials.py
 
 # Run tests with coverage reporting.
-test-cov = "pytest --cov=. --cov-report=term-missing --cov-report=xml"
+# NUMBA_DISABLE_JIT: coverage.py cannot trace numba-compiled code, so @njit bodies would count as missed although
+# the tests run them; with the JIT off they run as the Python they are and are measured.
+test-cov = { cmd = "pytest --cov=. --cov-report=term-missing --cov-report=xml", env = { NUMBA_DISABLE_JIT = "1" } }
 
 # Measure coverage and write the README/docs badge (docs/assets/badges/coverage.json; tools/build_coverage_badge.py).
-coverage-badge = "pytest --cov=. --cov-report=term --cov-report=json:coverage.json && python tools/build_coverage_badge.py coverage.json"
+coverage-badge = { cmd = "pytest --cov=. --cov-report=term --cov-report=json:coverage.json && python tools/build_coverage_badge.py coverage.json", env = { NUMBA_DISABLE_JIT = "1" } }
 
 # Smoke-test core package imports.
 check-import = "python -c \"import phoskintime.networkmodel, phoskintime.networkpruning, phoskintime.common, phoskintime.config, phoskintime.processing; print('project imports ok')\""

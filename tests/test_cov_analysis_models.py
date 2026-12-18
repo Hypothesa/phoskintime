@@ -1,7 +1,9 @@
 """phoskintime.networkmodel.model.models: the numba right-hand-side kernels against independent reference implementations.
 
 Compiled functions are not traced by coverage, so every kernel is evaluated both compiled and as Python
-(``.py_func``); both must equal the reference written here from the docstrings.
+(``.py_func``); both must equal the reference written here from the docstrings. Under ``NUMBA_DISABLE_JIT=1`` --
+how the coverage task measures -- ``@njit`` returns the plain function, which has no ``.py_func``; ``_py`` then
+gives the function itself, so the test checks the one implementation there is.
 """
 from __future__ import annotations
 
@@ -9,6 +11,11 @@ import numpy as np
 import pytest
 
 from phoskintime.networkmodel.model import models as M
+
+
+def _py(fn):
+    """The Python body of a numba function: ``.py_func`` when compiled, the function itself when not."""
+    return getattr(fn, "py_func", fn)
 
 
 def synth(A, scale, u_raw):
@@ -74,9 +81,9 @@ def reference(net, kind):
 
 @pytest.mark.parametrize("u", [-3.0, -0.2, 0.0, 0.4, 50.0])
 def test_synthesis_rate(u):
-    for fn in (M.calculate_synthesis_rate, M.calculate_synthesis_rate.py_func):
+    for fn in (M.calculate_synthesis_rate, _py(M.calculate_synthesis_rate)):
         assert fn(2.0, 1.5, u) == pytest.approx(synth(2.0, 1.5, u), rel=1e-12)
-    assert (M.calculate_synthesis_rate.py_func(2.0, 1.5, u) >= 2.0) == (u >= 0)
+    assert (_py(M.calculate_synthesis_rate)(2.0, 1.5, u) >= 2.0) == (u >= 0)
 
 
 @pytest.mark.parametrize("kind, kernel", [("distributive", M.distributive_rhs), ("sequential", M.sequential_rhs),
@@ -86,14 +93,14 @@ def test_kernels_match_the_reference(kind, kernel, sites):
     net = Net(sites, seed=len(sites))
     want = reference(net, kind)
     assert np.allclose(net.call(kernel), want, rtol=1e-10, atol=1e-12)
-    assert np.allclose(net.call(kernel.py_func), want, rtol=1e-12, atol=1e-14)
+    assert np.allclose(net.call(_py(kernel)), want, rtol=1e-12, atol=1e-14)
 
 
 @pytest.mark.parametrize("kernel", [M.distributive_rhs, M.sequential_rhs, M.saturating_rhs])
 def test_without_losses_phosphorylation_conserves_protein(kernel):
     net = Net((0, 1, 3), seed=4)
     z = np.zeros(3)
-    dy = net.call(kernel.py_func, C=z, D=z, Dp=np.zeros(4))
+    dy = net.call(_py(kernel), C=z, D=z, Dp=np.zeros(4))
     for i in range(3):
         block = dy[net.offset_y[i] + 1: net.offset_y[i] + 1 + net.n_states[i]]
         assert block.sum() == pytest.approx(0.0, abs=1e-12)
@@ -125,7 +132,7 @@ def test_combinatorial_kernel_matches_the_reference(sites):
     net = Net(sites, combinatorial=True, seed=7)
     net.y[net.offset_y[-1] + 1 + net.n_states[-1] - 1] = 0.0  # an empty state is skipped in the dephospho loop
     want = combinatorial_reference(net)
-    for fn in (M.combinatorial_rhs, M.combinatorial_rhs.py_func):
+    for fn in (M.combinatorial_rhs, _py(M.combinatorial_rhs)):
         dy = np.zeros_like(net.y)
         fn(net.y, dy, *net.args(), net.offset_y, net.offset_s, net.n_sites, net.n_states)
         assert np.allclose(dy, want, rtol=1e-10, atol=1e-12)
@@ -143,7 +150,7 @@ def test_combinatorial_kernel_overwrites_a_used_buffer():
 
 def test_bit_index():
     for j in range(8):
-        assert M._bit_index_from_lsb.py_func(1 << j) == j == M._bit_index_from_lsb(1 << j)
+        assert _py(M._bit_index_from_lsb)(1 << j) == j == M._bit_index_from_lsb(1 << j)
 
 
 @pytest.mark.parametrize("ns", [0, 1, 3, 5])
