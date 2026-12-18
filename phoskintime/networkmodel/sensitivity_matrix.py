@@ -46,15 +46,20 @@ def solve(problem, raw, grid) -> np.ndarray:
     raw = np.asarray(raw, dtype=float)
     n_model = max(int(sl.stop) for sl in problem.slices.values())
     sys = problem.sys
-    sys.update(**unpack_params(raw[:n_model], problem.slices))
     grid = np.asarray(grid, dtype=float)
-    y0 = sys.data_y0()
-    if str(getattr(sys, "ic_policy", "data")) == "steady_state_all":
-        tol = getattr(sys, "steady_state_tol", None)
-        y0 = steady_state(sys, t0=float(grid[0]), guess=y0, tol=STEADY_STATE_TOL if tol is None else float(tol))
-        if y0 is None:
-            return np.full((grid.size, sys.idx.state_dim), np.nan)
-    return simulate(sys, grid, y0=y0, **JACOBIAN_TOLERANCES)
+    # The update and the simulation that reads it are one critical section: `update` writes the parameters into
+    # the System in place, so two threads that each update and then integrate both read whichever wrote last and
+    # each gets a trajectory of the other's parameters, with nothing raised. `hold` makes concurrent callers wait
+    # rather than fail; for parallelism that is not serial give each worker `problem.sys.private()`.
+    with sys.hold():
+        sys.update(**unpack_params(raw[:n_model], problem.slices))
+        y0 = sys.data_y0()
+        if str(getattr(sys, "ic_policy", "data")) == "steady_state_all":
+            tol = getattr(sys, "steady_state_tol", None)
+            y0 = steady_state(sys, t0=float(grid[0]), guess=y0, tol=STEADY_STATE_TOL if tol is None else float(tol))
+            if y0 is None:
+                return np.full((grid.size, sys.idx.state_dim), np.nan)
+        return simulate(sys, grid, y0=y0, **JACOBIAN_TOLERANCES)
 
 
 def central_jacobian(fun, theta_raw, free) -> np.ndarray:

@@ -338,6 +338,58 @@ class System:
                 self.trans_dense_available,
             ) = build_random_transitions(idx)
 
+    def hold(self):
+        """Hold this System exclusively, for an ``update`` and the simulation that reads it.
+
+        ``update`` writes the parameters **in place** (``self.A_i[:] = A_i`` and the rest) and rebuilds
+        ``W_global``, ``tf_mat`` and ``tf_deg`` on the object, so a System is one mutable parameter vector shared
+        by everything holding a reference to it. Two threads that each update and then integrate do not merely
+        interleave: both updates land first and both integrations then read the parameters of whichever wrote
+        last, so each returns a trajectory of the other's parameters. Nothing raises and both answers look fine.
+        Guarding ``update`` alone would not catch it -- the unit that has to be exclusive is the update together
+        with the simulation that reads it.
+
+        Use it around both::
+
+            with problem.sys.hold():
+                problem.sys.update(**unpack_params(theta, slices))
+                y = simulate(problem.sys, grid, y0=problem.sys.data_y0())
+
+        Concurrent holders wait; they do not fail. That makes a threaded caller correct and merely serial, which
+        is the right default for a numerical path -- a wrong number is worse than a slow one. For parallelism
+        that is not serial, give each worker a System of its own with ``private()`` and do not share this one.
+
+        Returns:
+            A context manager holding the System's lock.
+        """
+        import threading
+
+        lock = getattr(self, "_hold_lock", None)
+        if lock is None:
+            # created on first use, so an unpickled or older System needs no migration
+            lock = self._hold_lock = threading.RLock()
+        return lock
+
+    def private(self):
+        """A System of this one's own, for a worker that must not share the parameters.
+
+        The topology is shared (the CSR matrices are not written by ``update`` unless the fit smooths the
+        weights), and everything ``update`` writes is copied, so two private Systems can be updated and
+        integrated at the same time without ``hold()`` and without racing.
+
+        Returns:
+            System: the copy.
+        """
+        import copy
+
+        twin = copy.copy(self)
+        for name in ("c_k", "A_i", "B_i", "C_i", "D_i", "Dp_i", "E_i", "tf_deg"):
+            value = getattr(twin, name, None)
+            if value is not None and hasattr(value, "copy"):
+                setattr(twin, name, value.copy())
+        twin._hold_lock = None          # a copy holds nothing; its first hold() makes its own lock
+        return twin
+
     def update(self, c_k, A_i, B_i, C_i, D_i, Dp_i, E_i, tf_scale, lambda_kin=None, lambda_tf=None):
         """Update the fitted system parameters in place.
 
