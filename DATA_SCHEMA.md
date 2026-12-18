@@ -10,8 +10,8 @@ an input set that declares no condition is read exactly as v1 read it, table for
 for value (`tests/fixtures/dataset_golden`, `tests/test_multicondition.py`), and the manifest schema string stays
 `phoskintime.dataset/1`, so manifests written by v1 still read.
 
-Code: `phoskintime/networkmodel/dataset.py` (`DatasetSpec`, `Dataset`, `load_dataset`, `RULES`, `dataset_manifest`),
-with one reader per file in `phoskintime/networkmodel/io.py` and the KinOpt/TFOpt file contract in
+Code: `phoskintime/networkmodel/data/dataset.py` (`DatasetSpec`, `Dataset`, `load_dataset`, `RULES`, `dataset_manifest`),
+with one reader per file in `phoskintime/networkmodel/data/io.py` and the KinOpt/TFOpt file contract in
 `phoskintime/common/external_results.py`. `phoskintime.networkmodel.data.io.load_data(args)` is a thin wrapper over
 `load_dataset` and returns the same seven tables it always has.
 

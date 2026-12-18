@@ -28,16 +28,16 @@ only what PhosKinTime actually reads.
 
 | Sheet | Required columns | Read by | Used for |
 |---|---|---|---|
-| `Alpha Values` | `Gene`, `Psite`, `Kinase`, `Alpha` | `phoskintime/networkmodel/io.py` | Kinase→site edge weights (merged on Gene/Psite/Kinase). |
-| `Beta Values` | `Kinase`, `Psite`, `Beta` | `phoskintime/networkmodel/io.py` | Kinase priors. Rows with an empty `Psite` are the kinase-level values. |
+| `Alpha Values` | `Gene`, `Psite`, `Kinase`, `Alpha` | `phoskintime/networkmodel/data/io.py` | Kinase→site edge weights (merged on Gene/Psite/Kinase). |
+| `Beta Values` | `Kinase`, `Psite`, `Beta` | `phoskintime/networkmodel/data/io.py` | Kinase priors. Rows with an empty `Psite` are the kinase-level values. |
 | `Estimated` | `Gene`, `Psite` (+ time columns `x1`..`x14`) | `phoskintime analyze similarity` (`phoskintime/networkmodel/analysis/curve_similarity.py`) | Fitted phosphosite time courses, compared with `Observed` (not a model input). |
 
 ### TFOpt: `tfopt_results.xlsx`
 
 | Sheet | Required columns | Read by | Used for |
 |---|---|---|---|
-| `Alpha Values` | `mRNA`, `TF`, `Value` | `phoskintime/networkmodel/io.py` | TF→target edge weights (merged on mRNA/TF). |
-| `Beta Values` | `TF`, `PSite`, `Value` | `phoskintime/networkmodel/io.py` | TF priors. Rows with an empty `PSite` are the TF-level values. |
+| `Alpha Values` | `mRNA`, `TF`, `Value` | `phoskintime/networkmodel/data/io.py` | TF→target edge weights (merged on mRNA/TF). |
+| `Beta Values` | `TF`, `PSite`, `Value` | `phoskintime/networkmodel/data/io.py` | TF priors. Rows with an empty `PSite` are the TF-level values. |
 | `Estimated` | `mRNA` (+ time columns `x1`..`x9`) | `phoskintime analyze similarity` | Fitted mRNA time courses, compared with `Observed` (not a model input). |
 
 Notes:

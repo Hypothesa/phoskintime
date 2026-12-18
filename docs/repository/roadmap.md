@@ -29,14 +29,14 @@ Entry checks of the phases implemented in v0.7.0 (run in the pre-release verific
 ## Future goals
 
 Not implemented in v0.7.0. Each has a GitHub issue labelled `future` that carries its specification from the phase
-decisions (archived with the phase records).
+decisions (archived with the phase records). Two of them landed in v0.7.1 and are marked below.
 
 | goal | issue |
 |---|---|
-| The S7 input refactor: one loader, a dataset manifest, a validation report per run, DATA_SCHEMA.md v1 with fixtures, readers for the KinOpt/TFOpt run bundles | [#79](https://github.com/bibymaths/phoskintime/issues/79) |
+| **Done in v0.7.1.** The S7 input refactor: one loader, a dataset manifest, a validation report per run, DATA_SCHEMA.md v1 with fixtures, readers for the KinOpt/TFOpt run bundles | [#79](https://github.com/bibymaths/phoskintime/issues/79) |
 | NV2 as a separate scientific reference via the dataset manifest | [#80](https://github.com/bibymaths/phoskintime/issues/80) |
 | NATIVE backends (Rust/C++): Stages B–G with the go/no-go gate (≥ 2× at matched accuracy) | [#81](https://github.com/bibymaths/phoskintime/issues/81) |
-| MULTI-CONDITION fits (shared and condition-specific parameters, per-condition drives, PEtab-aligned) | [#82](https://github.com/bibymaths/phoskintime/issues/82) |
+| **Done in v0.7.1**, except the PEtab alignment, which the export refuses until it is written: MULTI-CONDITION fits — per-condition data, drives, initial states and declared perturbations, summed into one objective. All kinetic parameters are shared and nothing is fitted per condition (owner's decision of 2026-12-02), so the original "shared and condition-specific parameters" is not what shipped. See [Metrics](../Documentation/metrics.md#several-conditions-phoskintimenetworkmodeldataconditionspy-82). | [#82](https://github.com/bibymaths/phoskintime/issues/82) |
 | Later: Tier 2 items T2.1–T2.6 (log-log drive, drive uncertainty, delays, Hill TF regulation, QSS reduction, solver engineering) | [#83](https://github.com/bibymaths/phoskintime/issues/83) |
 | Later: new data per the T1.6 experiment-design report | [#84](https://github.com/bibymaths/phoskintime/issues/84) |
 | Later: everything else marked "later" (SQUAREM, Hessian-free Laplace variances, A/B reparameterisation, ensembles across files, β-based drives, per-start checkpointing, X9, V15) | [#85](https://github.com/bibymaths/phoskintime/issues/85) |

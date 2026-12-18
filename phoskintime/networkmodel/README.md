@@ -65,7 +65,7 @@ the running minimum, logged). The observable of site j is the sum of the forms i
 
 An *orphan TF* is a transcription factor in the TF network (`tf_net`) that is not a protein with phosphosites in the
 kinase network (`kinase_net`). With the default policy an orphan TF has no state of its own. Before the model index
-is built, the runner (`phoskintime/networkmodel/tf_orphans.py`) does three things:
+is built, the runner (`phoskintime/networkmodel/data/tf_orphans.py`) does three things:
 
 1. It keeps the TF edges whose target is anywhere in the model or the data.
 2. It replaces each orphan TF by one of its **own targets**, the "proxy". It prefers a target that is a kinase and
@@ -114,7 +114,7 @@ this loop.
 ### `tf_orphan_policy`
 
 `[networkmodel] tf_orphan_policy` (`--tf-orphan-policy`) selects how orphan TFs become regulators. The runner and the
-profile rebuild share one implementation (`phoskintime/networkmodel/tf_orphans.py`).
+profile rebuild share one implementation (`phoskintime/networkmodel/data/tf_orphans.py`).
 
 - `"proxy"` (the default of v0.7.0): the behaviour described above, kept so earlier results can be reproduced exactly.
   **It introduces a self-feedback that is not in the network** (N31): an orphan TF is replaced by a proxy kinase of the

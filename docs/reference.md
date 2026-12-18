@@ -39,7 +39,7 @@
 
 ### Simulation and initial state
 
-::: phoskintime.networkmodel.sim.simulate
+::: phoskintime.networkmodel.sim.trajectory
 ::: phoskintime.networkmodel.uncertainty.steady_state_analysis
 ::: phoskintime.networkmodel.model.initial_conditions
 ::: phoskintime.networkmodel.data.baselines

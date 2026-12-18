@@ -10,5 +10,5 @@ The **config** package holds the command line, the project paths and the logging
   handler (in `LOG_DIR` unless redirected); `redirect_file_logs` moves the file logs of a run into its output
   directory.
 
-The network model's own settings are read from `[networkmodel]` by `phoskintime/networkmodel/config.py` and `phoskintime/config_loader.py`.
+The network model's own settings are read from `[networkmodel]` by `phoskintime/networkmodel/run/config.py` and `phoskintime/config_loader.py`.
 The protwise configuration (`config.py`, the `[ode]` constants, `helpers/`) was removed with protwise in v0.7.0.

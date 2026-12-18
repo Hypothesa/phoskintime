@@ -1,6 +1,6 @@
 # Sensitivity Analysis
 
-The network model's sensitivity analysis (`phoskintime/networkmodel/sensitivity.py`) uses Morris elementary effects (SALib) to
+The network model's sensitivity analysis (`phoskintime/networkmodel/uncertainty/sensitivity.py`) uses Morris elementary effects (SALib) to
 rank the influence of the global model's parameters on the simulated trajectories. (The per-protein protwise
 sensitivity analysis was removed with protwise in v0.7.0.)
 
@@ -10,7 +10,7 @@ Sobol indices of every protein (`phoskintime analyze temporal`) and the global s
 
 ---
 
-## `phoskintime/networkmodel/sensitivity.py` — Global Sensitivity
+## `phoskintime/networkmodel/uncertainty/sensitivity.py` — Global Sensitivity
 
 ### Overview
 
@@ -62,4 +62,4 @@ Runs automatically after optimization if `sensitivity_analysis = true` in `confi
 pixi run phoskintime run --conf configs/config.toml
 ```
 
-Or triggered from `phoskintime/networkmodel/runner.py` directly.
+Or triggered from `phoskintime/networkmodel/run/runner.py` directly.

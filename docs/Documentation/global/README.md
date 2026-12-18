@@ -69,7 +69,7 @@ the running minimum, logged). The observable of site j is the sum of the forms i
 
 An *orphan TF* is a transcription factor in the TF network (`tf_net`) that is not a protein with phosphosites in the
 kinase network (`kinase_net`). `[networkmodel] tf_orphan_policy` has one value since v0.7.0, `"data_drive"` (owner
-decision 2026-12-02); the runner and every rebuild share one implementation (`phoskintime/networkmodel/tf_orphans.py`).
+decision 2026-12-02); the runner and every rebuild share one implementation (`phoskintime/networkmodel/data/tf_orphans.py`).
 
 - The orphan's activity is a monotone-cubic (PCHIP) drive through its **own measured data**, held and extrapolated
   like the kinase drive. `tf_data_drive_measurement` = `"mrna"` (default), `"protein"` or `"phospho"` (mean over

@@ -381,7 +381,7 @@ def _provenance(run: Path) -> dict[str, str]:
 
 
 def export(run: Path, out: Path, *, sensitivity: str = "morris", sensitivity_n: int = 16, petab: bool = True,
-           overwrite: bool = False) -> dict[str, Any]:
+           overwrite: bool = False, uniprot: bool = True, gene_ontology: bool = True) -> dict[str, Any]:
     """Export a finished run (see the module docstring).
 
     Raises:
@@ -406,7 +406,8 @@ def export(run: Path, out: Path, *, sensitivity: str = "morris", sensitivity_n: 
             petab_dir = Path(tmp) / "petab"
             pt.convert(v1, petab_dir)
         return write_bundle(plan, start, out, times=times, name=name, provenance=provenance,
-                            sensitivity=sensitivity, sensitivity_n=sensitivity_n, seed=seed, petab_dir=petab_dir)
+                            sensitivity=sensitivity, sensitivity_n=sensitivity_n, seed=seed, petab_dir=petab_dir,
+                            uniprot=uniprot, gene_ontology=gene_ontology)
 
 
 def main(argv=None) -> int:
@@ -419,9 +420,14 @@ def main(argv=None) -> int:
                     help="Morris trajectories, or the Sobol base sample (a power of two)")
     ap.add_argument("--no-petab", action="store_true", help="leave the PEtab problem (with the measurements) out")
     ap.add_argument("--overwrite", action="store_true")
+    ap.add_argument("--no-uniprot", action="store_true",
+                    help="do not look the proteins' UniProt accessions up; they keep their HGNC symbol alone")
+    ap.add_argument("--no-gene-ontology", action="store_true",
+                    help="do not check the GO terms against the Gene Ontology; they are reported as unchecked")
     args = ap.parse_args(argv)
     rep = export(args.run, args.out, sensitivity=args.sensitivity, sensitivity_n=args.sensitivity_n,
-                 petab=not args.no_petab, overwrite=args.overwrite)
+                 petab=not args.no_petab, overwrite=args.overwrite, uniprot=not args.no_uniprot,
+                 gene_ontology=not args.no_gene_ontology)
     print(json.dumps({"archive": rep["archive"], "ok": rep["ok"],
                       "checks": {k: v.get("ok") for k, v in rep["checks"].items()}}, indent=2))
     return 0 if rep["ok"] else 1

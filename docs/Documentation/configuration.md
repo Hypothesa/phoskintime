@@ -9,9 +9,9 @@ The comments in the repository's `configs/config.toml` explain each key; this pa
 - **`phoskintime/config_loader.py`** parses and checks the `[networkmodel]` table (`load_config_toml`). It refuses keys that were
   removed in v0.7.0 (see [Removed keys](#removed-keys)) and warns about a known key placed in a sub-table, where it is
   never read.
-- **`phoskintime/networkmodel/config.py`** exposes the parsed values as module constants. The runner points it at the run's file
+- **`phoskintime/networkmodel/run/config.py`** exposes the parsed values as module constants. The runner points it at the run's file
   through the environment variable `PHOSKINTIME_NETWORKMODEL_CONFIG`.
-- **`phoskintime/networkmodel/options.py`** declares every run option added in v0.7.0 once: key, type, allowed values, default and
+- **`phoskintime/networkmodel/run/options.py`** declares every run option added in v0.7.0 once: key, type, allowed values, default and
   help. The command-line flag of an option is `--<key-with-dashes>`. The values used are recorded in `metadata.json`
   `effective_settings`, and a rebuild of the run reads them back from there.
 - **`[analysis.*]`** sections are read by the analyses on a finished run (`phoskintime analyze ...`).
@@ -96,7 +96,7 @@ successful ones is kept. Profiles, the posterior and empirical Bayes run in sbml
 | `observable_reference` | `baseline_time` | `baseline_time` \| `control` |
 | `lambda_protein`, `lambda_rna`, `lambda_phospho` | `1.0` | weight of each modality; `0` leaves it out (under `log_fc_gaussian` they only select modalities) |
 | `lambda_prior` | `0.1` | strength of the prior when the priors file says `strength = "regularization_lambda"` |
-| `prior_file` | `priors_lognormal.toml` | priors file (schema in `phoskintime/networkmodel/priors.py`); `log_fc_gaussian` needs one in mode `likelihood` (`priors_likelihood.toml`) or `none` |
+| `prior_file` | `priors_lognormal.toml` | priors file (schema in `phoskintime/networkmodel/fit/priors.py`); `log_fc_gaussian` needs one in mode `likelihood` (`priors_likelihood.toml`) or `none` |
 
 ### Data handling
 

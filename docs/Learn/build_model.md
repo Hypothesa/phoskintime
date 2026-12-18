@@ -131,7 +131,7 @@ rate = "{E} * {X} / (1 + {X})"
 **3. Check that it loads:**
 
 ```bash
-pixi run python -c "from phoskintime.networkmodel import mechanism; m = mechanism.load('my-project/mm_dephos.toml'); print(m.name, m.family, len(m.reactions))"
+pixi run python -c "from phoskintime.networkmodel.model import mechanism; m = mechanism.load('my-project/mm_dephos.toml'); print(m.name, m.family, len(m.reactions))"
 ```
 
 ```text

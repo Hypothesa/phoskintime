@@ -10,8 +10,10 @@ community. PhosKinTime itself keeps what is specific to it: building the model f
 |---|---|---|
 | the SBML model of a run (units, SBO terms, the PCHIP drive as piecewise functions) | sbmlutils | `phoskintime/networkmodel/exchange/sbml_model.py` |
 | MIRIAM annotations checked against the identifiers.org registry; COMBINE archives | pymetadata | `sbml_model.py`, `phoskintime/networkmodel/exchange/combine.py` |
-| simulation of every evaluation (CVODE) | libRoadRunner | `phoskintime/networkmodel/simulate_sbml.py` |
-| the fit, profile likelihoods, Laplace posterior, empirical Bayes | sbmlsim | `phoskintime/networkmodel/fit_sbmlsim.py`, `profiles_sbmlsim.py`, `posterior_sbmlsim.py` |
+| the proteins' UniProt accessions | pymetadata (UniProtKB) | `phoskintime/networkmodel/exchange/uniprot.py` |
+| the GO terms checked against the Gene Ontology | pymetadata (EBI OLS) | `phoskintime/networkmodel/exchange/gene_ontology.py` |
+| simulation of every evaluation (CVODE) | libRoadRunner | `phoskintime/networkmodel/sim/simulate_sbml.py` |
+| the fit, profile likelihoods, Laplace posterior, empirical Bayes | sbmlsim | `phoskintime/networkmodel/fit/fit_sbmlsim.py`, `profiles_sbmlsim.py`, `posterior_sbmlsim.py` |
 | simulation experiments, global and temporal sensitivity | sbmlsim | `phoskintime/networkmodel/exchange/experiments.py`, `phoskintime/networkmodel/analysis/temporal_sensitivity.py` |
 | SBGN Process Description and Activity Flow maps | libsbgnpy | `phoskintime/networkmodel/exchange/sbgn.py` |
 | the ordinary differential equations of a model | sbmlode | `tools/build_equations.py` (the [model equations](equations/index.md) pages), the standards archive |
@@ -43,12 +45,48 @@ exits with code 1 if one fails:
 
 - the SBML model passes libSBML's consistency checks (all categories, units included) without errors;
 - every annotation is valid in the identifiers.org registry;
+- every GO term the model names is a current `biological_process` that the Gene Ontology itself defines (see
+  [What the annotations carry](#what-the-annotations-carry));
 - the SBGN maps pass libsbgnpy's validation (XSD, specification rules, schematron);
 - the CellML model passes libCellML's validator and analyser without errors;
 - the SED-ML document passes libSEDML's reader without an error and every reference in it resolves (each `modelReference`, `simulationReference`, `taskReference` and `dataReference`, and the model's `source`);
 - the archive reads back: every file is in `manifest.xml` with its format, and the master is the SBML model;
 - every experiment runs again in sbmlsim from the extracted archive alone and gives the same result;
 - sbmlsim reads the archive's PEtab problem (`PetabReader.from_yaml`) and simulates it.
+
+### What the annotations carry
+
+Every species, reaction and parameter of the model carries an SBO term, and the model itself carries its taxon
+(`taxonomy:9606`), its licence, the PhosKinTime version and commit that produced it, the versions of the tools that
+built it, and **each input file with its SHA-256** as the run recorded it — so the archive says which data the model
+was fitted to without the run folder beside it.
+
+| element | annotation |
+|---|---|
+| mRNA `R_<gene>` | `BQB_IS_ENCODED_BY` the HGNC gene |
+| protein `P_<gene>` | `BQB_IS` its UniProt entry, `BQB_IS_ENCODED_BY` the HGNC gene |
+| phospho forms `X_<gene>_<site>`, `M_<gene>_<pattern>` | `BQB_IS_VERSION_OF` the protein, `BQB_HAS_PROPERTY` phosphorylated residue (`mod:MOD:00696`) |
+| kinase drive `K_<kinase>` | `BQB_IS_VERSION_OF` the kinase protein |
+| each reaction | `BQB_IS_VERSION_OF` its GO biological process |
+
+**UniProt accessions.** The gene symbols are resolved to UniProt accessions through pymetadata — its HTTP client
+makes the request, its cache keeps the answer, and `UniprotQuery` verifies that the entry is active and lists the
+symbol. pymetadata answers *accession → protein* and has no *symbol → accession* lookup, so the search itself goes
+to UniProtKB, restricted to reviewed (Swiss-Prot) human entries and matched on the exact primary gene name. A
+symbol with more than one such entry is left unresolved rather than guessed, and its protein then carries only its
+HGNC symbol, which is unambiguous.
+
+**GO terms.** identifiers.org only checks that `go/GO:0006351` is *shaped* like a GO term: an id that was
+deprecated, merged into another term, or belongs to `molecular_function` passes that check unchanged. The terms are
+therefore also checked against the Gene Ontology through the EBI's Ontology Lookup Service — the term exists, is not
+obsolete (and if it is, what GO says to use instead), is the primary id and not a secondary one another term
+absorbed, is in `biological_process`, and is defined by GO rather than imported from another ontology.
+
+Neither lookup can fail an export because the network was down. pymetadata reports a term the service does not know
+as a *warning* (the id is wrong) and a service that cannot answer as an *error* (we cannot tell), so an unreachable
+service leaves the terms listed as `unchecked` with the check still passing, while a term that is genuinely wrong
+fails it. Both answer from the on-disk cache once warmed; `--no-uniprot` and `--no-gene-ontology` skip the lookups
+entirely.
 
 **Simulation experiments.** sbmlsim neither reads nor writes SED-ML. The experiments are sbmlsim's own
 simulations (`Simulation.to_dict`), which sbmlsim reads back and runs on the SBML model with no PhosKinTime code:

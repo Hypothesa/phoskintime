@@ -51,7 +51,7 @@ The final result is `cost[-1, -1]`.
 
 ### Where it is used
 
-- **`phoskintime/networkmodel/runner.py`**: Fréchet distances between the observed and predicted time series are computed for the
+- **`phoskintime/networkmodel/run/runner.py`**: Fréchet distances between the observed and predicted time series are computed for the
   kept fit (the repeat with the lowest PhosKinTime objective; they do not select it). They are saved in
   `optimization/frechet_selection.csv` (per layer and in total) and in the run bundle's `metrics` table.
 - **`phoskintime analyze similarity`** (`phoskintime/networkmodel/analysis/curve_similarity.py`): computes per-row Fréchet distances
@@ -97,7 +97,7 @@ configurable.
 The KinOpt and TFOpt loss codes (`loss_type`) belong to those separate tools and are documented
 there; see [External tools](external_tools.md).
 
-### Network model data terms (`phoskintime/networkmodel/objective_np.py`)
+### Network model data terms (`phoskintime/networkmodel/fit/objective_np.py`)
 
 The objective reports one data term per modality in its breakdown (`Problem.terms(theta)["breakdown"]`, and
 `picked_objectives.json` of a run):
@@ -111,9 +111,39 @@ The objective reports one data term per modality in its breakdown (`Problem.term
 Under `linear_fc_mse` the data term is Σ_m λ_m·MSE_m; under `log_fc_gaussian` it is the sum of the modality terms, and
 the breakdown also gives σ_m, RSS_m and n_m per modality.
 
+### Several conditions (`phoskintime/networkmodel/data/conditions.py`, [#82](https://github.com/bibymaths/phoskintime/issues/82))
+
+When the input set declares experimental conditions, each condition is solved on **its own** time axis with its own
+kinase drive, its own initial state and its own declared perturbations, and contributes its own data term. The terms
+are summed and the parameter prior and the σ prior are added **once**, because they belong to the parameters and not
+to a condition:
+
+    objective = Σ_conditions data_term_c + prior_term
+
+Every kinetic parameter is shared. A condition's perturbation (a kinase inhibited to a fraction, a gene knocked
+down) is a *known* change applied to its own copy of the model, not a fitted one, so θ has exactly the
+single-condition layout and `MultiConditionObjective.report()` states `condition_specific_parameters: 0`.
+
+Two consequences worth knowing:
+
+- Under `linear_fc_mse` each condition contributes its **own** mean (`Σ_c Σ_m λ_m·MSE_(c,m)`), so conditions are
+  weighted equally however many rows each has. Pooling the residuals across conditions first would instead weight
+  each *observation* equally; the two agree only when the conditions have identical weight sums, and the choice of
+  the first is deliberate. Under `log_fc_gaussian` no such choice arises: independent observations mean the negative
+  log-likelihoods simply add.
+- With one condition — every input set without a conditions table — the sum has a single term and the objective is
+  the single-condition one, bit for bit. That is asserted two ways in `tests/test_multicondition.py`: against a
+  snapshot recorded before the work, and against `Objective` itself over the one implicit condition.
+
+The breakdown gains a `per_condition` entry, and `trajectory()` and `residual_table()` refuse a multi-condition
+problem rather than return one of several: take `parts[i][1]` for the condition you mean. **The PEtab export also
+refuses a multi-condition problem**, since it writes a one-condition problem and a fit through it would pool the
+conditions onto one trajectory; the condition table, the per-condition drives and `simulationConditionId` are the
+remaining layer of #82.
+
 ---
 
-## Sensitivity Metrics (`phoskintime/networkmodel/sensitivity.py`)
+## Sensitivity Metrics (`phoskintime/networkmodel/uncertainty/sensitivity.py`)
 
 After global optimization, trajectory-based sensitivity is computed. The sensitivity metric
 aggregates the model output into a scalar before computing Morris elementary effects:
