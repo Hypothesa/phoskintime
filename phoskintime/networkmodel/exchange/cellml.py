@@ -63,10 +63,18 @@ def write_cellml(sbml_path, out_path, *, metadata: bool = True) -> dict[str, Any
         - [libCellML](https://github.com/cellml/libcellml) ([libCellML Contributors 2026](https://doi.org/10.5281/zenodo.23490502)):
           [docs](https://libcellml.org/)
     """
-    import libcellml
-    import sbml2cellml
-    from sbml2cellml import cellml as c2
-    from sbml2cellml.sbml2cellml import convert_sbml2cellml
+    try:
+        import libcellml
+        import sbml2cellml
+        from sbml2cellml import cellml as c2
+        from sbml2cellml.sbml2cellml import convert_sbml2cellml
+    except ImportError as exc:  # most often libcellml's wheel and the environment's libxml2 (KNOWN_ISSUES V32)
+        raise RuntimeError(
+            f"the CellML export needs libcellml and sbml2cellml, which did not import ({exc}). On Linux this is "
+            "usually libcellml's wheel asking for libxml2.so.2 while the environment ships a higher soname: the "
+            "pixi activation links it (tools/pixi_activate_linux.sh), so run through `pixi run` or `pixi shell`. "
+            "Every other export (SBML, PEtab, SBGN, the archive) works without it."
+        ) from exc
 
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
