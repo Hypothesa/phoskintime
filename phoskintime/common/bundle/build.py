@@ -138,21 +138,51 @@ def _nullable_str(v):
 
 # ---------------------------------------------------------------------------------------------- tables
 
+#: The data a data-driven regulator is driven by (metadata regulators.data_driven[<tf>].measurement) -> layer.
+_DRIVE_LAYERS = {"mrna": "rna", "rna": "rna", "protein": "protein"}
+
+
 def _prescribed(run: Path) -> set:
-    """The rows the run's ``prescribed`` option names (empty for a run without it)."""
+    """The rows that are model inputs, not observations: what the run's ``prescribed`` option names, and the
+    series a data-driven regulator is driven by (``regulators.data_driven``: an orphan TF follows its own mRNA or
+    protein data, and its listed sites); empty for a run with neither."""
     from phoskintime.networkmodel.run.options import prescribed_keys
 
     try:
         meta = json.loads((run / "metadata.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return set()
-    return prescribed_keys(((meta.get("effective_settings") or {}).get("options") or {}).get("prescribed", ""))
+    out = set(prescribed_keys(((meta.get("effective_settings") or {}).get("options") or {}).get("prescribed", "")))
+    for tf, how in ((meta.get("regulators") or {}).get("data_driven") or {}).items():
+        if not isinstance(how, dict):
+            continue
+        layer = _DRIVE_LAYERS.get(str(how.get("measurement", "")).lower())
+        if layer:
+            out.add((layer, str(tf), None))
+        out |= {("phospho", str(tf), str(site)) for site in (how.get("psites") or [])}
+    return out
 
 
 def _roles(traj: pd.DataFrame, prescribed: set) -> list:
-    """``observed`` or ``prescribed`` per trajectory row (schema 1.2)."""
-    return ["prescribed" if (lay, p, s if lay == "phospho" else None) in prescribed else "observed"
-            for lay, p, s in zip(traj["layer"], traj["protein"], traj["psite"])]
+    """The role of each trajectory row (schema 1.2): ``prescribed`` (a model input, `_prescribed`), else
+    ``unobserved`` when its state has no observation at any time (in its condition), else ``observed``."""
+    has_obs = "value_obs" in traj.columns
+    keys = list(zip(traj["layer"], traj["protein"], [s if lay == "phospho" else None
+                                                       for lay, s in zip(traj["layer"], traj["psite"])]))
+    seen = set()
+    if has_obs:
+        cond = traj["condition"] if "condition" in traj.columns else pd.Series([None] * len(traj), index=traj.index)
+        seen = {(k, c) for k, c, v in zip(keys, cond, traj["value_obs"]) if pd.notna(v)}
+        conds = list(cond)
+    out = []
+    for i, k in enumerate(keys):
+        if k in prescribed:
+            out.append("prescribed")
+        elif has_obs and (k, conds[i]) not in seen:
+            out.append("unobserved")
+        else:
+            out.append("observed")
+    return out
 
 
 def _conditions(df: pd.DataFrame) -> list:
@@ -182,8 +212,8 @@ def _trajectories(run: Path, out: BuiltTables):
         "state": [_state(lay, p, s) for lay, p, s in zip(layer, df["protein"].astype(str), psite)],
         "time": df["time"].astype(float).to_numpy(),
         "value_obs": df["fc_obs"].astype(float).to_numpy(), "value_pred": df["fc_pred"].astype(float).to_numpy()})
-    traj["role"] = _roles(traj, _prescribed(run))
     traj["condition"] = _conditions(df)
+    traj["role"] = _roles(traj, _prescribed(run))
     out.tables["trajectories"] = traj
     order = traj.drop_duplicates("state")[["state", "layer", "protein", "psite"]].reset_index(drop=True)
     order.insert(0, "index", np.arange(len(order), dtype=np.int64))
@@ -207,8 +237,13 @@ def _trajectories_dense(run: Path, out: BuiltTables):
         "protein": df["protein"].astype(str).to_numpy(), "psite": psite,
         "state": [_state(lay, p, s) for lay, p, s in zip(layer, df["protein"].astype(str), psite)],
         "time": df["time"].astype(float).to_numpy(), "value_pred": df["fc_pred"].astype(float).to_numpy()})
-    dense["role"] = _roles(dense, _prescribed(run))
     dense["condition"] = _conditions(df)
+    dense["role"] = _roles(dense, _prescribed(run))
+    traj = out.tables.get("trajectories")
+    if traj is not None:  # the dense table has no observations: a state unobserved there is unobserved here
+        gone = {(st, c) for st, c, r in zip(traj["state"], traj["condition"], traj["role"]) if r == "unobserved"}
+        dense["role"] = ["unobserved" if r == "observed" and (st, c) in gone else r
+                         for st, c, r in zip(dense["state"], dense["condition"], dense["role"])]
     out.tables["trajectories_dense"] = dense
 
 

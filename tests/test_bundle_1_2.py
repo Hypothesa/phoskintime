@@ -398,3 +398,31 @@ def test_the_run_records_its_declared_conditions(tmp_path):
         {"id": "egf_inh", "stimulus": "EGF", "perturbation": "inhibit:EGFR@0.5", "dose": 10.0,
          "description": "EGF + inhibitor", "batch": "b2"}]
     assert declared_conditions("") is None and declared_conditions(tmp_path / "none.csv") is None
+
+
+def test_a_data_driven_regulator_is_prescribed_and_a_state_without_data_unobserved(run, tmp_path):
+    """From the vis check of the example bundle: an orphan TF driven by its own mRNA looked like an ordinary model
+    line, and states with no data at all carried no marker."""
+    import pandas as pd
+
+    traj = pd.read_csv(run / "model_trajectories.csv")
+    gene = traj.loc[traj["type"] == "RNA", "protein"].iloc[0]
+    other = traj.loc[(traj["type"] == "Protein") & (traj["protein"] != gene), "protein"].iloc[0]
+    traj.loc[(traj["type"] == "Protein") & (traj["protein"] == other), "fc_obs"] = None  # no data for it at all
+    traj.to_csv(run / "model_trajectories.csv", index=False)
+    pd.DataFrame({"type": ["Protein", "Protein"], "protein": [other, other], "psite": [None, None],
+                  "time": [0.0, 0.5], "fc_pred": [1.0, 1.1]}).to_csv(run / "model_trajectories_dense.csv", index=False)
+    meta = _meta(run)
+    meta["regulators"] = {"data_driven": {gene: {"measurement": "mrna", "psites": []}}}
+    (run / "metadata.json").write_text(json.dumps(meta))
+
+    out = make_bundle(run, tmp_path / "b.pkt")
+    assert check_bundle(out).ok, check_bundle(out).errors
+    t = pd.read_parquet(out / "tables" / "trajectories.parquet")
+    assert set(t[(t["layer"] == "rna") & (t["protein"] == gene)]["role"]) == {"prescribed"}
+    assert set(t[(t["layer"] == "protein") & (t["protein"] == other)]["role"]) == {"unobserved"}
+    assert set(t[(t["layer"] == "protein") & (t["protein"] == gene)]["role"]) == {"observed"}
+    dense = pd.read_parquet(out / "tables" / "trajectories_dense.parquet")
+    assert set(dense["role"]) == {"unobserved"}
+    metrics = pd.read_parquet(out / "tables" / "metrics.parquet")
+    assert not ((metrics["protein"] == gene) & (metrics["layer"] == "rna")).any(), "a model input is not scored"

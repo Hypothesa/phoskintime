@@ -58,16 +58,16 @@
           "nullable": true
         },
         {
-          "name": "role",
-          "dtype": "string",
-          "nullable": false,
-          "description": "Since 1.2. observed, or prescribed for a row the run's prescribed option names: a model input the user prescribes (a drive or a pool), not an observation; metrics leave prescribed rows out."
-        },
-        {
           "name": "condition",
           "dtype": "string",
           "nullable": true,
           "description": "Since 1.2. The experimental condition (the run's conditions table, manifest conditions[].id); null for a run without a conditions table (one implicit condition)."
+        },
+        {
+          "name": "role",
+          "dtype": "string",
+          "nullable": false,
+          "description": "Since 1.2. observed; prescribed for a model input the user or the run prescribes, not an observation (the config key prescribed, and the series a data-driven regulator follows, metadata regulators.data_driven); unobserved for a state with no observation at any time (in its condition). Metrics count observed rows only."
         }
       ]
     },
@@ -122,16 +122,16 @@
           "nullable": true
         },
         {
-          "name": "role",
-          "dtype": "string",
-          "nullable": false,
-          "description": "Since 1.2. observed, or prescribed for a row the run's prescribed option names: a model input the user prescribes (a drive or a pool), not an observation; metrics leave prescribed rows out."
-        },
-        {
           "name": "condition",
           "dtype": "string",
           "nullable": true,
           "description": "Since 1.2. The experimental condition (the run's conditions table, manifest conditions[].id); null for a run without a conditions table (one implicit condition)."
+        },
+        {
+          "name": "role",
+          "dtype": "string",
+          "nullable": false,
+          "description": "Since 1.2. observed; prescribed for a model input the user or the run prescribes, not an observation (the config key prescribed, and the series a data-driven regulator follows, metadata regulators.data_driven); unobserved for a state with no observation at any time (in its condition). Metrics count observed rows only."
         }
       ]
     },

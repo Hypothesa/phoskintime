@@ -121,8 +121,8 @@ Observed and predicted values per state over time. value_obs and value_pred are 
 | `time` | float64 | no | from manifest |
 | `value_obs` | float64 | yes |  |
 | `value_pred` | float64 | yes |  |
-| `role` | string | no |  |
 | `condition` | string | yes |  |
+| `role` | string | no |  |
 
 ### `trajectories_dense`
 
@@ -139,8 +139,8 @@ Since 1.2. The fitted model's predicted values on a dense time grid (config key 
 | `state` | string | no |  |
 | `time` | float64 | no | from manifest |
 | `value_pred` | float64 | yes |  |
-| `role` | string | no |  |
 | `condition` | string | yes |  |
+| `role` | string | no |  |
 
 ### `parameters` (core)
 
