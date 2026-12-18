@@ -131,13 +131,39 @@ def _git(*args) -> str | None:
         return None
 
 
+def is_phoskintime_checkout(root: Path | None = None) -> bool:
+    """Whether ``root`` (default ``CODE_ROOT``) is a git checkout of PhosKinTime itself.
+
+    True when it holds ``.git`` and a ``pyproject.toml`` whose ``[project] name`` is ``phoskintime``. An installed
+    package lives in a site-packages folder that may sit inside another project's checkout (a virtual environment in
+    a project folder): git would then answer with that project's HEAD, which says nothing about this code.
+
+    Args:
+        root (Path | None): The folder; default ``CODE_ROOT``.
+
+    Returns:
+        bool: True for a PhosKinTime checkout.
+    """
+    import tomllib
+
+    root = Path(root or CODE_ROOT)
+    if not (root / ".git").exists():
+        return False
+    try:
+        with (root / "pyproject.toml").open("rb") as fh:
+            return str(tomllib.load(fh).get("project", {}).get("name", "")).lower() == "phoskintime"
+    except (OSError, tomllib.TOMLDecodeError):
+        return False
+
+
 def git_commit() -> str | None:
-    """HEAD of the git checkout that holds the imported code (None if that folder is not a git checkout).
+    """HEAD of the PhosKinTime checkout that holds the imported code; None when the code is not in one
+    (`is_phoskintime_checkout`: an installed package records None, and ``code_fingerprint`` identifies its code).
 
     Returns:
         str | None: The commit hash, or None.
     """
-    return _git("rev-parse", "HEAD")
+    return _git("rev-parse", "HEAD") if is_phoskintime_checkout() else None
 
 
 def code_fingerprint() -> str:
@@ -173,7 +199,7 @@ def code_provenance() -> dict[str, Any]:
         dict[str, Any]: ``code_root``, ``git_commit``, ``git_dirty`` (None if git is unavailable) and
         ``code_fingerprint``.
     """
-    status = _git("status", "--porcelain", "--untracked-files=no")
+    status = _git("status", "--porcelain", "--untracked-files=no") if is_phoskintime_checkout() else None
     return {"code_root": str(CODE_ROOT), "git_commit": git_commit(),
             "git_dirty": None if status is None else bool(status), "code_fingerprint": code_fingerprint()}
 

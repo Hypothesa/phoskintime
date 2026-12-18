@@ -300,3 +300,41 @@ def test_the_dense_table_is_bundled_or_declared_missing(run, tmp_path):
     assert "value_obs" not in dense.columns and len(dense) == 6
     assert set(dense["layer"]) == {"protein", "phospho"} and set(dense["role"]) == {"observed"}
     assert "trajectories_dense" not in {m["artifact"] for m in _manifest(out)["missing"]}
+
+
+# -------------------------------------------------------------------------------- git_commit (item 8)
+
+def test_an_installed_package_records_no_commit_and_still_bundles(run, tmp_path):
+    meta = _meta(run)
+    meta["code"]["git_commit"] = None
+    meta["git_commit"] = None
+    assert meta["code"]["code_fingerprint"]
+    (run / "metadata.json").write_text(json.dumps(meta))
+    out = make_bundle(run, tmp_path / "b.pkt")
+    producer = _manifest(out)["producer"]
+    assert producer["git_commit"] is None and producer["code_fingerprint"] == meta["code"]["code_fingerprint"]
+    assert check_bundle(out).ok, check_bundle(out).errors
+
+
+def test_only_a_phoskintime_checkout_gives_a_commit(tmp_path, monkeypatch):
+    from phoskintime.common import results
+
+    other = tmp_path / "kit"
+    (other / ".git").mkdir(parents=True)
+    (other / "pyproject.toml").write_text('[project]\nname = "phoskintime-models"\n')
+    assert not results.is_phoskintime_checkout(other)
+    site = tmp_path / "site-packages"  # an installed copy: no .git, no pyproject
+    site.mkdir()
+    assert not results.is_phoskintime_checkout(site)
+    ours = tmp_path / "phoskintime"
+    (ours / ".git").mkdir(parents=True)
+    (ours / "pyproject.toml").write_text('[project]\nname = "phoskintime"\n')
+    assert results.is_phoskintime_checkout(ours)
+
+    # installed inside another project's checkout: git would answer with that project's HEAD; we record None
+    monkeypatch.setattr(results, "CODE_ROOT", other)
+    monkeypatch.setattr(results, "_git", lambda *a: "f" * 40)
+    assert results.git_commit() is None
+    assert results.code_provenance()["git_commit"] is None and results.code_provenance()["git_dirty"] is None
+    monkeypatch.setattr(results, "CODE_ROOT", ours)
+    assert results.git_commit() == "f" * 40

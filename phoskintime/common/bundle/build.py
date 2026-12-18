@@ -710,8 +710,12 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
     metadata = json.loads(meta_path.read_text(encoding="utf-8"))
     code = metadata.get("code") or {}
     commit = code.get("git_commit") or metadata.get("git_commit")
-    if not commit or not re.fullmatch(r"[0-9a-f]{7,40}", str(commit)):
-        raise BundleError(f"{run}: the run records no git commit of its code; a bundle needs one (producer.git_commit)")
+    if commit and not re.fullmatch(r"[0-9a-f]{7,40}", str(commit)):
+        raise BundleError(f"{run}: the run's git commit {commit!r} is not a commit hash")
+    if not commit and not code.get("code_fingerprint"):
+        # an installed PhosKinTime records no commit (results.git_commit) but always a fingerprint of its code
+        raise BundleError(f"{run}: the run records neither a git commit nor a code fingerprint of its code; a bundle "
+                          "needs one of them (producer.git_commit, producer.code_fingerprint)")
     target = Path(out).resolve() if out else default_output(run, as_zip)
     if target.exists():
         raise BundleError(f"{target} exists; remove it or choose another --out")
@@ -798,7 +802,7 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
         "bundle_id": "pkt-" + _sha256("".join(f["sha256"] for f in file_entries).encode())[:16],
         "created_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "run_created_utc": metadata.get("timestamp"),
-        "producer": {"phoskintime_version": str(metadata.get("package_version") or _v), "git_commit": str(commit),
+        "producer": {"phoskintime_version": str(metadata.get("package_version") or _v), "git_commit": str(commit) if commit else None,
                      **({"git_dirty": bool(code["git_dirty"])} if isinstance(code.get("git_dirty"), bool) else {}),
                      **({"code_fingerprint": code["code_fingerprint"]} if code.get("code_fingerprint") else {}),
                      "repository": REPOSITORY, "doi": DOI, "bundle_writer_version": _v},

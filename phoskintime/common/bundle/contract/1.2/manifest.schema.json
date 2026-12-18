@@ -47,9 +47,9 @@
           "type": "string"
         },
         "git_commit": {
-          "type": "string",
+          "type": ["string", "null"],
           "pattern": "^[0-9a-f]{7,40}$",
-          "description": "Commit of the code that produced the run (metadata.json code.git_commit)."
+          "description": "Commit of the code that produced the run (metadata.json code.git_commit). Since 1.2 null when the code did not run from a PhosKinTime git checkout (an installed package); producer.code_fingerprint then identifies the code."
         },
         "git_branch": {
           "type": "string"

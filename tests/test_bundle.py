@@ -70,12 +70,13 @@ def test_existing_output_is_refused(run, tmp_path):
         make_bundle(run, tmp_path / "b.pkt")
 
 
-def test_a_run_without_a_git_commit_cannot_be_bundled(run, tmp_path):
+def test_a_run_without_a_git_commit_or_a_fingerprint_cannot_be_bundled(run, tmp_path):
     meta = json.loads((run / "metadata.json").read_text())
     meta["code"]["git_commit"] = None
     meta["git_commit"] = None
+    meta["code"]["code_fingerprint"] = None
     (run / "metadata.json").write_text(json.dumps(meta))
-    with pytest.raises(BundleError, match="git commit"):
+    with pytest.raises(BundleError, match="neither a git commit nor a code fingerprint"):
         make_bundle(run, tmp_path / "b.pkt")
 
 
