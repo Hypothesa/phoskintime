@@ -707,6 +707,51 @@ def initialize_run_contract(args: argparse.Namespace) -> argparse.Namespace:
     return args
 
 
+def dense_grid(args, n: int):
+    """``n`` evenly spaced times from the first to the last observation time, with the observation times."""
+    import numpy as np
+
+    obs = np.concatenate([np.asarray(getattr(args, k), float) for k in
+                          ("time_points_protein", "time_points_rna", "time_points_phospho")])
+    return np.unique(np.concatenate([np.linspace(obs.min(), obs.max(), int(n)), obs]))
+
+
+def write_dense_trajectory(sys, idx, args, n: int):
+    """Write ``model_trajectories_dense.csv``: the fitted model's fold changes on `dense_grid` (no observations).
+
+    The same simulation and measurement as model_trajectories.csv (``sim.trajectory.simulate_and_measure``, at the
+    export solver settings and the run's baseline times), on more times. Columns: type, protein, psite, time,
+    fc_pred.
+
+    Args:
+        sys: The fitted System.
+        idx: Its index.
+        args: The run's arguments (time grids, output_dir).
+        n (int): Evenly spaced points (``dense_trajectory_points``).
+
+    Returns:
+        Path: The written file.
+    """
+    import pandas as pd
+
+    from phoskintime.networkmodel.sim.trajectory import simulate_and_measure
+
+    grid = dense_grid(args, n)
+    dp, dr, dph = simulate_and_measure(sys, idx, grid, grid, grid)
+    parts = []
+    for df, kind in ((dp, "Protein"), (dr, "RNA"), (dph, "Phosphorylation")):
+        df = df.rename(columns={"pred_fc": "fc_pred"}).copy()
+        df["type"] = kind
+        if "psite" not in df.columns:
+            df["psite"] = None
+        parts.append(df[["type", "protein", "psite", "time", "fc_pred"]])
+    out = pd.concat(parts, ignore_index=True).sort_values(["type", "protein", "psite", "time"], na_position="first")
+    path = Path(args.output_dir) / "model_trajectories_dense.csv"
+    out.to_csv(path, index=False)
+    logger.info("[Output] Dense trajectory: %d times, %d rows -> %s", len(grid), len(out), path)
+    return path
+
+
 def observed_rows(df, layer: str, prescribed: set):
     """``df`` without the rows ``prescribed`` names for ``layer`` (``options.prescribed_keys``).
 
@@ -1560,6 +1605,8 @@ def main():
     if dfp is not None and dfr is not None and dfph is not None:
         export_results(sys, idx, df_prot, df_rna, df_pho, dfp, dfr, dfph, args.output_dir,
                        param_status=param_status)
+    if int(getattr(args, "dense_trajectory_points", 0) or 0) > 0:
+        write_dense_trajectory(sys, idx, args, int(args.dense_trajectory_points))
 
     logger.info("[Done] Exported results saved.")
 

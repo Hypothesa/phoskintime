@@ -65,6 +65,64 @@
         }
       ]
     },
+    "trajectories_dense": {
+      "core": false,
+      "description": "Since 1.2. The fitted model's predicted values on a dense time grid (config key dense_trajectory_points: N evenly spaced times from the first to the last observation time, plus the observation times), so that a peak between observations shows. Same columns as trajectories without value_obs. Listed in missing when the run did not ask for it.",
+      "columns": [
+        {
+          "name": "workflow",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "scenario",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "sample_id",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "layer",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "protein",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "psite",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "state",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "time",
+          "dtype": "float64",
+          "nullable": false,
+          "unit": "from manifest"
+        },
+        {
+          "name": "value_pred",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "role",
+          "dtype": "string",
+          "nullable": false,
+          "description": "Since 1.2. observed, or prescribed for a row the run's prescribed option names: a model input the user prescribes (a drive or a pool), not an observation; metrics leave prescribed rows out."
+        }
+      ]
+    },
     "parameters": {
       "core": true,
       "description": "Fitted parameter values. name is the key; label/group/unit are copied from the manifest parameter metadata and may be null. identifiability_label is the label of the data-only profile (estimate (two-sided), upper limit only, ..., not assessed); value_data_only, profile_lower and profile_upper are the data-only optimum and its interval; null without profiles and for multistart rows.",

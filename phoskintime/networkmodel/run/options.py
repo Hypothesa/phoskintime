@@ -247,6 +247,11 @@ OPTIONS: tuple[Option, ...] = (
          "rna:<gene> or phospho:<gene>:<site>. They are still read as they always were (the fit is unchanged); the "
          "bundle marks them role = prescribed in trajectories and leaves them out of its metrics, and the "
          "goodness-of-fit R² leaves them out. Empty (the default): every row is observed."),
+    _opt("dense_trajectory_points", "int", 0,
+         "0 (default): no dense trajectory. N > 0: the run also simulates the fitted model on N evenly spaced times "
+         "from the first to the last observation time, plus the observation times, and writes "
+         "model_trajectories_dense.csv (the bundle's trajectories_dense table), so a peak between observations "
+         "shows.", low=0, high=100000),
     _opt("portable_paths", "bool", False,
          "Bundle paths: false (legacy) writes the run's paths as they are, absolute; true writes paths under the "
          "project folder relative to it, the code folder as phoskintime==<version> and the home folder as ~, so a "

@@ -123,6 +123,23 @@ Observed and predicted values per state over time. value_obs and value_pred are 
 | `value_pred` | float64 | yes |  |
 | `role` | string | no |  |
 
+### `trajectories_dense`
+
+Since 1.2. The fitted model's predicted values on a dense time grid (config key dense_trajectory_points: N evenly spaced times from the first to the last observation time, plus the observation times), so that a peak between observations shows. Same columns as trajectories without value_obs. Listed in missing when the run did not ask for it.
+
+| column | dtype | nullable | unit |
+|---|---|---|---|
+| `workflow` | string | no |  |
+| `scenario` | string | no |  |
+| `sample_id` | string | no |  |
+| `layer` | string | no |  |
+| `protein` | string | no |  |
+| `psite` | string | yes |  |
+| `state` | string | no |  |
+| `time` | float64 | no | from manifest |
+| `value_pred` | float64 | yes |  |
+| `role` | string | no |  |
+
 ### `parameters` (core)
 
 Fitted parameter values. name is the key; label/group/unit are copied from the manifest parameter metadata and may be null. identifiability_label is the label of the data-only profile (estimate (two-sided), upper limit only, ..., not assessed); value_data_only, profile_lower and profile_upper are the data-only optimum and its interval; null without profiles and for multistart rows.

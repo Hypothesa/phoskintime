@@ -241,3 +241,62 @@ def test_the_goodness_of_fit_reads_only_the_observed_rows():
     given = {("phospho", "A", "S_1"), ("protein", "K1", None)}
     assert observed_rows(pho, "phospho", given)["psite"].tolist() == ["S_2", "S_1"]
     assert observed_rows(pho, "rna", given) is pho, "nothing prescribed in a layer leaves it as it was"
+
+
+# -------------------------------------------------------------------------------- the dense trajectory (item 7)
+
+def test_the_dense_grid_spans_the_observations_and_keeps_them():
+    from types import SimpleNamespace
+
+    from phoskintime.networkmodel.run.runner import dense_grid
+
+    args = SimpleNamespace(time_points_protein=[0, 7.5, 60], time_points_rna=[4, 240], time_points_phospho=[0, 13])
+    g = dense_grid(args, 5)
+    assert g[0] == 0 and g[-1] == 240 and {7.5, 13, 60, 4} <= set(g)
+    assert list(g) == sorted(set(g))
+
+
+def test_the_run_writes_the_dense_file_from_the_fits_own_simulation(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    import pandas as pd
+
+    from phoskintime.networkmodel.run import runner
+    from phoskintime.networkmodel.sim import trajectory
+
+    asked = {}
+
+    def fake(sys, idx, tp, tr, tph):
+        asked["grids"] = (list(tp), list(tr), list(tph))
+        t = list(tp)
+        return (pd.DataFrame({"protein": "A", "time": t, "pred_fc": 1.0}),
+                pd.DataFrame({"protein": "A", "time": t, "pred_fc": 2.0}),
+                pd.DataFrame({"protein": "A", "psite": "S_1", "time": t, "pred_fc": 3.0}))
+
+    monkeypatch.setattr(trajectory, "simulate_and_measure", fake)
+    args = SimpleNamespace(time_points_protein=[0, 10], time_points_rna=[0, 10], time_points_phospho=[0, 10],
+                           output_dir=str(tmp_path))
+    path = runner.write_dense_trajectory(None, None, args, 11)
+    df = pd.read_csv(path)
+    assert list(df.columns) == ["type", "protein", "psite", "time", "fc_pred"]
+    assert asked["grids"][0] == [float(x) for x in range(11)]
+    assert set(df["type"]) == {"Protein", "RNA", "Phosphorylation"} and len(df) == 33
+
+
+def test_the_dense_table_is_bundled_or_declared_missing(run, tmp_path):
+    import pandas as pd
+
+    out = make_bundle(run, tmp_path / "plain.pkt")
+    missing = {m["artifact"]: m["reason"] for m in _manifest(out)["missing"]}
+    assert "dense_trajectory_points" in missing["trajectories_dense"]
+    assert not (out / "tables" / "trajectories_dense.parquet").exists()
+
+    pd.DataFrame({"type": ["Protein"] * 3 + ["Phosphorylation"] * 3, "protein": ["G001"] * 6,
+                  "psite": [None] * 3 + ["S_1"] * 3, "time": [0.0, 0.5, 1.0] * 2,
+                  "fc_pred": [1.0, 1.4, 1.2, 1.0, 2.0, 1.5]}).to_csv(run / "model_trajectories_dense.csv", index=False)
+    out = make_bundle(run, tmp_path / "dense.pkt")
+    assert check_bundle(out).ok, check_bundle(out).errors
+    dense = pd.read_parquet(out / "tables" / "trajectories_dense.parquet")
+    assert "value_obs" not in dense.columns and len(dense) == 6
+    assert set(dense["layer"]) == {"protein", "phospho"} and set(dense["role"]) == {"observed"}
+    assert "trajectories_dense" not in {m["artifact"] for m in _manifest(out)["missing"]}

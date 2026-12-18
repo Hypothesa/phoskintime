@@ -45,6 +45,7 @@ NOT_PRODUCED = "not produced by the network model"
 EXPERIMENTS = "not part of a run: in-silico experiments are written as experiment bundles (phoskintime simulate)"
 #: Units of table columns (written to manifest.files[].columns[].unit; time is in minutes, values are fold changes).
 COLUMN_UNITS = {"trajectories": {"time": "min", "value_obs": "fold change", "value_pred": "fold change"},
+                "trajectories_dense": {"time": "min", "value_pred": "fold change"},
                 "kinase_activity": {"time": "min"},
                 "steady_state": {"time": "min", "value": "model level (not a fold change)"}}
 
@@ -179,6 +180,26 @@ def _trajectories(run: Path, out: BuiltTables):
     order.insert(0, "index", np.arange(len(order), dtype=np.int64))
     out.tables["state_index"] = order
     return traj
+
+
+def _trajectories_dense(run: Path, out: BuiltTables):
+    """Build ``trajectories_dense`` (schema 1.2) from model_trajectories_dense.csv, when the run wrote one."""
+    df = _first(run, "model_trajectories_dense.csv", "tables/model_trajectories_dense.csv")
+    if df is None:
+        out.missing.append({"artifact": "trajectories_dense", "workflow": WORKFLOW,
+                            "reason": "the run did not ask for it (config key dense_trajectory_points = 0)"})
+        return
+    df = pd.read_csv(df)
+    df = df[df["type"].isin(list(LAYERS))]
+    layer = df["type"].map(LAYERS)
+    psite = [(_nullable_str(p) if lay == "phospho" else None) for p, lay in zip(df["psite"], layer)]
+    dense = pd.DataFrame({
+        "workflow": WORKFLOW, "scenario": "fit", "sample_id": "best", "layer": layer.to_numpy(),
+        "protein": df["protein"].astype(str).to_numpy(), "psite": psite,
+        "state": [_state(lay, p, s) for lay, p, s in zip(layer, df["protein"].astype(str), psite)],
+        "time": df["time"].astype(float).to_numpy(), "value_pred": df["fc_pred"].astype(float).to_numpy()})
+    dense["role"] = _roles(dense, _prescribed(run))
+    out.tables["trajectories_dense"] = dense
 
 
 def _parameters(run: Path, out: BuiltTables):
@@ -405,6 +426,7 @@ def build_tables(run_dir) -> BuiltTables:
     run = Path(run_dir)
     out = BuiltTables()
     traj = _trajectories(run, out)
+    _trajectories_dense(run, out)
     best_names, _ = _parameters(run, out)
     _metrics(run, traj, out)
     _multistart(run, out)
