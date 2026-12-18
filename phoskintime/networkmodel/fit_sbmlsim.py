@@ -106,11 +106,64 @@ def _raw_vector(problem_def, values: dict[str, float]) -> np.ndarray:
 
 
 def lsq_options(eff: dict) -> dict:
-    """``ftol``, ``xtol`` and ``gtol`` of sbmlsim's least squares from the run's ``fit_tolerance`` option."""
+    """``ftol``, ``xtol`` and ``gtol`` of sbmlsim's least squares from the run's ``fit_tolerance`` option.
+
+    Only the least-squares optimizer takes them; differential evolution is given none of them.
+    """
     from phoskintime.networkmodel.options import from_run
 
-    tol = float(from_run(eff)["fit_tolerance"])
+    opts = from_run(eff)
+    if str(opts.get("fit_algorithm", "least_square")) != "least_square":
+        return {}
+    tol = float(opts["fit_tolerance"])
     return {"ftol": tol, "xtol": tol, "gtol": tol}
+
+
+def run_options(eff: dict) -> dict:
+    """What the run's options say about ``sbmlsim.fit.runner.run_optimization``: algorithm, sampling, timeout, serial.
+
+    These are sbmlsim's own levers, exposed rather than hard-coded. ``timeout`` is the one that bounds a
+    multistart's long tail: a repeat out of time keeps the parameters it reached and is recorded as not
+    converged, which costs coverage of one start instead of hours of the whole fit.
+
+    Args:
+        eff (dict): The run's effective settings.
+
+    Returns:
+        dict: Keyword arguments for ``run_optimization``.
+    """
+    from sbmlsim.fit.options import OptimizationAlgorithmType, SamplingType
+
+    from phoskintime.networkmodel.options import from_run
+
+    opts = from_run(eff)
+    out: dict = {
+        "algorithm": OptimizationAlgorithmType[str(opts.get("fit_algorithm", "least_square")).upper()],
+        "sampling": SamplingType[str(opts.get("fit_sampling", "loguniform_lhs")).upper()],
+        "serial": bool(opts.get("fit_serial", False)),
+    }
+    timeout = float(opts.get("fit_timeout", 0.0) or 0.0)
+    if timeout > 0.0:
+        out["timeout"] = timeout
+    return out
+
+
+def fit_settings(eff: dict) -> dict:
+    """What the run's options say about ``sbmlsim.fit.options.FitSettings``: the loss and the residual.
+
+    Args:
+        eff (dict): The run's effective settings.
+
+    Returns:
+        dict: Fields for ``dataclasses.replace`` on the problem's settings.
+    """
+    from sbmlsim.fit.options import LossFunctionType, ResidualType
+
+    from phoskintime.networkmodel.options import from_run
+
+    opts = from_run(eff)
+    return {"loss_function": LossFunctionType[str(opts.get("fit_loss", "linear")).upper()],
+            "residual": ResidualType[str(opts.get("fit_residual", "absolute")).upper()]}
 
 
 def fit(problem_def, theta_start, *, output_dir: Path, eff: dict, n_starts: int, seed: int, cores: int,
@@ -158,7 +211,8 @@ def fit(problem_def, theta_start, *, output_dir: Path, eff: dict, n_starts: int,
 
         rtol = float(ODE_REL_TOL) if rtol is None else rtol
         atol = float(ODE_ABS_TOL) if atol is None else atol
-    settings = replace(settings, objective=objective, relative_tolerance=float(rtol), absolute_tolerance=float(atol))
+    settings = replace(settings, objective=objective, relative_tolerance=float(rtol), absolute_tolerance=float(atol),
+                       **fit_settings(eff))
     runs = out / RUNS_DIR
     runs.mkdir(parents=True, exist_ok=True)
     done_before = set()
@@ -170,8 +224,13 @@ def fit(problem_def, theta_start, *, output_dir: Path, eff: dict, n_starts: int,
     if missing:
         logger.info("[Fit] sbmlsim: %d repeats (%d taken from %s), %s, %d threads.", len(missing),
                     len(done_before), runs, objective.value, cores)
+        logger.info("[Fit] sbmlsim: %s, starts drawn %s, loss %s, residual %s%s.",
+                    run_options(eff)["algorithm"].name.lower(), run_options(eff)["sampling"].name.lower(),
+                    fit_settings(eff)["loss_function"].name.lower(), fit_settings(eff)["residual"].name.lower(),
+                    f", timeout {run_options(eff)['timeout']:g} s" if "timeout" in run_options(eff) else "")
         run_optimization(problem, settings, size=int(n_starts), seed=int(seed), n_cores=int(cores),
-                         show_progress=False, runs_dir=runs, indices=missing, **lsq_options(eff))
+                         show_progress=False, runs_dir=runs, indices=missing,
+                         **run_options(eff), **lsq_options(eff))
     result = OptimizationResult.from_directory(runs)
     df = result.df_fits.sort_values("run").reset_index(drop=True)
     runtime = time.perf_counter() - t0

@@ -227,3 +227,33 @@ def test_the_runner_fits_fixed_tau_pooling_with_sbmlsim(tmp_path):
     assert len(ok) >= 1
     offset = (ok["sbmlsim_cost"] - ok["final_objective"]).to_numpy()
     assert np.ptp(offset) <= 1e-5 * max(1.0, float(np.abs(offset).max())), offset
+
+
+def test_the_fit_levers_come_from_the_run_options():
+    """sbmlsim's own optimizer, sampling, timeout, loss and residual, exposed rather than hard-coded.
+
+    `timeout` is the one that bounds a multistart's long tail: a repeat out of time keeps the parameters it
+    reached and is recorded as not converged, so it costs the coverage of one start instead of hours of the fit.
+    A 64-start fit of a 206-gene model took 45 h with no limit.
+    """
+    from phoskintime.networkmodel.fit_sbmlsim import fit_settings, lsq_options, run_options
+
+    plain = run_options({})
+    assert plain["algorithm"].name == "LEAST_SQUARE"
+    assert plain["sampling"].name == "LOGUNIFORM_LHS"
+    assert plain["serial"] is False
+    assert "timeout" not in plain, "no limit unless one is asked for"
+    assert fit_settings({})["loss_function"].name == "LINEAR"
+    assert fit_settings({})["residual"].name == "ABSOLUTE"
+
+    asked = {"fit_algorithm": "differential_evolution", "fit_sampling": "uniform", "fit_timeout": 1800.0,
+             "fit_serial": True, "fit_loss": "soft_l1", "fit_residual": "normalized_to_baseline"}
+    got = run_options(asked)
+    assert got["algorithm"].name == "DIFFERENTIAL_EVOLUTION"
+    assert got["sampling"].name == "UNIFORM"
+    assert got["timeout"] == 1800.0 and got["serial"] is True
+    assert fit_settings(asked)["loss_function"].name == "SOFT_L1"
+    assert fit_settings(asked)["residual"].name == "NORMALIZED_TO_BASELINE"
+    # differential evolution takes no least-squares tolerances
+    assert lsq_options(asked) == {}
+    assert set(lsq_options({})) == {"ftol", "xtol", "gtol"}

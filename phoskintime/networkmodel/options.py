@@ -77,6 +77,39 @@ OPTIONS: tuple[Option, ...] = (
          "reference refits, empirical Bayes); sbmlsim's own default is max(relative_tolerance, 1e-8), which stops "
          "above the minimum (Part E, owner decision 2026-12-02). Runs made before the option used sbmlsim's default.",
          low=0.0, run_default=1e-8),
+    # --- what sbmlsim's own fit offers, exposed rather than hard-coded ------------------------------------------
+    _opt("fit_algorithm", "choice", "least_square",
+         "Optimizer of sbmlsim's fit (`sbmlsim.fit.options.OptimizationAlgorithmType`): least_square (trust-region "
+         "reflective, the default) | differential_evolution (a global optimizer, worth trying when many repeats "
+         "do not converge).", choices=("least_square", "differential_evolution"), run_default="least_square"),
+    _opt("fit_sampling", "choice", "loguniform_lhs",
+         "How the starts are drawn (`sbmlsim.fit.options.SamplingType`): loguniform_lhs (a log-uniform Latin "
+         "hypercube in the bounds, the default) | loguniform | uniform | uniform_lhs | start (every repeat from "
+         "the nominal values). sbmlsim draws them; PhosKinTime no longer draws its own.",
+         choices=("loguniform", "uniform", "loguniform_lhs", "uniform_lhs", "start"), run_default="loguniform_lhs"),
+    _opt("fit_timeout", "float", 0.0,
+         "Seconds one repeat may run, 0 for no limit (`run_optimization(timeout=)`). A repeat out of time keeps "
+         "the parameters it reached and is recorded as not converged, which bounds the long tail of a multistart "
+         "instead of cutting the number of repeats.", low=0.0, run_default=0.0),
+    _opt("fit_serial", "bool", False,
+         "Run the repeats on one thread whatever `cores` says (`run_optimization(serial=)`), for a reproducible "
+         "trace or a shared machine. The result of a seed does not depend on the number of threads either way.",
+         run_default=False),
+    _opt("fit_loss", "choice", "linear",
+         "Loss applied to the squared residuals (`sbmlsim.fit.options.LossFunctionType`): linear (the default) | "
+         "soft_l1 | cauchy | arctan. The robust losses down-weight outlying points, which matters where a single "
+         "phosphosite measurement is far from the rest.",
+         choices=("linear", "soft_l1", "cauchy", "arctan"), run_default="linear"),
+    _opt("fit_residual", "choice", "absolute",
+         "How a residual is formed (`sbmlsim.fit.options.ResidualType`): absolute (the default) | normalized | "
+         "absolute_to_baseline | normalized_to_baseline. The baseline forms divide by the curve's own first "
+         "point, which is what a fold change already does.",
+         choices=("absolute", "normalized", "absolute_to_baseline", "normalized_to_baseline"),
+         run_default="absolute"),
+    _opt("simulator_backend", "choice", "",
+         "Backend sbmlsim-core compiles a model with (`sbmlsim.simulator.Simulator(backend=)`): empty for its own "
+         "default (native-jit) | native-jit | native-c | native-tiered. Only the speed of a simulation changes.",
+         choices=("", "native-jit", "native-c", "native-tiered"), run_default=""),
     _opt("tf_kinase_input", "choice", "drive",
          "How a TF that is itself a kinase enters its targets' TF input: drive (default since v0.7.0: "
          "its dimensionless drive K, without c_k) | activity (former: its kinase activity c_k*K on a 1-min time "

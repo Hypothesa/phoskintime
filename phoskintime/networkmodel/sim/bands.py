@@ -441,7 +441,7 @@ def delta_band(y, jac, cov, *, level: float = LEVEL, log_state: bool = True) -> 
 
 
 def forward_sensitivities(sbml, curves, parameters, *, start: float = 0.0, end: float = 960.0,
-                          steps: int = 96, workers: int = 1, **integrator):
+                          steps: int = 96, workers: int = 1, backend: str | None = None, **integrator):
     """``{curve: (nt, k)}``: dx/dp integrated along with the states, exactly.
 
     sbmlsim-core integrates the derivatives with the trajectory (CVODES, ``CV_STAGGERED``), so **one** simulation
@@ -462,6 +462,8 @@ def forward_sensitivities(sbml, curves, parameters, *, start: float = 0.0, end: 
         end (float): Last output time.
         steps (int): Output steps.
         workers (int): Threads of the simulator; one is enough for one simulation.
+        backend (str | None): What sbmlsim-core compiles the model with (``native-jit``, ``native-c``,
+            ``native-tiered``); None for its own default. Only the speed changes.
         **integrator: Integrator settings, e.g. ``relative_tolerance``/``absolute_tolerance``.
 
     Returns:
@@ -477,7 +479,7 @@ def forward_sensitivities(sbml, curves, parameters, *, start: float = 0.0, end: 
     cols = list(curves)
     if not want or not cols:
         raise BandError("forward sensitivities need at least one parameter and one curve")
-    sim = Simulator(n_workers=int(workers), **integrator)
+    sim = Simulator(n_workers=int(workers), **({"backend": backend} if backend else {}), **integrator)
     model = sim.load(str(sbml))
     answer = sim.sensitivities(model, Simulation(start=float(start), end=float(end), steps=int(steps)),
                                want, selections=cols)
