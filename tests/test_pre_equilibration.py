@@ -20,7 +20,7 @@ def test_network_steady_state_is_a_rest_point_of_the_model(model_id):
     from phoskintime.networkmodel.sim.simulate_sbml import PARAM_KEYS, SbmlModel
 
     rng = np.random.default_rng(7 + model_id)
-    sys = _make_sys(2 if model_id == 2 else 0, rng)
+    sys = _make_sys(model_id, rng)  # the family's own forms (model.forms)
     idx = sys.idx
     idx.sites = [[f"S{j}" for j in range(int(n))] for n in idx.n_sites]
     idx.proxy_map = {}

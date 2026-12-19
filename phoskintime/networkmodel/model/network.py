@@ -2,7 +2,7 @@
 
 Entry points: `Index` (proteins, sites, kinases and state-vector offsets), `KinaseInput` (kinase drive knots) and
 `System`. The state layout follows the mechanism file's ``[forms]`` (`phoskintime.networkmodel.model.forms`). Depends on `phoskintime.networkmodel.model.build_matrix`,
-`phoskintime.networkmodel.run.config`, `phoskintime.networkmodel.model.models` and `phoskintime.networkmodel.model.initial_conditions`.
+`phoskintime.networkmodel.run.config` and `phoskintime.networkmodel.model.initial_conditions`.
 """
 
 import logging
@@ -12,7 +12,6 @@ import pandas as pd
 
 from phoskintime.networkmodel.model.build_matrix import site_key
 from phoskintime.networkmodel.run.config import TIME_POINTS_PROTEIN, RESULTS_DIR
-from phoskintime.networkmodel.model.models import build_random_transitions
 from phoskintime.networkmodel.model.initial_conditions import build_y0_from_data
 from phoskintime.config.logconf import setup_logger
 
@@ -241,8 +240,7 @@ class System:
     def __init__(self, idx, W_global, tf_mat, kin_input, defaults, tf_deg):
         """Store the network and copy the parameters as contiguous float64 arrays.
 
-        Index offsets are cast to int32 in place; for MODEL 2 the work buffers and the transition arrays
-        (`phoskintime.networkmodel.model.models.build_random_transitions`) are set up.
+        Index offsets are cast to int32 in place.
 
         Args:
             idx (Index): The network index.
@@ -257,7 +255,6 @@ class System:
         self.W_global = W_global
         self.tf_mat = tf_mat
         self.kin = kin_input
-        self.S_cache = None
         self.custom_y0 = None
         # ------------------------------------------------------------
         # Parameters (force dtype/contiguity ONCE)
@@ -281,9 +278,6 @@ class System:
 
         if self.idx.forms.by_mask:
             self.idx.n_states = np.ascontiguousarray(self.idx.n_states, dtype=np.int32)
-        else:
-            # used only in non-combinatorial models
-            self.p_indices = np.ascontiguousarray(self.idx.offset_y + 1, dtype=np.int32)
 
         # ------------------------------------------------------------
         # CSR buffers for njit RHS (W matrix: Kinase -> Site)
@@ -314,28 +308,6 @@ class System:
         # ------------------------------------------------------------
         self.kin_grid = np.ascontiguousarray(self.kin.grid, dtype=np.float64)
         self.kin_Kmat = np.ascontiguousarray(self.kin.Kmat, dtype=np.float64)
-
-        # ------------------------------------------------------------
-        # MODEL == 2 specific setup
-        # ------------------------------------------------------------
-        if self.idx.forms.by_mask:
-            # reusable work buffers (NO allocs in RHS). S_cache is a one-column
-            # compatibility buffer populated from the current kinase signal, not
-            # a dense site-by-time cache.
-            self.P_vec_work = np.zeros(self.n_TF_rows, dtype=np.float64)
-            self.TF_in_work = np.zeros(self.n_TF_rows, dtype=np.float64)
-            self.S_cache = np.zeros(self.n_W_rows, dtype=np.float64)
-
-            # Dense transitions are retained only for small compatibility tests;
-            # RHS evaluation streams transitions from n_sites/n_states metadata.
-            (
-                self.trans_from,
-                self.trans_to,
-                self.trans_site,
-                self.trans_off,
-                self.trans_n,
-                self.trans_dense_available,
-            ) = build_random_transitions(idx)
 
     def hold(self):
         """Hold this System exclusively, for an ``update`` and the simulation that reads it.
@@ -477,8 +449,8 @@ class System:
     def rhs(self, t, y):
         """Retired (KNOWN_ISSUES N10): the legacy numba right-hand side differed from the fitted model
         (TF input squashed twice; MODEL 4 returned zeros). Use phoskintime.networkmodel.sim.trajectory.rhs_value(sys, t, y),
-        or phoskintime.networkmodel.model.backend.make_networkmodel_rhs for the fit RHS. The numba kernels in
-        phoskintime.networkmodel.model.models remain as test oracles only.
+        or phoskintime.networkmodel.model.backend.make_networkmodel_rhs for the fit RHS. The numba kernels it used
+        were removed with mechanism format 2 (the SBML model of the mechanism file is the only right-hand side).
 
         Raises:
             NotImplementedError: Always.
@@ -551,88 +523,3 @@ class System:
                 if ns > 0:
                     y[st + 2: st + 2 + ns] = 0.01
         return y
-
-    def odeint_args(self, S_cache=None):
-        """Return the legacy ODE argument tuple for the numba helper kernels (`phoskintime.networkmodel.model.models`).
-
-        The tuple holds the parameters, kinase grid, the CSR buffers, index offsets, ``tf_deg`` and a driver map
-        (protein index -> kinase index, -1 if not a kinase); MODEL 2 adds ``S_cache``, the transition arrays and work
-        buffers in place of the kinase matrix and W.
-
-        Args:
-            S_cache (np.ndarray | None): Site rate cache; required for MODEL 2.
-
-        Returns:
-            tuple: The argument tuple for the model's RHS kernel.
-
-        Raises:
-            ValueError: MODEL 2 without ``S_cache``.
-        """
-        # Create Driver Map for Numba
-        # Maps Protein Index -> Kinase Index in Kt.
-        # -1 means "Not driven" (use simulation).
-        driver_map = np.full(self.idx.N, -1, dtype=np.int32)
-
-        # 1. Map actual Kinases
-        for k_name in self.idx.kinases:
-            if k_name in self.idx.p2i:
-                p_idx = self.idx.p2i[k_name]
-                k_idx = self.idx.k2i[k_name]
-                driver_map[p_idx] = k_idx
-
-        if self.idx.forms.by_mask:
-            if S_cache is None:
-                raise ValueError("MODEL==2 requires S_cache (total_sites x n_timebins).")
-
-            return (
-                self.c_k,
-                self.A_i,
-                self.B_i,
-                self.C_i,
-                self.D_i,
-                self.Dp_i,
-                self.E_i,
-                float(self.tf_scale),
-
-                self.kin_grid,
-                S_cache,
-
-                self.TF_indptr, self.TF_indices, self.TF_data, int(self.n_TF_rows),
-
-                self.idx.offset_y,
-                self.idx.offset_s,
-                self.idx.n_sites,
-                self.idx.n_states,
-
-                self.trans_from,
-                self.trans_to,
-                self.trans_site,
-                self.trans_off,
-                self.trans_n,
-
-                self.tf_deg,
-                driver_map,
-                self.P_vec_work,
-                self.TF_in_work
-            )
-
-        # For Distributive and Sequential model
-        return (
-            self.c_k,
-            self.A_i,
-            self.B_i,
-            self.C_i,
-            self.D_i,
-            self.Dp_i,
-            self.E_i,
-            float(self.tf_scale),
-            self.kin_grid,
-            self.kin_Kmat,
-            self.W_indptr, self.W_indices, self.W_data, int(self.n_W_rows),
-            self.TF_indptr, self.TF_indices, self.TF_data, int(self.n_TF_rows),
-            self.idx.offset_y,
-            self.idx.offset_s,
-            self.idx.n_sites,
-            self.tf_deg,
-            driver_map
-        )

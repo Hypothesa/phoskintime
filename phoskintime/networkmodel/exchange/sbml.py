@@ -472,7 +472,7 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
         add_assignment(tfid, f"({' + '.join(source_terms) if source_terms else '0'}) / ({num(tf_deg[i])})")
         add_assignment(qid, f"{tfid} / (1 + abs({tfid}))")
         add_assignment(sid("Ptotal", gene), " + ".join(protein_states[gene]))
-        # Directly mirrors phoskintime/networkmodel/model/backend.py::_synth and phoskintime/networkmodel/model/models.py.
+        # Directly mirrors phoskintime/networkmodel/model/backend.py::_synth.
         synth = (f"piecewise({sid('A',gene)} * (1 + tf_scale * {qid} / "
                  f"(1 + {qid} + 0.000001)), geq({qid}, 0), "
                  f"{sid('A',gene)} / (1 + tf_scale * abs({qid})))")

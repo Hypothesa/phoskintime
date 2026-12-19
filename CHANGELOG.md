@@ -52,6 +52,14 @@ All notable changes to this project are documented here.
 ### Removed
 - `model.time_bucket.kin_eval_step`: a step interpolation of the kinase drive that no code called and that
   contradicted the PCHIP drive.
+- The numba right-hand-side kernels of the four families (`model.models`: `distributive_rhs`, `sequential_rhs`,
+  `combinatorial_rhs`, `saturating_rhs`, `calculate_synthesis_rate`, the transition builders), `System.odeint_args`
+  and its combinatorial work buffers, and `model.time_bucket` (`build_S_cache_into`). They were kept as frozen
+  oracles until the format-2 files matched v0.7.1, which the golden record now pins (owner decision 3). Their tests
+  went with them: `tests/test_rhs_parity.py`, `tests/test_cov_analysis_models.py`, the kernel half of
+  `test_per_state_decay_rate`, and the transition-builder tests. numba stays a dependency (`common.frechet`,
+  `utils`).
+- `model.mechanism.FAMILIES` (now the records-only `MODEL_CODES`) and its copy in `app.sbgn`.
 
 ### Tests
 - `tests/test_golden_mechanism.py` with `tests/golden/v0_7_1/`: v0.7.1's record of the four families on the

@@ -44,10 +44,12 @@
 ::: phoskintime.networkmodel.model.initial_conditions
 ::: phoskintime.networkmodel.data.baselines
 
-### Numba kernels
+### Mechanism files
 
-::: phoskintime.networkmodel.model.models
-::: phoskintime.networkmodel.model.time_bucket
+::: phoskintime.networkmodel.model.forms
+::: phoskintime.networkmodel.model.parameter_table
+::: phoskintime.networkmodel.model.bound_rules
+::: phoskintime.networkmodel.model.expressions
 
 ### Problem, objective and fit
 

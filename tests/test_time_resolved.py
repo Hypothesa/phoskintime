@@ -46,7 +46,7 @@ def _model(model_id, seed=11, extrapolation="hold", tau=60.0):
     from phoskintime.networkmodel.sim.time_resolved import RunModel, state_names_of
 
     rng = np.random.default_rng(seed + model_id)
-    sys = _make_sys(2 if model_id == 2 else 0, rng)
+    sys = _make_sys(model_id, rng)  # the family's own forms (model.forms)
     idx = sys.idx
     idx.sites = [[f"S{j}" for j in range(int(n))] for n in idx.n_sites]
     idx.proxy_map = {}
