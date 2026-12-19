@@ -11,7 +11,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from tests.test_rhs_parity import _make_sys, _random_params
+from tests.small_systems import _make_sys, _random_params
 
 
 @pytest.mark.parametrize("model_id", [0, 1, 2, 4], ids=["distributive", "sequential", "combinatorial", "saturation"])

@@ -101,7 +101,7 @@ def test_driven_tf_activity_comes_from_the_data_drive(model_id):
     from phoskintime.networkmodel.exchange.sbml import sid
     from phoskintime.networkmodel.model.kinase_drive import KinaseDrive
     from phoskintime.networkmodel.sim.simulate_sbml import PARAM_KEYS
-    from tests.test_rhs_parity import _make_sys, _random_params
+    from tests.small_systems import _make_sys, _random_params
 
     rng = np.random.default_rng(5)
     sys = _make_sys(model_id, rng)

@@ -13,7 +13,7 @@ import pandas as pd
 import pytest
 
 
-from tests.test_rhs_parity import KIN_GRID, _make_sys, _random_params
+from tests.small_systems import KIN_GRID, _make_sys, _random_params
 
 MODELS = [0, 1, 2, 4]
 
