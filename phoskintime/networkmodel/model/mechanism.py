@@ -243,6 +243,12 @@ def load(path) -> Mechanism:
         rate = r.get("rate")
         if not isinstance(rate, str) or not rate.strip():
             raise MechanismError(f"{where}: {what}: rate must be a formula")
+        from phoskintime.networkmodel.model.formula import FormulaError, parse as _parse_formula
+
+        try:  # the formula language (model.formula): syntax and functions, with the position of an error
+            _parse_formula(rate, template=True, where=f"{where}: {what}: rate")
+        except FormulaError as err:
+            raise MechanismError(str(err)) from None
         allowed = SYMBOLS[per] | own["protein"] | (own["site"] if per in ("site", "state_site") else set())
         bad = sorted(_fields(rate) - allowed)
         if bad:

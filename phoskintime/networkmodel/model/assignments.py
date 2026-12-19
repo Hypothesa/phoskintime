@@ -242,6 +242,12 @@ def parse_assignments(entries, where: str, *, parameter_ids=()) -> tuple:
             raise AssignmentError(f"{what}: {aid} is per {SHIPPED[aid].per}, got {per!r}")
         if not isinstance(formula, str) or not formula.strip():
             raise AssignmentError(f"{what}: formula must be a non-empty string")
+        from phoskintime.networkmodel.model.formula import FormulaError, parse as _parse_formula
+
+        try:  # the formula language (model.formula): syntax and functions, with the position of an error
+            _parse_formula(formula, template=True, where=f"{what}: formula")
+        except FormulaError as err:
+            raise AssignmentError(str(err)) from None
         if aid == "K" and "{K}" in formula:
             raise AssignmentError(f"{what}: K cannot read {{K}} (itself)")
         if aid == "K" and "{ck}" not in formula:

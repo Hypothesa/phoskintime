@@ -126,7 +126,10 @@ def _with_units(formula: str, unit: str = "dimensionless") -> str:
     """The formula with every numeric literal carrying ``unit`` (the plan's literals are dimensionless weights)."""
     import libsbml
 
-    ast = libsbml.parseL3Formula(formula)
+    from phoskintime.networkmodel.model.formula import check
+
+    # the formula language (model.formula): parsed, and written in its order-preserving text (the same math)
+    ast = libsbml.parseL3Formula(check(formula, where="SBML formula"))
     if ast is None:
         raise ValueError(f"cannot parse {formula!r}: {libsbml.getLastParseL3Error()}")
 

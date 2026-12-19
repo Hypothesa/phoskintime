@@ -224,11 +224,39 @@ labels.
   family label that is not an identifier, or a missing or unknown `[forms] sets`;
 - a missing or empty `[ptm]` entry;
 - a scope that the forms do not have, or `when` missing or misplaced;
+- a rate or assignment formula outside the formula language (below), with the column of the error;
 - an unknown symbol in a rate;
 - a species in a rate that the reaction does not list as reactant, product or modifier;
 - two reactions of the same kind in the same scope;
 - a file with no reaction of the `[ptm]` modification kind whose modifiers are `"site_kinases"`. The kinases' inflow S
   must drive the modification.
+
+### The formula language
+
+Rate laws and `[[assignments]]` formulas are read by PhosKinTime's own parser
+(`phoskintime.networkmodel.model.formula`), and so is every formula written into the SBML model.
+
+- Operators: `+ - * / ^`, unary `-`, and the comparisons `< <= > >= == !=` (in set filters such as `[w > 0]`).
+- Functions: `abs exp ln log10 sqrt pow min max piecewise lt leq gt geq eq neq and or not`, and the symbol `time`.
+- In templates only: `{placeholders}`, `sum(set[filter], term)` / `prod(...)` over an edge set, and `if_protein(a, b)`.
+- `log` is refused: SBML's `log(x)` is base 10 and the bound rules' `log` is natural, so a formula says `ln` or
+  `log10`.
+
+An error gives the column and a caret under the formula:
+
+```
+models/my.toml: [[reactions]] #4 (protein_decay): rate: log(...) is not in the language: use ln (natural logarithm)
+or log10: SBML's log(x) is base 10, the bound rules' log natural at column 1
+    log({D}) * {P}
+    ^
+```
+
+The parser builds an exact syntax tree. The SBML model is written from that tree's order-preserving text: every
+operation keeps its operands, their order and its kind (`a - b` stays a subtraction, `a / b` a division, a number its
+literal), so the MathML is the one the formula means and no emitted rate law is simplified. SymPy objects, built with
+`evaluate=False`, come from the same tree for analysis only (`to_sympy`): SymPy has no subtraction or division node,
+which is why the SBML text is not printed from SymPy. Randomised tests check that the printer and the parser are
+inverse and that libsbml reads the printed text as the intended grouping.
 
 ## Parameter bounds (`[[parameters]]`)
 
