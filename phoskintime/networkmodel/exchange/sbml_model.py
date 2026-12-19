@@ -250,6 +250,9 @@ def build_model(plan, sys_obj, *, model_id: str | None = None, notes: str | None
     initial = dict(getattr(plan, "initial_assignments", None) or {})
     initial_assignments = []
     derived = dict(getattr(plan, "derived_units", None) or {})
+    # dimensionless parameters: the plan's (the parameter table's units); a plan without them: v0.7.x's names
+    dimensionless_ids = getattr(plan, "dimensionless", None)
+    dimensionless_ids = {"tf_scale", "lambda_kin", "lambda_tf"} if dimensionless_ids is None else set(dimensionless_ids)
     for key, value in plan.parameters.items():
         if key in derived:  # a group computed at t0 (initial = "..." in [[parameters]]; T3's A)
             unit = getattr(U, derived[key])
@@ -266,7 +269,7 @@ def build_model(plan, sys_obj, *, model_id: str | None = None, notes: str | None
             parameters.append(Parameter(key, value=None if value is None else float(value), unit=unit,
                                         constant=constant))
         elif value is None:  # set by an assignment rule
-            dimensionless = key.startswith(dimensionless_derived) or key in ("tf_scale", "lambda_kin", "lambda_tf")
+            dimensionless = key.startswith(dimensionless_derived) or key in dimensionless_ids
             unit = U.dimensionless if dimensionless else U.per_min
             parameters.append(Parameter(key, value=None, unit=unit, constant=False))
         elif key.startswith("ln_"):  # ℓ = ln θ, the estimated coordinate of a log-scale parameter (PEtab for sbmlsim)
@@ -275,7 +278,7 @@ def build_model(plan, sys_obj, *, model_id: str | None = None, notes: str | None
         elif key in event_targets:
             parameters.append(Parameter(key, value=float(value), unit=U.dimensionless, constant=False))
         else:
-            unit = U.dimensionless if key in ("tf_scale", "lambda_kin", "lambda_tf") else U.per_min
+            unit = U.dimensionless if key in dimensionless_ids else U.per_min
             parameters.append(Parameter(key, value=float(value), unit=unit, constant=True,
                                         sboTerm=SBO["kinetic_constant"]))
     # kinase activity Kt = c_k * K, one per kinase

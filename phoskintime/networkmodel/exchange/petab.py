@@ -500,7 +500,9 @@ def _to_log_parameters(plan, par, obs_rows):
         if pid in plan.parameters:                           # model parameter: θ = exp(ℓ) by an assignment rule
             plan.parameters[pid] = None
             plan.parameters[lid] = nom
-            unit = "" if pid in ("tf_scale", "lambda_kin", "lambda_tf") else " * 1 per_min"
+            dimensionless = getattr(plan, "dimensionless", None)
+            dimensionless = ("tf_scale", "lambda_kin", "lambda_tf") if dimensionless is None else dimensionless
+            unit = "" if pid in dimensionless else " * 1 per_min"
             plan.assignments[pid] = f"exp({lid}){unit}"
         else:                                                # a noise parameter σ_m of the observables
             for o in obs_rows.values():

@@ -222,3 +222,40 @@ def test_t3_without_tf_scale_has_the_same_data_term(tmp_path):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", SlicesDeprecationWarning)
         assert "tf_scale" in old_p.slices
+
+
+# ---- priors and SBML units by the table ------------------------------------------------------------------------------
+def test_a_priors_file_names_own_groups_and_global_entities(tmp_path):
+    from phoskintime.networkmodel.fit.priors import PriorSpecError, load_spec, resolve
+
+    names = ["A_i[P1]", "rho[P1]", "gain"]
+    lo, hi = np.array([0.1, 0.1, 0.1]), np.array([10.0, 10.0, 10.0])
+    flat = 'family = "flat"\nsource = "s"\n'
+    text = ('[global]\nmode = "penalty"\nsource = "s"\n'
+            f'[group.A_i]\n{flat}[group.rho]\n{flat}[group.tf_scale]\n{flat}[group.gain]\n{flat}'
+            '[entity.gain]\nfamily = "lognormal"\ncenter = 1.0\nwidth = 1.0\nsource = "entity"\n')
+    (tmp_path / "p.toml").write_text(text)
+    pr = resolve(load_spec(tmp_path / "p.toml"), names, lo, hi)
+    by = {r["parameter"]: r for r in pr.rows}
+    assert set(by) == set(names) and by["gain"]["family"] == "lognormal"  # tf_scale: a preset group, ignored
+    (tmp_path / "typo.toml").write_text(text + f"[group.rh0]\n{flat}")
+    with pytest.raises(PriorSpecError, match=r"unknown group\(s\) \['rh0'\]"):
+        resolve(load_spec(tmp_path / "typo.toml"), names, lo, hi)
+    pool = text.replace('[group.gain]\nfamily = "flat"', '[group.gain]\nfamily = "lognormal"\ncenter = 1.0\n'
+                        'width = 1.0\npooling = "fixed_tau"\ntau = 0.5')
+    (tmp_path / "pool.toml").write_text(pool.replace("[entity.gain]", "[entity.unused]"))
+    with pytest.raises(PriorSpecError, match="gain is a single \\(global\\) parameter and cannot be pooled"):
+        resolve(load_spec(tmp_path / "pool.toml"), names, lo, hi)
+
+
+def test_sbml_units_come_from_the_table(tmp_path):
+    from tests.test_examples_t1_t3 import _rr
+
+    import libsbml
+
+    rr = _rr(tmp_path, "activator_repressor")
+    doc = libsbml.readSBMLFromString(rr.getCurrentSBML())
+    units = {p.getId(): p.getUnits() for p in doc.getModel().getListOfParameters()}
+    rho = [k for k in units if k.startswith("rho_tx_")]
+    assert rho and {units[k] for k in rho} == {"dimensionless"}  # declared dimensionless (was per_min by name)
+    assert {units[k] for k in units if k.startswith("B_") and not k.startswith("B_i")} == {"per_min"}

@@ -139,6 +139,9 @@ class ExportPlan:
     #: files): the steady-state solve takes its method from them
     conservation_laws: list = field(default_factory=list)
     parameter_units: dict = field(default_factory=dict)
+    #: SBML ids of the parameters of dimensionless groups (the parameter table's ``unit``; named parameters): the
+    #: others of a group are per_min
+    dimensionless: set = field(default_factory=set)
     drive_time: str | None = None
     # the mechanism file the reactions come from (phoskintime.networkmodel.model.mechanism): name, family, path, sha256, ptm name
     mechanism: dict = field(default_factory=dict)
@@ -346,7 +349,11 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
         raise ValueError("Rebuilt KinaseInput time grid does not match data matrix")
     plan.raw_kinase_grid = grid.tolist()
     plan.raw_kinase_matrix = Kmat.tolist()
-    all_drives = np.asarray(sys_obj.W_global @ (Kmat * np.asarray(fitted["c_k"])[:, None]))
+    gain = ptable.one("kinase_gain")  # c_k: the gain of the kinase drive K = c_k * PCHIP(...)
+    if gain is None:  # the kinase drive's gain is structural here (generic inputs: phase 4 of the no-hardcoding run)
+        raise ValueError(f"mechanism {mech.name!r}: the SBML export needs a per-kinase group tagged 'kinase_gain' "
+                         "(c_k in the presets); add it to [[parameters]]")
+    all_drives = np.asarray(sys_obj.W_global @ (Kmat * np.asarray(fitted[gain.id])[:, None]))
     if not np.all(np.isfinite(all_drives)):
         raise ValueError("Nonfinite fitted site phosphorylation drives")
     if np.any(all_drives < -1e-10):
@@ -367,6 +374,12 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
         if key in plan.parameters or key in plan.species:
             raise ValueError(f"Duplicate SBML identifier: {key}")
         plan.parameters[key] = value
+
+    def add_group_param(g, key: str, value: float | None):
+        """A parameter of the table's group ``g``, with the group's unit."""
+        add_param(key, value)
+        if g.unit == "dimensionless":
+            plan.dimensionless.add(key)
 
     def add_assignment(key: str, expr: str):
         if key not in plan.parameters and key not in plan.species:
@@ -404,7 +417,6 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
     if _input is None or _input.kind == "data":
         plan.notes.append(f"Kinase drive: PCHIP through the measured points; after the last knot: {drive.extrapolation}"
                           + (f" (tau = {drive.tau:g} min)" if drive.extrapolation == "baseline" else "") + ".")
-    gain = ptable.one("kinase_gain")  # c_k: the gain of the kinase drive K = c_k * PCHIP(...)
     from phoskintime.networkmodel.model.inputs import FROM_DATA, sbml_formula
 
     prescribed = mech.inputs.get("kinase_drive")
@@ -446,7 +458,7 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
         kid = sid("K", kinase)
         ckid = sid(gain.sbml, kinase)
         add_species(kid, None)
-        add_param(ckid, float(fitted[gain.id][k]))
+        add_group_param(gain, ckid, float(fitted[gain.id][k]))
         if prescribed is None or not prescribed.covers(str(kinase)):  # v0.7.1: PCHIP through the kinase's data
             u = piecewise_pchip(grid, Kmat[k], drive.slopes[k], drive.extrapolation, drive.tau)
         else:  # the mechanism file's [[inputs]] kinase_drive (model.inputs): its own formula and grid
@@ -510,22 +522,23 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
         # the parameters of the gene and its sites: the model's parameter table (model.parameter_table), θ order
         for g in ptable.groups:
             if g.per == "protein" and not g.where:
-                add_param(sid(g.sbml, gene), float(fitted[g.id][i]))
+                add_group_param(g, sid(g.sbml, gene), float(fitted[g.id][i]))
             elif g.per == "protein" and gene in position[g.id]:  # where = "kinase": the kinase proteins only
-                add_param(sid(g.sbml, gene), float(fitted[g.id][position[g.id][gene]]))
+                add_group_param(g, sid(g.sbml, gene), float(fitted[g.id][position[g.id][gene]]))
         for g in ptable.groups:
             if g.per == "site":
                 for j, site in enumerate(sites[gene]):
                     if not g.where:
-                        add_param(sid(g.sbml, gene, site), float(fitted[g.id][int(idx.offset_s[i])+j]))
+                        add_group_param(g, sid(g.sbml, gene, site), float(fitted[g.id][int(idx.offset_s[i])+j]))
                     elif (gene, site) in position[g.id]:
-                        add_param(sid(g.sbml, gene, site), float(fitted[g.id][position[g.id][(gene, site)]]))
+                        add_group_param(g, sid(g.sbml, gene, site),
+                                        float(fitted[g.id][position[g.id][(gene, site)]]))
         for a in assigns:
             if a.per == "protein" and has(a, gene):
                 add_param(sid(a.id, gene), None)
     for g in ptable.groups:
         if g.per == "global":
-            add_param(g.sbml, float(np.asarray(fitted[g.id], dtype=float).reshape(-1)[0]))
+            add_group_param(g, g.sbml, float(np.asarray(fitted[g.id], dtype=float).reshape(-1)[0]))
     for a in assigns:
         if a.per == "global":
             add_param(a.id, None)
@@ -1206,6 +1219,7 @@ def smoothing_expressions(plan, sys_obj, fitted: dict, assignments=None) -> None
     kinases = list(map(str, idx.kinases))
     if "lambda_kin" in fitted and T.get("W1") is not None:
         plan.parameters["lambda_kin"] = float(fitted["lambda_kin"])
+        plan.dimensionless.add("lambda_kin")
         W0, W1 = T["W0"].tocsr(), T["W1"].tocsr()
         for i, gene in enumerate(genes if "S" not in own else []):
             for j, site in enumerate(idx.sites[i]):
@@ -1217,6 +1231,7 @@ def smoothing_expressions(plan, sys_obj, fitted: dict, assignments=None) -> None
                 plan.assignments[sid("S", gene, str(site))] = " + ".join(terms) if terms else "0"
     if "lambda_tf" in fitted and T.get("TF1") is not None:
         plan.parameters["lambda_tf"] = float(fitted["lambda_tf"])
+        plan.dimensionless.add("lambda_tf")
         TF0, TF1 = T["TF0"].tocsr(), T["TF1"].tocsr()
         kinase_set = set(kinases)
         driven = {str(n): sid("TFD", n) for n in (getattr(getattr(sys_obj, "tf_drive", None), "names", None) or [])}
