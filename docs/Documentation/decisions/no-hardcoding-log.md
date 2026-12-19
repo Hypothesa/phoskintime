@@ -146,3 +146,64 @@ cd89f09).
 - **Left for phase 4 (inputs and edges):** the kinase drive's gain stays structural (`Kt = ck · K` in the SBML).
   The SBML export refuses a model without exactly one `kinase_gain` group, and says so.
 - **KinOpt β centre:** `center = "kinopt_beta"` applies to `c_k` only. That is the KinOpt adapter of phase 4.
+
+### Gates and merge (phase 1)
+
+- **First full suite at d3cc50b** (phase 1 merged): 1714 passed, 66 skipped, 1 xfailed, **2 failed**. Both tests
+  asserted phase-0 behaviour:
+  - `test_cov_fit_utils.py::test_a_failed_simulation_has_zero_density` patched `to_raw_np` with `np.log`, which
+    takes no `index=`;
+  - `test_pooling_general.py::test_tf_scale_pooling_is_refused...` matched the old message.
+
+  Both were updated (e7274c7) and merged again (a6ed30a).
+- **Full suite at a6ed30a:** 1716 passed, 66 skipped, 1 xfailed, 0 failed (22 min 40 s). The golden files are
+  bit-identical.
+- **Push of a6ed30a to `develop`** (owner request, 2026-12-19): refused by the session's auto-mode rule against
+  `git push`. Left to the owner.
+
+### Benchmark after phase 1
+
+distributive, 25 proteins, θ 195, load average 3.6–4.1:
+
+| run | objective at θ_start | build | first objective | objective | Jacobian |
+|---|---|---|---|---|---|
+| phase 0 before | 25942.947783888747 | 2.76 s | 4.59 s | 0.0466 s | 24.4 s |
+| phase 1 after | 25942.947783888747 | 6.92 s | 3.35 s | 0.0441 s | 24.3 s |
+| phase 1 after, again | (not timed) | 2.84 s | 3.26 s | 0.0459 s | (not timed) |
+
+- The objective at θ_start is bit-identical.
+- The first build after phase 1 took 6.92 s: changing `utils.py` invalidates the numba cache, and the build
+  recompiles it once. The second build is back to 2.84 s.
+- The objective and Jacobian times are within machine noise.
+- No speed-up is claimed.
+
+## Phase 5: conditions (agent, branch `nh/phase5`, merged at 0667f66)
+
+| commit | what |
+|---|---|
+| 096873e | the PEtab export of several conditions (`exchange/petab_conditions.py`) |
+| 6347381 | a design file over several conditions (`conditions = "conditions.tsv"`) |
+| ada23e4 | docs and changelog |
+
+- **The export:** several conditions are written as one SBML model with one conditions-table row each.
+  - `condition_index` selects each condition's drives and its removed edges.
+  - `eff_<id> = <id>·pf + pa` carries known parameter changes on the shared estimated parameter.
+  - Fold-change denominators and noise that differ between conditions become placeholders.
+  - Every measurement row has its `simulationConditionId`.
+  - The merged model is checked against each condition's own model: rates of change agree to about 3e-15.
+  - sbmlsim's −llh equals the multi-condition objective plus the PEtab constant, to 1e-7 relative (observed
+    3e-9 to 1e-8). petab's v1 linter reports no errors.
+- **Design files:** take a conditions table, each row a base condition plus a perturbation, scored into one
+  Fisher information. A one-row table without a perturbation gives the same numbers (`==`).
+- **Unchanged:** one-condition exports and designs (golden).
+- **Reviewed diff:** the existing files change only at three small hooks in `petab.py` (the dispatch,
+  `_plan_out`, `write_conditions_table`), a `hook=` argument in `solve` and `design_rows_function`, and the
+  runner's refusal moved to `fit_sbmlsim.unsupported`.
+- **Merge gate:** the golden files, `test_multicondition_petab`, `test_design_conditions`, `test_multicondition`
+  and `test_named_parameters`: 89 passed.
+- **Open items:**
+  - the runner's fit engines still refuse several conditions (owner decision: the steps after the fit are not
+    checked);
+  - `steady_state_all` with several conditions is refused (a pre-equilibration per condition is not written
+    yet);
+  - per-condition initial amounts are covered by unit tests only.

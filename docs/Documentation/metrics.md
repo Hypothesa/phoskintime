@@ -136,10 +136,47 @@ Two consequences worth knowing:
   snapshot recorded before the work, and against `Objective` itself over the one implicit condition.
 
 The breakdown gains a `per_condition` entry, and `trajectory()` and `residual_table()` refuse a multi-condition
-problem rather than return one of several: take `parts[i][1]` for the condition you mean. **The PEtab export also
-refuses a multi-condition problem**, since it writes a one-condition problem and a fit through it would pool the
-conditions onto one trajectory; the condition table, the per-condition drives and `simulationConditionId` are the
-remaining layer of #82.
+problem rather than return one of several: take `parts[i][1]` for the condition you mean.
+
+#### The PEtab export of several conditions
+
+`phoskintime.networkmodel.exchange.petab.export_problem` writes a multi-condition problem as **one** SBML model and
+one row per condition in PEtab's conditions table (`exchange/petab_conditions.py`):
+
+| What a condition owns | Where it is in the PEtab problem |
+|---|---|
+| its kinase drive (a `pulse` too) | `condition_index` (0, 1, … in the conditions table) selects the condition's PCHIP drive, one `piecewise` per kinase |
+| a removed edge (`K->G_S_1`, `tf:A->B`) | the site drive or TF input that differs is selected the same way |
+| its initial state | the species' initial amounts, as columns of the conditions table |
+| `inhibit`, `knockout`, `knockdown`, `set` | the equations read `eff_<id> = <id> * pf_<id> + pa_<id>`, with `pf_<id>`, `pa_<id>` in the conditions table (inhibit to 40 %: `pf = 0.4`; `set:D_i@A=0.3`: `pf = 0`, `pa = 0.3`); `<id>` stays the one shared, estimated parameter |
+| its fold-change denominators and its noise (`linear_fc_mse`: σ from the condition's own row count) | `observableParameter<k>_<id>` / `noiseParameter<k>_<id>`, filled per measurement row |
+| its observations | the measurement table's `simulationConditionId` |
+
+An input conditions table such as
+
+```text
+condition,stimulus,perturbation
+ctrl,EGF,
+inh,EGF,inhibit:K2@0.6; knockdown:B@0.5; set:D_i@A=0.3; K1->A_S_1; tf:A->B; pulse:K1@30
+```
+
+(`tests/fixtures/conditions_example/conditions.csv`) gives a conditions table with the columns `conditionId`,
+`conditionName`, `condition_index` and one `pf_`/`pa_` pair per perturbed parameter. PEtab v1 has no experiments
+table: `phoskintime.networkmodel.exchange.petab.convert` (`petab1to2`) writes one experiment per condition for
+PEtab v2 and sbmlsim.
+
+Each condition is first exported on its own, with its own observable self-check, then the conditions are merged; the
+merged model is checked against every condition's own model (roadrunner's rates of change, the condition's row set,
+against the condition's plan with its perturbations applied, `rhs_check` in `phoskintime_reference.json`). Anything
+else that differs between the conditions' models is refused, and so is `initial_condition_policy = "steady_state_all"`
+with several conditions (a pre-equilibration per condition is not written yet). With one condition nothing changes:
+the export writes `c0` as before, byte for byte (`tests/test_golden_exports.py`).
+
+On the synthetic two-condition network, sbmlsim's −log likelihood of the exported problem equals the
+multi-condition data term (times `data_term_factor`) plus `constant_offset` to 1e-7 relative, for every perturbation
+kind, both observation models and both parameter scales, and petab's linter accepts it
+(`tests/test_multicondition_petab.py`). The runner's fit engines still refuse a multi-condition input set: their
+steps after the fit are not yet checked with several conditions.
 
 ---
 

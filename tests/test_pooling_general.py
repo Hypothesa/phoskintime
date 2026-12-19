@@ -165,7 +165,7 @@ def test_e_group_with_one_member_raises():
 def test_tf_scale_pooling_is_refused_and_pooling_needs_lognormal():
     from phoskintime.networkmodel.fit.priors import PriorSpecError
 
-    with pytest.raises(PriorSpecError, match="single parameter"):
+    with pytest.raises(PriorSpecError, match=r"single \(global\) parameter"):
         _small({"tf_scale": {"family": "lognormal", "center": 1.0, "width": 1.0, "pooling": "fixed_tau"}})
     with pytest.raises(PriorSpecError, match="lognormal"):
         _small({"D_i": {"family": "normal", "pooling": "empirical_bayes"}})

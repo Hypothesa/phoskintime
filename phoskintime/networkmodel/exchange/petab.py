@@ -16,7 +16,9 @@ the fit's objective, not a re-implementation of the config:
   under "linear_fc_mse": a normal noise with σ_m = sqrt(N_m / (2 λ_m)) (N_m the rows of the modality's MSE,
   baseline rows included), so the PEtab −log likelihood is the PhosKinTime data term plus a constant;
 - measurements: the loss rows that enter the data term, without the baseline rows (observed fold change exactly 1);
-- conditions: one ("c0"); parameters: the run's priors (Prior.to_petab: objective and initialization priors), the
+- conditions: one ("c0"), or with several experimental conditions one each (exchange.petab_conditions: one SBML
+  model, the conditions' drives, edges, initial states and perturbations in the conditions table, the measurement
+  table's simulationConditionId); parameters: the run's priors (Prior.to_petab: objective and initialization priors), the
   physical box (zero-influence parameters estimate 0), nominal value θ̂, ids mapped to the SBML ids.
 
 Self-check (no AMICI): every observable formula evaluated on the fit's own trajectory at θ̂ must equal PhosKinTime's
@@ -85,13 +87,10 @@ def refused_settings(eff: dict, opts: dict, prior, *, conditions=()) -> list[str
     why = []
     if prior is not None and prior.n_hyper and prior.mode != "penalty":
         why.append("prior hyperparameters (pooling fixed_tau) outside mode 'penalty'")
-    if len(tuple(conditions)) > 1:
-        ids = ", ".join(str(getattr(c, "id", c)) for c in conditions)
-        why.append(f"the input set declares {len(tuple(conditions))} conditions ({ids}); this export writes a "
-                   "one-condition problem, so a fit through it would pool the conditions onto one trajectory. The "
-                   "condition table, the per-condition drives and the measurement table's simulationConditionId are "
-                   "the remaining layer of GitHub issue #82; until then fit a multi-condition input set through "
-                   "phoskintime.networkmodel.data.conditions.MultiConditionObjective")
+    if len(tuple(conditions)) > 1:  # several conditions: one PEtab condition each (exchange.petab_conditions)
+        from phoskintime.networkmodel.exchange.petab_conditions import refused_conditions
+
+        why += refused_conditions(eff, conditions)
     return why
 
 
@@ -190,7 +189,7 @@ def export(run: Path, out: Path, *, overwrite: bool = False) -> dict:
 
 
 def export_problem(problem_def, theta, out: Path, *, eff: dict, label: str = "", log_parameters: bool = False,
-                   noise_variance: float = 0.5) -> dict:
+                   noise_variance: float = 0.5, _plan_out: dict | None = None) -> dict:
     """Write the PEtab v1 problem of a ``phoskintime.networkmodel.fit.problem.Problem`` with nominal values ``theta`` (raw).
 
     The same content as ``export`` (see the module docstring); the SBML model is written with sbmlutils
@@ -214,6 +213,11 @@ def export_problem(problem_def, theta, out: Path, *, eff: dict, label: str = "",
             −llh = data term + constant. The profiles (phoskintime.networkmodel.uncertainty.profiles_sbmlsim) set s = σ̂² = f_ref / n_eff,
             so that the likelihood-ratio threshold χ²(1, 0.95)/2 of sbmlsim is PhosKinTime's profile threshold
             χ²(1, 0.95) f_ref / n_eff (DECISIONS_C1 item 1) on the data term.
+        _plan_out (dict | None): Internal: receives the written plan and its System (``plan``, ``sys``), for the
+            multi-condition export that merges one plan per condition (``exchange.petab_conditions``).
+
+    A problem with several experimental conditions is written as one PEtab condition each
+    (``exchange.petab_conditions.export_conditions``); one condition is written by this function as before.
 
     Returns:
         dict: The content of ``phoskintime_reference.json``.
@@ -235,6 +239,11 @@ def export_problem(problem_def, theta, out: Path, *, eff: dict, label: str = "",
     opts = from_run(eff)
     prior = problem_def.prior
     _refuse(eff, opts, prior, conditions=getattr(problem_def, "conditions", ()))
+    if len(tuple(getattr(problem_def, "conditions", ()) or ())) > 1:  # one PEtab condition per condition
+        from phoskintime.networkmodel.exchange.petab_conditions import export_conditions
+
+        return export_conditions(problem_def, theta, out, eff=eff, label=label, log_parameters=log_parameters,
+                                 noise_variance=noise_variance)
     # the reference the problem is checked against: the objective on the SBML model
     problem = problem_def.numpy_objective()
     sys_obj, idx, slices = problem.sys, problem.sys.idx, problem.layout
@@ -383,16 +392,15 @@ def export_problem(problem_def, theta, out: Path, *, eff: dict, label: str = "",
         (out / CORRELATION_FILE).write_text(json.dumps({"prior_correlation": pairs}, indent=1), encoding="utf-8")
     else:
         (out / CORRELATION_FILE).unlink(missing_ok=True)
+    if _plan_out is not None:
+        _plan_out.update(plan=plan, sys=sys_obj)
     sbml_check = sm.write_sbml(plan, sys_obj, out / "model.xml")
     if sbml_check["errors"]:
         raise SystemExit(f"PEtab export: the SBML model has {sbml_check['errors']} errors: {sbml_check['messages']}")
     pd.DataFrame(list(obs_rows.values())).to_csv(out / "observables.tsv", sep="\t", index=False)
     pd.DataFrame(meas_rows).to_csv(out / "measurements.tsv", sep="\t", index=False)
-    if steady:
-        pd.DataFrame({"conditionId": ["c_pre", "c0"], "preeq_flag": [1.0, 0.0]}).to_csv(
-            out / "conditions.tsv", sep="\t", index=False)
-    else:
-        pd.DataFrame({"conditionId": ["c0"]}).to_csv(out / "conditions.tsv", sep="\t", index=False)
+    write_conditions_table(out, [{"conditionId": "c_pre", "preeq_flag": 1.0}, {"conditionId": "c0", "preeq_flag": 0.0}]
+                           if steady else [{"conditionId": "c0"}])
     par.to_csv(out / "parameters.tsv", sep="\t", index=False)
     (out / "problem.yaml").write_text(
         "format_version: 1\nparameter_file: parameters.tsv\nproblems:\n- condition_files: [conditions.tsv]\n"
@@ -422,6 +430,23 @@ def export_problem(problem_def, theta, out: Path, *, eff: dict, label: str = "",
 
 
 CORRELATION_FILE = "prior_correlation.json"
+
+
+def write_conditions_table(out, rows) -> Path:
+    """Write the PEtab conditions table ``conditions.tsv``: one row per simulation condition.
+
+    Args:
+        out (Path): The problem folder.
+        rows (list[dict]): ``conditionId`` (and optionally ``conditionName``) plus the condition's overrides, model
+            entity id -> value (a parameter's value, a species' initial amount). Every row names the same
+            columns: PEtab v1 has no "keep the model's value" cell for a parameter.
+
+    Returns:
+        Path: The written file.
+    """
+    path = Path(out) / "conditions.tsv"
+    pd.DataFrame(list(rows)).to_csv(path, sep="\t", index=False)
+    return path
 
 
 def convert(v1_dir, v2_dir) -> Path:

@@ -1,0 +1,42 @@
+{
+  "label": "phase1-after-warm",
+  "git": "0667f66",
+  "model": "distributive",
+  "proteins": 25,
+  "seed": 0,
+  "sizes": {
+    "theta": 195,
+    "theta_model": 195,
+    "theta_free": 195,
+    "observables": 1357,
+    "states": 114,
+    "sites": 64,
+    "kinases": 5,
+    "proteins": 25
+  },
+  "objective_at_start": 25942.947783888747,
+  "seconds": {
+    "build": 2.8419,
+    "objective_first": 3.2601,
+    "objective": 0.0459
+  },
+  "machine": {
+    "python": "3.14.10",
+    "cpu": "x86_64",
+    "cpus": 48,
+    "load_at_start": [
+      3.99609375,
+      3.822265625,
+      4.0791015625
+    ],
+    "load_at_end": [
+      4.07666015625,
+      3.84228515625,
+      4.08447265625
+    ]
+  },
+  "versions": {
+    "roadrunner": "2.12.0",
+    "sbmlsim": "0.81.0"
+  }
+}

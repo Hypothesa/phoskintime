@@ -1,0 +1,3 @@
+condition,stimulus,perturbation,dose,description
+ctrl,EGF,,,control
+inh,EGF,inhibit:K2@0.6; knockdown:B@0.5; set:D_i@A=0.3; K1->A_S_1; tf:A->B; pulse:K1@30,,"K2 inhibited to 40 %, B knocked down by half, A's dephosphorylation set, the edges K1->A_S_1 and A->B removed, K1's stimulus withdrawn at 30 min"

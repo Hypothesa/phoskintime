@@ -1,0 +1,4 @@
+conditionId	conditionName	baseCondition	perturbation
+ctrl	control		
+inh	K2 inhibited (the run's own perturbation)		
+ctrl_K1	control with K1 inhibited to 50 %	ctrl	inhibit:K1@0.5
