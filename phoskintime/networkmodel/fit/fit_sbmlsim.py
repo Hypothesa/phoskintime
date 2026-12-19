@@ -83,8 +83,17 @@ def unsupported(problem_def, eff: dict) -> list[str]:
     from phoskintime.networkmodel.exchange.petab import refused_settings
     from phoskintime.networkmodel.run.options import from_run
 
-    return refused_settings(eff, from_run(eff), problem_def.prior,
-                            conditions=getattr(problem_def, "conditions", ()))
+    conditions = tuple(getattr(problem_def, "conditions", ()) or ())
+    why = refused_settings(eff, from_run(eff), problem_def.prior, conditions=conditions)
+    if len(conditions) > 1:
+        # the PEtab problem has one condition each (exchange.petab_conditions); the runner's steps after the fit
+        # (profiles, posterior, result tables) are not yet checked with several conditions, so the runner refuses
+        ids = ", ".join(str(getattr(c, "id", c)) for c in conditions)
+        why.append(f"the input set declares {len(conditions)} conditions ({ids}); the runner's steps after the fit "
+                   "are not yet checked with several conditions, so the runner does not fit them (GitHub issue #82). "
+                   "Its PEtab problem exports (phoskintime.networkmodel.exchange.petab.export_problem, one condition "
+                   "each) and fits through phoskintime.networkmodel.data.conditions.MultiConditionObjective")
+    return why
 
 
 def _raw_vector(problem_def, values: dict[str, float]) -> np.ndarray:

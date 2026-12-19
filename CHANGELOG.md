@@ -27,6 +27,23 @@ All notable changes to this project are documented here.
   `model.parameterisation.to_physical_np` / `to_raw_np` take the θ positions (`index=`).
 - Insights name the fitted λ `lambda_kin`, not `lambda_kin[0]`.
 
+### Conditions in PEtab and in design files (no-hardcoding run, phase 5)
+- **The PEtab export writes several conditions** (#82; `exchange/petab_conditions.py`, new): one SBML model, one
+  conditions-table row per condition. `condition_index` selects each condition's kinase drive and removed edges;
+  initial amounts that differ are condition columns; `inhibit`/`knockout`/`knockdown`/`set` act through
+  `eff_<id> = <id> * pf_<id> + pa_<id>` on the shared estimated parameter; per-condition fold-change denominators
+  and noise are observable/noise placeholders; the measurement table has each condition's
+  `simulationConditionId`. The merged model is checked against every condition's own model. On the synthetic
+  two-condition network sbmlsim's −llh equals the multi-condition data term plus the PEtab constant (1e-7 relative)
+  and petab lints the problem. Refused with several conditions: `initial_condition_policy = "steady_state_all"`.
+  The runner's fit engines still refuse a multi-condition input set (`fit_sbmlsim.unsupported`). One-condition
+  exports are byte-identical (golden tests).
+- **A design file takes several conditions** (`conditions = "conditions.tsv"`: `conditionId`, `conditionName`,
+  `baseCondition`, `perturbation`): each is solved as its base condition of the run plus its own perturbations,
+  and the rows of all conditions form one Fisher information. Without the table, scores are unchanged.
+  `sensitivity_matrix.solve` and `experiment_design.design_rows_function` take an optional `hook` (default none).
+- Examples: `tests/fixtures/conditions_example/` (an input conditions table and a three-condition design).
+
 ### Changed
 - **A kinase without protein data is an error** unless the mechanism file declares an input for it (owner decision,
   KNOWN_ISSUES V52): `model.network.KinaseDataError` names the kinases. v0.7.1 set their drive to 1 with a warning.
