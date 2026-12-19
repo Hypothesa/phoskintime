@@ -169,10 +169,16 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
     report = {}
 
     df_kin, df_tf, df_prot, df_pho, df_rna, kin_beta_map, tf_beta_map = load_data(args)
+    from phoskintime.networkmodel.data import weight_adapter as _weights
+    from phoskintime.networkmodel.data import io as _nm_io
+
+    # the one adapter between the external network-weight results and the model (data.weight_adapter): per built-in
+    # edge set its β (and the provenance of values read from them)
+    weights = _weights.from_load(args, source_beta={"site_kinases": kin_beta_map, "regulators": tf_beta_map},
+                                 site_beta=dict(_nm_io.KINOPT_SITE_BETA))
     # Issue #82: the conditions of this input set. Without a conditions table and without a Condition column in the
     # observation files this is the one implicit condition "default" and nothing below changes.
     from phoskintime.networkmodel.data import conditions as _conditions
-    from phoskintime.networkmodel.data import io as _nm_io
 
     _table = getattr(_nm_io.LAST_DATASET, "conditions", None)
     _observed = [c for df in (df_prot, df_pho, df_rna) if df is not None and "condition" in getattr(df, "columns", ())
@@ -258,8 +264,9 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
     df_prot_kin = df_prot_kin[df_prot_kin["protein"].isin(idx.kinases)].copy()
     kin_in = KinaseInput(idx.kinases, df_prot_kin, grid=args.time_points_protein,
                          inputs=mechanism.inputs.get("kinase_drive"),
-                         sites=_conditions.split(df_pho_unfiltered, conditions[0].id), kinase_beta=kin_beta_map,
-                         site_beta=dict(_nm_io.KINOPT_SITE_BETA), proteins=idx.proteins, log=log)
+                         sites=_conditions.split(df_pho_unfiltered, conditions[0].id),
+                         kinase_beta=weights.source_beta("site_kinases"), site_beta=weights.site_beta("site_kinases"),
+                         proteins=idx.proteins, log=log)
 
     weight_cfg = build_weight_functions(
         method_protein="uniform",  # the only time-point weighting (KNOWN_ISSUES N4)
@@ -278,8 +285,9 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
 
     _table = ParameterTable.of(mechanism)
     # the start values of v0.7.x's groups (the run gives them, not the file), for the groups the model has
+    kinase_beta = weights.source_beta("site_kinases")  # the kinase set's source-level β (data.weight_adapter)
     preset_start = {
-        "c_k": lambda: np.array([max(0.01, float(kin_beta_map.get(k, 1.0))) for k in idx.kinases]),
+        "c_k": lambda: np.array([max(0.01, float(kinase_beta.get(k, 1.0))) for k in idx.kinases]),
         "A_i": lambda: np.ones(idx.N),
         "B_i": lambda: np.full(idx.N, 0.05),
         "C_i": lambda: np.full(idx.N, 0.5),
@@ -302,8 +310,8 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
         g = next(x for x in _table.groups if x.id == gid)
         ents = _table.entities(g, idx)
         if d.get("source") == "kinopt_beta":
-            vals = declared_from_kinopt(g, ents, kin_beta_map, _nm_io.KINOPT_SITE_BETA, held=not d["estimate"],
-                                        log=log)
+            vals = declared_from_kinopt(g, ents, kinase_beta, weights.site_beta("site_kinases"),
+                                        held=not d["estimate"], log=log)
         else:
             vals = np.full(len(ents), float(d["value"]))
         if d.get("estimate", True):
@@ -319,11 +327,8 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
     # where a held kinopt_beta group's values come from (fit.problem.value_provenance: from_tool)
     sys_obj.value_tools = {}
     if any(d.get("source") == "kinopt_beta" for d in (getattr(mechanism, "declared", None) or {}).values()) \
-            and getattr(args, "kinopt", None) and Path(str(args.kinopt)).is_file():
-        import hashlib
-
-        sys_obj.value_tools["kinopt_beta"] = {"tool": "KinOpt", "sheet": "Beta Values",
-                                              "sha256": hashlib.sha256(Path(str(args.kinopt)).read_bytes()).hexdigest()}
+            and weights.provenance("site_kinases") is not None:
+        sys_obj.value_tools["kinopt_beta"] = weights.provenance("site_kinases")
     for gid, vals in held.items():
         setattr(sys_obj, gid, vals)
     attach_tf_drive(sys_obj, idx, tf_info)
@@ -372,7 +377,7 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
                            df_pho_raw=df_pho_unfiltered, kin_in=kin_in, W_global=W_global,
                            tf_mat=tf_mat, tf_deg=tf_deg, defaults=defaults, sys=sys_obj, kin_beta_map=kin_beta_map,
                            tf_beta_map=tf_beta_map, options=opts, report=report, weight_cfg=weight_cfg,
-                           conditions=conditions, driven_inputs=inputs)
+                           conditions=conditions, driven_inputs=inputs, weights=weights)
 
 
 LAMBDA_START_MIN = 1e-3  # weight_smoothing_estimate: λ starts at max(configured λ, 1e-3) (positive coordinate)

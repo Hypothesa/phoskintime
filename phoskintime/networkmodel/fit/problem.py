@@ -741,7 +741,7 @@ def fit_prior(problem: Problem, args, *, output_dir, log) -> Any:
         graphs = network_graphs(problem.sys)
         scopes = {g.id: g.per for g in table_of(problem.sys).groups}
     prior = resolve(spec, problem.parameter_names, sp_np(problem.design_lower), sp_np(problem.design_upper),
-                    fixed=problem.fixed_mask, kinopt_beta=problem.net.kin_beta_map,
+                    fixed=problem.fixed_mask, kinopt_beta=_source_beta(problem.net, "site_kinases"),
                     regularization_lambda=float(lambdas["prior"]), pseudo_observation_weight=pow_,
                     spec_path=prior_path, calibration=calib, graphs=graphs, scopes=scopes)
     for t in prior.laplacian:
@@ -756,6 +756,15 @@ def fit_prior(problem: Problem, args, *, output_dir, log) -> Any:
              "(priors_resolved.csv); design-middle c_k centres: %s", prior_path, prior.mode, prior.strength,
              prior.aggregation, prior.n, prior.n_hyper, ", ".join(prior.fallback_entities()) or "none")
     return prior
+
+
+def _source_beta(net, edge_set: str) -> dict:
+    """The source-level β of a built-in edge set from the run's weight adapter (data.weight_adapter); a network of an
+    older caller without one: its kin_beta_map."""
+    weights = getattr(net, "weights", None)
+    if weights is not None and edge_set in weights:
+        return weights.source_beta(edge_set)
+    return dict(getattr(net, "kin_beta_map", None) or {})
 
 
 def write_resolved_prior(problem: Problem, output_dir, *, with_centre: bool = True) -> str:
