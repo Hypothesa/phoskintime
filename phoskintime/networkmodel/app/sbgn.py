@@ -153,7 +153,16 @@ def plan_from_sbml(sbml: str, family: str | None = None) -> SimpleNamespace:
                                          reactants=tuple(x.getSpecies() for x in r.getListOfReactants()),
                                          products=tuple(x.getSpecies() for x in r.getListOfProducts()),
                                          modifiers=tuple(m for m in mods if m in ids)))
+    # generated forms (F_<gene>_<code>, model.form_table): their modified sites from the species' names
+    # ("K_4:me1 K_9:me2", "unmodified"), as exchange.sbml names them
+    form_states = {}
+    for sp in species:
+        key = sp.getId()
+        if key.startswith("F_") and _split(key[2:], genes) and _split(key[2:], genes)[1].isdigit():
+            name = sp.getName() or ""
+            form_states[key] = dict(t.split(":", 1) for t in name.split() if ":" in t)
     return SimpleNamespace(
+        form_states=form_states,
         genes=genes, sites=sites, kinases=[i[2:] for i in ids if i.startswith("K_")],
         tf_drives={i: None for i in ids if i.startswith("TFD_")},
         species={s.getId(): (None if s.getId() in rules else s.getInitialAmount()) for s in species},
