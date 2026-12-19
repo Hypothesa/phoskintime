@@ -96,11 +96,14 @@ class RunModel:
 
 def state_names_of(idx) -> list:
     """State names in PhosKinTime's state order (as ``diagnostics/dense_trajectories.csv``)."""
+    from phoskintime.networkmodel.model.templates import blocks_end, extra_names
+
     names = []
+    end = blocks_end(idx)
     for i, p in enumerate(idx.proteins):
-        width = (int(idx.offset_y[i + 1]) if i + 1 < idx.N else int(idx.state_dim)) - int(idx.offset_y[i])
+        width = (int(idx.offset_y[i + 1]) if i + 1 < idx.N else end) - int(idx.offset_y[i])
         names += [f"{p}:R"] + [f"{p}:state{k}" for k in range(width - 1)]
-    return names
+    return names + extra_names(idx)  # the species templates' states after the blocks (model.templates)
 
 
 def _tree_dirty():

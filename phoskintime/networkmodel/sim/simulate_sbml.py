@@ -82,6 +82,18 @@ def _log():
     return setup_logger(__name__)
 
 
+def _check_state_map(floating, state_map) -> None:
+    """Raise RuntimeError unless every floating species of the SBML model has exactly one state index (the plan's
+    ``state_map``): a species without one would be integrated from an unset value (``SbmlModel._set_state``)."""
+    missing = sorted(set(floating) - set(state_map))
+    extra = sorted(set(state_map) - set(floating))
+    if missing or extra or len(state_map) != len(floating) or len(set(state_map)) != len(state_map):
+        raise RuntimeError(f"the SBML model's floating species and the System's state vector differ: species without "
+                           f"a state index {missing[:10]}, state indices without a species {extra[:10]} "
+                           f"({len(floating)} floating species, {len(state_map)} states); every species of the extra "
+                           "block (model.templates) needs its place in the state vector")
+
+
 class SbmlModel:
     """The SBML model of a System in roadrunner, with the System's parameter ids (see the module docstring)."""
 
@@ -117,6 +129,7 @@ class SbmlModel:
         self.conservation_laws = list(getattr(plan, "conservation_laws", None) or [])
         self.last_steady_state: dict = {}
         fl = list(self.rr.model.getFloatingSpeciesIds())
+        _check_state_map(fl, self.state_map)
         self._order = np.array([fl.index(s) for s in self.state_map], dtype=int)
         self._n_floating = len(fl)
         from phoskintime.networkmodel.model.parameter_table import table_of
@@ -159,6 +172,8 @@ class SbmlModel:
         self._set_state(y0)
 
     def _set_state(self, y) -> None:
+        if self._order.size != self._n_floating:  # every floating species has a state index (_check_state_map)
+            _check_state_map(list(self.rr.model.getFloatingSpeciesIds()), self.state_map)
         state = np.empty(self._n_floating)
         state[self._order] = np.asarray(y, dtype=float)
         self.rr.model.setFloatingSpeciesAmounts(state)

@@ -41,7 +41,10 @@ class Index:
         n_states (np.ndarray): Protein states per protein (MODEL 2 only).
         offset_y (np.ndarray): Start of each protein's block in the state vector.
         offset_s (np.ndarray): Start of each protein's sites in the global site order.
-        state_dim (int): Length of the state vector.
+        offset_c (int): The first state after the protein blocks: the extra block of the species templates
+            (``model.templates``); ``state_dim`` when the model has none.
+        extras (tuple): The states of the extra block (``model.templates.Extra``), in state order from ``offset_c``.
+        state_dim (int): Length of the state vector (the protein blocks and the extra block).
         total_sites (int): Number of sites.
         kinase_indices_in_P (list): Protein indices of kinases that are also proteins.
     """
@@ -151,8 +154,13 @@ class Index:
             curr_y += self._block_size(i)
             curr_s += self.n_sites[i]
 
-        self.state_dim = curr_y
+        #: the first state after the protein blocks: the extra block of the species templates (model.templates)
+        self.offset_c = int(curr_y)
         self.total_sites = int(curr_s)
+        #: the states of the extra block (model.templates.Extra), in state order from offset_c; () without templates
+        templates = getattr(self.forms, "templates", None)
+        self.extras = tuple(templates.extras(self, interactions)) if templates is not None else ()
+        self.state_dim = curr_y + len(self.extras)
         if self.forms.is_generated and self.state_dim > int(self.forms.spec.max_states):
             from phoskintime.networkmodel.model.form_table import FormTableError
 
@@ -205,6 +213,24 @@ class Index:
         if getattr(self, "tables", None) is not None:
             return self.tables[i]
         return self.forms.table(self.proteins[i], self.sites[i])
+
+    @property
+    def fold(self):
+        """How the extra states add to the forms an observable reads (model.templates.Fold); None without extras."""
+        if not getattr(self, "extras", ()):
+            return None
+        if getattr(self, "_fold", None) is None:
+            from phoskintime.networkmodel.model.templates import fold_of
+
+            self._fold = fold_of(self)
+        return self._fold
+
+    def extra_initial(self) -> np.ndarray:
+        """The initial amounts of the extra states (model.templates: copies and complexes 0, a free kinase its
+        template's ``enzyme_initial``)."""
+        from phoskintime.networkmodel.model.templates import initial_of
+
+        return initial_of(self)
 
 
 class KinaseDataError(ValueError):
@@ -724,4 +750,6 @@ class System:
                 ns = self.idx.n_sites[i]
                 if ns > 0:
                     y[st + 2: st + 2 + ns] = 0.01
+        if getattr(self.idx, "extras", ()):  # the species templates' states (model.templates)
+            y[int(self.idx.offset_c):] = self.idx.extra_initial()
         return y

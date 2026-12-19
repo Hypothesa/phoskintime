@@ -111,6 +111,11 @@ def _rows(Y, loss_data, key, layer, base_key, *, normalise: bool):
         pats, kinds = loss_data["pho_patterns"], np.asarray(loss_data["pattern_pho"], dtype=np.int64)
     else:
         pats, kinds = (), np.full(p.size, -1, dtype=np.int64)
+    fold = loss_data.get("fold") if hasattr(loss_data, "get") else None
+    if fold is not None:  # the species templates' copies and complexes (model.templates): the layer's view of Y
+        from phoskintime.networkmodel.model.templates import fold_view
+
+        Y = fold_view(Y, fold, getattr(observables.by_layer.get(layer), "compartment", ""))
     pred = np.array([_observable(Y, int(offsets[pi]), int(counts[pi]), int(n_sites[pi]), int(ti), b, layer=layer,
                                  site=int(si), layout=layout, normalise=normalise, forms=forms,
                                  observables=observables, floor=floor,

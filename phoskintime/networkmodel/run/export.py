@@ -985,8 +985,10 @@ def export_dense_diagnostics(sys, idx, output_dir, n_points=1001):
     pd.DataFrame(drive, columns=list(idx.kinases)).assign(time=t)[["time", *idx.kinases]].to_csv(
         os.path.join(out, "dense_kinase_drive.csv"), index=False)
     Y = simulate_trajectory(sys, t)
-    names = []
-    for i, p in enumerate(idx.proteins):
+    from phoskintime.networkmodel.sim.time_resolved import state_names_of
+
+    names = state_names_of(idx) if getattr(idx, "extras", ()) else []
+    for i, p in enumerate(idx.proteins if not names else ()):
         st = int(idx.offset_y[i])
         width = (int(idx.offset_y[i + 1]) if i + 1 < idx.N else Y.shape[1]) - st
         names += [f"{p}:R"] + [f"{p}:state{k}" for k in range(width - 1)]
