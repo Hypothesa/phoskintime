@@ -84,7 +84,9 @@ def unsupported(problem_def, eff: dict) -> list[str]:
     from phoskintime.networkmodel.run.options import from_run
 
     conditions = tuple(getattr(problem_def, "conditions", ()) or ())
-    why = refused_settings(eff, from_run(eff), problem_def.prior, conditions=conditions)
+    why = list(refused_settings(eff, from_run(eff), problem_def.prior, conditions=conditions))
+    if getattr(problem_def.prior, "dirichlet", None):  # λ option 4 (fit.dirichlet): no PEtab form
+        why.append("network weights fitted with a Dirichlet prior (λ option 4; PEtab has no Dirichlet prior)")
     if len(conditions) > 1:
         # the PEtab problem has one condition each (exchange.petab_conditions); the runner's steps after the fit
         # (profiles, posterior, result tables) are not yet checked with several conditions, so the runner refuses

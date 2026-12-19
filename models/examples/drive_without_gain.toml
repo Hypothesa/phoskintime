@@ -1,0 +1,239 @@
+# Example mechanism file (format phoskintime-mechanism/2): a kinase drive without a gain (no-hardcoding run,
+# phase 4).
+#
+# The distributive model without c_k: K_k = drive_k(t), the kinase's fold change itself. The gain belongs to the
+# input: [[inputs]] kinase_drive declares gain = "none", so the file has no c_k group and its K reads no gain. The
+# rate scale is then the phosphorylation rate law's alone (here E and the network weights). Inhibit and knockout
+# experiments scale the gain, so this model refuses them.
+#
+# Use it with [networkmodel] mechanism = "models/examples/drive_without_gain.toml" and
+# [networkmodel.models] default_model = "distributive".
+
+format = "phoskintime-mechanism/2"
+
+[mechanism]
+name = "drive_without_gain"
+family = "distributive"   # state layout: distributive | sequential | combinatorial | saturation
+doc = "distributive, with a kinase drive that has no fitted gain"
+
+[forms]
+sets = "singletons"
+doc = "unmodified P and one form X_<site> per site"
+
+[ptm]
+name = "phosphorylation"
+modification = "phosphorylation"       # reaction kind of the modification step
+demodification = "dephosphorylation"   # reaction kind of the reverse step
+
+[[reactions]]
+kind = "transcription"
+per = "protein"
+products = ["R"]
+modifiers = "regulators"
+rate = "{synth}"
+sbo = "SBO:0000183"
+go = "GO:0006351"
+
+[[reactions]]
+kind = "mrna_decay"
+per = "protein"
+reactants = ["R"]
+rate = "{B} * {R}"
+sbo = "SBO:0000179"
+go = "GO:0006402"
+
+[[reactions]]
+kind = "translation"
+per = "protein"
+products = ["P"]
+modifiers = ["R"]
+rate = "{C} * {R}"
+sbo = "SBO:0000184"
+go = "GO:0006412"
+
+[[reactions]]
+kind = "protein_decay"
+per = "protein"
+reactants = ["P"]
+rate = "{D} * {P}"
+sbo = "SBO:0000179"
+go = "GO:0030163"
+
+[[reactions]]
+kind = "phosphorylation"
+per = "site"
+reactants = ["P"]
+products = ["X"]
+modifiers = "site_kinases"
+rate = "{S} * {P}"
+reversible_if_signed_drive = true
+sbo = "SBO:0000216"
+go = "GO:0006468"
+
+[[reactions]]
+kind = "dephosphorylation"
+per = "site"
+reactants = ["X"]
+products = ["P"]
+rate = "{E} * {X}"
+sbo = "SBO:0000330"
+go = "GO:0006470"
+
+[[reactions]]
+kind = "phospho_decay"
+per = "site"
+reactants = ["X"]
+rate = "({D} + {Dp}) * {X}"
+sbo = "SBO:0000179"
+go = "GO:0030163"
+
+# ---- parameter bounds (mechanism v2, step 3) ---------------------------------------------------------------------
+# v0.7.1's rules (networkmodel/utils.py::calculate_bio_bounds), written as text. Physical units; rates in 1/min.
+# Vocabulary (computed by PhosKinTime): k_min_<grid>, k_max_<grid> (sampling design of the observation grids,
+# utils.design_rate_bounds), tf_edges, tf_density, max_sites, R_lo, R_hi, P_lo, P_hi (the data's fold-change range
+# widened by 1.5, always containing 1) and kinase_drive (an array); references: <group>.lower, <group>.upper.
+# bounds_without_data: used when a model is built with no data; the data range is then [1/5, 5] (v0.7.1's range of
+# a modality without data) and the c_k gain at most 15 (the top of its data rule).
+# Docs: docs/Documentation/mechanisms.md (Parameter bounds).
+
+[[parameters]]
+id = "A_i"
+per = "protein"
+sbml = "A"
+unit = "per_min"
+tags = ["rate", "synthesis", "transcription", "nonnegative"]
+label = "transcription rate"
+doc = "mRNA synthesis: R_ss = A f / B with the TF modulation f in (1/(1 + tf), 1 + tf/2) (f = 1 without TF edges)"
+bounds = { lower = "B_i.lower * R_lo / if_else(tf_edges > 0, 1.0 + tf_scale.upper / 2.0, 1.0)", upper = "B_i.upper * R_hi / if_else(tf_edges > 0, 1.0 / (1.0 + tf_scale.upper), 1.0)" }
+bounds_without_data = { lower = "B_i.lower * 0.2 / if_else(tf_edges > 0, 1.0 + tf_scale.upper / 2.0, 1.0)", upper = "B_i.upper * 5.0 / if_else(tf_edges > 0, 1.0 / (1.0 + tf_scale.upper), 1.0)" }
+
+[[parameters]]
+id = "B_i"
+per = "protein"
+sbml = "B"
+unit = "per_min"
+tags = ["rate", "decay", "mrna_decay", "nonnegative"]
+label = "mRNA decay rate"
+doc = "mRNA decay rate: sampling design of the RNA grid"
+bounds = { lower = "k_min_rna", upper = "k_max_rna" }
+
+[[parameters]]
+id = "C_i"
+per = "protein"
+sbml = "C"
+unit = "per_min"
+tags = ["rate", "translation", "nonnegative"]
+label = "translation rate"
+doc = "translation rate: protein: T_ss = trans / (D + Dp_eff), Dp_eff <= Dp_max (one Dp per state)"
+bounds = { lower = "D_i.lower * P_lo / R_hi", upper = "(D_i.upper + 1 * Dp_i.upper) * P_hi / R_lo" }
+bounds_without_data = { lower = "D_i.lower * 0.2 / 5.0", upper = "(D_i.upper + 1 * Dp_i.upper) * 5.0 / 0.2" }
+
+[[parameters]]
+id = "D_i"
+per = "protein"
+sbml = "D"
+unit = "per_min"
+tags = ["rate", "decay", "protein_decay", "nonnegative"]
+label = "protein decay rate"
+doc = "protein decay rate: sampling design of the protein grid"
+bounds = { lower = "k_min_protein", upper = "k_max_protein" }
+
+[[parameters]]
+id = "E_i"
+per = "protein"
+sbml = "E"
+unit = "per_min"
+tags = ["rate", "dephosphorylation", "nonnegative"]
+label = "dephosphorylation rate"
+doc = "dephosphorylation rate: sampling design of the phospho grid"
+bounds = { lower = "k_min_phospho", upper = "k_max_phospho" }
+
+[[parameters]]
+id = "tf_scale"
+per = "global"
+sbml = "tf_scale"
+unit = "dimensionless"
+tags = ["gain", "tf_gain", "nonnegative"]
+label = "TF gain"
+doc = "TF gain: [0.5, 5] for a sparse TF network (fewer than 2 edges per protein), else [0.1, 2.5]"
+bounds = { lower = "if_else(tf_density < 2, 0.5, 0.1)", upper = "if_else(tf_density < 2, 5.0, 2.5)" }
+
+[[parameters]]
+id = "Dp_i"
+per = "site"
+sbml = "Dp"
+unit = "per_min"
+tags = ["rate", "decay", "phospho_decay", "nonnegative"]
+label = "decay rate of a phosphorylated form"
+doc = "decay rate of a phosphorylated form: sampling design of the phospho grid"
+bounds = { lower = "k_min_phospho", upper = "k_max_phospho" }
+
+# ---- assignments: the derived quantities, SBML assignment rules (model.assignments). {name} placeholders are the
+# scope's parameters, assignments and species; sum(<set>, <term>) runs over the network's edges.
+[[assignments]]
+id = "K"
+per = "kinase"
+formula = "{drive}"
+unit = "per_min"
+doc = "the kinase's activity: its drive itself (no gain; gain = \"none\" in [[inputs]] kinase_drive)"
+
+[[assignments]]
+id = "S"
+per = "site"
+formula = "sum(site_kinases, ({w}) * {K})"
+export = true
+unit = "per_min"
+doc = "the site's kinase inflow: the W-weighted sum of its kinases' drives"
+
+[[assignments]]
+id = "Ptotal"
+per = "protein"
+formula = "sum(forms, {state})"
+doc = "the protein's total: the sum of its forms"
+
+[[assignments]]
+id = "TFinput"
+per = "protein"
+formula = "(sum(regulators, ({w}) * {driver})) / ({deg})"
+doc = "the TF input: the degree-normalised signed sum of the regulators' activities"
+
+[[assignments]]
+id = "q"
+per = "protein"
+formula = "{TFinput} / (1 + abs({TFinput}))"
+doc = "the bounded TF input"
+
+[[assignments]]
+id = "synth"
+per = "protein"
+formula = "piecewise({A} * (1 + {tf_scale} * {q} / (1 + {q} + 0.000001)), geq({q}, 0), {A} / (1 + {tf_scale} * abs({q})))"
+export = true
+unit = "per_min"
+doc = "the mRNA synthesis rate: activation for q >= 0, repression below"
+
+# ---- observables: what each data layer measures (model.observables; the objective, the PEtab export and the
+# models without data read these). Fold changes over the layer's baseline time.
+[[observables]]
+layer = "mrna"
+value = "R"
+normalise = "fold_change"
+doc = "the gene's mRNA"
+
+[[observables]]
+layer = "protein"
+value = "sum(forms)"
+normalise = "fold_change"
+doc = "the protein's total: the sum of its forms"
+
+[[observables]]
+layer = "phospho"
+value = "sum(forms_with_site)"
+normalise = "fold_change"
+doc = "a site's occupancy: the sum of the forms that carry the site"
+
+# ---- the kinase drive: the data (PCHIP through each kinase's fold changes), without a gain
+[[inputs]]
+id = "kinase_drive"
+kind = "data"
+gain = "none"
+doc = "the kinases' protein fold changes; no fitted gain c_k"

@@ -499,6 +499,16 @@ def mechanism_bounds(mech, idx, df_prot, df_rna, tf_mat, kin_in, *, time_points=
     q = br.quantities(idx, tf_mat=tf_mat, kin_in=kin_in, df_prot=df_prot, df_rna=df_rna, time_points=time_points,
                       delta=delta)
     bounds, groups = br.evaluate(rules, q)
+    from phoskintime.networkmodel.model import edges as _edges
+
+    for es in _edges.estimated(mech):  # λ option 4: the boxes the [[edges]] entry declares (fit.dirichlet)
+        d = es.dirichlet
+        bounds[es.weight_group] = (float(d.weight_bounds[0]), float(d.weight_bounds[1]))
+        bounds[es.kappa_group] = (float(d.kappa_lower), float(d.kappa_upper))
+        for gid in (es.weight_group, es.kappa_group):
+            groups[gid] = {"lower": bounds[gid][0], "upper": bounds[gid][1], "data": "no data",
+                           "lower_rule": f"[[edges]] {es.id}", "upper_rule": f"[[edges]] {es.id}",
+                           "doc": f"λ option 4 on {es.id}"}
     from phoskintime.networkmodel.model.mechanism import MODELS_DIR
 
     def shown(path):  # a built-in file relative to the code root: no absolute path of this machine in a run

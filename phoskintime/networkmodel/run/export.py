@@ -38,11 +38,19 @@ logger = setup_logger(log_dir=RESULTS_DIR)
 
 def _kinase_gain(sys) -> np.ndarray:
     """The fitted gain of each kinase's drive: the group tagged ``kinase_gain`` (c_k in the presets; named
-    parameters), 1 for a model without one."""
+    parameters) or the one ``[[inputs]] kinase_drive gain`` names (model.inputs.gain_group), 1 for a model without
+    one."""
+    from phoskintime.networkmodel.model.inputs import InputError, gain_group
     from phoskintime.networkmodel.model.parameter_table import table_of
 
-    hits = table_of(sys).tagged("kinase_gain")
-    g = hits[0] if len(hits) == 1 else None
+    mech = getattr(sys, "mechanism", None)
+    try:
+        g = gain_group(mech, table_of(sys)) if mech is not None else None
+    except InputError:
+        g = None
+    if mech is None:
+        hits = table_of(sys).tagged("kinase_gain")
+        g = hits[0] if len(hits) == 1 else None
     if g is None or getattr(sys, g.id, None) is None:
         return np.ones(len(sys.idx.kinases), dtype=float)
     return np.asarray(getattr(sys, g.id), dtype=float)

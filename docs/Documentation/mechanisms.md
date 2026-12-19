@@ -547,7 +547,8 @@ sum from it (`phoskintime.networkmodel.model.observables`), and so does `model_t
 ## Inputs (`[[inputs]]`)
 
 An input is a prescribed function of time that drives the model. It is not an observation, and it has its own time
-grid. The one input is the kinase drive: K_k(t) = c_k · u_k(t), which enters the site inflow S = W · K as before.
+grid. The kinase drive is the input of every model: K_k(t) = c_k · u_k(t), which enters the site inflow S = W · K as
+before. A file may add global inputs (below).
 
 ```toml
 [[inputs]]
@@ -592,6 +593,111 @@ error that names it (PhosKinTime 0.7.1 set its drive to 1 with a warning). A kin
 non-finite value, knots that do not increase, or an expression that is not finite on its grid is an error. An input
 is never filled with 1. The functions of an expression are those of the bound rules (`exp`, `log`, `sqrt`, `abs`,
 `min`, `max`, `clip`, `if_else`). It may read only `t`.
+
+### The kinase drive's gain
+
+The gain belongs to the drive's declaration: `[[inputs]] kinase_drive` takes `gain = "<group>"` (a per-kinase group
+of the file) or `gain = "none"`. Without the key, the gain is the group tagged `kinase_gain` (`c_k` in the shipped
+files), as before. With `gain = "none"`, K is the drive itself: the file has no `c_k`, its `K` reads `{drive}`
+(a `K` without the gain is refused unless the input says `gain = "none"`), and the SBML model's `Kt_<kinase>` equals
+`K_<kinase>`. Inhibit and knockout experiments scale the gain, so a model without one cannot run them.
+Example: `models/examples/drive_without_gain.toml`.
+
+### Global inputs
+
+An input with `per = "global"` is one series for the whole model, not a kinase's drive: a ligand, a stimulus, a
+drug concentration. Its `id` is any identifier, its `kind` is `expr`, `table` or `pchip` (one list of values, no
+`kinases`), and it becomes the SBML boundary species `U_<id>`, set by its formula. Formulas of any scope read it as
+`{input.<id>}`, and it can be the source of an edge set (next section).
+
+```toml
+[[inputs]]
+id = "EGF"
+per = "global"
+kind = "expr"
+value = "exp(-t / 20)"
+grid = [0, 5, 10, 30, 60]
+source = "user"
+```
+
+## Edge sets (`[[edges]]`)
+
+An edge set is a named list of weighted edges from sources to targets. Every model has the two networks of v0.7.x
+as built-in sets, without declaring them:
+
+| set | source → target | weights |
+|---|---|---|
+| `site_kinases` | kinase → site | the kinase network W (the external tool's α; see [External tools](external_tools.md)) |
+| `regulators` | TF → protein | the TF network (α, scaled by the TF's β) |
+
+The shipped files declare no `[[edges]]`; their networks, parameter tables and golden records are those of v0.7.x.
+A file declares its own sets, and formulas of the target's scope read them with `sum(<id>, <term>)`, where the term
+has `{w}` (the edge weight), `{abs_w}` and `{source}` (the source's symbol: an input's species `U_<id>`, a kinase's
+activity, a protein's total):
+
+```toml
+[[edges]]
+id = "ligand_receptor"
+source = "input"            # input | kinase | protein
+target = "kinase"           # kinase | protein | site
+edges = [{ source = "EGF", target = "K1", weight = 2.0 }]
+doc = "EGF activates the receptor kinase K1"
+
+[[assignments]]
+id = "K"
+per = "kinase"
+formula = "{ck} * {drive} * (1 + sum(ligand_receptor, ({w}) * {source}))"
+```
+
+A site target is written with `protein` and `site` instead of `target`. Instead of `edges`, `file = "edges.csv"`
+reads a CSV (columns `source`, `target`, `weight`, or `source`, `protein`, `site`, `weight`; relative to the
+mechanism file). An edge whose source or target is not in the model is skipped, and the SBML model's notes count
+them. A target without edges has an empty sum (0). Refused: a source `input` that is not a global input, a kinase
+set that targets kinases (the activities would read each other), a set read in the wrong scope, an id that clashes
+with a built-in set name, a weight that is not a finite number.
+Example: `models/examples/ligand_receptor.toml`.
+
+### Where the built-in weights come from
+
+`phoskintime.networkmodel.data.weight_adapter` is the one place between the external tools' result files and the
+model. For each built-in set it gives the source-level β (the start and prior centre of the drive's gain, the sign
+and scale of a TF edge), the site-level β (`kinopt_activity`, `value = "kinopt_beta"`) and their provenance. The
+tool names come from the file contract (`phoskintime/common/external_results.py`). The config keys stay as they
+were (`kinopt`, `tfopt`, `weight_smoothing_*`, `lambda_kin`, `lambda_tf`).
+
+### Fitted weights on a simplex (λ option 4)
+
+Opt-in. Redeclaring `site_kinases` with `weights = "dirichlet"` fits the shares of each site's kinases. The
+Dirichlet prior is centred on the given weights, and its concentration κ is fitted:
+
+```toml
+[[edges]]
+id = "site_kinases"
+weights = "dirichlet"
+kappa = { start = 20.0, lower = 1.0, upper = 1000.0,
+          prior = { family = "lognormal", center = 20.0, width = 1.5, source = "..." } }
+weight_bounds = [0.0001, 10.0]
+floor = 0.001
+```
+
+For a site with two or more kinases, each edge gets a positive parameter v (θ group `v_site_kinases`, named
+`v_site_kinases[<protein>_<site>|<kinase>]`), and its weight is W = s · v / Σ_site v. Here s is the site's total given
+weight and the edge keeps its sign, so the site's total inflow scale stays as given and only the shares move. A site
+with one kinase keeps its weight. The centre shares w0 are the given shares, floored at `floor` and renormalised.
+The prior on ℓ = ln v is the Gamma form of the Dirichlet: v_e ~ Gamma(κ·w0_e, rate κ), independent. Then
+w = v/Σv ~ Dirichlet(κ·w0) exactly, and the scale Σv ~ Gamma(κ, rate κ) (mean 1) is independent of w and is not
+read by the data. κ (θ group `kappa_site_kinases`) has the prior the file gives it. A large κ pins the shares to the
+given ones. `fit.dirichlet` has the formulas, and `tests/test_dirichlet_weights.py` checks them against
+`scipy.stats.dirichlet`.
+
+Where it runs: the numpy objective with a priors file in mode `"likelihood"` and strength 1
+(`configs/priors_likelihood.toml`), with `observation_model = "log_fc_gaussian"`. That is the MCMC
+(`posterior_zeus`) and a MAP of the same objective. PEtab has no Dirichlet prior, so the sbmlsim and pyPESTO fits and
+the PEtab export refuse such a model. So do weight_smoothing_estimate (λ option 1, which fits the same weights
+another way), a model without data, and `weights = "dirichlet"` on `regulators` or a file's own set. Under MAP,
+the scale Σv is profiled, not integrated out, and this affects κ's MAP; under MCMC it is integrated out.
+κ's prior and box, the box of v and the floor are the user's choice. The example's numbers are an illustration.
+Example: `models/examples/dirichlet_weights.toml`.
 
 ## Conservation laws and steady states
 
