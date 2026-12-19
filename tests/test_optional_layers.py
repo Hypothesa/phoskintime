@@ -83,10 +83,9 @@ def test_an_empty_state_column_reads_as_before(tmp_path):
         pd.testing.assert_frame_equal(x, y, check_exact=True)
 
 
-def test_a_state_is_refused_until_the_generator(tmp_path):
-    import pytest
+def test_a_state_is_kept_since_the_generator(tmp_path):
+    """V51 step 6 replaced phase 2's refusal: a row with a State keeps it (tests/test_state_column.py)."""
+    from phoskintime.networkmodel.data.io import read_ms
 
-    from phoskintime.networkmodel.data.io import InputError, read_ms
-
-    with pytest.raises(InputError, match=r"1 row\(s\) with a State \(lines \[3\].*S1:p"):
-        read_ms(_ms(tmp_path, ["", "S1:p", ""]), time_points=[0.0, 5.0], scaling_method="none")
+    _, pho = read_ms(_ms(tmp_path, ["", "S1:p", ""]), time_points=[0.0, 5.0], scaling_method="none")
+    assert dict(zip(pho["psite"], pho["state"])) == {"S1": "S1:p", "T2": ""}

@@ -1442,6 +1442,17 @@ def main():
                                objective_backend="sbmlsim least_squares (phoskintime.networkmodel.fit.fit_sbmlsim)")
     logger.info("[Output] Saved the scalar objective table.")
 
+    # Rows of one state (the MS input's State column, data.io) are fitted against their pattern (data.cache) and are
+    # in the objective's residual table; the per-series outputs below pair an observation with the site's marginal
+    # prediction by (protein, psite, time), so they read the marginal rows only (state series: bundle contract 1.4).
+    if "state" in df_pho.columns:
+        _state_rows = df_pho["state"].fillna("").astype(str).str.strip().ne("")
+        if _state_rows.any():
+            logger.warning("[Output] %d phospho rows with a State are fitted; model_trajectories.csv, the residuals, "
+                           "the Fréchet distances and the goodness of fit cover the site marginals only.",
+                           int(_state_rows.sum()))
+        df_pho = df_pho[~_state_rows].drop(columns=["state"]).reset_index(drop=True)
+
     # 11) Fréchet distances of the kept fit (fit_sbmlsim keeps the start with the lowest PhosKinTime objective; there
     # is one kept vector): per layer, weighted by the lambdas into the total (optimization/frechet_selection.csv).
     theta_kept = X[0].astype(float)

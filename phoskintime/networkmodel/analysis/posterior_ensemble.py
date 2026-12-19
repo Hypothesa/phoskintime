@@ -692,6 +692,17 @@ def write_equations(folder: Path, run: Run, protein: str, sites: list[str], tabl
 
 # ------------------------------------------------------------------------------------------------ the ensemble
 
+def _site_series(run: Run, i: int, s, row: int) -> str:
+    """The series name of a phospho row: ``site <site>``, and a row with a State (data.io) ``site <site> [<state>]``
+    (its pattern: ``model.observables.row_pattern``)."""
+    name = f"site {run.idx.sites[i][int(s[row])]}"
+    kinds = run.ld.get("pattern_pho") if hasattr(run.ld, "get") else None
+    if kinds is None or int(kinds[row]) < 0:
+        return name
+    pat = run.ld["pho_patterns"][int(kinds[row])]
+    return f"{name} [{'+'.join(f'{run.idx.sites[i][k]}:{st[0]}' for k, st in pat)}]"
+
+
 def _observed(run: Run, protein: str) -> dict:
     """{series name: (times_h, observed fold changes)} of a protein."""
     i = run.idx.proteins.index(protein)
@@ -704,7 +715,7 @@ def _observed(run: Run, protein: str) -> dict:
         o = np.asarray(run.ld[f"obs_{key}"], dtype=float)
         s = np.asarray(run.ld["s_pho"], dtype=int) if m == "phospho" else np.zeros_like(p)
         for row in np.flatnonzero(p == i):
-            name = {"mrna": "mRNA", "protein": "protein"}.get(m) or f"site {run.idx.sites[i][int(s[row])]}"
+            name = {"mrna": "mRNA", "protein": "protein"}.get(m) or _site_series(run, i, s, row)
             out.setdefault(name, ([], []))
             out[name][0].append(run.times[t[row]] / 60.0)
             out[name][1].append(o[row])
@@ -738,7 +749,7 @@ def _smoothing_rows(run: Run, protein: str, preds_best: dict, preds: list, sigma
             pred_q = quantile_band(np.exp(np.log(np.maximum(D[:, sel], FC_FLOOR)) + sd * z), quantiles)
         med = int(np.argmin(np.abs(np.asarray(quantiles) - 0.5)))
         for k, r in enumerate(sel):
-            name = {"mrna": "mRNA", "protein": "protein"}.get(m) or f"site {run.idx.sites[i][int(s[r])]}"
+            name = {"mrna": "mRNA", "protein": "protein"}.get(m) or _site_series(run, i, s, r)
             row = {"protein": protein, "series": name, "layer": m, "time_min": float(run.times[t[r]]),
                    "observed": float(obs[r]), "weight": float(w[r]), "model__best_fit": float(pb[r])}
             for j, qq in enumerate(quantiles):
