@@ -75,6 +75,8 @@ sbmlsim-core = "==0.93.0"
 libcellml = "==0.7.2"
 libroadrunner = "==2.12.0.dev757"
 tomlkit = "==0.15.3"
+# symbolic checks of the rate laws (model.symbolic, model.conservation, model.formula); was only a transitive dependency
+sympy = "==1.14.0"
 
 [target.linux-64.activation]
 scripts = ["tools/pixi_activate_linux.sh"]
