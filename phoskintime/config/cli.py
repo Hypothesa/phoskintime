@@ -310,6 +310,43 @@ def mechanism_convert(
     typer.echo(f"wrote {written}")
 
 
+@mechanism_app.command("check")
+def mechanism_check(
+        file: Path = typer.Argument(..., exists=True, dir_okay=False, help="A mechanism file (models/*.toml)."),
+        strict: bool = typer.Option(False, "--strict", help="Exit 1 on warnings too."),
+):
+    """Load a mechanism file as a run would and list what is wrong (file:line, what, how to fix) and the warnings a
+    run would log (parameter groups no rate law reads, derived or held groups). Exit 1 on an error."""
+    from phoskintime.networkmodel.model.explain import check
+
+    mech, found = check(file)
+    for f in found:
+        typer.echo(str(f), err=f.level == "error")
+    if mech is None:
+        raise typer.Exit(1)
+    warnings = sum(f.level == "warning" for f in found)
+    typer.echo(f"{file}: ok ({len(mech.reactions)} reactions, {warnings} warning(s))")
+    if strict and warnings:
+        raise typer.Exit(1)
+
+
+@mechanism_app.command("explain")
+def mechanism_explain(
+        file: Path = typer.Argument(..., exists=True, dir_okay=False, help="A mechanism file (models/*.toml)."),
+):
+    """Describe a mechanism file: the states of a protein, the reactions and rate laws, the parameters with bounds,
+    where their values come from and whether they are fitted, the layers and observables, the inputs and the
+    experimental conditions."""
+    from phoskintime.networkmodel.model.explain import explain
+    from phoskintime.networkmodel.model.mechanism import MechanismError
+
+    try:
+        typer.echo(explain(file))
+    except MechanismError as e:
+        typer.echo(f"error: {e}", err=True)
+        raise typer.Exit(1)
+
+
 bounds_app = typer.Typer(help="Parameter bounds: the bound rules, [[bounds]] and the bounds_table, resolved.")
 app.add_typer(bounds_app, name="bounds")
 

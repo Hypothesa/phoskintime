@@ -188,8 +188,37 @@ def load(path) -> Mechanism:
         Mechanism: The mechanism.
 
     Raises:
-        MechanismError: On an invalid file (see the module docstring).
+        MechanismError: On an invalid file (see the module docstring). The message starts with ``file:line:`` when
+            the place it names (``[[reactions]] #3``, ``[ptm] name``) is found in the file (``model.toml_lines``).
     """
+    try:
+        return _load(path)
+    except MechanismError as e:
+        raise MechanismError(with_line(Path(path), str(e))) from e.__cause__
+
+
+def with_line(path: Path, message: str) -> str:
+    """``message`` (``"<path>: ..."``) as ``"<path>:<line>: ..."`` when the line of the place it names is found."""
+    where = f"{path}: "
+    if not message.startswith(where):
+        return message
+    import re
+
+    parse = re.search(r"\(at line (\d+), column \d+\)", message)  # tomllib's own place of a syntax error
+    if parse:
+        return f"{path}:{parse.group(1)}: {message[len(where):]}"
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return message
+    from phoskintime.networkmodel.model.toml_lines import locate_message, scan
+
+    rest = message[len(where):]
+    line = locate_message(scan(text), rest)
+    return message if line is None else f"{path}:{line}: {rest}"
+
+
+def _load(path) -> Mechanism:
     path = Path(path)
     raw = path.read_bytes()
     where = str(path)

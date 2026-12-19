@@ -678,6 +678,21 @@ A design file holding the run's loss rows (a = σ/√w, b = 0) reproduces the bu
 with D2's rows added its Δ log det, to 1e-10 relative (`tests/test_design_file.py`). Not yet: the robust criterion
 averaged over prior draws, and greedy selection from a candidate grid within a budget.
 
+## Checking and explaining a file
+
+```bash
+phoskintime mechanism check my_model.toml      # errors as file:line: what, with a fix; warnings a run would log
+phoskintime mechanism explain my_model.toml    # species, reactions, parameters, layers, inputs, conditions
+```
+
+Every error of a mechanism file starts with the file and the line of the entry it names: the key (`rate` of
+`[[reactions]] #3`, `modification` of `[ptm]`), else the entry's header, and for a TOML syntax error the line the
+reader stopped at. The lines are found with tomlkit, which keeps the file's text item by item
+(`phoskintime.networkmodel.model.toml_lines`). `check` adds what a run would only log later: a parameter group that no
+rate law and no assignment reads (the fit holds it at its start value), and the groups the file derives at t0 or holds
+at a value (`estimate = false`). `explain` gives one table of the parameters: per what, SBML name, unit, the bound
+rules, where the value comes from and whether it is in θ.
+
 ## Converting a format-1 file
 
 The library reads only format 2. A file written for v0.7.1 (`phoskintime-mechanism/1`) is converted with
