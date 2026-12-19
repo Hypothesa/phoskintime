@@ -36,7 +36,8 @@ The network part is the same for every mechanism. PhosKinTime builds it from the
   is A modulated by that input through `tf_scale`;
 - the per-protein parameters A, B, C, D, E, the per-site Dp, and the initial state of every species.
 
-The file uses these as symbols in its rate laws. It cannot add parameters, species or observables.
+The file uses these as symbols in its rate laws. It cannot add parameters, species or observables, and it
+cannot define K, S or synth itself (KNOWN_ISSUES V50, V51: planned as `[[assignments]]` and `[[observables]]`).
 
 ## Using a file in a run
 
