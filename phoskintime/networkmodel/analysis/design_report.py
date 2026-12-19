@@ -78,7 +78,7 @@ def profile_reference_file(run: Path, profiles_dir: Path | None = None) -> Path 
 
 
 def analyse_run(run: Path, out: Path, points: int, seed: int, rank_tol: float,
-                profiles_dir: Path | None = None) -> dict:
+                profiles_dir: Path | None = None, design: Path | None = None) -> dict:
     """Score the experiment designs for one finished run and write ``<out>/experiment_design.json``.
 
     Evaluates ``phoskintime.networkmodel.uncertainty.experiment_design.score_designs`` at θ̂, at the profile reference (if present) and at
@@ -93,10 +93,12 @@ def analyse_run(run: Path, out: Path, points: int, seed: int, rank_tol: float,
         seed (int): Seed of the draws.
         rank_tol (float): Relative rank tolerance passed to ``score_designs``.
         profiles_dir (Path | None): Output folder of a post-hoc profile run (see ``profile_reference_file``).
+        design (Path | None): A design file (``uncertainty.design_file``, V53): its plan is scored at θ̂ with the
+            same prior precision, under ``design_file``.
 
     Returns:
-        dict: ``run``, ``sigma``, ``sigma_rule``, ``reference_file`` (the profile reference used, or None) and
-        ``points`` (label to scores).
+        dict: ``run``, ``sigma``, ``sigma_rule``, ``reference_file`` (the profile reference used, or None),
+        ``points`` (label to scores) and, with ``design``, ``design_file`` (its path and score).
 
     Raises:
         FileNotFoundError: If the run has no model specification.
@@ -137,6 +139,12 @@ def analyse_run(run: Path, out: Path, points: int, seed: int, rank_tol: float,
                                                  rank_tol=rank_tol)
         except Exception as exc:  # a stiff point may fail; reported, not dropped
             res["points"][label] = {"failed": repr(exc)}
+    if design is not None:
+        from phoskintime.networkmodel.uncertainty.design_file import score as score_file
+
+        res["design_file"] = {"path": str(design),
+                              "score": score_file(design, problem, theta_raw=theta_hat, prior_precision=pp,
+                                                  rank_tol=rank_tol)}
     out.mkdir(parents=True, exist_ok=True)
     (out / "experiment_design.json").write_text(json.dumps(res, indent=2, default=float) + "\n", encoding="utf-8")
     return res
@@ -199,11 +207,14 @@ def main(argv=None) -> int:
     ap.add_argument("--profiles-dir", default=None,
                     help="output folder of 'phoskintime analyze profiles' whose reference to use (default: the "
                          "run's in-run profiles/, else <run>/analysis/profiles/)")
+    ap.add_argument("--design", default=None,
+                    help="a design file (phoskintime-design/1: a PEtab measurement table without measurements and "
+                         "its observables' noise a + b|y|) to score at θ̂ as well")
     args = ap.parse_args(argv)
     try:
         ph = PostHoc("design", runs=args.runs, out=args.out,
                      settings={"points": args.points, "seed": args.seed, "rank_tol": args.rank_tol,
-                               "profiles_dir": args.profiles_dir})
+                               "profiles_dir": args.profiles_dir, "design": args.design})
     except ValueError as exc:
         ap.error(str(exc))
     with ph:
@@ -225,8 +236,18 @@ def _report(args, ph) -> None:
         sub = ph.path(run.name)
         sub.mkdir(parents=True, exist_ok=True)
         try:
-            res = analyse_run(run, sub, args.points, args.seed, args.rank_tol, profiles_dir=profiles_dir)
+            res = analyse_run(run, sub, args.points, args.seed, args.rank_tol, profiles_dir=profiles_dir,
+                              design=None if args.design is None else Path(args.design))
             lines += report_lines(run.name, res)
+            if "design_file" in res:
+                sc = res["design_file"]["score"]
+                lines += [f"Design file {res['design_file']['path']} ({sc['label']}, {sc['observation_model']}): "
+                          f"{sc['n_rows']} rows, {sc['n_measurements']} measurements, log det F = "
+                          f"{sc['log_det_F']:.4g}, rank {sc['rank']} of {len(sc['parameters'])}"
+                          + (f", Ds log det ({len(sc['interest'])} of interest) = {sc['ds_log_det']:.4g}"
+                             if "ds_log_det" in sc else "")
+                          + (f", with the shared baseline error {sc['baseline_noise_log_det']:.4g}"
+                             if "baseline_noise_log_det" in sc else ""), ""]
             ph.result.setdefault("runs", {})[run.name] = {"status": "ok", "reference_file": res["reference_file"]}
         except Exception as exc:
             lines += [f"## {run.name}", "", f"failed: {exc!r}", ""]

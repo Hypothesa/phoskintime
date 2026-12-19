@@ -46,7 +46,7 @@ Every analysis reads finished runs or the KinOpt/TFOpt workbooks and writes into
 |---|---|---|
 | `summary` | `--runs NAME=RUN …` | one row per run: objective, convergence, accepted starts, KKT, wall time, labels (`--out STEM`: .md and .csv) |
 | `profiles` | `--runs RUN …` | data-only profile likelihoods of every free parameter, labels, intervals and the fit-inside verdict (`--out DIR`; default `<run>/analysis/profiles/`; `--cores`, default all available cores but one; `--walk restarts|legacy`, `--restarts`) |
-| `design` | `--runs RUN …` | experiment-design report: local Fisher information, near-null directions, designs D1–D6 (`--out DIR`) |
+| `design` | `--runs RUN …` | experiment-design report: local Fisher information, near-null directions, designs D1–D6 (`--out DIR`); `--design FILE` also scores a declared plan ([design file](mechanisms.md#experiment-design-from-a-design-file)) |
 | `insights` | `--output-dir RUN [--out DIR]` | mechanistic discovery on the fitted run (default `<run>/analysis/insights/`) |
 | `temporal` | `--results-dir RUN [--samples 128] [--seed 0]` | Sobol indices of every protein over time, in sbmlsim (`<run>/analysis/temporal/gsa_<protein>.csv` and `.html`) |
 | `kinopt-ensemble` | `--conf`, `--kinopt`, `--kinopt-run-dir`, `--out` | one fit per accepted KinOpt start and the spread of parameters and labels |

@@ -633,6 +633,42 @@ the inputs and the value provenance in the manifest, a PEtab problem without mea
 The fit, profiles, the posterior, empirical Bayes, identifiability labels and goodness of fit need data. A problem
 without observations is refused (`fit.problem.NoDataError`), with an error that names them.
 
+## Experiment design from a design file
+
+A design file declares a measurement plan, which observables to measure, when, how often and with what noise, and
+`phoskintime.networkmodel.uncertainty.design_file.score` gives its Fisher information F at one parameter set: a
+local design, labelled "local at θ = ...". It scores a fitted run (`phoskintime analyze design --runs RUN --design
+design.toml`, at θ̂, with the run's prior precision) or a model without data (`score(file, phoskintime_model)`, at its
+values). Without a design file it stops; nothing is inferred.
+
+```toml
+format = "phoskintime-design/1"
+observation_model = "log_fc_gaussian"   # the likelihood of the later fit; a run's must match
+measurements = "measurements.tsv"
+observables = "observables.tsv"
+interest = ["c_k"]                      # optional: Ds-optimality on these groups or parameters
+fixed = ["E_i"]                         # optional: not differentiated
+baseline_noise = false                  # optional: also score with a shared baseline error
+```
+
+- `measurements.tsv` is a PEtab measurement table without the `measurement` column (petab's lint refuses empty
+  measurements): `observableId`, `simulationConditionId` (one), `time`, `noiseParameters = "a;b"` and optionally
+  `replicates` (the row counts n times).
+- `observables.tsv` gives each observable `observableTransformation` (`log` under log_fc_gaussian, `lin` under
+  linear_fc_mse) and `noiseFormula = noiseParameter1_<id> + noiseParameter2_<id> * abs(<id>)`: σ = a + b·|y|, a > 0
+  and b ≥ 0 both required, on the observation model's scale (y is ln of the fold change under log_fc_gaussian). The
+  ids are those of the PEtab export: `obs_mrna_<gene>`, `obs_protein_<gene>`, `obs_phospho_<gene>_<site>`.
+- Rows are independent and reference values have no error, as in the fit. `baseline_noise = true` adds a second
+  score in which the rows of one observable share the error of its reference value (delta method), for comparison.
+- Fixed and derived (`initial = "..."`) parameters are not differentiated. `interest` gives the Ds criterion, log det
+  of the Schur complement F_ii − F_in F_nn⁻¹ F_ni.
+- The result has `log_det_F`, the rank, the singular values, the near-null directions and the per-parameter sd of ln θ
+  (`fisher_summary`), and `ds_log_det` / `baseline_noise_log_det` when asked for.
+
+A design file holding the run's loss rows (a = σ/√w, b = 0) reproduces the built-in report's log det F, and
+with D2's rows added its Δ log det, to 1e-10 relative (`tests/test_design_file.py`). Not yet: the robust criterion
+averaged over prior draws, and greedy selection from a candidate grid within a budget.
+
 ## Converting a format-1 file
 
 The library reads only format 2. A file written for v0.7.1 (`phoskintime-mechanism/1`) is converted with
