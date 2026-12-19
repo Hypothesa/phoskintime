@@ -122,18 +122,23 @@ class SbmlModel:
         from phoskintime.networkmodel.model.parameter_table import table_of
 
         table = table_of(sys)
-        self._ids = {g.id: table.sbml_ids_of(g, sys.idx) for g in table.groups}
+        # a group computed at t0 (initial = "..." in [[parameters]]) is the SBML initial assignment's, not θ's
+        derived = set(getattr(getattr(sys, "mechanism", None), "derived", None) or {})
+        self._ids = {g.id: table.sbml_ids_of(g, sys.idx) for g in table.groups if g.id not in derived}
+        self._derived = bool(derived)
 
-    def set_parameters(self, sys, rr=None) -> None:
-        """Set the System's current parameters (on ``rr``, default the model's instance)."""
+    def set_parameters(self, sys, rr=None, *, init: bool = False) -> None:
+        """Set the System's current parameters (on ``rr``, default the model's instance); ``init``: as their initial
+        values (``init(<id>)``), which the initial assignments read at the next ``resetAll``."""
         p = _parameters(sys)
         m = (self.rr if rr is None else rr).model
+        wrap = (lambda s: f"init({s})") if init else (lambda s: s)
         for key, ids in self._ids.items():
             for sid_, v in zip(ids, np.asarray(p[key], float).reshape(-1)):
-                m[sid_] = float(v)
+                m[wrap(sid_)] = float(v)
         for lam in ("lambda_kin", "lambda_tf"):
             if lam in p and lam in self._lambdas:
-                m[lam] = p[lam]
+                m[wrap(lam)] = p[lam]
 
     def start(self, sys, t0: float, y0) -> None:
         """Reset to the start of a solve: the System's current parameters, model time ``t0`` and the state ``y0``.
@@ -144,6 +149,8 @@ class SbmlModel:
             state = np.empty(self._n_floating)
             state[self._order] = np.asarray(y0, dtype=float)
             rr.model.setFloatingSpeciesInitAmounts(state)
+            if self._derived:  # a parameter computed at t0 (initial = "..."): from the current θ
+                self.set_parameters(sys, init=True)
             rr.resetAll()
         else:
             rr.reset()
@@ -271,6 +278,8 @@ class SbmlModel:
         state = np.asarray(rr.model.getFloatingSpeciesInitAmounts(), dtype=float).copy()
         state[order] = np.asarray(y0, dtype=float)
         rr.model.setFloatingSpeciesInitAmounts(state)
+        if self._derived:
+            self.set_parameters(sys, rr=rr, init=True)
         rr.resetAll()
         self.set_parameters(sys, rr=rr)
         rr.model.setTime(float(t0))

@@ -336,6 +336,31 @@ def bounds_show(
         typer.echo(f"wrote {out}")
 
 
+@app.command()
+def compare(
+        runs: list[Path] = typer.Argument(..., exists=True, file_okay=False, help="Finished run folders."),
+        out: Path = typer.Option(None, "--out", "-o", help="Also write the table as CSV."),
+):
+    """AIC, AICc and BIC of finished runs on the same data (observation_model log_fc_gaussian), from each run's
+    model_spec/ (phoskintime.networkmodel.analysis.compare): n, k, nll, the criteria, their Δ and the Akaike weights.
+    """
+    import pandas as pd
+
+    from phoskintime.networkmodel.analysis.compare import CompareError, compare as _compare
+
+    try:
+        df = _compare(runs)
+    except CompareError as e:
+        typer.echo(f"error: {e}", err=True)
+        raise typer.Exit(1)
+    if out is not None:
+        df.to_csv(out, index=False)
+    with pd.option_context("display.max_colwidth", 60, "display.width", 200, "display.float_format", "{:.4g}".format):
+        typer.echo(df.to_string(index=False))
+    if out is not None:
+        typer.echo(f"wrote {out}")
+
+
 bundle_app = typer.Typer(help="Run bundles (<run>.pkt / .pkt.zip): the versioned, checksummed export of a "
                                 "network-model run that phoskintime-vis reads (contract: contracts/phoskintime/1.0).")
 app.add_typer(bundle_app, name="bundle")

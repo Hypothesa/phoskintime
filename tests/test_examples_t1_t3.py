@@ -19,7 +19,8 @@ EXAMPLES = M.MODELS_DIR / "examples"
 DECLARED = {"site_weighted_activity": {"beta0": 1.0, "beta_site": 1.0},
             "site_weighted_activity_fit_beta": {"beta0": 1.0, "beta_site": 1.0},
             "saturating_drive": {"rho": 1e-3, "sigma_e": 1e-3},
-            "activator_repressor": {"rho_tx": 2.0, "Ktf": 1.0}}
+            "activator_repressor": {"rho_tx": 2.0, "Ktf": 1.0},
+            "activator_repressor_n2": {"rho_tx": 2.0, "Kd": 1.0}}
 
 
 def _rr(tmp_path, name, **values):
@@ -187,3 +188,50 @@ def test_the_fit_holds_an_unread_group_at_its_start(tmp_path):
     assert prob.fixed_mask[sl].all()
     assert np.array_equal(prob.lower[sl], prob.upper[sl]) and np.array_equal(prob.lower[sl], prob.theta_start[sl])
     assert prob.zero_influence["unused_by_mechanism"] == ["tf_scale"] and "tf_scale" in prob.zero_influence["names"]
+
+
+# ---- T3: A computed at t0 (initial = "..."), and the n = 2 companion -------------------------------------------------
+def _rates(rr) -> dict:
+    return dict(zip(rr.model.getFloatingSpeciesIds(), rr.getRatesOfChange()))
+
+
+@pytest.mark.parametrize("name", ["activator_repressor", "activator_repressor_n2"])
+def test_t3_a_puts_the_mrna_at_rest_at_t0(tmp_path, name):
+    rr = _rr(tmp_path, name)
+    genes = [s[2:] for s in rr.model.getFloatingSpeciesIds() if s.startswith("R_")]
+    rates = _rates(rr)
+    for g in genes:  # dR/dt = A f - B R = 0 at t0 for every gene, with and without TF edges
+        assert abs(rates[f"R_{g}"]) < 1e-12 * max(1.0, rr[f"B_{g}"] * rr[f"R_{g}"]), g
+    # A follows θ: a new B (set as its initial value, as SbmlModel.start does) gives a new A, still at rest
+    g = genes[0]
+    a0, b0 = rr[f"A_{g}"], rr[f"B_{g}"]
+    rr.model[f"init(B_{g})"] = 2 * b0
+    rr.resetAll()
+    assert rr[f"A_{g}"] == pytest.approx(2 * a0, rel=1e-12)
+    assert abs(_rates(rr)[f"R_{g}"]) < 1e-12
+
+
+def test_t3_n2_has_one_kd_per_tf(tmp_path):
+    from tests.test_unfitted import _example_edges
+
+    rr = _rr(tmp_path, "activator_repressor_n2")
+    _, tf = _example_edges()
+    kd = {i[3:] for i in rr.model.getGlobalParameterIds() if i.startswith("Kd_")}
+    assert kd == set(map(str, tf["tf"].unique()))
+    assert not any(i.startswith("Ktf_") for i in rr.model.getGlobalParameterIds())
+
+
+@pytest.mark.parametrize("name", ["activator_repressor", "activator_repressor_n2"])
+def test_t3_the_fit_does_not_estimate_a(tmp_path, name):
+    from phoskintime.networkmodel.run import api
+
+    conf = api.write_example(tmp_path / "proj")
+    prob = api.problem(conf, ["--mechanism", str(EXAMPLES / f"{name}.toml")], work_dir=tmp_path / "w")
+    assert prob.zero_influence["derived_by_mechanism"] == ["A_i"]
+    sl = prob.slices["A_i"]
+    assert prob.fixed_mask[sl].all() and np.array_equal(prob.lower[sl], prob.upper[sl])
+    # the objective reads the model's A (the initial assignment), not θ's: moving θ's A changes nothing
+    th = np.array(prob.theta_start, dtype=float)
+    f0 = prob.value(th)
+    th[sl] = th[sl] + 0.5
+    assert prob.value(th) == pytest.approx(f0, rel=1e-12)

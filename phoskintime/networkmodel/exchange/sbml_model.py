@@ -249,8 +249,14 @@ def build_model(plan, sys_obj, *, model_id: str | None = None, notes: str | None
     rate_targets = set(getattr(plan, "rate_rules", {}) or {})
     initial = dict(getattr(plan, "initial_assignments", None) or {})
     initial_assignments = []
+    derived = dict(getattr(plan, "derived_units", None) or {})
     for key, value in plan.parameters.items():
-        if key in initial:  # an initial amount a formula reads (P0_, R0_, x0_): the species' value at t0
+        if key in derived:  # a group computed at t0 (initial = "..." in [[parameters]]; T3's A)
+            unit = getattr(U, derived[key])
+            parameters.append(Parameter(key, value=float(value), unit=unit, constant=True,
+                                        name="computed at t0 (initial assignment)"))
+            initial_assignments.append(InitialAssignment(key, _wu(initial[key]), unit=unit))
+        elif key in initial:  # an initial amount a formula reads (P0_, R0_, x0_): the species' value at t0
             parameters.append(Parameter(key, value=float(value), unit=U.dimensionless, constant=True,
                                         name=f"initial amount ({initial[key]})"))
             initial_assignments.append(InitialAssignment(key, initial[key], unit=U.dimensionless))

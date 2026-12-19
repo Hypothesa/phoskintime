@@ -88,7 +88,7 @@ _TOP = {"format", "mechanism", "forms", "ptm", "reactions", "parameters", "input
         "bounds", "functions"}
 _FORMS = {"sets", "doc"}
 _PARAMETER = {"id", "per", "sbml", "unit", "tags", "label", "bounds", "bounds_without_data", "doc", "value", "prior",
-              "where", "estimate"}
+              "where", "estimate", "initial"}
 #: the values a file's own group can take from an external tool (``value = "<source>"``; fit.posterior_objective)
 VALUE_SOURCES = ("kinopt_beta",)
 #: a value from a tool below this is written as it (θ is log / softplus; KinOpt's simplex β can be exactly 0, N32)
@@ -165,6 +165,9 @@ class Mechanism:
     bound_entries: tuple = ()
     #: model.formula.FunctionDef per [[functions]] entry (the file's named functions; the built-in ones not included)
     functions: dict = field(default_factory=dict)
+    #: group -> template of its value at t0 (``initial = "..."`` in [[parameters]]): an SBML initial assignment per
+    #: entity, the group not estimated (T3's A from the rest condition of R)
+    derived: dict = field(default_factory=dict)
 
     def scope(self, per: str) -> list[Reaction]:
         """The reactions of one scope, in file order."""
@@ -297,6 +300,7 @@ def load(path) -> Mechanism:
                              "'site_kinases' (the kinases' inflow S must drive the modification)")
     bounds = _bounds(doc.get("parameters") or [], where, unknown)
     groups = _groups(doc.get("parameters") or [], where)
+    derived = _derived(doc.get("parameters") or [], where)
     declared = _declared(doc.get("parameters") or [], where)
     from phoskintime.networkmodel.model.inputs import InputError, parse_inputs
 
@@ -320,7 +324,7 @@ def load(path) -> Mechanism:
                      doc=str(mech.get("doc", "")), bounds=bounds,
                      groups=groups, forms=forms, inputs=inputs, observables=observables,
                      assignments=assignments, declared=declared, bound_entries=bound_entries,
-                     functions=functions)
+                     functions=functions, derived=derived)
 
 
 def _bounds(entries, where: str, unknown) -> dict:
@@ -365,6 +369,34 @@ def _bounds(entries, where: str, unknown) -> dict:
     return rules
 
 
+def _derived(entries, where: str) -> dict:
+    """The [[parameters]] entries with ``initial = "<template>"``: group -> template (per protein or global; the
+    template reads the protein scope at t0 and not the group itself)."""
+    from phoskintime.networkmodel.model.formula import FormulaError, parse
+
+    out = {}
+    for n, e in enumerate(entries, start=1):
+        if "initial" not in e:
+            continue
+        what = f"[[parameters]] #{n} ({e.get('id', '?')})"
+        text = e["initial"]
+        if e.get("per") != "protein":
+            raise MechanismError(f"{where}: {what}: initial is for a group per protein")
+        if not isinstance(text, str) or not text.strip():
+            raise MechanismError(f"{where}: {what}: initial must be a formula")
+        if "{" + str(e.get("sbml")) + "}" in text:
+            raise MechanismError(f"{where}: {what}: initial cannot read the group itself ({{{e.get('sbml')}}})")
+        if "value" in e or "prior" in e or e.get("estimate") is not None:
+            raise MechanismError(f"{where}: {what}: a group with initial is computed, not estimated: it takes no "
+                                 "value, prior or estimate")
+        try:
+            parse(text, template=True, where=f"{where}: {what}: initial")
+        except FormulaError as err:
+            raise MechanismError(str(err)) from None
+        out[e["id"]] = text
+    return out
+
+
 def _groups(entries, where: str) -> tuple:
     """The [[parameters]] entries as parameter_table.Group, in file order (which must be θ order)."""
     from phoskintime.networkmodel.model.parameter_table import PER, UNITS, Group
@@ -383,10 +415,11 @@ def _groups(entries, where: str) -> tuple:
         if not isinstance(tags, list) or not all(isinstance(t, str) and t.isidentifier() for t in tags):
             raise MechanismError(f"{where}: {what}: tags must be a list of names, got {tags!r}")
         where_ = e.get("where", "")
-        if where_ and (e["id"] in PARAMETER_GROUPS or where_ != "kinase" or per not in ("protein", "site")):
-            raise MechanismError(f"{where}: {what}: where = \"kinase\" is for a file's own group per protein or site "
-                                 f"(only the proteins that are kinases of the network, and their sites), got "
-                                 f"where = {where_!r} per {per!r}")
+        if where_ and (e["id"] in PARAMETER_GROUPS or where_ not in ("kinase", "tf")
+                       or per not in ("protein", "site")):
+            raise MechanismError(f"{where}: {what}: where = \"kinase\" or \"tf\" is for a file's own group per protein "
+                                 f"or site (only the proteins that are kinases, or TFs, of the network, and their sites), "
+                                 f"got where = {where_!r} per {per!r}")
         out.append(Group(id=e["id"], per=per, sbml=sbml, unit=unit, tags=tuple(tags), label=str(label),
                          where=str(where_)))
     n = len(PARAMETER_GROUPS)

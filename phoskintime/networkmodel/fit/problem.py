@@ -642,6 +642,17 @@ def build_problem(net, settings: dict, *, lambdas: dict, optimizer: str, max_ite
         if log is not None:
             log.info(f"[Fit] {g} is read by no formula of the mechanism file: fixed at its start value")
     zi["unused_by_mechanism"] = unused
+    # a group computed at t0 (initial = "..." in [[parameters]]; T3's A): the SBML initial assignment's, not estimated
+    derived = [g for g in (getattr(getattr(sys_obj, "mechanism", None), "derived", None) or {}) if g in slices]
+    for g in derived:
+        sl = slices[g]
+        mask[sl] = True
+        xl[sl] = np.asarray(theta0, dtype=float)[sl]
+        xu[sl] = np.asarray(theta0, dtype=float)[sl]
+        zi_names = list(zi_names) + [n for n in parameter_names({g: sl}, idx, table_of(sys_obj))]
+        if log is not None:
+            log.info(f"[Fit] {g} is computed at t0 by the mechanism file (initial = ...): not estimated")
+    zi["derived_by_mechanism"] = derived
     # a file's own group with estimate = false (model.mechanism declared): held at its value (T1's KinOpt β)
     declared = getattr(getattr(sys_obj, "mechanism", None), "declared", None) or {}
     held = [g for g, d in declared.items() if not d.get("estimate", True)]  # model constants, not in θ

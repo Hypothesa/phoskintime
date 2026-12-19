@@ -1,5 +1,5 @@
 # Example mechanism file (format phoskintime-mechanism/2), target T3 of the format-2 brief:
-# synthesis with separate activators and repressors, smooth.
+# synthesis with separate activators and repressors, smooth, n = 1.
 #
 #   synth = A (1 + rho_tx ACT) / (1 + ACT + REP)
 #   ACT = sum_act w x / (deg Ktf),   REP = sum_rep |w| x / (deg Ktf),   deg = sum |w| over the gene's TFs
@@ -10,8 +10,15 @@
 # n = 1, where one Ktf per target gene is a scale of its input; rho_tx and Ktf are fitted per target gene
 # (lognormal priors centred at 1). tf_scale is read by no formula here, so the fit holds it at its start value
 # (model.mechanism.unused_groups); A's bound rule still uses tf_scale.upper as the shipped file does. TFinput and q
-# (v0.7.1's) are still computed but unused. Not in this file: A fixed by the steady state at t0 (A is fitted, as in
-# the shipped files), n = 2 (one Ktf per TF inside the power), and a site-weighted x (combine with T1's act).
+# (v0.7.1's) are still computed but unused.
+#
+# A is computed at t0, not fitted (owner decision T3, 2026-12-19): initial = "..." on A_i makes it an SBML initial
+# assignment, A = B R0 (1 + ACT + REP) / (1 + rho_tx ACT) at t0, so dR/dt = 0 at t0 (the mRNA at rest at its
+# initial value under the TF input at t0). A stays in θ's layout, held at its start value (the fit does not move it);
+# the model's value is the initial assignment's.
+#
+# Its n = 2 companion is activator_repressor_n2.toml (one K per TF, inside the square); compare the two fits with
+# phoskintime compare (AIC/BIC).
 #
 # Use it with [networkmodel] mechanism = "models/examples/activator_repressor.toml" and
 # [networkmodel.models] default_model = "distributive".
@@ -110,7 +117,8 @@ sbml = "A"
 unit = "per_min"
 tags = ["rate", "synthesis", "transcription", "nonnegative"]
 label = "transcription rate"
-doc = "mRNA synthesis: R_ss = A f / B with the TF modulation f in (1/(1 + tf), 1 + tf/2) (f = 1 without TF edges)"
+doc = "mRNA synthesis, computed at t0 so that the mRNA is at rest there: A = B R0 / f(t0), f = synth / A"
+initial = "{B} * {R0} * (1 + {ACT} + {REP}) / (1 + {rho_tx} * {ACT})"
 bounds = { lower = "B_i.lower * R_lo / if_else(tf_edges > 0, 1.0 + tf_scale.upper / 2.0, 1.0)", upper = "B_i.upper * R_hi / if_else(tf_edges > 0, 1.0 / (1.0 + tf_scale.upper), 1.0)" }
 bounds_without_data = { lower = "B_i.lower * 0.2 / if_else(tf_edges > 0, 1.0 + tf_scale.upper / 2.0, 1.0)", upper = "B_i.upper * 5.0 / if_else(tf_edges > 0, 1.0 / (1.0 + tf_scale.upper), 1.0)" }
 

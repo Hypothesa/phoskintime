@@ -100,7 +100,9 @@ class ParameterTable:
     @staticmethod
     def entities(g: Group, idx) -> list:
         """The entities of one group, in θ order: proteins, kinases, (protein, site) pairs or [None]."""
-        keep = set(map(str, idx.kinases)) if getattr(g, "where", "") == "kinase" else None
+        where = getattr(g, "where", "")
+        keep = set(map(str, idx.kinases)) if where == "kinase" else set(getattr(idx, "tfs", None) or ()) \
+            if where == "tf" else None
         if g.per == "protein":
             return [p for p in idx.proteins if keep is None or str(p) in keep]
         if g.per == "kinase":

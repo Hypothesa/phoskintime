@@ -1179,9 +1179,11 @@ def main():
     _zi, _zi_names = problem_def.zero_influence, problem_def.zero_influence["names"]
     _unused = tuple(_zi.get("unused_by_mechanism") or ())
     _held = tuple(_zi.get("held_by_mechanism") or ())
+    _derived = tuple(_zi.get("derived_by_mechanism") or ())
     for _n in _zi_names:
         _why = (f"all edge weights <= {_zi['threshold']:g}" if _n.startswith("c_k[")
                 else "read by no formula of the mechanism file" if _n.split("[")[0] in _unused
+                else "computed at t0 by the mechanism file (initial = ...)" if _n.split("[")[0] in _derived
                 else "protein without phosphosites; E_i acts only on site states")
         if _n.startswith("c_k[") and _n[4:-1] in _zi["c_k_weight_set"]:
             _why += f"; {WEIGHT_SET_NOTE}"
@@ -1197,7 +1199,8 @@ def main():
         "label": ZERO_INFLUENCE_LABEL, "fixed_parameters": _zi_names,
         "set_by_kinopt_weight": [f"c_k[{k}]" for k in _zi["c_k_weight_set"]], "set_by_kinopt_weight_note": WEIGHT_SET_NOTE,
         "sites_without_kinase_inflow": _zi["sites_without_kinase_inflow"],
-        "unused_by_mechanism": list(_unused), "held_by_mechanism": list(_held)}})
+        "unused_by_mechanism": list(_unused), "held_by_mechanism": list(_held),
+        "derived_by_mechanism": list(_derived)}})
     # [[bounds]] / bounds_table (model.bound_select): what each entry matched, and the parameters it changed
     _ov = (problem_def.bound_record or {}).get("overrides")
     if _ov is not None:

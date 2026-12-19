@@ -132,6 +132,9 @@ class ExportPlan:
     initial_assignments: dict = field(default_factory=dict)
     #: the mechanism file's [[functions]]: id -> model.formula.FunctionDef (the built-in ones are always callable)
     functions: dict = field(default_factory=dict)
+    #: parameter id -> unit of a group computed at t0 (``initial`` in [[parameters]]; its formula is in
+    #: initial_assignments)
+    derived_units: dict = field(default_factory=dict)
     #: the conservation laws of the reactions, {species: coefficient} each (model.conservation; [] for the shipped
     #: files): the steady-state solve takes its method from them
     conservation_laws: list = field(default_factory=list)
@@ -412,13 +415,15 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
 
     gene_names = set(genes)
     kinase_names = set(map(str, kinases))
+    tf_names = set(getattr(idx, "tfs", None) or ())
     # the mechanism file's held groups (estimate = false): model constants of the System, not in θ
     fitted = {**{k: v for k, v in (getattr(sys_obj, "held_groups", None) or {}).items()}, **fitted}
 
     def has(item, gene) -> bool:
         """Whether a parameter group or assignment exists for ``gene``: ``where = "kinase"`` keeps the proteins
         that are kinases of the network (and their sites)."""
-        return not getattr(item, "where", "") or str(gene) in kinase_names
+        where = getattr(item, "where", "")
+        return not where or str(gene) in (kinase_names if where == "kinase" else tf_names)
 
     # a group with where = "kinase": entity -> its position in the group's values (model.parameter_table.entities)
     position = {g.id: {e: n for n, e in enumerate(ptable.entities(g, idx))} for g in ptable.groups
@@ -624,6 +629,13 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
     if np.any(~np.isfinite(tf_deg)) or np.any(tf_deg <= 0):
         raise ValueError("Invalid TF degree normalization")
     kinase_set = set(kinases)
+
+    def regulator_params(source):
+        """{tf.<sbml>}: the regulator's own per-protein parameters (a file's group with where = "tf", or any group
+        per protein), readable in the terms of sum(regulators, ...)."""
+        return {f"tf.{g.sbml}": sid(g.sbml, source) for g in ptable.groups if g.per == "protein"
+                and (not g.where or source in position[g.id])}
+
     for i, gene in enumerate(genes):
         reg_edges = []
         regulators = []
@@ -638,6 +650,7 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
             source = genes[int(pidx)]
             if int(pidx) not in in_tf:  # an edge of TF1 only: in the sets, not a modifier (v0.7.1's graph)
                 reg_edges.append({"w": float(w), "source": source, **tf_blend.get(int(pidx), {}),
+                                  **regulator_params(source),
                                   "driver": driven.get(source) if source in driven else (
                                       kinase_tf_driver(plan, sys_obj, source) if source in kinase_set
                                       else sid("Ptotal", source))})
@@ -652,7 +665,8 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
             else:
                 driver_expr = sid("Ptotal", source)
                 regulators.extend(protein_states[source])
-            reg_edges.append({"w": float(w), "driver": driver_expr, "source": source, **tf_blend.get(int(pidx), {})})
+            reg_edges.append({"w": float(w), "driver": driver_expr, "source": source, **tf_blend.get(int(pidx), {}),
+                              **regulator_params(source)})
         # the per-protein assignments of the mechanism file (model.assignments; the defaults are v0.7.1's
         # TFinput, q, Ptotal and synth: backend.py::_synth)
         env = protein_env(i, gene)
@@ -671,6 +685,16 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
         for a in assigns:
             if a.per == "protein" and has(a, gene):
                 add_assignment(sid(a.id, gene), _expand(a, env, sets))
+        # a group with initial = "..." (model.mechanism derived): its value at t0 as an initial assignment
+        for gid, text in (getattr(mech, "derived", None) or {}).items():
+            from phoskintime.networkmodel.model.assignments import AssignmentError, expand
+
+            key = sid(ptable.group(gid).sbml, gene)
+            try:
+                plan.initial_assignments[key] = expand(text, env, sets, num=num)
+            except AssignmentError as e:
+                raise ValueError(f"[[parameters]] {gid} initial: {e}") from None
+            plan.derived_units[key] = ptable.group(gid).unit
 
         # The reactions of the mechanism file (phoskintime.networkmodel.model.mechanism), scope by scope in file order.
         base = protein_env(i, gene)  # the gene, its species, its parameters and assignments
@@ -733,7 +757,7 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
     # the initial amounts the formulas read ({P0}, {R0}, {x0}): parameters with an initial assignment to the species
     # (the model's own initial state, under every initial_condition_policy); only those some formula reads
     texts = list(plan.assignments.values()) + [r.formula for r in plan.reactions] + list(plan.rate_rules.values()) \
-        + list(plan.kinase_activity.values())
+        + list(plan.kinase_activity.values()) + list(plan.initial_assignments.values())
     used = set(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", " ".join(texts)))
     for key, (formula, value) in initial.items():
         if key in used:

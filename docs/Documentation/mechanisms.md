@@ -20,7 +20,8 @@ a file of your own. The ODE system of each shipped family, generated from its SB
 | `models/examples/acetylation_mm.toml` | `singletons` | `distributive` (0) | example: lysine acetylation with saturating deacetylation E·X/(1+X) |
 | `models/examples/site_weighted_activity.toml` | `singletons` | `distributive` (0) | example T1: S = Σ w c_k K_k a_k, a_k the kinase's activity from its own forms (β-weighted, 1 at t0) |
 | `models/examples/saturating_drive.toml` | `singletons` | `distributive` (0) | example T2: non-negative drive Σ₊/(1+Σ₋), saturating P/(1+ρP) and E·X/(1+σX) |
-| `models/examples/activator_repressor.toml` | `singletons` | `distributive` (0) | example T3: synth = A(1+ρ Σ_act)/(1+Σ_act+Σ_rep), no abs()/piecewise |
+| `models/examples/activator_repressor.toml` | `singletons` | `distributive` (0) | example T3: synth = A(1+ρ Σ_act)/(1+Σ_act+Σ_rep), no abs()/piecewise, n = 1, A computed at t0 |
+| `models/examples/activator_repressor_n2.toml` | `singletons` | `distributive` (0) | example T3 with n = 2: Σ (w/deg)(x/Kd_tf)², one Kd per TF |
 
 The three T examples are the brief's expressiveness targets, not defaults: each declares its own parameter groups
 with priors (below) and its header says how it differs from the brief and how it reduces to the distributive model.
@@ -103,6 +104,10 @@ model's own initial state under every `initial_condition_policy` (the data's, or
 
 An assignment per protein or site may take `where = "kinase"`: it exists only for the proteins that are kinases of
 the network (and their sites), and `{protein.<id>}` / `{kinase.<id>}` read it there (example T1's `act`).
+`where = "tf"` keeps the proteins that are TFs of the network instead.
+
+In the terms of `sum(regulators, ...)`, `{tf.<sbml>}` is the regulator's own per-protein parameter (a group per
+protein, or one with `where = "tf"`): example T3 n = 2 divides each TF's activity by its own Kd, `({driver} / {tf.Kd})^2`.
 
 K is the kinase's activity. Its scope holds the kinase's parameters (`{ck}`), `{drive}` (the `kinase_drive`
 input: the PCHIP through the kinase's data, or the file's `[[inputs]]`), `{kinase}` and, when the kinase is a protein
@@ -440,17 +445,29 @@ value for the group like for the eight.
 Three more keys of a file's own group:
 
 - `where = "kinase"` (per protein or site): the group has values only for the proteins that are kinases of the
-  network and their sites.
+  network and their sites. `where = "tf"`: only for the TFs of the network (the regulators of the TF edges).
 - `value = "kinopt_beta"`: the values come from the run's KinOpt workbook ("Beta Values"): per protein or kinase the
   kinase-level row (empty Psite), per site the row of the kinase's own phosphosite (0 without one). The run needs the
   workbook.
 - `estimate = false`: the group is a model constant, not a parameter of the fit (it is not in θ and takes no prior);
   the run log and `metadata.json` (`zero_influence.held_by_mechanism`) name it. Its values may be signed, as KinOpt's
   β are. A fitted group from `kinopt_beta` starts at max(|β|, 1e-12), its θ coordinate being positive.
+- `initial = "<formula>"` (per protein): the group is computed at t0 by the formula, an SBML initial assignment per
+  protein, instead of estimated. The formula reads the protein's scope (its parameters, assignments, `{R0}`, `{P0}`)
+  and not the group itself. The group keeps its place in θ's layout and is held at its start value; the model's value
+  is the initial assignment's. It is recomputed from the current parameters at every simulation start. The run log
+  and `metadata.json` (`zero_influence.derived_by_mechanism`) name it. The group takes no `value`, `prior` or
+  `estimate`. Example T3 computes A so that the mRNA is at rest at t0,
+  `initial = "{B} * {R0} * (1 + {ACT} + {REP}) / (1 + {rho_tx} * {ACT})"`.
 
 Example T1 (`models/examples/site_weighted_activity.toml`) holds KinOpt's β (`where = "kinase"`,
 `value = "kinopt_beta"`, `estimate = false`); `site_weighted_activity_fit_beta.toml` fits the site weights with the
 protein weight held, so the weights β / Σβ sum to one without a scale direction.
+
+Example T3 comes in two files, n = 1 (`activator_repressor.toml`, one Ktf per target gene) and n = 2
+(`activator_repressor_n2.toml`, one Kd per TF). Fit both on the same data with `observation_model =
+"log_fc_gaussian"` and compare them with `phoskintime compare <run n=1> <run n=2>`: AIC, AICc, BIC, their Δ and the
+Akaike weights, from each run's `model_spec/` ([Command line](cli.md)).
 
 A group that no rate law and no assignment of the file reads (`{<sbml name>}`; `{D_state}` reads D and Dp) has no
 effect on the model, and the fit holds it at its start value, as it does a parameter without influence on the data.

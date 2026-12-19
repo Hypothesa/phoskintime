@@ -10,9 +10,10 @@ import phoskintime.config.cli as cli
 def test_cli_commands():
     group = typer.main.get_command(cli.app)
     assert set(group.commands) == {"prep", "run", "networkmodel", "validate", "example", "app", "analyze", "export", "mechanism", "build", "simulate",
-                                   "bundle", "clean"}
+                                   "bundle", "clean", "bounds", "compare"}
     assert group.commands["networkmodel"].hidden  # former name of `run`
     assert set(group.commands["bundle"].commands) == {"create", "verify", "inspect"}
+    assert set(group.commands["bounds"].commands) == {"show"}
 
 
 def test_analyze_and_export_list_their_registries():

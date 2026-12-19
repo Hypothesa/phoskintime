@@ -83,6 +83,9 @@ class Index:
 
         # List of all unique kinases in the signaling layer
         self.kinases = sorted(interactions["kinase"].unique().tolist())
+        #: the TFs of the TF edges (proteins of the model): a mechanism file's groups with where = "tf"
+        self.tfs = sorted(map(str, tf_interactions["tf"].unique())) \
+            if tf_interactions is not None and "tf" in tf_interactions.columns else []
         self.k2i = {k: i for i, k in enumerate(self.kinases)}
 
         # --- 2. Orphan TFs ---
