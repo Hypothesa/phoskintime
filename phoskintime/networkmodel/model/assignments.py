@@ -39,7 +39,13 @@ Numbers are written as PhosKinTime writes them (``exchange.sbml.num``). A file w
 ``DEFAULT``: v0.7.1's S, Ptotal, TFinput, q and synth; a file that declares one of these ids replaces it, and new ids
 add assignments. The reactions read the assignments by id (``{S}``, ``{synth}``).
 
-The kinase drive ``K`` is not an assignment here: it is ``c_k`` times the ``kinase_drive`` input (``[[inputs]]``).
+``K`` (per kinase) is the kinase's activity, read by ``site_kinases`` as ``{K}``; the default is ``{ck} * {drive}``,
+``{drive}`` being the ``kinase_drive`` input (its data, or ``[[inputs]]``). A file's K must keep ``{ck}`` as a factor
+(inhibit and knockout experiments scale it). Per kinase, ``{protein.<id>}`` is the per-protein assignment ``<id>`` of
+the kinase's own protein, and ``if_protein(a, b)`` is ``a`` for a kinase that is a protein of the model and ``b``
+otherwise, chosen when the model is compiled (``{protein.<id>}`` exists only in ``a``):
+``K = "{ck} * if_protein({protein.act}, {drive})"`` drives a modelled kinase by its own forms and the others by
+their data.
 
 Entry points: ``parse_assignments`` (the loader), ``expand`` (make_plan), ``DEFAULT``.
 """
@@ -82,6 +88,8 @@ class Assignment:
 
 #: v0.7.1's derived quantities, written as assignments (exchange.sbml.make_plan expands them to its strings)
 DEFAULT = (
+    Assignment("K", "kinase", "{ck} * {drive}",
+               "the kinase's activity: its gain times its drive (the kinase_drive input)", unit="per_min"),
     Assignment("S", "site", "sum(site_kinases, ({w}) * {K})",
                "the site's kinase inflow: the W-weighted sum of its kinases' drives", export=True, unit="per_min"),
     Assignment("Ptotal", "protein", "sum(forms, {state})", "the protein's total: the sum of its forms"),
@@ -95,7 +103,7 @@ DEFAULT = (
 )
 SHIPPED = {a.id: a for a in DEFAULT}
 #: the ids the shipped reactions read
-REQUIRED = ("S", "synth")
+REQUIRED = ("K", "S", "synth")
 
 
 def _scan(formula: str):
@@ -125,6 +133,36 @@ def _scan(formula: str):
         pos = i
 
 
+def _if_protein(formula: str, is_protein: bool) -> str:
+    """``if_protein(a, b)``, chosen when the model is compiled: ``a`` for a kinase that is a protein of the model,
+    else ``b``."""
+    out, pos = [], 0
+    while True:
+        i = formula.find("if_protein(", pos)
+        if i < 0:
+            return "".join(out) + formula[pos:]
+        if i and (formula[i - 1].isalnum() or formula[i - 1] == "_"):
+            out.append(formula[pos: i + 11])
+            pos = i + 11
+            continue
+        depth, j, comma = 1, i + 11, None
+        while j < len(formula) and depth:
+            c = formula[j]
+            if c == "(":
+                depth += 1
+            elif c == ")":
+                depth -= 1
+            elif c == "," and depth == 1 and comma is None:
+                comma = j
+            j += 1
+        if depth or comma is None:
+            raise AssignmentError(f"{formula!r}: if_protein needs two arguments: if_protein(<a>, <b>)")
+        a, b = formula[i + 11: comma].strip(), formula[comma + 1: j - 1].strip()
+        out.append(formula[pos:i])
+        out.append(f"({_if_protein(a if is_protein else b, is_protein)})")
+        pos = j
+
+
 def expand(formula: str, env: dict, sets: dict, *, num=str) -> str:
     """The plain SBML text of ``formula`` for one entity.
 
@@ -134,6 +172,8 @@ def expand(formula: str, env: dict, sets: dict, *, num=str) -> str:
         sets: Set name -> list of edges (dicts: ``w`` (a number), and the set's other placeholders as text).
         num: How a weight is written (``exchange.sbml.num``).
     """
+    if "if_protein(" in formula:
+        formula = _if_protein(formula, bool(env.get("__protein__")))
     out, last = [], 0
     for start, end, op, name, sign, term in _scan(formula):
         if name not in sets:
@@ -159,7 +199,7 @@ def expand(formula: str, env: dict, sets: dict, *, num=str) -> str:
 def _fill(text: str, env: dict, formula: str) -> str:
     def sub(m):
         key = m.group(1)
-        if key not in env:
+        if key not in env or key.startswith("__"):
             raise AssignmentError(f"{formula!r}: unknown placeholder {{{key}}} here; known: {sorted(env)}")
         return str(env[key])
 
@@ -184,7 +224,7 @@ def parse_assignments(entries, where: str, *, parameter_ids=()) -> tuple:
             raise AssignmentError(f"{what}: id must be letters and digits, starting with a letter, got {aid!r}")
         if aid in declared:
             raise AssignmentError(f"{what}: id {aid!r} is declared twice")
-        if aid in set(parameter_ids) or aid in ("R", "P", "M0", "K", "gene", "site", "kinase", "deg"):
+        if aid in set(parameter_ids) or aid in ("R", "P", "M0", "gene", "site", "kinase", "deg", "drive"):
             raise AssignmentError(f"{what}: id {aid!r} is already a parameter group or a reserved name")
         if per not in PER:
             raise AssignmentError(f"{what}: per must be one of {list(PER)}, got {per!r}")
@@ -192,6 +232,13 @@ def parse_assignments(entries, where: str, *, parameter_ids=()) -> tuple:
             raise AssignmentError(f"{what}: {aid} is per {SHIPPED[aid].per}, got {per!r}")
         if not isinstance(formula, str) or not formula.strip():
             raise AssignmentError(f"{what}: formula must be a non-empty string")
+        if aid == "K" and "{K}" in formula:
+            raise AssignmentError(f"{what}: K cannot read {{K}} (itself)")
+        if aid == "K" and "{ck}" not in formula:
+            raise AssignmentError(f"{what}: K must contain the gain {{ck}} as a factor (inhibit and knockout "
+                                  "experiments scale it)")
+        if "if_protein(" in formula and per != "kinase":
+            raise AssignmentError(f"{what}: if_protein(...) is for per = 'kinase' assignments")
         try:
             for *_, name, _sign, _term in _scan(formula):
                 scope = SETS[name][0]

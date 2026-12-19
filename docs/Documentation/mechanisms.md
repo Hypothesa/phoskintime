@@ -44,9 +44,14 @@ measure (`[[observables]]`).
 ## Derived quantities (`[[assignments]]`)
 
 An assignment is an SBML assignment rule, one per protein, site, kinase or the model (`per`). The shipped files write
-v0.7.1's five; a file without the section gets the same:
+v0.7.1's six; a file without the section gets the same:
 
 ```toml
+[[assignments]]
+id = "K"                   # Kt_<kinase>: the kinase's activity, read by S as {K}
+per = "kinase"
+formula = "{ck} * {drive}"
+
 [[assignments]]
 id = "S"                   # S_<gene>_<site>: the site's kinase inflow
 per = "site"
@@ -83,7 +88,7 @@ read the same names, so a new assignment is available to them as `{id}`.
 
 | Set | Scope | Placeholders of the term |
 |---|---|---|
-| `site_kinases` | site | `{w}`, `{abs_w}`, `{K}` (the kinase's drive), `{kinase}` |
+| `site_kinases` | site | `{w}`, `{abs_w}`, `{K}` (the kinase's activity, the assignment K), `{kinase}` |
 | `regulators` | protein | `{w}`, `{abs_w}`, `{driver}` (the TF's activity), `{source}` |
 | `forms` | protein (and site) | `{state}` |
 | `site_forms` | site | `{state}`: the forms that carry the site |
@@ -93,7 +98,25 @@ In `site_kinases`, `{kinase.<id>}` is the per-protein assignment `<id>` of the k
 a protein of the model, else `1` (example T1). Per protein, `{R0}` and `{P0}` are the initial amounts of the mRNA and
 of the first form (numbers).
 
-A file that declares one of the five ids replaces it; other ids add assignments. S and synth must exist. The
+K is the kinase's activity. Its scope holds the kinase's parameters (`{ck}`), `{drive}` (the `kinase_drive`
+input: the PCHIP through the kinase's data, or the file's `[[inputs]]`), `{kinase}` and, when the kinase is a protein
+of the model, `{protein.<id>}`: that protein's per-protein assignment `<id>`. `if_protein(a, b)` is `a` for a kinase
+that is a protein of the model and `b` for the others, chosen when the model is compiled, so a modelled kinase can be
+driven by its own forms and the others by their data:
+
+```toml
+[[assignments]]
+id = "K"
+per = "kinase"
+formula = "{ck} * if_protein({protein.act}, {drive})"
+```
+
+K must keep `{ck}` as a factor (inhibit and knockout experiments scale it) and cannot read `{K}`. In the SBML model
+the drive is the species `K_<kinase>` and the activity the rule `Kt_<kinase>`. The Python-side checks that read the
+drive (the reversibility check of a signed drive, `var(kinase_drive)` in the bound rules, the zero-influence test)
+still read `c_k` times the drive.
+
+A file that declares one of the six ids replaces it; other ids add assignments. K, S and synth must exist. The
 weight-smoothing λ (`weight_smoothing_estimate`) rewrites only v0.7.1's S and TFinput: a run that fits λ with
 another S or TFinput stops with an error. The post-run tables that recompute S from W in Python (`S_rates*.csv`,
 the steady-state and insight analyses) assume v0.7.1's S (KNOWN_ISSUES V50).

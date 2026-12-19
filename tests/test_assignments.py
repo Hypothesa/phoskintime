@@ -58,8 +58,8 @@ def test_a_file_replaces_one_and_adds_another():
     out = parse_assignments([{"id": "S", "per": "site", "formula": "prod(site_kinases, {K})"},
                              {"id": "Pphos", "per": "protein", "formula": "sum(forms, {state}) - {P}"}], "x")
     ids = [a.id for a in out]
-    assert ids == ["S", "Ptotal", "TFinput", "q", "synth", "Pphos"]
-    assert out[0].formula == "prod(site_kinases, {K})" and not is_shipped(out[0])
+    assert ids == ["K", "S", "Ptotal", "TFinput", "q", "synth", "Pphos"]
+    assert out[1].formula == "prod(site_kinases, {K})" and not is_shipped(out[1])
 
 
 @pytest.mark.parametrize("entries, message", [
@@ -122,7 +122,7 @@ doc = "a test quantity: 1 at every time"
 def test_the_smoothing_lambda_needs_the_shipped_assignment():
     from phoskintime.networkmodel.exchange.sbml import smoothing_expressions
 
-    custom = (Assignment("S", "site", "prod(site_kinases, {K})"),) + DEFAULT[1:]
+    custom = tuple(Assignment("S", "site", "prod(site_kinases, {K})") if a.id == "S" else a for a in DEFAULT)
     sys_obj = SimpleNamespace(smoothing_targets={"W1": object()}, mechanism=SimpleNamespace(assignments=custom))
     with pytest.raises(ValueError, match="lambda_kin is fitted.*S is not v0.7.1's"):
         smoothing_expressions(SimpleNamespace(), sys_obj, {"lambda_kin": 0.5})

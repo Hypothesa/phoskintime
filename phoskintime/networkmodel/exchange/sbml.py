@@ -108,6 +108,9 @@ class ExportPlan:
     #: kinase species id -> the mechanism file's input formula u_k(t) (model.inputs, in ``time``); the SBML writer
     #: uses it instead of the PCHIP through raw_kinase_matrix
     kinase_formulas: dict[str, str] = field(default_factory=dict)
+    #: K_<k> -> the activity of a kinase whose mechanism file's K is not v0.7.1's, written over its drive K_<k>
+    #: (exchange.sbml_model writes it as the Kt_<k> rule; v0.7.1's K is ck * K there)
+    kinase_activity: dict[str, str] = field(default_factory=dict)
     counts: dict[str, int] = field(default_factory=dict)
     # VAL (final phase): the model family, the SBML species of every state index (the System's state layout), and events
     # [(id, trigger formula, [(target, formula)])] (the PEtab export stores R(t_rna_base) with one).
@@ -319,7 +322,7 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
     from phoskintime.networkmodel.model.assignments import DEFAULT as _DEFAULT_ASSIGNMENTS
 
     assigns = tuple(getattr(mech, "assignments", None) or _DEFAULT_ASSIGNMENTS)  # [[assignments]] (model.assignments)
-    missing = [a for a in ("S", "synth") if a not in {x.id for x in assigns}]
+    missing = [a for a in ("K", "S", "synth") if a not in {x.id for x in assigns}]
     if missing:
         raise ValueError(f"mechanism {mech.name!r}: no assignment {missing}")
     plan = ExportPlan(genes, sites, kinases, model_code=int(model_code),
@@ -393,6 +396,20 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
         plan.notes.append(f"Kinase drive: the mechanism file's input ({prescribed.kind}"
                           + (f": {prescribed.expression.text}" if prescribed.kind == "expr" else "")
                           + "), an input on its own grid, not data.")
+    from phoskintime.networkmodel.model.assignments import is_shipped
+
+    gene_names = set(genes)
+
+    def kinase_env(kinase):
+        """The placeholders of a kinase's scope (model.assignments): its parameters, K, and its own protein's
+        per-protein assignments ({protein.<id>}, when the kinase is a protein of the model)."""
+        env = {"kinase": kinase, "K": sid("K", kinase), "__protein__": kinase in gene_names,
+               **{g.sbml: g.sbml for g in ptable.groups if g.per == "global"},
+               **{g.sbml: sid(g.sbml, kinase) for g in ptable.groups if g.per == "kinase"}}
+        if kinase in gene_names:
+            env.update({f"protein.{a.id}": sid(a.id, kinase) for a in assigns if a.per == "protein"})
+        return env
+
     for k, kinase in enumerate(kinases):
         kid = sid("K", kinase)
         ckid = sid(gain.sbml, kinase)
@@ -403,13 +420,15 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
         else:  # the mechanism file's [[inputs]] kinase_drive (model.inputs): its own formula and grid
             u = sbml_formula(prescribed, str(kinase))
             plan.kinase_formulas[kid] = u
-        add_assignment(kid, f"{ckid} * ({u})")
+        a_k = next(x for x in assigns if x.id == "K")  # [[assignments]] K (model.assignments; v0.7.1: {ck} * {drive})
+        env = kinase_env(kinase)
+        add_assignment(kid, _expand(a_k, {**env, "drive": f"({u})"}, {}))
+        if not is_shipped(a_k):  # the SBML model's Kt_<k>: the activity over the drive species K_<k>
+            plan.kinase_activity[kid] = _expand(a_k, {**env, "drive": kid}, {})
     for a in assigns:
-        if a.per == "kinase":
+        if a.per == "kinase" and a.id != "K":
             for k, kinase in enumerate(kinases):
-                env = {"kinase": kinase, "K": sid("K", kinase), **{g.sbml: g.sbml for g in ptable.groups
-                                                                    if g.per == "global"},
-                       **{g.sbml: sid(g.sbml, kinase) for g in ptable.groups if g.per == "kinase"}}
+                env = kinase_env(kinase)
                 add_param(sid(a.id, kinase), None)
                 add_assignment(sid(a.id, kinase), _expand(a, env, {}))
     for a in assigns:

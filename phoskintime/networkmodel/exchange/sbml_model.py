@@ -258,7 +258,9 @@ def build_model(plan, sys_obj, *, model_id: str | None = None, notes: str | None
     for k in plan.kinases:
         parameters.append(Parameter(sid("Kt", k), value=None, unit=U.per_min, constant=False,
                                     name=f"kinase activity {k}"))
-        rules.append(AssignmentRule(sid("Kt", k), f"{sid('ck', k)} * {sid('K', k)}", unit=U.per_min))
+        activity = (getattr(plan, "kinase_activity", None) or {}).get(sid("K", k))  # a mechanism file's own K
+        rules.append(AssignmentRule(sid("Kt", k), f"{sid('ck', k)} * {sid('K', k)}" if activity is None
+                                    else _with_units(activity), unit=U.per_min))
     for target, expr in plan.assignments.items():
         if target in kinase_species:
             rules.append(AssignmentRule(target, drives[target], unit=U.dimensionless))
@@ -268,7 +270,8 @@ def build_model(plan, sys_obj, *, model_id: str | None = None, notes: str | None
         for k in plan.kinases:
             # a kinase-driven TF under tf_kinase_input "drive" is K / c_k in the plan: the drive itself. Writing the
             # drive (not Kt / c_k) keeps the model defined when c_k = 0, i.e. in a kinase knockout experiment
-            formula = formula.replace(f"({sid('K', k)} / {sid('ck', k)})", f"__drive__{sid('K', k)}")
+            if sid("K", k) not in (getattr(plan, "kinase_activity", None) or {}):  # a file's own K: K / c_k
+                formula = formula.replace(f"({sid('K', k)} / {sid('ck', k)})", f"__drive__{sid('K', k)}")
         for k in plan.kinases:
             formula = _replace_symbol(formula, sid("K", k), sid("Kt", k))
         formula = formula.replace("__drive__", "")

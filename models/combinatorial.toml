@@ -172,6 +172,13 @@ bounds = { lower = "k_min_phospho", upper = "k_max_phospho" }
 # ---- assignments: the derived quantities, SBML assignment rules (model.assignments). {name} placeholders are the
 # scope's parameters, assignments and species; sum(<set>, <term>) runs over the network's edges.
 [[assignments]]
+id = "K"
+per = "kinase"
+formula = "{ck} * {drive}"
+unit = "per_min"
+doc = "the kinase's activity: its gain times its drive (the kinase_drive input: its data, or [[inputs]])"
+
+[[assignments]]
 id = "S"
 per = "site"
 formula = "sum(site_kinases, ({w}) * {K})"
