@@ -38,6 +38,7 @@ dependencies = [
     "progressbar2[fast]>=4.7,<5",
     "typer>=0.29,<1",
     "tomli>=2.5,<3",
+    "tomlkit>=0.15.3,<0.16",  # line numbers of mechanism-file errors
     # SBML ecosystem (model creation, validation, metadata, simulation, fitting, identifiability, archives)
     "python-libsbml>=5.22.0,<6",
     "python-libsedml==2.0.34",
