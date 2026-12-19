@@ -11,6 +11,15 @@ from phoskintime.networkmodel.utils import inv_softplus, softplus
 # Optional scalar groups after Dp_i: the weight-smoothing λ of W and of the TF matrix when they are fitted
 # (weight_smoothing_estimate, LK-1), with their physical box.
 AUX_SCALAR_GROUPS = ("lambda_kin", "lambda_tf")
+#: the eight groups of every model, in θ order
+SHIPPED_GROUPS = ("A_i", "B_i", "C_i", "D_i", "E_i", "c_k", "tf_scale", "Dp_i")
+#: slices that are not model parameters (the prior's hyperparameters, fit.problem.finalize)
+_HYPER = ("sigma", "mu")
+
+
+def declared_groups(defaults) -> list:
+    """The mechanism file's own parameter groups among ``defaults`` (model.mechanism ``declared``), in order."""
+    return [k for k in defaults if k not in SHIPPED_GROUPS and k not in AUX_SCALAR_GROUPS]
 LAMBDA_BOUNDS = (1e-6, 1.0)
 
 
@@ -57,8 +66,9 @@ def init_raw_params(defaults, custom_bounds=None):
 
     # 1. Iterate over array-based parameters (Genes/Proteins)
     # These are vectors of length N (number of proteins)
-    groups = ["A_i", "B_i", "C_i", "D_i", "E_i", "c_k", "tf_scale", "Dp_i"]
+    groups = list(SHIPPED_GROUPS)
     groups += [k for k in AUX_SCALAR_GROUPS if k in defaults]  # weight_smoothing_estimate (LK-1): λ_kin, λ_tf
+    groups += declared_groups(defaults)  # the mechanism file's own groups (after every shipped one)
     for k in groups:
         # Transform Physical -> Raw
         raw = _to_raw(np.atleast_1d(np.asarray(defaults[k], dtype=float)))
@@ -119,4 +129,6 @@ def unpack_params(theta, slices):
         "E_i": _to_phys(theta[slices["E_i"]]),
         "tf_scale": _to_phys(theta[slices["tf_scale"]])[0],
         **{k: _to_phys(theta[slices[k]])[0] for k in AUX_SCALAR_GROUPS if k in slices},
+        **{k: _to_phys(theta[slices[k]]) for k in slices if k not in SHIPPED_GROUPS and k not in AUX_SCALAR_GROUPS
+           and k not in _HYPER},
     }

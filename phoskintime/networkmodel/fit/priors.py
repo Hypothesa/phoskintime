@@ -116,6 +116,22 @@ def parse_parameter_name(name: str) -> tuple[str, str]:
     return name, ""
 
 
+def with_declared(spec: dict, mechanism) -> dict:
+    """The spec with the prior of every parameter group the mechanism file declares (``[[parameters]] prior``) as
+    its ``[group.<id>]`` entry. A priors file that names such a group is refused: the file's own prior is the one."""
+    declared = getattr(mechanism, "declared", None) or {}
+    if not declared:
+        return spec
+    groups = dict(spec.get("group") or {})
+    for gid, d in declared.items():
+        if gid in groups or any(str(k).split(":", 1)[0] == gid for k in (spec.get("entity") or {})):
+            raise PriorSpecError(f"the priors file names {gid!r}, a group the mechanism file declares with its own "
+                                 "prior; remove it from one of them")
+        _check_entry(Path(str(getattr(mechanism, "path", "mechanism"))), f"[[parameters]] {gid} prior", d["prior"])
+        groups[gid] = dict(d["prior"])
+    return {**spec, "group": groups}
+
+
 def load_spec(path) -> dict:
     """Read and validate a priors file (TOML; schema in the module docstring).
 
@@ -247,7 +263,7 @@ def resolve(spec: dict, parameter_names, lower, upper, *, fixed=None, kinopt_bet
     fixed_mask = np.zeros(len(parameter_names), dtype=bool) if fixed is None else np.asarray(fixed, dtype=bool)
     for k, name in enumerate(parameter_names):
         grp, ent = parse_parameter_name(str(name))
-        if grp not in GROUPS:
+        if grp not in GROUPS and grp not in groups:  # a mechanism file's own group carries its prior (with_declared)
             raise PriorSpecError(f"Parameter {name!r} belongs to no known group")
         key = f"{grp}:{ent}" if ent else grp
         entry = dict(groups.get(grp, {}))

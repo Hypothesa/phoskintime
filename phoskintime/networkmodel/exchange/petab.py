@@ -72,6 +72,14 @@ def name_map(idx, table=None) -> dict[str, str]:
     return (table or ParameterTable.default()).with_aux(AUX).sbml_ids(idx)
 
 
+def name_map_of(problem) -> dict[str, str]:
+    """``name_map`` with the problem's own parameter table (``parameter_table.table_of(problem.sys)``): the groups
+    of its mechanism file, a file's own groups included."""
+    from phoskintime.networkmodel.model.parameter_table import table_of
+
+    return name_map(problem.idx, table_of(getattr(problem, "sys", None)))
+
+
 def refused_settings(eff: dict, opts: dict, prior, *, conditions=()) -> list[str]:
     """The run settings that have no PEtab v1 form here (see the module docstring); empty if the run exports."""
     why = []
@@ -330,7 +338,7 @@ def export_problem(problem_def, theta, out: Path, *, eff: dict, label: str = "",
         raise SystemExit(f"PEtab self-check failed: observable formulas differ from PhosKinTime by {worst:.3g}")
 
     names = list(problem_def.parameter_names)
-    nmap = name_map(idx)
+    nmap = name_map_of(problem_def)
     if prior is not None:
         par = prior.to_petab()
         par["parameterId"] = [nmap[n] for n in par["parameterName"]]

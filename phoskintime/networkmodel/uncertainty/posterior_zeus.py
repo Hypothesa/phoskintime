@@ -184,14 +184,14 @@ def jobs(problem, lay: Layout, settings: dict) -> dict[str, list[int]]:
 def laplace(run_dir: Path, lay: Layout, problem) -> tuple[np.ndarray, np.ndarray]:
     """The Laplace mean and covariance of ℓ in the run's parameter order (NaN / 0 where the Laplace posterior has no
     entry). Raises FileNotFoundError without ``posterior/posterior.json``."""
-    from phoskintime.networkmodel.exchange.petab import name_map
+    from phoskintime.networkmodel.exchange.petab import name_map_of
 
     path = Path(run_dir) / "posterior" / "posterior.json"
     if not path.is_file():
         raise FileNotFoundError(f"{path} not found: MCMC starts from the Laplace posterior ([networkmodel.posterior] "
                                 "method = \"laplace\" or \"mcmc\" runs it).")
     post = json.loads(path.read_text(encoding="utf-8"))
-    inv = {v: k for k, v in name_map(problem.idx).items()}
+    inv = {v: k for k, v in name_map_of(problem).items()}
     pos = {n: i for i, n in enumerate(lay.names)}
     n = len(lay.names)
     mean, cov = np.full(n, np.nan), np.zeros((n, n))

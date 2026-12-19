@@ -296,6 +296,12 @@ class System:
         self.Dp_i = np.ascontiguousarray(defaults["Dp_i"], dtype=np.float64)
         self.E_i = np.ascontiguousarray(defaults["E_i"], dtype=np.float64)
         self.tf_scale = float(defaults["tf_scale"])
+        from phoskintime.networkmodel.model.params import declared_groups
+
+        #: the mechanism file's own parameter groups (model.mechanism declared), as attributes like the eight
+        self.declared_groups = tuple(declared_groups(defaults))
+        for k in self.declared_groups:
+            setattr(self, k, np.ascontiguousarray(np.atleast_1d(defaults[k]), dtype=np.float64))
 
         # ------------------------------------------------------------
         # Offsets / sizes (force int32 ONCE)
@@ -394,7 +400,7 @@ class System:
         twin._sbml_model = None
         return twin
 
-    def update(self, c_k, A_i, B_i, C_i, D_i, Dp_i, E_i, tf_scale, lambda_kin=None, lambda_tf=None):
+    def update(self, c_k, A_i, B_i, C_i, D_i, Dp_i, E_i, tf_scale, lambda_kin=None, lambda_tf=None, **declared):
         """Update the fitted system parameters in place.
 
         When the System has ``smoothing_targets`` (weight_smoothing_estimate, LK-1) and a λ is given, ``W_global`` (and
@@ -411,7 +417,13 @@ class System:
             tf_scale (float): TF scale.
             lambda_kin (float | None): Fitted kinase-weight smoothing λ.
             lambda_tf (float | None): Fitted TF-weight smoothing λ.
+            **declared: The mechanism file's own groups (``declared_groups``).
         """
+        unknown = sorted(set(declared) - set(getattr(self, "declared_groups", ())))
+        if unknown:
+            raise TypeError(f"System.update: unknown parameter group(s) {unknown}")
+        for k, v in declared.items():
+            getattr(self, k)[:] = np.atleast_1d(v)
         self.c_k[:] = c_k
         self.A_i[:] = A_i
         self.B_i[:] = B_i

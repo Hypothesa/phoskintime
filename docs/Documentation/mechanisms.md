@@ -245,6 +245,32 @@ the tags:
 The weight-smoothing strengths `lambda_kin` and `lambda_tf` are not mechanism parameters. The table adds them when a
 run fits them.
 
+### A file's own parameter groups
+
+After the eight, a file may declare groups of its own. Each needs bounds, a start `value` and a `prior` in the schema
+of a priors file's `[group.<id>]` entry:
+
+```toml
+[[parameters]]
+id = "rho"
+per = "protein"
+sbml = "rho"                       # rho_<gene>; the rate laws and assignments read it as {rho}
+unit = "dimensionless"
+tags = ["saturation"]
+label = "saturation of the kinase inflow"
+bounds = { lower = "1e-6", upper = "10" }
+value = 0.1                        # the start of the fit
+prior = { family = "lognormal", center = 0.1, width = 2.0, source = "where the prior comes from" }
+```
+
+Such a group joins θ after the eight (and after the weight-smoothing λ when a run fits it), so the shipped groups
+keep their positions. The System carries it as an attribute like the eight (`sys.rho`), the SBML model has one
+parameter per entity, the PEtab problem estimates it, and its prior is the file's: a priors file that names the
+group as well is refused. The eight shipped groups take no `value` or `prior` (theirs come from the run and its
+priors file). The per-protein summary tables of a run (`run.export`) list the eight; the parameter table, the θ
+tables, the SBML model and the PEtab problem list every group. A model without data (`phoskintime build`) needs a
+value for the group like for the eight.
+
 Every run writes the table, one row per parameter, to `model_spec/parameter_table.tsv`. Its columns are the name, the
 group, `per`, the protein, site and kinase, the SBML id, the unit, the tags, the physical bounds, the start, and
 `estimate` (0 for a parameter fixed because it has no influence on the data). The fit also writes the run's PEtab

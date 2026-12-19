@@ -105,7 +105,7 @@ def test_the_loader_wants_every_group_or_none(tmp_path):
     (tmp_path / "bad.toml").write_text(head + '\n[[parameters]]\nid = "B_i"\nbounds = { lower = "R_mid", upper = "1" }\n')
     with pytest.raises(mech.MechanismError, match="unknown name 'R_mid'"):
         mech.load(tmp_path / "bad.toml")
-    (tmp_path / "key.toml").write_text(head + '\n[[parameters]]\nid = "B_i"\nprior = 1\n')
+    (tmp_path / "key.toml").write_text(head + '\n[[parameters]]\nid = "B_i"\ncolour = 1\n')
     with pytest.raises(mech.MechanismError, match="unknown key"):
         mech.load(tmp_path / "key.toml")
 

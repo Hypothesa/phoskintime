@@ -91,9 +91,9 @@ def _raw_vector(problem_def, values: dict[str, float]) -> np.ndarray:
     """PhosKinTime's raw parameter vector of sbmlsim's fitted values: ``ln_<id>`` (ℓ = ln θ, the estimated
     coordinate, see ``export_problem(log_parameters=True)``) or ``<id>`` (θ); fixed parameters stay at θ_start."""
     from phoskintime.networkmodel.model import parameterisation as P
-    from phoskintime.networkmodel.exchange.petab import name_map
+    from phoskintime.networkmodel.exchange.petab import name_map_of
 
-    nm = name_map(problem_def.idx)
+    nm = name_map_of(problem_def)
     raw = np.array(problem_def.theta_start, dtype=float)
     for k, name in enumerate(problem_def.parameter_names):
         pid = nm.get(name) or (f"sigma_{name[6:-1]}" if name.startswith("sigma[") else None)

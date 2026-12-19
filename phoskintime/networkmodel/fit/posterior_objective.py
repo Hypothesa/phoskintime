@@ -260,6 +260,13 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
             log=log, check=False)
         lo, hi = bounds["c_k"]
         defaults["c_k"] = np.full(len(idx.kinases), float(np.sqrt(lo * hi)))
+    from phoskintime.networkmodel.model.parameter_table import ParameterTable
+
+    _table = ParameterTable.of(mechanism)
+    for gid, d in (getattr(mechanism, "declared", None) or {}).items():  # the file's own groups: its start value
+        g = next(x for x in _table.groups if x.id == gid)
+        n = {"protein": idx.N, "site": idx.total_sites, "kinase": len(idx.kinases)}.get(g.per, 1)
+        defaults[gid] = np.full(n, float(d["value"]))
     if opts["weight_smoothing_estimate"]:
         defaults["lambda_kin"] = max(float(opts["weight_smoothing_kin"]), LAMBDA_START_MIN)
         defaults["lambda_tf"] = max(float(opts["weight_smoothing_tf"]), LAMBDA_START_MIN)

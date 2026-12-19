@@ -130,7 +130,7 @@ def fit_pools_sbmlsim(problem_def, *, theta0, output_dir, eff: dict, cores: int 
         EmpiricalBayesError: Unsupported prior settings, a failed loop (``record`` attached), or τ at the floor.
     """
     from phoskintime.networkmodel.model import parameterisation as P
-    from phoskintime.networkmodel.exchange.petab import name_map
+    from phoskintime.networkmodel.exchange.petab import name_map_of
 
     if rtol is None or atol is None:
         from phoskintime.networkmodel.run.config import ODE_ABS_TOL, ODE_REL_TOL
@@ -143,7 +143,7 @@ def fit_pools_sbmlsim(problem_def, *, theta0, output_dir, eff: dict, cores: int 
     work.mkdir(parents=True, exist_ok=True)
     pools = prior.pools("empirical_bayes")
     names = [r["parameter"] for r in prior.rows]
-    nm = name_map(problem_def.idx)
+    nm = name_map_of(problem_def)
     lower = np.asarray(problem_def.lower, float)
     upper = np.asarray(problem_def.upper, float)
     kw = {"eff": eff, "cores": cores, "rtol": rtol, "atol": atol}

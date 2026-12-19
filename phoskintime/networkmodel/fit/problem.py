@@ -610,7 +610,10 @@ def fit_prior(problem: Problem, args, *, output_dir, log) -> Any:
     loss_data, mode, lambdas = problem.loss_data, problem.data_mode, problem.lambdas
     prior_path = resolve_prior_path(getattr(args, "prior_file", ""), getattr(args, "resolved_config_path", None))
     sp_np = lambda x: P.to_physical_np(x, "logaddexp")  # noqa: E731  raw -> physical (T1.1-aware)
+    from phoskintime.networkmodel.fit.priors import with_declared
+
     spec = with_ck_centre(load_spec(prior_path), str(getattr(args, "ck_prior_centre", "kinopt_beta")))
+    spec = with_declared(spec, getattr(getattr(problem, "sys", None), "mechanism", None))  # the file's own groups
     # PRIOR-B: one pseudo-observation weighs what one data point weighs (kappa_1 = mean_m noise_var_m / N_m).
     n_obs = {"protein": int(np.sum(loss_data.get("w_prot", []))) if mode.fit_protein else 0,
              "mrna": int(np.sum(loss_data.get("w_rna", []))) if mode.fit_mrna else 0,

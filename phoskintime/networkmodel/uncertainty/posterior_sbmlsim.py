@@ -133,7 +133,7 @@ def run_posterior(run_dir, out_dir, *, draws: int = 1000, seed: int = 0, cores: 
     from sbmlsim.fit.result import OptimizationResult
 
     from phoskintime.networkmodel.fit import fit_sbmlsim as fs
-    from phoskintime.networkmodel.exchange.petab import name_map
+    from phoskintime.networkmodel.exchange.petab import name_map_of
     from phoskintime.networkmodel.fit.problem import load_problem
 
     run, out = Path(run_dir), Path(out_dir)
@@ -170,7 +170,7 @@ def run_posterior(run_dir, out_dir, *, draws: int = 1000, seed: int = 0, cores: 
         logger.warning("[Posterior] Laplace: %s", msg)
 
     # names: PhosKinTime's parameter names of the sbmlsim ids (ln_<id> = ln θ)
-    nm = {v: k for k, v in name_map(problem_def.idx).items()}
+    nm = {v: k for k, v in name_map_of(problem_def).items()}
     for name in problem_def.parameter_names:
         if name.startswith("sigma["):
             nm[f"sigma_{name[6:-1]}"] = name

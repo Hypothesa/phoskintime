@@ -57,6 +57,10 @@ All notable changes to this project are documented here.
   `expr` (an expression in `t`, written into the SBML model as the expression itself), `table` (linear) or `pchip`,
   each on its own grid. A missing value is an error, never 1. Without an entry the drive is the data's, as before
   (golden record unchanged).
+- **A mechanism file's own parameter groups**: a `[[parameters]]` entry after the eight declares a new group with
+  its scope, SBML name, bounds, start `value` and `prior` (the priors-file schema). It is fitted after the shipped
+  groups (their θ positions do not change), read by the rate laws and assignments as `{sbml}`, and exported to SBML
+  and PEtab with the file's prior.
 - **Derived quantities in the mechanism file** (`[[assignments]]`, `model.assignments`): S, Ptotal, TFinput, q and
   synth are SBML assignment rules the file declares, with `sum(<set>, <term>)` / `prod(...)` over the network's
   edges (`site_kinases`, `regulators`, `forms`, `site_forms`) and sign filters (`[w > 0]`). The shipped files write

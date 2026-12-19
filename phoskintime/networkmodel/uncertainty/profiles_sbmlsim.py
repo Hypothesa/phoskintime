@@ -91,9 +91,9 @@ def _settings(yaml_file: Path, *, rtol: float, atol: float):
 def _values(problem_def, raw, pids) -> dict[str, float]:
     """sbmlsim values (SBML ids, physical θ) of the raw vector, for the estimated parameters ``pids``."""
     from phoskintime.networkmodel.model import parameterisation as P
-    from phoskintime.networkmodel.exchange.petab import name_map
+    from phoskintime.networkmodel.exchange.petab import name_map_of
 
-    nm = name_map(problem_def.idx)
+    nm = name_map_of(problem_def)
     phys = np.asarray(P.to_physical_np(np.asarray(raw, float)), float)
     out = {}
     for k, name in enumerate(problem_def.parameter_names):
@@ -194,7 +194,7 @@ def _profiles(problem_def, reference: dict, indices, *, out: Path, eff: dict, rt
     from sbmlsim.fit.parameters import ParameterSet
 
     from phoskintime.networkmodel.model import parameterisation as P
-    from phoskintime.networkmodel.exchange.petab import name_map
+    from phoskintime.networkmodel.exchange.petab import name_map_of
     from phoskintime.networkmodel.fit.fit_sbmlsim import _raw_vector
 
     threshold, f_ref = float(reference["threshold"]), float(reference["f_ref"])
@@ -209,7 +209,7 @@ def _profiles(problem_def, reference: dict, indices, *, out: Path, eff: dict, rt
     factor = float(ref["data_term_factor"])
     problem, settings = _settings(yaml_file, rtol=rtol, atol=atol)
     pids = [p.pid for p in problem.parameters]
-    nm = name_map(problem_def.idx)
+    nm = name_map_of(problem_def)
     names = list(problem_def.parameter_names)
     wanted = {}
     for i in indices:
@@ -253,7 +253,7 @@ def _walk_profiles(problem_def, reference: dict, indices, *, out: Path, eff: dic
     DataFrame, record of the round)."""
     from phoskintime.networkmodel.model import parameterisation as P
     from phoskintime.networkmodel.uncertainty import profile_walk as W
-    from phoskintime.networkmodel.exchange.petab import name_map
+    from phoskintime.networkmodel.exchange.petab import name_map_of
     from phoskintime.networkmodel.fit.fit_sbmlsim import _raw_vector
 
     threshold, f_ref = float(reference["threshold"]), float(reference["f_ref"])
@@ -263,7 +263,7 @@ def _walk_profiles(problem_def, reference: dict, indices, *, out: Path, eff: dic
     yaml_file, ref = _petab(problem_def, th_ref, out / "petab" / "profiles", eff=eff, noise_variance=noise)
     factor = float(ref["data_term_factor"])
     settings = W.WalkSettings(restarts=int(restarts))
-    nm = name_map(problem_def.idx)
+    nm = name_map_of(problem_def)
     names = list(problem_def.parameter_names)
     t0 = time.perf_counter()
     with W.Refitter(yaml_file, rtol=rtol, atol=atol, settings=settings, workers=cores) as refits:

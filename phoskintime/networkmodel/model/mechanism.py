@@ -86,7 +86,9 @@ SYMBOLS = {
 SPECIES = {"R", "P", "M0", "X", "prev", "M", "M_to"}
 _TOP = {"format", "mechanism", "forms", "ptm", "reactions", "parameters", "inputs", "observables", "assignments"}
 _FORMS = {"sets", "doc"}
-_PARAMETER = {"id", "per", "sbml", "unit", "tags", "label", "bounds", "bounds_without_data", "doc"}
+_PARAMETER = {"id", "per", "sbml", "unit", "tags", "label", "bounds", "bounds_without_data", "doc", "value", "prior"}
+#: names a declared parameter group cannot take (the weight-smoothing λ and the prior's hyperparameters)
+_RESERVED_GROUPS = ("lambda_kin", "lambda_tf", "sigma")
 #: The parameter groups whose bounds a mechanism file gives (the groups of model.params).
 PARAMETER_GROUPS = ("A_i", "B_i", "C_i", "D_i", "E_i", "c_k", "tf_scale", "Dp_i")
 _MECH = {"name", "family", "doc"}
@@ -151,6 +153,8 @@ class Mechanism:
     observables: tuple = ()
     #: model.assignments.Assignment entries of [[assignments]] (the defaults when the file declares none)
     assignments: tuple = ()
+    #: the file's own parameter groups: group -> {"value": start value, "prior": priors-file entry}
+    declared: dict = field(default_factory=dict)
 
     def scope(self, per: str) -> list[Reaction]:
         """The reactions of one scope, in file order."""
@@ -269,6 +273,7 @@ def load(path) -> Mechanism:
                              "'site_kinases' (the kinases' inflow S must drive the modification)")
     bounds = _bounds(doc.get("parameters") or [], where, unknown)
     groups = _groups(doc.get("parameters") or [], where)
+    declared = _declared(doc.get("parameters") or [], where)
     from phoskintime.networkmodel.model.inputs import InputError, parse_inputs
 
     try:
@@ -286,7 +291,7 @@ def load(path) -> Mechanism:
                      ptm=dict(ptm), reactions=tuple(reactions), path=str(path), sha256=hashlib.sha256(raw).hexdigest(),
                      doc=str(mech.get("doc", "")), bounds=bounds,
                      groups=groups, forms=forms, inputs=inputs, observables=observables,
-                     assignments=assignments)
+                     assignments=assignments, declared=declared)
 
 
 def _bounds(entries, where: str, unknown) -> dict:
@@ -300,8 +305,10 @@ def _bounds(entries, where: str, unknown) -> dict:
         what = f"[[parameters]] #{n} ({e.get('id', '?')})"
         unknown(e, _PARAMETER, what)
         gid = e.get("id")
-        if gid not in PARAMETER_GROUPS:
-            raise MechanismError(f"{where}: {what}: id must be one of {list(PARAMETER_GROUPS)}, got {gid!r}")
+        if gid not in PARAMETER_GROUPS and (not isinstance(gid, str) or not gid.isidentifier()
+                                            or gid in _RESERVED_GROUPS):
+            raise MechanismError(f"{where}: {what}: id must be one of {list(PARAMETER_GROUPS)} or a new group's name "
+                                 f"(an identifier, not {list(_RESERVED_GROUPS)}), got {gid!r}")
         if gid in rules:
             raise MechanismError(f"{where}: {what}: a second entry for {gid!r}")
         b, free = e.get("bounds"), e.get("bounds_without_data")
@@ -317,7 +324,7 @@ def _bounds(entries, where: str, unknown) -> dict:
                                  doc=str(e.get("doc", "")))
         except br.BoundRuleError as err:
             raise MechanismError(f"{where}: {what}: {err}") from None
-    if rules and set(rules) != set(PARAMETER_GROUPS):
+    if rules and not set(PARAMETER_GROUPS) <= set(rules):
         raise MechanismError(f"{where}: [[parameters]] gives {sorted(rules)}; it must give every group "
                              f"{list(PARAMETER_GROUPS)} (or none, to take the built-in rules of the family)")
     if rules:
@@ -347,10 +354,39 @@ def _groups(entries, where: str) -> tuple:
         if not isinstance(tags, list) or not all(isinstance(t, str) and t.isidentifier() for t in tags):
             raise MechanismError(f"{where}: {what}: tags must be a list of names, got {tags!r}")
         out.append(Group(id=e["id"], per=per, sbml=sbml, unit=unit, tags=tuple(tags), label=str(label)))
-    if out and [g.id for g in out] != list(PARAMETER_GROUPS):
-        raise MechanismError(f"{where}: [[parameters]] must list the groups in θ order {list(PARAMETER_GROUPS)}, got "
-                             f"{[g.id for g in out]}")
+    n = len(PARAMETER_GROUPS)
+    if out and [g.id for g in out[:n]] != list(PARAMETER_GROUPS):
+        raise MechanismError(f"{where}: [[parameters]] must list the groups in θ order {list(PARAMETER_GROUPS)} (then "
+                             f"the file's own groups), got {[g.id for g in out]}")
+    sbml = [g.sbml for g in out]
+    if len(set(sbml)) != len(sbml):
+        raise MechanismError(f"{where}: [[parameters]]: two groups share an sbml name ({sbml})")
     return tuple(out)
+
+
+def _declared(entries, where: str) -> dict:
+    """The groups a file declares beyond the eight: group -> {"value": float, "prior": dict} (start value and prior).
+    The prior's keys and values are checked by the fit (``fit.priors.with_declared``; this layer does not import the
+    fitting stack)."""
+    out = {}
+    for n, e in enumerate(entries or [], start=1):
+        gid = e.get("id")
+        if gid in PARAMETER_GROUPS:
+            for key in ("value", "prior"):
+                if key in e:
+                    raise MechanismError(f"{where}: [[parameters]] #{n} ({gid}): {key} is for a file's own groups; the "
+                                         f"start value and prior of {gid} come from the run (priors file)")
+            continue
+        what = f"[[parameters]] #{n} ({gid})"
+        value, prior = e.get("value"), e.get("prior")
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not value > 0:
+            raise MechanismError(f"{where}: {what}: a file's own group needs value = <its start value, > 0>, "
+                                 f"got {value!r}")
+        if not isinstance(prior, dict) or not prior.get("family") or not prior.get("source"):
+            raise MechanismError(f"{where}: {what}: a file's own group needs prior = {{ family = ..., center = ..., "
+                                 f"width = ..., source = \"...\" }} (a priors file's [group] entry), got {prior!r}")
+        out[gid] = {"value": float(value), "prior": dict(prior)}
+    return out
 
 
 def parameter_groups_of(mech: Mechanism) -> list:
