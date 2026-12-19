@@ -49,6 +49,13 @@ Not here yet (the accepted second version): a robust criterion averaged over pri
 candidate grid within a budget.
 
 Entry points: ``read`` and ``score`` (a ``fit.problem.Problem`` or a ``model.unfitted.Unfitted``).
+
+References:
+    - D-optimality: Kiefer J., Wolfowitz J. (1960) The equivalence of two extremum problems. Canadian Journal of
+      Mathematics 12: 363–366. https://doi.org/10.4153/CJM-1960-030-4
+    - Ds-optimality (log det of the Schur complement of the parameters of interest): Atkinson A.C., Donev A.N.,
+      Tobias R.D. (2007) Optimum Experimental Designs, with SAS. Oxford University Press.
+      https://doi.org/10.1093/oso/9780199296590.001.0001
 """
 from __future__ import annotations
 

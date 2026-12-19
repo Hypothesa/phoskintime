@@ -17,6 +17,12 @@ Score per design: numerical rank of S, Δ log det F_post against the current des
 eigenvalue of F_post restricted to the current design's near-null subspace (E-optimality on the flat directions), the
 number of predicted two-sided parameters, and which named near-null combinations get resolved. Entry point:
 `score_designs`.
+
+References:
+    - D-optimality (maximise log det of the Fisher information): Kiefer J., Wolfowitz J. (1960) The equivalence of
+      two extremum problems. Canadian Journal of Mathematics 12: 363–366. https://doi.org/10.4153/CJM-1960-030-4
+    - D- and E-optimality and the other criteria: Atkinson A.C., Donev A.N., Tobias R.D. (2007) Optimum
+      Experimental Designs, with SAS. Oxford University Press. https://doi.org/10.1093/oso/9780199296590.001.0001
 """
 from __future__ import annotations
 
