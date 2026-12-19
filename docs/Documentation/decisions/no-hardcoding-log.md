@@ -372,3 +372,52 @@ distributive, 25 proteins, θ 195, load average 3.6–4.1:
 ### Gate after phase 3a (integration head 0a811e6)
 
 - **Full suite:** 1903 passed, 66 skipped, 1 xfailed, 0 failed (25 min 41 s).
+
+## Phase 3b: contract 1.4, consumers, the Explorer, the skeleton preset (agent, branch `nh/phase3b`, merged at 088b3d3)
+
+| commit | what |
+|---|---|
+| 3ecf3a1 | benchmark phase3b-before |
+| 71bfdf3 | contract source 1.4 started as a copy of 1.3 (only the version strings changed) |
+| 7cce0d8 | contract 1.4: generated forms, State series; the writer picks 1.3 or 1.4 |
+| f976ee8 | the consumers read generated form tables (SBGN, time-resolved, ensemble, steady state, designs) |
+| 42c2fa1 | the Explorer and the web app read generated forms |
+| a1f5708 | fix: the plan read back from SBML carries the generated forms' states. f976ee8 alone fails one test; it passes from a1f5708 on |
+| c2a302a | the mRNA → protein skeleton as a named preset (`skeleton = "mrna_protein"`), opt-in |
+| 24d39c6 | benchmark phase3b-after |
+
+- **Contract 1.4:**
+  - a `forms` table;
+  - a nullable `state_pattern` column in trajectories, trajectories_dense and state_index;
+  - manifest fields `forms` and `state_patterns`.
+  - It was published with `pixi run build-contract`; `--check` is up to date after the merge.
+- **Which version the writer writes:** 1.4 only for generated forms or State series. Presets write 1.3 exactly as
+  before. 1.0–1.3 bundles still load.
+- **State series:** in `model_trajectories.csv` and the bundle, keyed `<protein>_<psite>|<pattern>`. Not in
+  residuals, Fréchet or goodness of fit: that would change the totals (owner decision).
+- **Consumers that read generated form tables:** SBGN, time-resolved, posterior ensemble, steady state, design files.
+- **Explorer and web app:** they label F_ forms by their SBML names; a site curve is the sum of the forms that name
+  the site. They render in headless Firefox (`tests/test_webapp_browser.py`, `tests/test_explorer_generated.py`).
+  Presets use the old code path.
+- **Skeleton preset:** `models/skeletons/mrna_protein.toml`, opt-in. The four shipped files are unchanged; written
+  with the preset, each loads to the same Mechanism.
+- **Reviewed:**
+  - 71bfdf3 is a pure copy;
+  - `build.schema_for` returns `BUNDLE_SCHEMA` (1.3) unless the model has F_ species or State rows;
+  - no agent processes were left running.
+- **Merge gate:** golden ×3, the bundle tests (1.0–1.4), the generated-consumer, Explorer, skeleton and browser
+  tests: 123 passed, 1 skipped.
+- **Benchmark,** single runs: the objective at θ_start is unchanged (25942.947783888747). Build 10.34 → 2.82 s (the
+  "before" includes a numba recompile), objective 0.053 → 0.049 s, Jacobian 28.3 → 26.7 s. No speed claim is made.
+- **Open items:**
+  - **Compartments, transport and kinase–substrate complexes:** not done in 3b. They need species outside each
+    protein's block [R, forms…], so they continue as phase 3c from 088b3d3.
+  - **Shipped files on the skeleton preset:** not switched. Switching changes the files' sha256 (recorded in runs
+    and SBML notes), breaks 7 tests that edit the shipped text and shifts error line numbers. Owner decision.
+  - **A bug in existing code:** `P_phos_ss` of the combinatorial family misses forms, recorded as KNOWN_ISSUES V54
+    (owner).
+
+## Phase 3c (started)
+
+- Phase 3c runs on `nh/phase3c` from 088b3d3: an opt-in state-layout extension, compartments with transport, and
+  kinase–substrate complexes in mass action, with conservation-law tests.
