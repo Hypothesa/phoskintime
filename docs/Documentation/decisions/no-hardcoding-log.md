@@ -421,3 +421,8 @@ distributive, 25 proteins, θ 195, load average 3.6–4.1:
 
 - Phase 3c runs on `nh/phase3c` from 088b3d3: an opt-in state-layout extension, compartments with transport, and
   kinase–substrate complexes in mass action, with conservation-law tests.
+
+### Gate after phase 3b (integration head 088b3d3)
+
+- **Full suite:** 1940 passed, 66 skipped, 1 xfailed, 0 failed (26 min 8 s).
+- Docs build at 76793d8: 11 warning lines, the baseline.
