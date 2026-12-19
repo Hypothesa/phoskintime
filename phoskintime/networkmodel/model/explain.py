@@ -55,6 +55,9 @@ def _entry_lines(path: Path) -> dict:
 def check(path) -> tuple[object, list[Finding]]:
     """Load ``path`` as a run would and list what is wrong or worth knowing.
 
+    Args:
+        path (str | Path): The mechanism file.
+
     Returns:
         tuple: (the Mechanism or None when it does not load, the findings; an error first when it does not load).
     """
@@ -109,6 +112,12 @@ def _sbml_of(mech, gid: str) -> str:
 
 def explain(path) -> str:
     """A description of the mechanism file ``path`` (see the module docstring).
+
+    Args:
+        path (str | Path): The mechanism file.
+
+    Returns:
+        str: The description (Markdown: one section per part of the file).
 
     Raises:
         MechanismError: The file does not load.

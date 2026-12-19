@@ -54,7 +54,11 @@ __all__ = ["MechanismCheck", "ValidationReport", "build_model", "bundle_contract
 ROOT = _code_root()
 
 def default_config() -> Path:
-    """PhosKinTime's own config.toml: ``configs/`` of a clone, ``share/phoskintime`` of an installed package."""
+    """PhosKinTime's own config.toml: ``configs/`` of a clone, ``share/phoskintime`` of an installed package.
+
+    Returns:
+        Path: The file (`phoskintime.config_loader.shipped_file`).
+    """
     from phoskintime.config_loader import shipped_file
 
     return shipped_file("config.toml")
@@ -461,12 +465,20 @@ class MechanismCheck:
 
     @property
     def errors(self) -> list:
-        """The findings of level ``error``."""
+        """The findings of level ``error``.
+
+        Returns:
+            list: The error findings, in order.
+        """
         return [f for f in self.findings if f.level == "error"]
 
     @property
     def warnings(self) -> list:
-        """The findings of level ``warning`` (``phoskintime mechanism check --strict`` fails on these)."""
+        """The findings of level ``warning`` (``phoskintime mechanism check --strict`` fails on these).
+
+        Returns:
+            list: The warning findings, in order.
+        """
         return [f for f in self.findings if f.level == "warning"]
 
 

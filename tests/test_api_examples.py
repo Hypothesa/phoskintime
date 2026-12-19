@@ -136,3 +136,17 @@ def test_export_petab_of_two_conditions(tmp_path):
         api.export_petab(prob, tmp_path / "petab")
     with pytest.raises(ValueError, match="run folder"):
         api.export_petab(tmp_path / "run", tmp_path / "other", log_parameters=True)
+
+
+@pytest.mark.parametrize("module", ["phoskintime.networkmodel.run.api", "phoskintime.networkmodel.fit.noise",
+                                    "phoskintime.networkmodel.fit.dirichlet",
+                                    "phoskintime.networkmodel.model.parameterisation",
+                                    "phoskintime.networkmodel.model.form_table",
+                                    "phoskintime.networkmodel.model.theta_v07"])
+def test_the_docstring_examples(module):
+    """The ``Example:`` blocks of the library interface and of the scientific modules it documents run."""
+    import doctest
+    import importlib
+
+    res = doctest.testmod(importlib.import_module(module), optionflags=doctest.ELLIPSIS)
+    assert res.attempted > 0 and res.failed == 0

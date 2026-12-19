@@ -97,7 +97,16 @@ def entry(value, what: str, *, given: bool = True) -> dict:
 
 
 def row(parameter: str, group, e: dict) -> dict:
-    """One row of the table (``COLUMNS``): the parameter, its group and its label's fields."""
+    """One row of the table (``COLUMNS``): the parameter, its group and its label's fields.
+
+    Args:
+        parameter (str): The parameter name (``group[entity]``).
+        group (str | None): Its group.
+        e (dict): Its provenance entry (`entry`: ``provenance`` and the label's fields).
+
+    Returns:
+        dict: The row; ``source_parameter = "same"`` is written as the parameter's own name.
+    """
     out = {"parameter": parameter, "group": group, "provenance": e["provenance"]}
     for f in FIELDS:
         v = e.get(f)
@@ -106,7 +115,14 @@ def row(parameter: str, group, e: dict) -> dict:
 
 
 def frame(rows):
-    """The rows as the table (pandas), with every column of ``COLUMNS``; seed and draw_index as nullable ints."""
+    """The rows as the table (pandas), with every column of ``COLUMNS``; seed and draw_index as nullable ints.
+
+    Args:
+        rows (Iterable[dict]): Rows from `row`.
+
+    Returns:
+        pandas.DataFrame: The table ``parameter_provenance.csv`` holds (strings or None, two Int64 columns).
+    """
     import pandas as pd
 
     df = pd.DataFrame(list(rows), columns=list(COLUMNS))
@@ -120,7 +136,14 @@ def frame(rows):
 
 
 def counts(rows) -> dict:
-    """Label -> number of parameters, in ``LABELS`` order (labels without a parameter left out)."""
+    """Label -> number of parameters, in ``LABELS`` order (labels without a parameter left out).
+
+    Args:
+        rows (Iterable[dict]): Rows with ``provenance``.
+
+    Returns:
+        dict[str, int]: The counts (the manifest's ``value_provenance``).
+    """
     n = {}
     for r in rows:
         n[r["provenance"]] = n.get(r["provenance"], 0) + 1
