@@ -67,10 +67,11 @@ def test_tiny_combinatorial_smoke_signals():
 def test_memory_guard_message(monkeypatch):
     import phoskintime.networkmodel.model.network as network
 
-    monkeypatch.setattr(network, "MODEL", 2)
+    from phoskintime.networkmodel.model.forms import Forms
+
     monkeypatch.setattr(network, "COMBINATORIAL_MAX_STATES_PER_PROTEIN", 4)
     interactions = pd.DataFrame(
         {"protein": ["P", "P", "P"], "psite": ["S1", "S2", "S3"], "kinase": ["K", "K", "K"]}
     )
     with pytest.raises(MemoryError, match="MODEL=2 scales"):
-        network.Index(interactions)
+        network.Index(interactions, forms=Forms.of("subsets"))

@@ -325,9 +325,12 @@ def fluxes(model: RunModel, ev: dict) -> pd.DataFrame:
         pd.DataFrame: The flux table.
     """
     plan, idx, T = ev["plan"], model.idx, ev["time"]
+    from phoskintime.networkmodel.model.forms import forms_of_plan
+
     name_of = dict(zip(plan.state_map, model.state_names))
+    by_mask = forms_of_plan(plan).by_mask  # the mechanism file's [forms] (model.forms)
     big = {str(g) for i, g in enumerate(idx.proteins)
-           if model.model_id == 2 and int(idx.n_states[i]) > MAX_FLUX_STATES}
+           if by_mask and int(idx.n_states[i]) > MAX_FLUX_STATES}
     for g in sorted(big):
         logger.info("[TimeResolved] fluxes skipped for %s: more than %d states", g, MAX_FLUX_STATES)
     rows = []

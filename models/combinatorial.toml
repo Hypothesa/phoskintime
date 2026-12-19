@@ -1,16 +1,20 @@
-# PhosKinTime mechanism file (format phoskintime-mechanism/1): model 2, combinatorial.
+# PhosKinTime mechanism file (format phoskintime-mechanism/2): model 2, combinatorial.
 #
 # Per protein: mRNA R and one form M_m per modification pattern m (a bit mask over the protein's sites, m = 0
 # unmodified). Scopes: "state" runs over the patterns, "state_site" over (pattern, site) pairs with `when` = "bit_clear"
 # (the site is unmodified in m; {M_to} = the pattern with the bit set) or "bit_set" ({M_to} = the bit cleared).
 # {D_state} is D + the Dp of every site modified in m (N9). The network part is shared
 # (networkmodel.exchange.sbml.make_plan). Full reference: docs/Documentation/mechanisms.md.
-format = "phoskintime-mechanism/1"
+format = "phoskintime-mechanism/2"
 
 [mechanism]
 name = "combinatorial"
 family = "combinatorial"
 doc = "mRNA -> protein -> one form per modification pattern (combinatorial)"
+
+[forms]
+sets = "subsets"
+doc = "one form M_<m> per subset of the sites (m a bit mask; 2^n forms)"
 
 [ptm]
 name = "phosphorylation"

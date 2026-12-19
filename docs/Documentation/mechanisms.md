@@ -11,17 +11,18 @@ a file of your own. The ODE system of each shipped family, generated from its SB
 
 ## The shipped files
 
-| file | family (model code) | per protein |
-|---|---|---|
-| `models/distributive.toml` | `distributive` (0) | mRNA R, protein P, one form X per site; each site is modified from P and returns to P |
-| `models/sequential.toml` | `sequential` (1) | mRNA R, protein P, a chain P → X₁ → X₂ → … in residue order; X_j has j sites modified |
-| `models/combinatorial.toml` | `combinatorial` (2) | mRNA R, one form M_m per modification pattern m (a bit mask over the sites; M₀ is unmodified) |
-| `models/saturation.toml` | `saturation` (4) | as distributive, with saturating translation C·R/(1+R) and modification S·P/(1+P) |
-| `models/examples/acetylation_mm.toml` | `distributive` (0) | example: lysine acetylation with saturating deacetylation E·X/(1+X) |
+| file | `[forms] sets` | family label (model code) | per protein |
+|---|---|---|---|
+| `models/distributive.toml` | `singletons` | `distributive` (0) | mRNA R, protein P, one form X per site; each site is modified from P and returns to P |
+| `models/sequential.toml` | `prefixes` | `sequential` (1) | mRNA R, protein P, a chain P → X₁ → X₂ → … in residue order; X_j has j sites modified |
+| `models/combinatorial.toml` | `subsets` | `combinatorial` (2) | mRNA R, one form M_m per modification pattern m (a bit mask over the sites; M₀ is unmodified) |
+| `models/saturation.toml` | `singletons` | `saturation` (4) | as distributive, with saturating translation C·R/(1+R) and modification S·P/(1+P) |
+| `models/examples/acetylation_mm.toml` | `singletons` | `distributive` (0) | example: lysine acetylation with saturating deacetylation E·X/(1+X) |
 
-The **family** fixes the state layout: which species exist and how the observables are read from them (the site fold
-change of a distributive model is X; that of a combinatorial model is the sum over the patterns with the site set).
-The file fixes the reactions between those species and their rate laws.
+**`[forms]`** fixes the state layout: which sets of modified sites a protein can be in, so which species exist and how
+the observables are read from them. A protein's total is the sum of its forms, and a site's signal is the sum of the
+forms that carry the site. The file fixes the reactions between those species and their rate laws. The family label
+is a name for the records (`model_code` in the run settings and the bundle, the SBML model id). No code branches on it.
 
 ## What the file does not declare
 
@@ -43,28 +44,32 @@ The file uses these as symbols in its rate laws. It cannot add parameters, speci
 mechanism = "models/examples/acetylation_mm.toml"
 
 [networkmodel.models]
-default_model = "distributive"   # must be the file's family
+default_model = "distributive"   # must be the file's family label, if that is a shipped one
 ```
 
 - Empty `mechanism` (the default) uses `models/<default_model>.toml`.
 - A relative path resolves against the config file's folder first, then the working directory, then the repository
   root.
-- A file whose family is not `default_model` is refused.
+- A file whose family label is a shipped one other than `default_model` is refused. A file with its own label
+  (`family = "mine"`) is used as it is, and must declare its `[[parameters]]`.
 - The command line takes `--mechanism <file>`.
 - The library takes `api.problem(config, ["--mechanism", file])`, which builds the estimation problem without fitting.
 - When `mechanism` is set, the run records the file and its sha256 in `model_spec/spec.json`, and a rebuild of the run
   (profiles, posterior, exports) fails if the file has changed since. A run with an empty `mechanism` records no file;
   the SBML model's notes name the built-in file and its sha256.
 
-## Format `phoskintime-mechanism/1`
+## Format `phoskintime-mechanism/2`
 
 ```toml
-format = "phoskintime-mechanism/1"
+format = "phoskintime-mechanism/2"
 
 [mechanism]
 name = "distributive"
-family = "distributive"     # distributive | sequential | combinatorial | saturation
+family = "distributive"     # a label (records, SBML model id); default: the name
 doc = "mRNA -> protein -> one form per modified site (distributive)"
+
+[forms]
+sets = "singletons"         # singletons | prefixes | subsets
 
 [ptm]
 name = "phosphorylation"
@@ -88,7 +93,7 @@ go = "GO:0006468"
 | key | meaning |
 |---|---|
 | `kind` | an identifier; the SBML reaction id is `rx_<kind>_<label>` and its name `<kind> <label>` |
-| `per` | the scope the reaction is repeated over: `protein`, `site` (distributive, sequential, saturation), or `state` and `state_site` (combinatorial) |
+| `per` | the scope the reaction is repeated over: `protein`, `site` (forms `singletons` and `prefixes`), or `state` and `state_site` (forms `subsets`) |
 | `when` | `state_site` only, and required there: `bit_clear` (the site is unmodified in the pattern) or `bit_set` |
 | `reactants`, `products` | lists of species symbols of the scope |
 | `modifiers` | `"regulators"` (the protein's TF regulators), `"site_kinases"` (the site's kinases) or a list of species symbols |
@@ -100,8 +105,8 @@ go = "GO:0006468"
 
 | scope | symbols |
 |---|---|
-| `protein` | `gene`, `R`, `A`, `B`, `C`, `D`, `E`, `synth`, and `P` (not combinatorial) or `M0` (combinatorial: the unmodified pattern) |
-| `site` | the protein symbols, `site`, `X` (the site's form), `S` (its inflow), `Dp`, `prev` (sequential: the previous form of the chain; otherwise `P`) |
+| `protein` | `gene`, `R`, `A`, `B`, `C`, `D`, `E`, `synth`, and `P` (`singletons`, `prefixes`) or `M0` (`subsets`: the unmodified pattern) |
+| `site` | the protein symbols, `site`, `X` (the site's form), `S` (its inflow), `Dp`, `prev` (the form without this site: the previous form of the chain for `prefixes`, `P` for `singletons`) |
 | `state` | the protein symbols, `m` (the pattern index), `M` (its form), `D_state` (D plus the Dp of the pattern's modified sites) |
 | `state_site` | the state symbols, `site`, `S`, `Dp`, `M_to` (the pattern with the site's bit flipped) |
 
@@ -112,9 +117,10 @@ labels.
 
 `phoskintime.networkmodel.model.mechanism.load` raises `MechanismError`, naming the file and the reaction, for:
 
-- an unknown key, a `format` other than `phoskintime-mechanism/1`, or an unknown family;
+- an unknown key, a `format` other than `phoskintime-mechanism/2` (a format-1 file: see the converter below), a
+  family label that is not an identifier, or a missing or unknown `[forms] sets`;
 - a missing or empty `[ptm]` entry;
-- a scope that the family does not have, or `when` missing or misplaced;
+- a scope that the forms do not have, or `when` missing or misplaced;
 - an unknown symbol in a rate;
 - a species in a rate that the reaction does not list as reactant, product or modifier;
 - two reactions of the same kind in the same scope;
@@ -193,6 +199,19 @@ Every run writes the table, one row per parameter, to `model_spec/parameter_tabl
 group, `per`, the protein, site and kinase, the SBML id, the unit, the tags, the physical bounds, the start, and
 `estimate` (0 for a parameter fixed because it has no influence on the data). The fit also writes the run's PEtab
 problem (`problem/petab_v1`, `problem/petab_v2`), whose `parameters.tsv` uses the same SBML ids.
+
+## Converting a format-1 file
+
+The library reads only format 2. A file written for v0.7.1 (`phoskintime-mechanism/1`) is converted with
+
+```bash
+phoskintime mechanism convert old.toml -o new.toml      # or --overwrite to convert in place
+```
+
+The converter (`phoskintime.networkmodel.model.mechanism.convert`) changes the format line, adds `[forms]` from the
+file's family (distributive and saturation become `singletons`, sequential becomes `prefixes`, combinatorial becomes
+`subsets`) and, when the file has no `[[parameters]]`, appends those of its family's shipped file. It keeps the
+comments, and it loads the result before writing it. A family that is not one of the four is refused.
 
 ## Writing your own file
 

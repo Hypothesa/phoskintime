@@ -6,12 +6,12 @@ import numpy as np
 import pytest
 
 def test_tail_report_uses_time_axis_and_protein_states(monkeypatch):
-    import phoskintime.networkmodel.run.config as nm_config
     from phoskintime.networkmodel.uncertainty.steady_state_analysis import steady_state_tail_report
 
-    monkeypatch.setattr(nm_config, "MODEL", 0)
+    from phoskintime.networkmodel.model.forms import Forms
+
     idx = SimpleNamespace(proteins=["A", "B"], offset_y=np.array([0, 3]), n_sites=np.array([1, 2]),
-                          n_states=np.array([2, 4]))
+                          n_states=np.array([2, 4]), forms=Forms.of("singletons"))
     t = np.linspace(0, 1, 50)
     Y = np.ones((t.size, 7))
     Y[:, 3:] = 1.0 + t[:, None]  # protein B (states 3..6) still rising at the end

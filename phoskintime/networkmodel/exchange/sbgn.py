@@ -91,20 +91,22 @@ def _species_roles(plan) -> dict[str, dict[str, Any]]:
         roles[sid("K", kinase)] = {"kind": "kinase", "name": str(kinase)}
     for key in getattr(plan, "tf_drives", {}) or {}:
         roles.setdefault(key, {"kind": "tf_drive", "name": key[len("TFD_"):] if key.startswith("TFD_") else key})
-    code = int(getattr(plan, "model_code", 0))
+    from phoskintime.networkmodel.model.forms import forms_of_plan
+
+    forms = forms_of_plan(plan)  # the mechanism file's [forms] (model.forms)
     for gene in plan.genes:
         sites = list(plan.sites.get(gene, []))
         roles[sid("R", gene)] = {"kind": "mrna", "gene": gene}
-        if code == 2:
+        if forms.by_mask:
             for m in range(1 << len(sites)):
                 roles[sid("M", gene, m)] = {"kind": "protein", "gene": gene,
                                             "state": {s: bool(m & (1 << j)) for j, s in enumerate(sites)}}
         else:
             roles[sid("P", gene)] = {"kind": "protein", "gene": gene, "state": {s: False for s in sites}}
             for j, site in enumerate(sites):
-                if code == 1:  # sequential: X_j carries the first j + 1 sites of the chain
+                if forms.sets == "prefixes":  # X_j carries the first j + 1 sites of the chain
                     state = {s: k <= j for k, s in enumerate(sites)}
-                else:  # distributive, saturation: one form per site, carrying that site
+                else:  # singletons: one form per site, carrying that site
                     state = {site: True}
                 roles[sid("X", gene, site)] = {"kind": "protein", "gene": gene, "state": state}
     missing = sorted(set(plan.species) - set(roles))

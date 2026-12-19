@@ -1,8 +1,7 @@
 """Build the initial state vector from observed baseline data (`build_y0_from_data`) and write it as a table
 (`_dump_y0`).
 
-The state layout follows ``MODEL`` from `phoskintime.networkmodel.run.config` (2: combinatorial bitmask states; 1: sequential;
-otherwise distributive/saturation).
+The state layout follows the mechanism file's forms (``idx.forms``, `phoskintime.networkmodel.model.forms`).
 """
 
 import os
@@ -10,7 +9,7 @@ import os
 import numpy as np
 import pandas as pd
 
-from phoskintime.networkmodel.run.config import MODEL, RESULTS_DIR
+from phoskintime.networkmodel.run.config import RESULTS_DIR
 from phoskintime.config.logconf import setup_logger
 
 logger = setup_logger(log_dir=RESULTS_DIR)
@@ -55,7 +54,7 @@ def _dump_y0(sys, out_dir, max_sites=200):
         # mRNA State
         R0 = float(y0[st])
 
-        if MODEL == 2:
+        if idx.forms.by_mask:
             # Combinatorial Model: States are bitmasks
             nst = int(idx.n_states[i])
             Pm0 = float(y0[st + 1])  # mask 0 (Unphosphorylated)
@@ -243,33 +242,12 @@ def build_y0_from_data(
             site_mass = np.zeros_like(raw_pho)
 
         site_mass = np.maximum(site_mass, 0.0)
-        pho_sum = site_mass.sum()
 
         # -------------------
         # Assign states
         # -------------------
-        if MODEL == 2:
-            # combinatorial: P0 is mask 0
-            y0[st + 1] = max(P_tot - pho_sum, eps)
-
-            for j, mass in enumerate(site_mass):
-                if mass > 0:
-                    mask = 1 << j
-                    y0[st + 1 + mask] = max(mass, eps)
-
-        elif MODEL == 1 and len(site_mass):
-            # sequential (N20): site_mass[j] is the occupancy of site j; state j holds j+1 sites, so the states are
-            # the differences of the (non-increasing) occupancies; P0 holds the unphosphorylated rest.
-            states = sequential_states_from_occupancy(site_mass, gene=gene)
-            y0[st + 1] = max(P_tot - float(states.sum()), eps)
-            for j, mass in enumerate(states):
-                y0[st + 2 + j] = max(mass, eps)
-
-        else:
-            # distributive: P0 is first protein state
-            y0[st + 1] = max(P_tot - pho_sum, eps)
-
-            for j, mass in enumerate(site_mass):
-                y0[st + 2 + j] = max(mass, eps)
+        # the forms of the mechanism file (model.forms): the site masses on the single-site forms (singletons,
+        # subsets) or the occupancy differences of the chain (prefixes, N20); the rest unmodified
+        idx.forms.assign(y0, st, P_tot, site_mass, eps=eps, gene=gene)
 
     return y0

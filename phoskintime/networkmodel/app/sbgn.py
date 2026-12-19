@@ -22,7 +22,6 @@ import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
-FAMILIES = {"distributive": 0, "sequential": 1, "combinatorial": 2, "saturation": 4}
 KINDS = {"pd": "Process Description", "af": "Activity Flow"}
 _TERMINAL = ("K_", "TFD_", "Ptotal_")  # drivers the writer knows as nodes; not expanded further
 
@@ -131,6 +130,8 @@ def plan_from_sbml(sbml: str, family: str | None = None) -> SimpleNamespace:
     if not genes:
         raise ValueError("not a PhosKinTime network model (no mRNA species R_<gene>): no SBGN map")
     rules = {r.getVariable(): r.getMath() for r in model.getListOfRules() if r.isAssignment()}
+    from phoskintime.networkmodel.model.mechanism import MODEL_CODES
+
     fam = family or model.getId().removeprefix("phoskintime_")
     sites: dict[str, list[str]] = {g: [] for g in genes}
     for var in rules:  # site inflows, in model order
@@ -156,7 +157,8 @@ def plan_from_sbml(sbml: str, family: str | None = None) -> SimpleNamespace:
         genes=genes, sites=sites, kinases=[i[2:] for i in ids if i.startswith("K_")],
         tf_drives={i: None for i in ids if i.startswith("TFD_")},
         species={s.getId(): (None if s.getId() in rules else s.getInitialAmount()) for s in species},
-        assignments=assignments, reactions=reactions, model_code=FAMILIES.get(fam, 0))
+        assignments=assignments, reactions=reactions, model_code=MODEL_CODES.get(fam, 0),
+        mechanism={"family": fam})  # its forms: model.forms.forms_of_plan
 
 
 #: libsbgnpy's copyright notice (MIT), written into every map and shown with the download and the view

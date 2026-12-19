@@ -324,8 +324,10 @@ def smooth_networks(df_kin, df_tf_model, tf_beta_map, *, lambda_kin: float = 0.0
 def prepare_regulators(df_kin, df_tf, df_prot, df_pho, df_rna, *, kin_beta_map=None, tf_beta_map=None,
                        policy: str = "data_drive", measurement: str = "mrna", fallback: str = "state",
                        lambda_kin: float = 0.0, lambda_tf: float = 0.0, drive_pho=None, log=None,
-                       signed: str = "exclude", estimate: bool = False):
+                       signed: str = "exclude", estimate: bool = False, forms=None):
     """Build the model's regulators for a run: (kinase edges, TF edges, Index, info).
+
+    ``forms``: the mechanism file's ``[forms]`` (model.forms) for the Index; None: the run's configured mechanism's.
 
     Used by the runner and the rebuild.
     info adds "smoothing" (smooth_networks record) to apply_orphan_policy's info. Observations of data-driven TFs are
@@ -368,7 +370,8 @@ def prepare_regulators(df_kin, df_tf, df_prot, df_pho, df_rna, *, kin_beta_map=N
     df_kin, df_tf_model, info["smoothing"] = smooth_networks(df_kin, df_tf_model, tf_beta_map, lambda_kin=lambda_kin,
                                                              lambda_tf=lambda_tf, log=log, signed=signed,
                                                              estimate=estimate)
-    idx = Index(df_kin, tf_interactions=df_tf_model, kin_beta_map=kin_beta_map, tf_beta_map=tf_beta_map)
+    idx = Index(df_kin, tf_interactions=df_tf_model, kin_beta_map=kin_beta_map, tf_beta_map=tf_beta_map,
+                forms=forms)
     return df_kin, df_tf_model, idx, info
 
 

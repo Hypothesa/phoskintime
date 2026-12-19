@@ -35,6 +35,20 @@ All notable changes to this project are documented here.
   copies), and the golden record is unchanged.
 - `model_spec/parameter_table.tsv`: one row per model parameter (group, entity, SBML id, unit, tags, physical bounds,
   start, estimated or fixed); `spec.json` names it (`parameter_table`).
+- **Mechanism format 2** (`phoskintime-mechanism/2`, the only format the library reads): `[forms] sets`
+  (`singletons`, `prefixes`, `subsets`) declares which sets of modified sites a protein can be in.
+  `model.forms` answers every state-layout question from it: block sizes, the states of a protein's total and of a
+  site's signal, the SBML species, the initial state from site occupancies, the objective's layout name. The family
+  switches (`MODEL == 2`, `model_code == 1`, ... in `model.network`, `model.initial_conditions`, `data.cache`,
+  `sim.trajectory`, `sim.time_resolved`, `exchange.sbml`, `exchange.petab`, `exchange.sbgn`,
+  `uncertainty.steady_state_analysis` and the runner's log) now read the forms of the run's mechanism file, which the
+  `Index` receives (`build_run_system` loads the file before the network). `[mechanism] family` is a label for the
+  records: the model code of a shipped label is still written to the run settings and the bundle (`MODEL_CODES`,
+  formerly `FAMILIES`), and a file with its own label must declare `[[parameters]]`. The four shipped files and the
+  acetylation example are format 2. Golden record unchanged.
+- `phoskintime mechanism convert` (`model.mechanism.convert`): rewrites a format-1 file as format 2. Comments are kept,
+  `[forms]` comes from the family, the shipped `[[parameters]]` are appended when missing, and the result is checked
+  by loading it. A format-1 file given to the library is refused with this command in the message.
 ### Removed
 - `model.time_bucket.kin_eval_step`: a step interpolation of the kinase drive that no code called and that
   contradicted the PCHIP drive.

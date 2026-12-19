@@ -18,6 +18,9 @@ class DummyNetworkIndex:
         self.sites = [["S1"], ["S1"]]
         self.n_sites = np.asarray([1, 1], dtype=np.int32)
         self.n_states = np.asarray([2, 2], dtype=np.int32)
+        from phoskintime.networkmodel.model.forms import run_forms
+
+        self.forms = run_forms()  # the configured mechanism's forms (the layout the global MODEL gave before)
 
     def block(self, i: int) -> slice:
         start = i * 3

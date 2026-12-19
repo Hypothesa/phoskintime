@@ -99,7 +99,7 @@ kinopt = "data/kinopt_results.xlsx"
 tfopt  = "data/tfopt_results.xlsx"
 
 # Mechanism file: the reactions and rate laws of the model, per protein (models/*.toml, format
-# phoskintime-mechanism/1; phoskintime/networkmodel/mechanism.py). Empty (default): PhosKinTime's own file of default_model
+# phoskintime-mechanism/2; phoskintime/networkmodel/mechanism.py). Empty (default): PhosKinTime's own file of default_model
 # (MODEL SELECTION below), i.e. models/<default_model>.toml. A file of your own (another PTM type, other
 # rate laws) must name the same family as default_model; relative paths resolve against this file's folder, then the
 # repository. A file set here is recorded with its sha256 (model_spec/spec.json), and a rebuild checks it.

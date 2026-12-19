@@ -48,7 +48,9 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
-FORMAT = "phoskintime-mechanism/1"
+FORMAT = "phoskintime-mechanism/2"
+#: The former format; the library refuses it and ``convert`` (``phoskintime mechanism convert``) rewrites it.
+FORMAT_1 = "phoskintime-mechanism/1"
 
 
 def _models_dir() -> Path:
@@ -67,9 +69,12 @@ def _models_dir() -> Path:
 
 
 MODELS_DIR = _models_dir()
-FAMILIES = {"distributive": 0, "sequential": 1, "combinatorial": 2, "saturation": 4}
-LAYOUT_SCOPES = {"distributive": ("protein", "site"), "sequential": ("protein", "site"),
-                 "saturation": ("protein", "site"), "combinatorial": ("protein", "state", "state_site")}
+#: Records only: the model code v0.7.1 wrote for each shipped file's ``family`` label (run settings, spec.json, the
+#: bundle's ``variant``, the config's ``default_model``). No code path branches on it; a file of another label has none.
+MODEL_CODES = {"distributive": 0, "sequential": 1, "combinatorial": 2, "saturation": 4}
+#: The reaction scopes of each form set (``[forms] sets``, model.forms).
+SCOPES = {"singletons": ("protein", "site"), "prefixes": ("protein", "site"),
+          "subsets": ("protein", "state", "state_site")}
 _PROTEIN = {"gene", "R", "A", "B", "C", "D", "E", "synth"}
 SYMBOLS = {
     "protein": _PROTEIN | {"P", "M0"},
@@ -79,7 +84,8 @@ SYMBOLS = {
 }
 # species symbols per scope (the rest are parameters, assignments or labels)
 SPECIES = {"R", "P", "M0", "X", "prev", "M", "M_to"}
-_TOP = {"format", "mechanism", "ptm", "reactions", "parameters"}
+_TOP = {"format", "mechanism", "forms", "ptm", "reactions", "parameters"}
+_FORMS = {"sets", "doc"}
 _PARAMETER = {"id", "per", "sbml", "unit", "tags", "label", "bounds", "bounds_without_data", "doc"}
 #: The parameter groups whose bounds a mechanism file gives (the groups of model.params).
 PARAMETER_GROUPS = ("A_i", "B_i", "C_i", "D_i", "E_i", "c_k", "tf_scale", "Dp_i")
@@ -115,8 +121,9 @@ class Mechanism:
 
     Attributes:
         name (str): The mechanism's name.
-        family (str): The state layout (``FAMILIES``).
-        model_code (int): PhosKinTime's model code of the family (0, 1, 2, 4).
+        family (str): A label of the file's model family (records and the SBML model id; default: the name).
+        model_code (int | None): The record code of a shipped family label (``MODEL_CODES``), else None.
+        forms (model.forms.Forms): Which sets of modified sites a protein can be in (``[forms] sets``).
         ptm (dict): name, modification, demodification.
         reactions (tuple[Reaction, ...]): The reaction templates in file order.
         path (str): The file.
@@ -126,7 +133,7 @@ class Mechanism:
 
     name: str
     family: str
-    model_code: int
+    model_code: int | None
     ptm: dict
     reactions: tuple[Reaction, ...]
     path: str
@@ -136,6 +143,8 @@ class Mechanism:
     bounds: dict = field(default_factory=dict)
     #: parameter_table.Group per [[parameters]] entry, in θ order; empty without the section.
     groups: tuple = ()
+    #: model.forms.Forms of ``[forms] sets``.
+    forms: object = None
 
     def scope(self, per: str) -> list[Reaction]:
         """The reactions of one scope, in file order."""
@@ -171,14 +180,26 @@ def load(path) -> Mechanism:
         if extra:
             raise MechanismError(f"{where}: unknown key(s) {extra} in {what}; allowed {sorted(allowed)}")
 
+    if doc.get("format") == FORMAT_1:
+        raise MechanismError(f"{where}: format {FORMAT_1!r} is no longer read; convert the file with "
+                             f"'phoskintime mechanism convert {path}' (writes {FORMAT!r})")
     unknown(doc, _TOP, "the file")
     if doc.get("format") != FORMAT:
         raise MechanismError(f"{where}: format must be {FORMAT!r}, got {doc.get('format')!r}")
     mech = doc.get("mechanism") or {}
     unknown(mech, _MECH, "[mechanism]")
-    family = mech.get("family")
-    if family not in FAMILIES:
-        raise MechanismError(f"{where}: [mechanism] family must be one of {sorted(FAMILIES)}, got {family!r}")
+    family = str(mech.get("family") or mech.get("name") or path.stem)
+    if not family.isidentifier():
+        raise MechanismError(f"{where}: [mechanism] family must be an identifier (a label), got {family!r}")
+    from phoskintime.networkmodel.model.forms import SETS, Forms
+
+    forms_doc = doc.get("forms")
+    if not isinstance(forms_doc, dict) or "sets" not in forms_doc:
+        raise MechanismError(f"{where}: [forms] sets is required (one of {list(SETS)})")
+    unknown(forms_doc, _FORMS, "[forms]")
+    if forms_doc["sets"] not in SETS:
+        raise MechanismError(f"{where}: [forms] sets must be one of {list(SETS)}, got {forms_doc['sets']!r}")
+    forms = Forms.of(forms_doc["sets"])
     ptm = doc.get("ptm") or {}
     unknown(ptm, _PTM, "[ptm]")
     for key in sorted(_PTM):
@@ -190,9 +211,9 @@ def load(path) -> Mechanism:
         what = f"[[reactions]] #{n} ({r.get('kind', '?')})"
         unknown(r, _REACTION, what)
         per = r.get("per")
-        if per not in LAYOUT_SCOPES[family]:
-            raise MechanismError(f"{where}: {what}: per must be one of {LAYOUT_SCOPES[family]} for family {family!r}, "
-                                 f"got {per!r}")
+        if per not in SCOPES[forms.sets]:
+            raise MechanismError(f"{where}: {what}: per must be one of {SCOPES[forms.sets]} for [forms] sets = "
+                                 f"{forms.sets!r}, got {per!r}")
         when = r.get("when")
         if (per == "state_site") != (when is not None) or when not in (None, "bit_set", "bit_clear"):
             raise MechanismError(f"{where}: {what}: 'when' (bit_set | bit_clear) is required for per = 'state_site' "
@@ -242,10 +263,10 @@ def load(path) -> Mechanism:
                              "'site_kinases' (the kinases' inflow S must drive the modification)")
     bounds = _bounds(doc.get("parameters") or [], where, unknown)
     groups = _groups(doc.get("parameters") or [], where)
-    return Mechanism(name=str(mech.get("name") or path.stem), family=family, model_code=FAMILIES[family],
+    return Mechanism(name=str(mech.get("name") or path.stem), family=family, model_code=MODEL_CODES.get(family),
                      ptm=dict(ptm), reactions=tuple(reactions), path=str(path), sha256=hashlib.sha256(raw).hexdigest(),
                      doc=str(mech.get("doc", "")), bounds=bounds,
-                     groups=groups)
+                     groups=groups, forms=forms)
 
 
 def _bounds(entries, where: str, unknown) -> dict:
@@ -316,7 +337,15 @@ def parameter_groups_of(mech: Mechanism) -> list:
     """The parameter groups (parameter_table.Group) of a mechanism: its own, or its family's built-in file's."""
     if mech.groups:
         return list(mech.groups)
-    return list(load(MODELS_DIR / f"{mech.family}.toml").groups)
+    return list(_shipped_of(mech).groups)
+
+
+def _shipped_of(mech: Mechanism) -> Mechanism:
+    """The shipped file of a mechanism's family label (a file without [[parameters]] takes its rules and table)."""
+    if mech.family not in MODEL_CODES:
+        raise MechanismError(f"{mech.path}: no [[parameters]], and the family label {mech.family!r} is none of the "
+                             f"shipped files' ({sorted(MODEL_CODES)}); declare [[parameters]] in the file")
+    return load(MODELS_DIR / f"{mech.family}.toml")
 
 
 def bound_rules_of(mech: Mechanism, *, log=None) -> dict:
@@ -327,7 +356,7 @@ def bound_rules_of(mech: Mechanism, *, log=None) -> dict:
     """
     if mech.bounds:
         return dict(mech.bounds)
-    own = load(MODELS_DIR / f"{mech.family}.toml")
+    own = _shipped_of(mech)
     if not own.bounds:
         raise MechanismError(f"{own.path}: the built-in file of {mech.family!r} has no [[parameters]]")
     if log is not None:
@@ -338,10 +367,10 @@ def bound_rules_of(mech: Mechanism, *, log=None) -> dict:
 
 def builtin(model_code: int) -> Mechanism:
     """PhosKinTime's own mechanism of a model code (``models/<family>.toml``)."""
-    for family, code in FAMILIES.items():
+    for family, code in MODEL_CODES.items():
         if code == int(model_code):
             return load(MODELS_DIR / f"{family}.toml")
-    raise MechanismError(f"unknown model code {model_code}; supported {sorted(FAMILIES.values())}")
+    raise MechanismError(f"unknown model code {model_code}; supported {sorted(MODEL_CODES.values())}")
 
 
 def resolve_path(value, config_path=None) -> str:
@@ -372,7 +401,77 @@ def for_run(path: str | None, model_code: int) -> Mechanism:
     if not path:
         return builtin(model_code)
     mech = load(path)
-    if mech.model_code != int(model_code):
+    if mech.model_code is not None and mech.model_code != int(model_code):
         raise MechanismError(f"{path}: family {mech.family!r} (model code {mech.model_code}) is not the run's model "
                              f"(model code {model_code}); set [networkmodel.models] default_model = {mech.family!r}")
     return mech
+
+
+def convert(src, dst=None, *, overwrite: bool = False) -> Path:
+    """Rewrite a ``phoskintime-mechanism/1`` file as ``phoskintime-mechanism/2`` (``phoskintime mechanism convert``).
+
+    The text is edited, so comments and layout stay: the format line becomes format 2, a ``[forms]`` section is added
+    before ``[ptm]`` (the form set of the file's ``family``: distributive and saturation -> singletons, sequential ->
+    prefixes, combinatorial -> subsets) and, when the file has no ``[[parameters]]``, the entries of the shipped file
+    of its family are appended (the bounds and the parameter table v0.7.1 used for it). The result is loaded, so a
+    converted file is a valid one.
+
+    Args:
+        src: The format-1 file.
+        dst: Where to write (default: ``src`` itself; then ``overwrite`` must be true).
+        overwrite: Replace an existing ``dst``.
+
+    Returns:
+        Path: The written file.
+
+    Raises:
+        MechanismError: If ``src`` is not a format-1 file, its family is unknown, or ``dst`` exists.
+    """
+    from phoskintime.networkmodel.model.forms import OF_FAMILY
+
+    src = Path(src)
+    dst = Path(dst) if dst is not None else src
+    text = src.read_text(encoding="utf-8")
+    try:
+        doc = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as e:
+        raise MechanismError(f"{src}: not valid TOML ({e})") from None
+    if doc.get("format") != FORMAT_1:
+        raise MechanismError(f"{src}: format is {doc.get('format')!r}, not {FORMAT_1!r}; nothing to convert")
+    family = (doc.get("mechanism") or {}).get("family")
+    if family not in OF_FAMILY:
+        raise MechanismError(f"{src}: [mechanism] family {family!r} is none of {sorted(OF_FAMILY)}")
+    if dst.exists() and not overwrite:
+        raise MechanismError(f"{dst} exists; pass overwrite=True (--overwrite) to replace it")
+    lines = text.splitlines(keepends=True)
+    out, done_format, done_forms = [], False, False
+    for line in lines:
+        bare = line.strip()
+        if not done_format and bare.replace(" ", "") == f'format="{FORMAT_1}"':
+            out.append(f'format = "{FORMAT}"\n')
+            done_format = True
+            continue
+        if not done_forms and bare == "[ptm]":
+            out.append(f'[forms]\nsets = "{OF_FAMILY[family]}"\n\n')
+            done_forms = True
+        out.append(line.replace(f"(format {FORMAT_1})", f"(format {FORMAT})"))
+    if not (done_format and done_forms):
+        raise MechanismError(f"{src}: no 'format = \"{FORMAT_1}\"' line or no [ptm] table to convert")
+    new = "".join(out)
+    if not doc.get("parameters"):
+        shipped = (MODELS_DIR / f"{family}.toml").read_text(encoding="utf-8")
+        at = shipped.find("\n[[parameters]]\n")
+        if at < 0:
+            raise MechanismError(f"the shipped {family} file has no [[parameters]]")
+        head = shipped.rfind("\n# ---- parameter bounds", 0, at)
+        new = new.rstrip("\n") + "\n\n" + (f"# [[parameters]] of the shipped {family}.toml (added by the converter)."
+                                           + shipped[head if head >= 0 else at:]).lstrip("\n")
+    tmp = dst.with_name(dst.name + ".converting")
+    tmp.write_text(new, encoding="utf-8")
+    try:
+        load(tmp)
+    except MechanismError as e:
+        tmp.unlink()
+        raise MechanismError(f"{src}: the converted file does not load: {e}") from None
+    tmp.replace(dst)
+    return dst

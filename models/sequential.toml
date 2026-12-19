@@ -1,14 +1,18 @@
-# PhosKinTime mechanism file (format phoskintime-mechanism/1): model 1, sequential.
+# PhosKinTime mechanism file (format phoskintime-mechanism/2): model 1, sequential.
 #
 # Per protein: mRNA R, unmodified protein P and a chain P -> X_1 -> X_2 ... in residue order: X_j is the form with
 # exactly j sites modified ({prev} is the previous form of the chain, P for the first site). The network part is shared
 # (networkmodel.exchange.sbml.make_plan). Full reference: docs/Documentation/mechanisms.md.
-format = "phoskintime-mechanism/1"
+format = "phoskintime-mechanism/2"
 
 [mechanism]
 name = "sequential"
 family = "sequential"
 doc = "mRNA -> protein -> modification chain in residue order (sequential)"
+
+[forms]
+sets = "prefixes"
+doc = "unmodified P and one form per site carrying the sites up to it (the chain P -> X_1 -> X_2 ...)"
 
 [ptm]
 name = "phosphorylation"

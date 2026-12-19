@@ -253,12 +253,12 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
               drive_baseline_tau: float | None = None, model_code: int = 0, mechanism=None) -> ExportPlan:
     """Build reaction and assignment definitions from the System's topology and a mechanism file.
 
-    ``model_code`` selects the state layout: 0 distributive (species R, P, X_<gene>_<site>), 1 sequential (state j+1 =
-    "exactly j+1 sites modified", residue order; species X_<gene>_<site j>), 2 combinatorial (one species
-    M_<gene>_<mask> per modification pattern), 4 saturation (the distributive layout). The reactions and their rate
-    laws come from the mechanism (``phoskintime.networkmodel.model.mechanism``): ``mechanism`` (a Mechanism or a file), else the System's
-    ``mechanism`` attribute, else PhosKinTime's own file of the model (``models/<family>.toml``); its family must be
-    the model code's.
+    The state layout is the mechanism file's ``[forms]`` (``phoskintime.networkmodel.model.forms``): ``singletons``
+    (species R, P, X_<gene>_<site>), ``prefixes`` (form j = the sites up to j modified, residue order; species
+    X_<gene>_<site j>) or ``subsets`` (one species M_<gene>_<mask> per modification pattern). The reactions and their
+    rate laws come from the mechanism (``phoskintime.networkmodel.model.mechanism``): ``mechanism`` (a Mechanism or a
+    file), else the System's ``mechanism`` attribute, else PhosKinTime's own file of ``model_code``
+    (``models/<family>.toml``); a shipped family label must be the model code's (``model_code`` is otherwise a record).
 
     Kinase inputs become boundary species set by an assignment ``c_k * <PCHIP drive>``; site drives ``S`` are
     assignments ``sum(w * K)`` over the row of ``W_global``; TF input, its squashed form ``q`` and the synthesis rate
@@ -271,7 +271,7 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
             (``None``: its default).
         drive_baseline_tau (float | None): Time constant for the ``"baseline"`` extrapolation, passed to
             ``KinaseDrive``.
-        model_code (int): Model family, one of ``MODEL_NAMES``.
+        model_code (int): The run's model code (``MODEL_NAMES``): the default file, and the record.
         mechanism (Mechanism | str | Path | None): The mechanism file (see above).
 
     Returns:
@@ -287,9 +287,15 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
 
     mech = mechanism if mechanism is not None else getattr(sys_obj, "mechanism", None)
     mech = mech if isinstance(mech, _mech.Mechanism) else _mech.for_run(str(mech) if mech else "", model_code)
-    if mech.model_code != int(model_code):
+    if mech.model_code is not None and mech.model_code != int(model_code):
         raise ValueError(f"mechanism {mech.name!r} (family {mech.family}) is not model code {model_code}")
     idx = sys_obj.idx
+    # the state layout is the mechanism file's [forms] (model.forms); the System's index must have been built with it
+    forms = mech.forms
+    idx_forms = getattr(idx, "forms", None)
+    if idx_forms is not None and idx_forms != forms:
+        raise ValueError(f"mechanism {mech.name!r} has [forms] sets = {forms.sets!r}, but the System's index was built "
+                         f"for {idx_forms.sets!r}")
     genes = list(map(str, idx.proteins))
     kinases = list(map(str, idx.kinases))
     sites = {str(g): list(map(str, idx.sites[i])) for i, g in enumerate(genes)}
@@ -299,7 +305,7 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
     ptable = ParameterTable.of(mech)
     plan = ExportPlan(genes, sites, kinases, model_code=int(model_code),
                       mechanism={"name": mech.name, "family": mech.family, "path": mech.path, "sha256": mech.sha256,
-                                 "ptm": mech.ptm["name"]})
+                                 "ptm": mech.ptm["name"], "forms": mech.forms.sets})
     grid = np.asarray(sys_obj.kin.grid, dtype=float)
     Kmat = np.asarray(sys_obj.kin.Kmat, dtype=float)
     if Kmat.shape != (len(kinases), len(grid)):
@@ -388,7 +394,7 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
         off = int(idx.offset_y[i])
         add_species(sid("R", gene), float(y0[off]))
         state_map[off] = sid("R", gene)
-        if model_code == 2:
+        if forms.by_mask:
             n_states = 1 << len(sites[gene])
             protein_states[gene] = [sid("M", gene, m) for m in range(n_states)]
             for m, name in enumerate(protein_states[gene]):
@@ -475,7 +481,7 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
         # The reactions of the mechanism file (phoskintime.networkmodel.model.mechanism), scope by scope in file order.
         base = {"gene": gene, "R": sid("R", gene), "synth": sid("synth", gene),
                 **{s: sid(s, gene) for s in ("A", "B", "C", "D", "E")}}
-        if model_code == 2:
+        if forms.by_mask:
             base["M0"] = protein_states[gene][0]
         else:
             base["P"] = sid("P", gene)
@@ -497,7 +503,7 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
                         for j, site in enumerate(sites[gene])}
         for rx in mech.scope("protein"):
             emit(rx, gene, base)
-        if model_code == 2:
+        if forms.by_mask:
             # one form per pattern m; state_site: site j of pattern m (bit_clear: modified to m | bit; bit_set:
             # demodified to m ^ bit); a pattern decays at D + the Dp of its modified sites (N9)
             M = protein_states[gene]
@@ -520,7 +526,7 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
             for site in sites[gene]:
                 X = sid("X", gene, site)
                 env_s = {**base, "site": site, "X": X, "S": sid("S", gene, site), "Dp": sid("Dp", gene, site),
-                         "prev": prev if model_code == 1 else base["P"]}
+                         "prev": prev if forms.sets == "prefixes" else base["P"]}
                 for rx in mech.scope("site"):
                     emit(rx, f"{gene}_{site}", env_s, site=site)
                 prev = X

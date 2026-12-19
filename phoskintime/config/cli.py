@@ -10,6 +10,7 @@ tools page).
     phoskintime bundle inspect <run>/<run>.pkt.zip  # the run bundle for phoskintime-vis (create / verify / inspect)
     phoskintime analyze --list                      # post-run analyses: summary, profiles, design, ensemble, ...
     phoskintime export sbml|petab ...               # exchange formats
+    phoskintime mechanism convert old.toml -o new.toml  # a format-1 mechanism file as format 2
     phoskintime app                                 # the guided app in the browser
     phoskintime prep                                # preprocessing of the raw inputs (phoskintime.processing.cleanup)
     phoskintime clean                               # caches and build artifacts
@@ -225,6 +226,27 @@ def export(ctx: typer.Context):
         typer.echo(f"unknown export {args[0]!r}; phoskintime export --list", err=True)
         raise typer.Exit(code=2)
     raise typer.Exit(code=run_export(args[0], args[1:]))
+
+
+mechanism_app = typer.Typer(help="Mechanism files (models/*.toml): the reactions, forms and parameters of a model.")
+app.add_typer(mechanism_app, name="mechanism")
+
+
+@mechanism_app.command("convert")
+def mechanism_convert(
+        src: Path = typer.Argument(..., exists=True, dir_okay=False, help="A phoskintime-mechanism/1 file."),
+        out: Path = typer.Option(None, "--out", "-o", help="Where to write the format-2 file (default: in place)."),
+        overwrite: bool = typer.Option(False, "--overwrite", help="Replace an existing file (needed in place)."),
+):
+    """Rewrite a format-1 mechanism file as phoskintime-mechanism/2 (comments kept; [forms] added from its family)."""
+    from phoskintime.networkmodel.model.mechanism import MechanismError, convert
+
+    try:
+        written = convert(src, out, overwrite=overwrite)
+    except MechanismError as e:
+        typer.echo(f"error: {e}", err=True)
+        raise typer.Exit(1)
+    typer.echo(f"wrote {written}")
 
 
 bundle_app = typer.Typer(help="Run bundles (<run>.pkt / .pkt.zip): the versioned, checksummed export of a "

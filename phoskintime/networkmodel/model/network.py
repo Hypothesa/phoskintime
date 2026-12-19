@@ -1,7 +1,7 @@
 """Network index, kinase input and the mutable System that holds a networkmodel's topology, parameters and state.
 
 Entry points: `Index` (proteins, sites, kinases and state-vector offsets), `KinaseInput` (kinase drive knots) and
-`System`. The state layout follows ``MODEL`` from `phoskintime.networkmodel.run.config`. Depends on `phoskintime.networkmodel.model.build_matrix`,
+`System`. The state layout follows the mechanism file's ``[forms]`` (`phoskintime.networkmodel.model.forms`). Depends on `phoskintime.networkmodel.model.build_matrix`,
 `phoskintime.networkmodel.run.config`, `phoskintime.networkmodel.model.models` and `phoskintime.networkmodel.model.initial_conditions`.
 """
 
@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 
 from phoskintime.networkmodel.model.build_matrix import site_key
-from phoskintime.networkmodel.run.config import TIME_POINTS_PROTEIN, MODEL, RESULTS_DIR
+from phoskintime.networkmodel.run.config import TIME_POINTS_PROTEIN, RESULTS_DIR
 from phoskintime.networkmodel.model.models import build_random_transitions
 from phoskintime.networkmodel.model.initial_conditions import build_y0_from_data
 from phoskintime.config.logconf import setup_logger
@@ -51,11 +51,14 @@ class Index:
                  interactions: pd.DataFrame,
                  tf_interactions: pd.DataFrame = None,
                  kin_beta_map: dict = None,
-                 tf_beta_map: dict = None):
+                 tf_beta_map: dict = None,
+                 forms=None):
         """Build the index from the kinase-site and TF edges.
 
         Args:
             interactions (pd.DataFrame): Kinase-site edges (``protein``, ``psite``, ``kinase``).
+            forms (model.forms.Forms | None): The forms of the model's mechanism file (``[forms] sets``); None: the
+                run's configured mechanism's (``model.forms.run_forms``).
             tf_interactions (pd.DataFrame | None): TF edges (``tf``, ``target``).
             kin_beta_map (dict | None): Accepted for callers; unused.
             tf_beta_map (dict | None): Accepted for callers; unused.
@@ -103,8 +106,12 @@ class Index:
 
         # State and site counters
         self.n_sites = np.array([len(s) for s in self.sites], dtype=np.int32)
+        from phoskintime.networkmodel.model.forms import run_forms
 
-        if MODEL == 2:
+        #: which sets of modified sites a protein can be in: the mechanism file's [forms] (model.forms)
+        self.forms = forms if forms is not None else run_forms()
+
+        if self.forms.by_mask:
             n_states_list = []
             for protein, ns_raw in zip(self.proteins, self.n_sites):
                 ns = int(ns_raw)
@@ -129,17 +136,13 @@ class Index:
             self.offset_y[i] = curr_y
             self.offset_s[i] = curr_s
 
-            if MODEL == 2:
-                # Combinatorial model states: 1 (mRNA) + 2^n (Protein states)
-                curr_y += 1 + self.n_states[i]
-            else:
-                # Distributive/Sequential: 1 (mRNA) + 1 (Total Protein) + n (Phospho-sites)
-                curr_y += 2 + self.n_sites[i]
+            # 1 (mRNA) + the protein's forms: 2^n (subsets) or 1 + n (P and one form per site)
+            curr_y += self.forms.block_size(int(self.n_sites[i]))
             curr_s += self.n_sites[i]
 
         self.state_dim = curr_y
         self.total_sites = int(curr_s)
-        if MODEL == 2:
+        if self.forms.by_mask:
             if self.state_dim > COMBINATORIAL_MAX_TOTAL_STATE_DIM:
                 raise MemoryError(
                     f"Unsafe combinatorial MODEL=2 total state dimension: {self.state_dim:,} state variables. "
@@ -171,11 +174,7 @@ class Index:
             slice: mRNA and all protein states of protein ``i``.
         """
         start = self.offset_y[i]
-        if MODEL == 2:
-            end = start + 1 + self.n_states[i]
-        else:
-            end = start + 2 + self.n_sites[i]
-        return slice(start, end)
+        return slice(start, start + self.forms.block_size(int(self.n_sites[i])))
 
 
 class KinaseInput:
@@ -280,7 +279,7 @@ class System:
         self.idx.offset_s = np.ascontiguousarray(self.idx.offset_s, dtype=np.int32)
         self.idx.n_sites = np.ascontiguousarray(self.idx.n_sites, dtype=np.int32)
 
-        if MODEL == 2:
+        if self.idx.forms.by_mask:
             self.idx.n_states = np.ascontiguousarray(self.idx.n_states, dtype=np.int32)
         else:
             # used only in non-combinatorial models
@@ -319,7 +318,7 @@ class System:
         # ------------------------------------------------------------
         # MODEL == 2 specific setup
         # ------------------------------------------------------------
-        if MODEL == 2:
+        if self.idx.forms.by_mask:
             # reusable work buffers (NO allocs in RHS). S_cache is a one-column
             # compatibility buffer populated from the current kinase signal, not
             # a dense site-by-time cache.
@@ -541,7 +540,7 @@ class System:
         for i in range(self.idx.N):
             st = self.idx.offset_y[i]
             y[st] = 1.0
-            if MODEL == 2:
+            if self.idx.forms.by_mask:
                 y[st + 1 + 0] = 1.0
                 ns = int(self.idx.n_states[i])
                 if ns > 1:
@@ -581,7 +580,7 @@ class System:
                 k_idx = self.idx.k2i[k_name]
                 driver_map[p_idx] = k_idx
 
-        if MODEL == 2:
+        if self.idx.forms.by_mask:
             if S_cache is None:
                 raise ValueError("MODEL==2 requires S_cache (total_sites x n_timebins).")
 

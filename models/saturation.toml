@@ -1,15 +1,19 @@
-# PhosKinTime mechanism file (format phoskintime-mechanism/1): model 4, saturation.
+# PhosKinTime mechanism file (format phoskintime-mechanism/2): model 4, saturation.
 #
 # Per protein: mRNA R, unmodified protein P and one form X per site, as distributive, with saturating translation and
 # modification. The network part (kinase drives, the site inflow S = W·(c_k·K), the TF input and the synthesis rate
 # `synth`) is shared by every mechanism and built by PhosKinTime (networkmodel.exchange.sbml.make_plan); this file
 # declares the reactions and their rate laws. Full reference: docs/Documentation/mechanisms.md.
-format = "phoskintime-mechanism/1"
+format = "phoskintime-mechanism/2"
 
 [mechanism]
 name = "saturation"
 family = "saturation"     # state layout: distributive | sequential | combinatorial | saturation
 doc = "as distributive, with saturating translation C·R/(1+R) and modification S·P/(1+P)"
+
+[forms]
+sets = "singletons"
+doc = "unmodified P and one form X_<site> per site"
 
 [ptm]
 name = "phosphorylation"

@@ -150,7 +150,7 @@ def _model_code(model: Any) -> int:
 def _config_defaults(config: Any, resolved_config_path: Path, supplied_conf_path: Path | None) -> dict[str, Any]:
     """The parser defaults and config-only settings taken from the loaded config (plus config-path provenance)."""
     from phoskintime.config_loader import project_info as _project_info
-    from phoskintime.networkmodel.model.mechanism import FAMILIES as _FAMILIES
+    from phoskintime.networkmodel.model.mechanism import MODEL_CODES as _FAMILIES
 
     default_path = _default_config_path().resolve()
     return {
@@ -1039,16 +1039,13 @@ def main():
 
     logger.info("[Solver] Using the SBML model with libroadrunner (CVODE)")
 
-    if args.model_code == 0:
-        logger.info("[Model] Using Distributive Model")
-    elif args.model_code == 1:
-        logger.info("[Model] Using Sequential Model")
-    elif args.model_code == 2:
-        logger.info("[Model] Using Combinatorial Model")
-    elif args.model_code == 4:
-        logger.info("[Model] Using Saturating Model")
-    else:
+    from phoskintime.networkmodel.model import mechanism as _mechanism_log
+
+    if args.model_code not in _mechanism_log.MODEL_CODES.values():
         raise ValueError(f"Unknown MODEL value in config file: {args.model_code}")
+    _mech_log = _mechanism_log.for_run(str(getattr(args, "mechanism", "") or ""), int(args.model_code))
+    logger.info("[Model] Mechanism %s (family %s, forms %s): %s", _mech_log.name, _mech_log.family,
+                _mech_log.forms.sets, _mech_log.path)
 
     logger.info(f"[Args] Output directory: {args.output_dir}")
     logger.info(f"[Args] Number of cores: {args.cores}")

@@ -184,6 +184,13 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
     else:
         df_kin = kinase_network_for_rebuild(df_kin, cfg)
 
+    # the reactions, forms and bound rules of the model (phoskintime.networkmodel.model.mechanism): the run's file or
+    # PhosKinTime's own file of the model; the Index takes its [forms], the start values read its bound rules
+    from phoskintime.networkmodel.model import mechanism as _mechanism
+    from phoskintime.networkmodel.run.config import MODEL as _MODEL
+
+    mechanism = _mechanism.for_run(str(opts.get("mechanism", "") or ""), int(run_eff.get("model_code", _MODEL)))
+
     # N31, N32: the run's own regulator settings.
     from phoskintime.networkmodel.data.tf_orphans import attach_tf_drive, drop_driven_observations, prepare_regulators
 
@@ -192,7 +199,8 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
         tf_beta_map=tf_beta_map, policy=str(opts["tf_orphan_policy"]),
         measurement=str(opts["tf_data_drive_measurement"]), fallback=str(opts["data_drive_fallback"]),
         lambda_kin=float(opts["weight_smoothing_kin"]), lambda_tf=float(opts["weight_smoothing_tf"]),
-        signed=str(opts["weight_smoothing_signed"]), estimate=bool(opts["weight_smoothing_estimate"]), log=log)
+        signed=str(opts["weight_smoothing_signed"]), estimate=bool(opts["weight_smoothing_estimate"]), log=log,
+        forms=mechanism.forms)
     from phoskintime.networkmodel.data.tf_orphans import driven_inputs
 
     # model_inputs.csv: what the driven TFs read -- for "phospho" the sites before the mechanistic site filter, which
@@ -243,12 +251,7 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
         "E_i": np.ones(idx.N),
         "tf_scale": 1.0,
     }
-    # the reactions and the bound rules of the model (phoskintime.networkmodel.model.mechanism): the run's file or
-    # PhosKinTime's own file of the model; loaded before the start values, which read the bound rules
-    from phoskintime.networkmodel.model import mechanism as _mechanism
-    from phoskintime.networkmodel.run.config import MODEL as _MODEL
-
-    mechanism = _mechanism.for_run(str(opts.get("mechanism", "") or ""), int(run_eff.get("model_code", _MODEL)))
+    # the run's mechanism (loaded before the network, whose state layout is the file's [forms])
     if opts["ck_prior_centre"] == "design" and len(idx.kinases):
         # c_k starts at the geometric middle of its design box (N38: KinOpt's β is a share, not a scale).
         bounds, _ = mechanism_bounds(mechanism, idx, df_prot, df_rna, tf_mat, kin_in, time_points={

@@ -72,14 +72,12 @@ def steady_state_tail_report(Y, idx, window=10, tol=1e-4):
     Returns:
         list[dict]: Per protein: protein, reached, rel_tail_change, final_total_protein.
     """
-    from phoskintime.networkmodel.run.config import MODEL
-
     Y = np.asarray(Y, dtype=np.float64)
     w = max(1, min(int(window), Y.shape[0]))
     report = []
     for i, protein in enumerate(idx.proteins):
         st = int(idx.offset_y[i])
-        n_prot = int(idx.n_states[i]) if int(MODEL) == 2 else 1 + int(idx.n_sites[i])
+        n_prot = idx.forms.n_forms(int(idx.n_sites[i]))  # the protein's forms (model.forms)
         tail = Y[-w:, st: st + 1 + n_prot]
         rel = float(np.max((tail.max(axis=0) - tail.min(axis=0)) / (np.abs(tail[-1]) + 1e-12)))
         report.append({"protein": protein, "reached": rel < tol, "rel_tail_change": rel,

@@ -6,7 +6,6 @@ Entry point: `prepare_fast_loss_data`. Depends on `phoskintime.networkmodel.run.
 import numpy as np
 import pandas as pd
 
-from phoskintime.networkmodel.run.config import MODEL
 
 
 def prepare_fast_loss_data(idx, df_prot, df_rna, df_pho, time_grid):
@@ -155,7 +154,7 @@ def prepare_fast_loss_data(idx, df_prot, df_rna, df_pho, time_grid):
     for i in range(idx.N):
         sl = idx.block(i)
         prot_map[i, 0] = sl.start
-        prot_map[i, 1] = int(idx.n_states[i]) if MODEL == 2 else int(idx.n_sites[i])
+        prot_map[i, 1] = int(idx.n_states[i]) if idx.forms.by_mask else int(idx.n_sites[i])
 
     return {
         "p_prot": p_prot, "t_prot": t_prot, "obs_prot": obs_prot, "w_prot": w_prot,
@@ -163,7 +162,7 @@ def prepare_fast_loss_data(idx, df_prot, df_rna, df_pho, time_grid):
         "p_pho": p_pho, "s_pho": s_pho, "t_pho": t_pho, "obs_pho": obs_pho, "w_pho": w_pho,
         "prot_map": np.ascontiguousarray(prot_map, dtype=np.int32),
         "n_sites": np.ascontiguousarray(idx.n_sites, dtype=np.int32),
-        "state_layout": "combinatorial" if MODEL == 2 else ("sequential" if MODEL == 1 else "standard"),
+        "state_layout": idx.forms.layout,  # the mechanism file's [forms] (model.forms.LAYOUT)
         "backend_mode": "networkmodel",
         "n_p": len(obs_prot),
         "n_r": len(obs_rna),

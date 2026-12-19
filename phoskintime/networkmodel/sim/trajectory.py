@@ -15,7 +15,7 @@ import pandas as pd
 warnings.filterwarnings("ignore", category=RuntimeWarning)
 warnings.filterwarnings("ignore", category=UserWarning)
 
-from phoskintime.networkmodel.run.config import MODEL, ODE_ABS_TOL, ODE_MAX_STEPS, ODE_REL_TOL  # noqa: E402
+from phoskintime.networkmodel.run.config import ODE_ABS_TOL, ODE_MAX_STEPS, ODE_REL_TOL  # noqa: E402
 
 # Solver settings of the observation-time export (simulate_and_measure) = the fit's (N5); recorded in metadata.
 EXPORT_SOLVER_SETTINGS = {"solver": "roadrunner CVODE (SBML model)", "rtol": float(ODE_REL_TOL),
@@ -109,9 +109,9 @@ def measure_trajectory(Y, idx, times, t_points_p, t_points_r, t_points_pho, base
 
     Fold changes are taken against the trajectory at the baseline time of each modality
     (``baselines.baseline_index``). Per protein, RNA is the state at ``idx.offset_y``; protein is the sum of the
-    protein states. The phospho signal of a site depends on ``config.MODEL``: 2 (combinatorial) sums the states with
-    the site's bit set; 1 (sequential) sums the states from that site's position on (N20); otherwise the site's own
-    state.
+    protein states. The phospho signal of a site depends on the mechanism file's forms (``idx.forms``): subsets sum the
+    states with the site's bit set; prefixes sum the states from that site's position on (N20); singletons take the
+    site's own state.
 
     Args:
         Y (array-like): Solved trajectory, one row per entry of ``times``.
@@ -154,7 +154,7 @@ def measure_trajectory(Y, idx, times, t_points_p, t_points_r, t_points_pho, base
         fc_r = _pred(("rna", gene), R, R[rna_b])
         rows_r.append(pd.DataFrame({"protein": gene, "time": times, "pred_fc": fc_r}))
 
-        if MODEL == 2:
+        if idx.forms.by_mask:
             ns = int(idx.n_states[i])
             n_sites = int(idx.n_sites[i])
             p0 = st + 1
@@ -202,7 +202,7 @@ def measure_trajectory(Y, idx, times, t_points_p, t_points_r, t_points_pho, base
             if P_sites is not None:
                 for s_idx, psite in enumerate(idx.sites[i]):
                     # N20: sequential state k holds k+1 sites (in site order) -> site occupancy = sum of states s..n-1
-                    sig = P_sites[:, s_idx:].sum(axis=1) if MODEL == 1 else P_sites[:, s_idx]
+                    sig = P_sites[:, s_idx:].sum(axis=1) if idx.forms.sets == "prefixes" else P_sites[:, s_idx]
                     fc = _pred(("phospho", gene, psite), sig, sig[pho_b])
                     rows_pho.append(
                         pd.DataFrame(

@@ -5,7 +5,7 @@ The library is the package `phoskintime/` at the repository root; its modules ar
 
 | Path | Contents |
 |---|---|
-| `models/` | Mechanism files (`*.toml`, format `phoskintime-mechanism/1`): the reactions and rate laws of each model family; `examples/` holds an acetylation example. |
+| `models/` | Mechanism files (`*.toml`, format `phoskintime-mechanism/2`): the reactions, forms, rate laws and parameters of each model family; `examples/` holds an acetylation example. |
 | `phoskintime/networkmodel/` | The network model, in subpackages by what they do (below), with `utils.py` and `insights.py` beside them. |
 | `phoskintime/networkmodel/data/` | Reading an input set: the file readers (`io.py`), the one loader and its manifest (`dataset.py`), the experimental conditions of a multi-condition input set (`conditions.py`), the baseline each fold change is taken against (`baselines.py`), the orphan-TF fallbacks (`tf_orphans.py`) and the arrays the objective reads on every evaluation (`cache.py`). |
 | `phoskintime/networkmodel/model/` | The model itself: the `System` every fit is built on (`network.py`), the model families and their reactions and rate laws (`models.py`, `mechanism.py`), the kinase weight matrices (`build_matrix.py`), the kinase drive (`kinase_drive.py`), the starting state and the time grids (`initial_conditions.py`, `time_bucket.py`) and the map between the raw vector and the physical parameters (`backend.py`, `params.py`, `parameterisation.py`). |
