@@ -395,6 +395,9 @@ def series(model: Unfitted, times) -> pd.DataFrame:
 
     from phoskintime.networkmodel.model.observables import table_for
 
+    from phoskintime.networkmodel.model.templates import layer_view
+
+    Yp, Ypho = layer_view(Y, idx, "protein"), layer_view(Y, idx, "phospho")  # model.templates: copies, complexes
     for p, gene in enumerate(idx.proteins):
         off, ns = int(idx.offset_y[p]), len(idx.sites[p])
         table = table_for(idx, p)  # a generated form table (None: a shipped set)
@@ -403,10 +406,10 @@ def series(model: Unfitted, times) -> pd.DataFrame:
             add("RNA", gene, np.nan, Y[:, off])
         if obs.observed("protein"):
             add("Protein", gene, np.nan,
-                Y[:, [off + 1 + k for k in obs.form_positions("protein", forms, ns, table=table)]].sum(axis=1))
+                Yp[:, [off + 1 + k for k in obs.form_positions("protein", forms, ns, table=table)]].sum(axis=1))
         for s, site in enumerate(idx.sites[p] if obs.observed("phospho") else ()):
             ks = [off + 1 + k for k in obs.form_positions("phospho", forms, ns, s, table=table)]
-            add("Phosphorylation", gene, site, Y[:, ks].sum(axis=1))
+            add("Phosphorylation", gene, site, Ypho[:, ks].sum(axis=1))
     return pd.DataFrame(rows)
 
 

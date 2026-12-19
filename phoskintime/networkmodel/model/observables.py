@@ -64,7 +64,7 @@ NORMALISE = ("fold_change", "relative", "absolute", "none")
 #: normalise = "relative": the values a layer's observable may be divided by (the same protein's; a site's own protein)
 REFERENCES = {"mrna": ("sum(forms)",), "protein": ("R",), "phospho": ("sum(forms)", "R")}
 _KEYS = {"layer", "per", "value", "normalise", "doc", "noise", "transformation", "baseline", "reference", "scale",
-         "offset"}
+         "offset", "compartment"}
 #: the ``per`` a scale / offset group may have, per layer
 SCALE_PER = {"mrna": ("global", "protein"), "protein": ("global", "protein"), "phospho": ("global", "protein", "site")}
 
@@ -91,6 +91,9 @@ class Observable:
     #: parameter group ids: the observable is scale · h + offset ("": none)
     scale: str = ""
     offset: str = ""
+    #: the compartment the layer measures (model.templates, ``[[compartments]]``): "" = the sum over every
+    #: compartment and complex of the forms (a model without templates: its one compartment)
+    compartment: str = ""
 
     @property
     def has_scale_offset(self) -> bool:
@@ -157,8 +160,11 @@ def parse_observables(entries, where: str) -> tuple:
             raise ObservablesError(f"{what}: noise must be one of {list(DISTRIBUTIONS)}, got {noise!r}")
         if trans and trans not in TRANSFORMATIONS:
             raise ObservablesError(f"{what}: transformation must be one of {list(TRANSFORMATIONS)}, got {trans!r}")
+        comp = e.get("compartment", "")
+        if not isinstance(comp, str) or (comp and not comp.isidentifier()):
+            raise ObservablesError(f"{what}: compartment must name a [[compartments]] entry, got {comp!r}")
         out[layer] = Observable(layer, value, norm, str(e.get("doc", "")), noise=noise, transformation=trans,
-                                baseline=baseline, reference=reference, scale=scale, offset=offset)
+                                baseline=baseline, reference=reference, scale=scale, offset=offset, compartment=comp)
     # a layer without an entry is not observed (no-hardcoding phase 2): its data are not fitted, not exported and
     # not in the trajectories (mRNA, protein and phospho are each optional; a file without [[observables]] has all)
     return tuple(out[layer] for layer in LAYERS if layer in out)
@@ -307,7 +313,8 @@ class Observables:
     def records(self) -> list[dict]:
         """The entries as plain dicts (spec.json, the bundle, the docs)."""
         return [{"layer": o.layer, "per": o.per, "value": o.value, "normalise": o.normalise,
-                 **({k: getattr(o, k) for k in ("noise", "transformation", "baseline", "reference", "scale", "offset")
+                 **({k: getattr(o, k) for k in ("noise", "transformation", "baseline", "reference", "scale", "offset",
+                                                 "compartment")
                      if getattr(o, k) not in ("", None)})} for o in self.entries]
 
 

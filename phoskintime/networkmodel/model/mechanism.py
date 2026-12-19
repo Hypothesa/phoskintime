@@ -98,7 +98,8 @@ SYMBOLS = {
 # species symbols per scope (the rest are parameters, assignments or labels)
 SPECIES = {"R", "P", "M0", "X", "prev", "M", "M_to", "form", "from", "to"}
 _TOP = {"format", "mechanism", "forms", "ptm", "reactions", "parameters", "inputs", "observables", "assignments",
-        "bounds", "functions", "edges", "site_groups", "crosstalk", "skeleton"}
+        "bounds", "functions", "edges", "site_groups", "crosstalk", "skeleton", "compartments", "transport",
+        "complexes"}
 #: keys of a skeleton preset file (``models/skeletons/<name>.toml``) and of a file's ``[skeleton]`` table
 _SKELETON_FILE = {"format", "skeleton", "reactions", "parameters"}
 _SKELETON_META = {"name", "doc"}
@@ -449,6 +450,18 @@ def _load(path) -> Mechanism:
                              "'site_kinases' (the kinases' inflow S must drive the modification)")
     if forms.is_generated:
         _check_crosstalk_rates(forms.spec, reactions, ptm, own, callable_, where)
+    from phoskintime.networkmodel.model.templates import TemplateError, parse_templates
+
+    try:  # species templates (model.templates): compartments with transport, kinase-substrate complexes
+        templates = parse_templates(doc, where, own=own, callable_=callable_, reactions=reactions,
+                                    scope_symbols=SYMBOLS, species_symbols=SPECIES, ptm=ptm,
+                                    kinase_symbols=_kinase_symbols(doc))
+    except TemplateError as err:
+        raise MechanismError(str(err)) from None
+    if templates is not None:
+        import dataclasses as _dc
+
+        forms = _dc.replace(forms, templates=templates)
     bounds = _bounds(doc.get("parameters") or [], where, unknown)
     groups = _groups(doc.get("parameters") or [], where)
     derived = _derived(doc.get("parameters") or [], where)
@@ -480,6 +493,11 @@ def _load(path) -> Mechanism:
         _check_declared_reads(where, groups, reactions, assignments, derived)
     _check_observable_groups(where, observables, groups)
     _check_pattern_states(where, observables, forms)
+    declared_comps = [c.id for c in getattr(templates, "compartments", ())] if templates is not None else []
+    for o in observables:  # [[observables]] compartment: a declared compartment (model.templates)
+        if o.compartment and o.compartment not in declared_comps:
+            raise MechanismError(f"{where}: [[observables]] {o.layer}: compartment {o.compartment!r} is not a "
+                                 f"[[compartments]] entry ({declared_comps})")
     return Mechanism(name=str(mech.get("name") or path.stem), family=family, model_code=MODEL_CODES.get(family),
                      ptm=dict(ptm), reactions=tuple(reactions), path=str(path), sha256=hashlib.sha256(raw).hexdigest(),
                      doc=str(mech.get("doc", "")), bounds=bounds,
@@ -914,6 +932,12 @@ def _own_symbols(doc) -> dict:
     return out
 
 
+def _kinase_symbols(doc) -> set:
+    """The SBML names of the file's own parameter groups per kinase (the complexes' rate symbols, model.templates)."""
+    return {e["sbml"] for e in doc.get("parameters") or [] if isinstance(e, dict) and e.get("per") == "kinase"
+            and e.get("id") not in PARAMETER_GROUPS and isinstance(e.get("sbml"), str)}
+
+
 def _declared(entries, where: str) -> dict:
     """The groups a file declares beyond the eight: group -> {"value": float, "prior": dict} (start value and prior).
     The prior's keys and values are checked by the fit (``fit.priors.with_declared``; this layer does not import the
@@ -982,6 +1006,8 @@ def unused_groups(mech: Mechanism) -> list[str]:
 
     read = set()
     texts = [r.rate for r in mech.reactions] + [a.formula for a in (mech.assignments or ())]
+    templates = getattr(mech.forms, "templates", None)
+    texts += templates.texts() if templates is not None else []  # model.templates: transport and complex rates
     for text in texts:
         read.update(m.group(1) for m in re.finditer(r"\{([A-Za-z_][A-Za-z0-9_]*)\}", text))
     if "D_state" in read:  # a pattern's decay: D + the Dp of its modified sites (exchange.sbml.make_plan)

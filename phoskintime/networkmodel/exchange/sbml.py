@@ -154,6 +154,15 @@ class ExportPlan:
     forms: object = None
     #: a generated table's form id -> {site: state} of its modified sites (F_<gene>_<code>; model.form_table)
     form_states: dict = field(default_factory=dict)
+    #: the mechanism file's [[compartments]]: id -> size, the first the home compartment (model.templates); empty:
+    #: one compartment ``cell`` of size 1 (the presets)
+    compartments: dict = field(default_factory=dict)
+    #: species id -> its compartment, for the species outside the home compartment (model.templates copies)
+    species_compartments: dict = field(default_factory=dict)
+    #: species id -> SBML name of the species of the extra block (model.templates: copies, free kinases, complexes)
+    species_names: dict = field(default_factory=dict)
+    #: species id -> (kind, protein or kinase, ...) of the species of the extra block (model.templates.Extra)
+    extras: dict = field(default_factory=dict)
 
 
 def sid(prefix: str, *parts: object) -> str:
@@ -571,6 +580,9 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
         for a in assigns:
             if a.per == "protein" and has(a, gene):
                 add_param(sid(a.id, gene), None)
+    # the species templates' states after the protein blocks (model.templates; none in the presets)
+    templates = getattr(forms, "templates", None)
+    extra_ids = _extra_species(plan, idx, templates, genes, sites, protein_states, y0, state_map, add_species)
     for g in ptable.groups:
         if g.per == "global":
             add_group_param(g, g.sbml, float(np.asarray(fitted[g.id], dtype=float).reshape(-1)[0]))
@@ -777,6 +789,9 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
         for rx in mech.scope("protein"):
             emit(rx, gene, base)
         emit_forms(mech, tables[gene], gene, i, base, protein_states[gene], sites[gene], site_env, emit)
+        if templates is not None and templates.transport:  # model.templates: transport, and reactions of the copies
+            emit_transport(mech, templates, tables[gene], gene, i, base, protein_states[gene], sites[gene],
+                           site_env, emit, extra_ids)
 
     plan.counts = {"genes": len(genes), "kinases": len(kinases),
                    "sites": sum(map(len, sites.values())), "species": len(plan.species),
@@ -877,6 +892,95 @@ def emit_forms(mech, table, gene, i, base, ids, sites, site_env, emit) -> None:
                 if mv.rule >= 0 and (rules[mv.rule].kind or default_kind[mv.kind]) == rx.kind:
                     rx = dataclasses.replace(rx, rate=rules[mv.rule].rate)  # the crosstalk rule's own rate
                 emit(rx, f"{gene}_{site}_f{code}_f{codes[mv.to]}", env_ms, site=site)
+
+
+def _extra_species(plan, idx, templates, genes, sites, protein_states, y0, state_map, add_species) -> dict:
+    """The species of the extra block (model.templates; ``Index.extras``, from ``Index.offset_c``): their ids, initial
+    amounts, compartments and names in the plan, and their places in ``state_map``. Returns
+    ``{(kind, protein, form, compartment, kinase, site): species id}``; {} without templates."""
+    from phoskintime.networkmodel.model.templates import blocks_end, extras_of
+
+    extras = extras_of(idx)
+    if templates is None:
+        if extras:
+            raise ValueError("the System's index has species-template states but the mechanism has no templates")
+        return {}
+    plan.compartments = {c.id: float(c.size) for c in templates.compartments}
+    off = blocks_end(idx)
+    out = {}
+    for n, e in enumerate(extras):
+        if e.kind == "copy":
+            gene = genes[e.protein]
+            base = protein_states[gene][e.form]
+            key = sid(base, "in", e.compartment)
+            states = plan.form_states.get(base)  # a generated form's sites and states (model.form_table)
+            label = base if states is None else (" ".join(f"{s}:{v}" for s, v in states.items()) or "unmodified")
+            name = f"{label} in {e.compartment}"
+        elif e.kind == "enzyme":
+            key, name = sid("Kfree", e.kinase), f"free kinase {e.kinase}"
+        else:
+            gene = genes[e.protein]
+            base = protein_states[gene][e.form]
+            site = sites[gene][e.site]
+            key, name = sid("Cx", e.kinase, base, site), f"{e.kinase}:{base} complex at {site}"
+        add_species(key, float(y0[off + n]))
+        state_map[off + n] = key
+        if e.compartment and e.compartment != templates.home:
+            plan.species_compartments[key] = e.compartment
+        plan.species_names[key] = name
+        plan.extras[key] = {"kind": e.kind, "protein": genes[e.protein] if e.protein >= 0 else "",
+                            "form": protein_states[genes[e.protein]][e.form] if e.protein >= 0 else "",
+                            "compartment": e.compartment or templates.home, "kinase": e.kinase,
+                            "site": sites[genes[e.protein]][e.site] if e.site >= 0 else ""}
+        out[(e.kind, e.protein, e.form, e.compartment, e.kinase, e.site)] = key
+    return out
+
+
+def emit_transport(mech, templates, table, gene, i, base, ids, sites, site_env, emit, extra_ids) -> None:
+    """Emit a protein's transport reactions (``[[transport]]``, model.templates): per copied form an import (home
+    form -> its copy) and an export (copy -> home form), then the file's reactions of the transport's ``reactions``
+    kinds on the copies (``emit_forms`` over the copies; a move whose two forms are not both copied is left out).
+
+    Ids ``rx_<transport>_import_<form>``, ``rx_<transport>_export_<form>``; a copy's reaction is the home reaction's
+    id with ``_in_<compartment>``."""
+    from types import SimpleNamespace
+
+    from phoskintime.networkmodel.model.mechanism import Reaction
+
+    dps = [sid("Dp", gene, s) for s in sites]
+    codes = [int(c) for c in table.codes]
+    for n, t in enumerate(templates.transport):
+        if not t.selects(gene):
+            continue
+        copies = [extra_ids.get(("copy", i, pos, t.to, "", -1)) for pos in range(table.n_forms)]
+        imp = Reaction(kind=f"{t.id}_import", per="form", rate=t.import_rate, reactants=("form",),
+                       products=("copy",), sbo=t.sbo, go=t.go)
+        exp = Reaction(kind=f"{t.id}_export", per="form", rate=t.export_rate, reactants=("copy",),
+                       products=("form",), sbo=t.sbo, go=t.go)
+        for pos in t.positions(table):
+            d_form = " + ".join([base["D"]] + [dps[j] for j in table.modified_sites(pos)]) if "D" in base else ""
+            env = {**base, "form": ids[pos], "code": codes[pos], "D_form": d_form, "copy": copies[pos], "V": t.to,
+                   "V_home": templates.home}
+            emit(imp, ids[pos], env)
+            emit(exp, ids[pos], env)
+        if not t.reactions:
+            continue
+        sub = [r for r in mech.reactions if r.kind in t.reactions]
+        only = SimpleNamespace(reactions=sub, scope=lambda per, sub=sub: [r for r in sub if r.per == per],
+                               forms=mech.forms, ptm=mech.ptm)
+        base_copy = {**base, "P": copies[0], "M0": copies[0]}  # the protein scope's P: the copy of the first form
+
+        def site_env_copy(i_, gene_, j_, site_, first=copies[0]):
+            return {**site_env(i_, gene_, j_, site_), "P": first, "M0": first}
+
+        def emit_copy(rx, label, env, site=None, t=t):
+            names = list(rx.reactants) + list(rx.products) + (list(rx.modifiers) if isinstance(rx.modifiers, tuple)
+                                                              else [])
+            if any(env.get(x) is None for x in names):
+                return
+            emit(rx, f"{label}_in_{t.to}", env, site=site)
+
+        emit_forms(only, table, gene, i, base_copy, copies, sites, site_env_copy, emit_copy)
 
 
 def _own_edge_sets(sets, genes, sites, kinases, inputs_env, plan) -> dict:
