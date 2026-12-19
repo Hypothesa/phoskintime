@@ -296,3 +296,17 @@ distributive, 25 proteins, θ 195, load average 3.6–4.1:
 
 - Phase 3a, the state generator (V51 steps 1–7, the owner-accepted design), runs on `nh/phase3` from ef41548.
 - Phase 3b follows it: species templates, ids, SBGN, Explorer and contract 1.4.
+
+### Gates after phases 2, 4 and 5 (integration head ef41548)
+
+- **Full suite:** 1843 passed, 66 skipped, 1 xfailed, 0 failed (28 min 11 s).
+  - Before that, at 3166c18 (phase 5 merged): 1735 passed, 0 failed.
+- **Docs build:** 11 warning lines, the same as the baseline (10 plus a pixi WARN).
+- **Benchmark,** distributive, 25 proteins, θ 195, load average 2.3–2.7, phase-3a agent running:
+
+| run | objective at θ_start | build | first objective | objective | Jacobian |
+|---|---|---|---|---|---|
+| phase 0 before | 25942.947783888747 | 2.76 s | 4.59 s | 0.0466 s | 24.4 s |
+| after phases 2, 4, 5 | 25942.947783888747 | 2.72 s | 3.29 s | 0.0444 s | 24.9 s |
+
+- The objective at θ_start is bit-identical. The timings are within machine noise; no speed-up is claimed.
