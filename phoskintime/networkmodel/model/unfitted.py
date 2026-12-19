@@ -304,6 +304,11 @@ def build(mechanism, kinase_edges, tf_edges=None, *, parameters: dict, provenanc
 
     _redirect_logs(log_dir)
     mech = mechanism if isinstance(mechanism, _m.Mechanism) else _m.load(mechanism)
+    from phoskintime.networkmodel.model.edges import estimated as _estimated_sets
+
+    if _estimated_sets(mech):  # λ option 4 fits weights against data: no fit here
+        raise UnfittedError(f"{mech.path}: the edge set(s) {[s.id for s in _estimated_sets(mech)]} fit their weights "
+                            "(weights = \"dirichlet\", λ option 4); a model without data takes given weights")
     drive = mech.inputs.get("kinase_drive")
     from phoskintime.networkmodel.model.inputs import FROM_DATA
 

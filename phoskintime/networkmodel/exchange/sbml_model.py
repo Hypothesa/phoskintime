@@ -156,7 +156,8 @@ def _kinase_drives(plan, sys_obj) -> dict[str, str]:
     drive = KinaseDrive(grid, Kmat, extrapolation=plan.drive_extrapolation, tau=plan.drive_tau)
     out = {sid("K", k): drive_formula(grid, Kmat[i], drive.slopes[i], drive.extrapolation, drive.tau)
            for i, k in enumerate(plan.kinases)}
-    for key, formula in (getattr(plan, "kinase_formulas", None) or {}).items():  # [[inputs]]: the formula itself
+    for key, formula in {**(getattr(plan, "kinase_formulas", None) or {}),  # [[inputs]]: the formula itself
+                         **(getattr(plan, "input_formulas", None) or {})}.items():  # global inputs U_<id>
         # numbers dimensionless, time in minutes as a dimensionless number (as in drive_formula)
         out[key] = _with_units(re.sub(r"\btime\b", "__t__", formula)).replace("__t__", "(time / 1 min)")
     for key, (g, v, extrap, tau) in getattr(plan, "tf_drives", {}).items():  # data_drive TF activities (N31)
@@ -231,7 +232,8 @@ def build_model(plan, sys_obj, *, model_id: str | None = None, notes: str | None
     species = []
     for key, initial in plan.species.items():
         if key in kinase_species:
-            label = f"TF data drive {key[4:]}" if key.startswith("TFD_") else f"kinase drive {key[2:]}"
+            label = f"TF data drive {key[4:]}" if key.startswith("TFD_") else (
+                f"input {key[2:]}" if key in (getattr(plan, "input_formulas", None) or {}) else f"kinase drive {key[2:]}")
             species.append(Species(key, compartment="cell", initialAmount=None, hasOnlySubstanceUnits=True,
                                    substanceUnit=U.dimensionless, boundaryCondition=True, constant=False,
                                    sboTerm=SBO["kinase_drive"], name=label, annotations=ann.get(key)))
@@ -286,8 +288,9 @@ def build_model(plan, sys_obj, *, model_id: str | None = None, notes: str | None
         parameters.append(Parameter(sid("Kt", k), value=None, unit=U.per_min, constant=False,
                                     name=f"kinase activity {k}"))
         activity = (getattr(plan, "kinase_activity", None) or {}).get(sid("K", k))  # a mechanism file's own K
-        rules.append(AssignmentRule(sid("Kt", k), f"{sid('ck', k)} * {sid('K', k)}" if activity is None
-                                    else _wu(activity), unit=U.per_min))
+        gain = getattr(plan, "gain", "ck")  # the drive's gain (ck in the presets; None: a drive without gain)
+        rules.append(AssignmentRule(sid("Kt", k), (f"{sid(gain, k)} * {sid('K', k)}" if gain else sid("K", k))
+                                    if activity is None else _wu(activity), unit=U.per_min))
     for target, expr in plan.assignments.items():
         if target in kinase_species:
             rules.append(AssignmentRule(target, drives[target], unit=U.dimensionless))
@@ -297,8 +300,9 @@ def build_model(plan, sys_obj, *, model_id: str | None = None, notes: str | None
         for k in plan.kinases:
             # a kinase-driven TF under tf_kinase_input "drive" is K / c_k in the plan: the drive itself. Writing the
             # drive (not Kt / c_k) keeps the model defined when c_k = 0, i.e. in a kinase knockout experiment
-            if sid("K", k) not in (getattr(plan, "kinase_activity", None) or {}):  # a file's own K: K / c_k
-                formula = formula.replace(f"({sid('K', k)} / {sid('ck', k)})", f"__drive__{sid('K', k)}")
+            gain = getattr(plan, "gain", "ck")
+            if gain and sid("K", k) not in (getattr(plan, "kinase_activity", None) or {}):  # a file's own K: K / c_k
+                formula = formula.replace(f"({sid('K', k)} / {sid(gain, k)})", f"__drive__{sid('K', k)}")
         for k in plan.kinases:
             formula = _replace_symbol(formula, sid("K", k), sid("Kt", k))
         formula = formula.replace("__drive__", "")

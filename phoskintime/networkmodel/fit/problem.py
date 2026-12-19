@@ -733,6 +733,9 @@ def fit_prior(problem: Problem, args, *, output_dir, log) -> Any:
 
     spec = with_ck_centre(load_spec(prior_path), str(getattr(args, "ck_prior_centre", "kinopt_beta")))
     spec = with_declared(spec, getattr(getattr(problem, "sys", None), "mechanism", None))  # the file's own groups
+    from phoskintime.networkmodel.fit.priors import with_edges
+
+    spec = with_edges(spec, getattr(getattr(problem, "sys", None), "mechanism", None))  # λ option 4's groups
     # PRIOR-B: one pseudo-observation weighs what one data point weighs (kappa_1 = mean_m noise_var_m / N_m).
     n_obs = {"protein": int(np.sum(loss_data.get("w_prot", []))) if mode.fit_protein else 0,
              "mrna": int(np.sum(loss_data.get("w_rna", []))) if mode.fit_mrna else 0,
@@ -754,9 +757,13 @@ def fit_prior(problem: Problem, args, *, output_dir, log) -> Any:
         graphs = network_graphs(problem.sys)
         scopes = {g.id: g.per for g in table_of(problem.sys).groups}
     prior = resolve(spec, problem.parameter_names, sp_np(problem.design_lower), sp_np(problem.design_upper),
-                    fixed=problem.fixed_mask, kinopt_beta=problem.net.kin_beta_map,
+                    fixed=problem.fixed_mask, kinopt_beta=_source_beta(problem.net, "site_kinases"),
                     regularization_lambda=float(lambdas["prior"]), pseudo_observation_weight=pow_,
                     spec_path=prior_path, calibration=calib, graphs=graphs, scopes=scopes)
+    prior = prior.with_dirichlet(dirichlet_terms(problem))  # λ option 4 (fit.dirichlet)
+    for t in prior.dirichlet:
+        log.warning("[Prior] Dirichlet term on the weights of %s (%d rows; κ = %s fitted): λ option 4",
+                    t["edge_set"], len(t["rows"]), t["kappa"])
     for t in prior.laplacian:
         log.warning("[Prior] graph-Laplacian term on %s (graph %s, lam %g, %d edges): a modelling assumption that "
                     "neighbours are alike (%s)", t["group"], t["graph"], t["lam"], len(t["edges"]), t["source"])
@@ -769,6 +776,33 @@ def fit_prior(problem: Problem, args, *, output_dir, log) -> Any:
              "(priors_resolved.csv); design-middle c_k centres: %s", prior_path, prior.mode, prior.strength,
              prior.aggregation, prior.n, prior.n_hyper, ", ".join(prior.fallback_entities()) or "none")
     return prior
+
+
+def dirichlet_terms(problem) -> list:
+    """The Dirichlet terms of λ option 4 (``fit.dirichlet.blocks``) of the problem's System: [] without one."""
+    sys_obj = getattr(problem, "sys", None)
+    prepared = getattr(sys_obj, "dirichlet", None) or {}
+    if not prepared:
+        return []
+    from phoskintime.networkmodel.fit.dirichlet import blocks
+    from phoskintime.networkmodel.model import edges as E
+    from phoskintime.networkmodel.model.parameter_table import table_of
+
+    table, mech = table_of(sys_obj), sys_obj.mechanism
+    names = {}
+    for eid in prepared:
+        s = E.get(mech, eid)
+        names[eid] = (table.names_of(table.group(s.weight_group), sys_obj.idx), s.kappa_group)
+    return blocks(prepared, names)
+
+
+def _source_beta(net, edge_set: str) -> dict:
+    """The source-level β of a built-in edge set from the run's weight adapter (data.weight_adapter); a network of an
+    older caller without one: its kin_beta_map."""
+    weights = getattr(net, "weights", None)
+    if weights is not None and edge_set in weights:
+        return weights.source_beta(edge_set)
+    return dict(getattr(net, "kin_beta_map", None) or {})
 
 
 def write_resolved_prior(problem: Problem, output_dir, *, with_centre: bool = True) -> str:

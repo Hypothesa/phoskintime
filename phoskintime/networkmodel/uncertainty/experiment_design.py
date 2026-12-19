@@ -39,7 +39,7 @@ def _series(problem):
     return sorted(out)
 
 
-def design_rows_function(problem, rows, grid, *, absolute=False):
+def design_rows_function(problem, rows, grid, *, absolute=False, hook=None):
     """Build f(raw) -> model values of ``rows`` on ``grid``.
 
     Values are fold changes against the run's baseline times (the nearest grid times), ln under the log model, or ln
@@ -51,6 +51,8 @@ def design_rows_function(problem, rows, grid, *, absolute=False):
             every time must be on ``grid``.
         grid (array-like): Solver time grid.
         absolute (bool): Unnormalised levels (always on the ln scale) instead of fold changes.
+        hook (Callable | None): Called after every parameter update (a condition's perturbations,
+            ``sensitivity_matrix.solve``); None for the run's own condition.
 
     Returns:
         Callable: ``f(raw) -> np.ndarray`` with one value per row.
@@ -81,7 +83,7 @@ def design_rows_function(problem, rows, grid, *, absolute=False):
     log_model = gaussian_log_model(problem, "the experiment design") or absolute
 
     def f(raw):
-        Y = solve(problem, raw, grid)
+        Y = solve(problem, raw, grid, hook=hook)
         vals = []
         for m, p, s, t in rows:
             h = _observable(Y, int(offsets[p]), int(counts[p]), int(n_sites[p]), tidx[float(t)], base[m], layer=m,

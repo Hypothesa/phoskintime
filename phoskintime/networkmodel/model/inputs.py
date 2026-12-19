@@ -41,6 +41,16 @@ the first knot the first value.
 A kinase without a value, a missing or non-finite value, or knots that do not increase is an error. The input is
 never filled with 1 (v0.7.1's data drive still sets a kinase without data to 1, with a warning: KNOWN_ISSUES).
 
+``gain`` (kinase_drive only; no-hardcoding run, phase 4): the per-kinase parameter group that scales the drive,
+K_k = gain_k · u_k(t), by its id (default: the one group tagged ``kinase_gain``, c_k in the presets), or ``"none"``: a
+drive without gain, K_k = u_k(t) (the file's K then need not read a gain, and no c_k exists). Inhibit and knockout
+experiments scale the gain, so a model without one refuses them.
+
+Global inputs (no-hardcoding run, phase 4): an entry with another id and ``per = "global"`` is an input species of its
+own, one series for the whole model (a ligand, a stimulus): kind ``expr``, ``table`` or ``pchip``, its ``values`` one
+list. The SBML model has it as the boundary species ``U_<id>``, set by its formula; the formulas read it as
+``{input.<id>}`` and a file's own edge set (model.edges) with ``source = "input"`` as ``{source}``.
+
 Entry points: ``Input``, ``parse_inputs`` (the loader), ``levels`` (values on a grid), ``sbml_formula``.
 """
 from __future__ import annotations
@@ -57,7 +67,12 @@ FROM_DATA = ("data", "kinopt_activity", "smoothing_spline")
 #: smoothing_spline: fewer points than this and GCV is reported as unreliable (warning); scipy needs 5
 GCV_FEW_POINTS = 10
 IDS = ("kinase_drive",)
-_KEYS = {"id", "per", "kind", "value", "grid", "knots", "values", "extrapolate", "doc", "source", "kinases", "lam"}
+#: the kinds of a global input (its own series; not from the data)
+GLOBAL_KINDS = ("expr", "table", "pchip")
+#: ``gain = "none"``: a kinase drive without gain
+NO_GAIN = "none"
+_KEYS = {"id", "per", "kind", "value", "grid", "knots", "values", "extrapolate", "doc", "source", "kinases", "lam",
+         "gain"}
 
 
 class InputError(ValueError):
@@ -79,7 +94,14 @@ class Input:
     doc: str = ""
     source: str = ""
     lam: float | None = None           # smoothing_spline: a fixed λ (None: chosen by GCV)
+    #: kinase_drive: the gain's group id, "none" (no gain) or "" (the group tagged kinase_gain)
+    gain: str = ""
     raw: dict = field(default_factory=dict, compare=False)
+
+    @property
+    def is_global(self) -> bool:
+        """A global input: its own species U_<id>, one series (not the kinase drive)."""
+        return self.per == "global"
 
     def covers(self, kinase: str) -> bool:
         """Whether this input drives ``kinase`` (``kinases``; else a table's keys; else every kinase)."""
@@ -131,15 +153,26 @@ def parse_inputs(entries, where: str) -> dict:
         extra = sorted(set(e) - _KEYS)
         if extra:
             raise InputError(f"{what}: unknown key(s) {extra}; allowed {sorted(_KEYS)}")
-        iid, per, kind = e.get("id"), e.get("per", "kinase"), e.get("kind")
-        if iid not in IDS:
-            raise InputError(f"{what}: id must be one of {list(IDS)}, got {iid!r}")
+        iid, per, kind = e.get("id"), e.get("per", "kinase" if e.get("id") in IDS else None), e.get("kind")
+        if not isinstance(iid, str) or not iid.isidentifier():
+            raise InputError(f"{what}: id must be {list(IDS)} or a global input's name (an identifier), got {iid!r}")
         if iid in out:
             raise InputError(f"{what}: {iid!r} is declared twice")
-        if per != "kinase":
+        if iid in IDS and per != "kinase":
             raise InputError(f"{what}: per must be 'kinase' for {iid!r}, got {per!r}")
-        if kind not in KINDS:
-            raise InputError(f"{what}: kind must be one of {list(KINDS)}, got {kind!r}")
+        if iid not in IDS and per != "global":
+            raise InputError(f"{what}: an input other than {list(IDS)} is a global input: per = \"global\" (one "
+                             f"series for the model), got {per!r}")
+        if kind not in (KINDS if per == "kinase" else GLOBAL_KINDS):
+            raise InputError(f"{what}: kind must be one of {list(KINDS if per == 'kinase' else GLOBAL_KINDS)}, got "
+                             f"{kind!r}")
+        gain = e.get("gain", "")
+        if gain and per != "kinase":
+            raise InputError(f"{what}: gain is for the kinase_drive")
+        if not isinstance(gain, str) or (gain and not gain.isidentifier()):
+            raise InputError(f"{what}: gain must be a per-kinase parameter group's id or \"{NO_GAIN}\", got {gain!r}")
+        if per == "global" and (e.get("kinases") is not None or isinstance(e.get("values"), dict)):
+            raise InputError(f"{what}: a global input is one series: no kinases, values one list")
         ext = e.get("extrapolate", "hold")
         if ext not in ("hold", "baseline") or (ext == "baseline" and kind != "pchip"):
             raise InputError(f"{what}: extrapolate must be 'hold' (or 'baseline' for kind 'pchip'), got {ext!r}")
@@ -152,7 +185,7 @@ def parse_inputs(entries, where: str) -> dict:
             raise InputError(f"{what}: kinases {sorted(set(kin) - set(e['values']))} have no values in the table "
                              "(a missing value is an error, never 1)")
         common = dict(id=iid, per=per, kind=kind, extrapolate=ext, kinases=tuple(kin) if kin else None,
-                      doc=str(e.get("doc", "")),
+                      doc=str(e.get("doc", "")), gain=str(gain),
                       source=str(e.get("source", "")), raw=dict(e))
         lam = e.get("lam")
         if lam is not None and kind != "smoothing_spline":
@@ -329,6 +362,7 @@ def record(inp: Input) -> dict:
     rec = {"id": inp.id, "per": inp.per, "kind": inp.kind, "role": "input", "observed": False,
            **({"kinases": list(inp.kinases)} if inp.kinases else {}),
            **({"lam": inp.lam} if inp.lam is not None else {}),
+           **({"gain": inp.gain} if inp.gain else {}),
            "extrapolate": inp.extrapolate, "source": inp.source, "doc": inp.doc}
     if inp.kind == "expr":
         rec.update(value=inp.expression.text, grid=list(inp.grid))
@@ -336,3 +370,39 @@ def record(inp: Input) -> dict:
         rec.update(knots=list(inp.grid), values=({k: list(v) for k, v in inp.values.items()}
                                                  if isinstance(inp.values, dict) else list(inp.values)))
     return rec
+
+
+def global_inputs(inputs: dict) -> list:
+    """The global inputs of a file's ``[[inputs]]`` (id -> Input), in file order."""
+    return [i for i in inputs.values() if i.is_global]
+
+
+def gain_group(mech, table=None):
+    """The parameter group that scales the kinase drive (``gain``; parameter_table.Group), or None for a drive
+    without gain (``gain = "none"``).
+
+    Default (no ``gain``): the one group tagged ``kinase_gain`` (c_k in the presets).
+
+    Raises:
+        InputError: ``gain`` names no per-kinase group, or without ``gain`` the table has not exactly one group
+            tagged ``kinase_gain``.
+    """
+    from phoskintime.networkmodel.model.parameter_table import ParameterTable
+
+    t = ParameterTable.of(mech) if table is None else table
+    inp = (getattr(mech, "inputs", None) or {}).get("kinase_drive")
+    gain = getattr(inp, "gain", "") if inp is not None else ""
+    if gain == NO_GAIN:
+        return None
+    if gain:
+        g = next((g for g in t.groups if g.id == gain), None)
+        if g is None or g.per != "kinase":
+            raise InputError(f"{getattr(mech, 'path', '?')}: [[inputs]] kinase_drive gain = {gain!r} is not a "
+                             f"per-kinase parameter group of the file ({[x.id for x in t.groups if x.per == 'kinase']})")
+        return g
+    hits = t.tagged("kinase_gain")
+    if len(hits) != 1:
+        raise InputError(f"{getattr(mech, 'path', '?')}: the kinase drive's gain is the one per-kinase group tagged "
+                         f"'kinase_gain' (c_k in the presets); the file has {[g.id for g in hits]}. Tag one group, "
+                         "name it with [[inputs]] kinase_drive gain = \"<group>\", or declare gain = \"none\"")
+    return hits[0]

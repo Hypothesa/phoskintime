@@ -85,7 +85,7 @@ SYMBOLS = {
 # species symbols per scope (the rest are parameters, assignments or labels)
 SPECIES = {"R", "P", "M0", "X", "prev", "M", "M_to"}
 _TOP = {"format", "mechanism", "forms", "ptm", "reactions", "parameters", "inputs", "observables", "assignments",
-        "bounds", "functions"}
+        "bounds", "functions", "edges"}
 _FORMS = {"sets", "doc"}
 _PARAMETER = {"id", "per", "sbml", "unit", "tags", "label", "bounds", "bounds_without_data", "doc", "value", "prior",
               "where", "estimate", "initial", "value_source", "parameterisation", "interval"}
@@ -172,6 +172,8 @@ class Mechanism:
     #: group -> template of its value at t0 (``initial = "..."`` in [[parameters]]): an SBML initial assignment per
     #: entity, the group not estimated (T3's A from the rest condition of R)
     derived: dict = field(default_factory=dict)
+    #: model.edges.EdgeSet per edge set: the built-in two (site_kinases, regulators), then the file's own ([[edges]])
+    edges: tuple = ()
 
     def scope(self, per: str) -> list[Reaction]:
         """The reactions of one scope, in file order."""
@@ -339,6 +341,11 @@ def _load(path) -> Mechanism:
 
     try:
         inputs = parse_inputs(doc.get("inputs") or [], where)
+        from phoskintime.networkmodel.model.edges import parse_edges
+
+        edges = parse_edges(doc.get("edges") or [], where, base=path.parent,
+                            inputs=[i.id for i in inputs.values() if i.is_global])
+        _check_edge_groups(where, edges, groups, inputs)
         from phoskintime.networkmodel.model.observables import parse_observables
 
         observables = parse_observables(doc.get("observables") or [], where)
@@ -346,11 +353,12 @@ def _load(path) -> Mechanism:
 
         assignments = parse_assignments(doc.get("assignments") or [], where,
                                         parameter_ids=[g.sbml for g in groups] if groups else (),
-                                        functions=callable_)
+                                        functions=callable_, edge_sets=[e for e in edges if not e.builtin],
+                                        gain=_gain_sbml(where, inputs, groups))
         from phoskintime.networkmodel.model.bound_select import parse_entries
 
         bound_entries = parse_entries(doc.get("bounds") or [], where)
-    except (InputError, ValueError) as e:  # model.observables.ObservablesError is a ValueError
+    except (InputError, ValueError) as e:  # ObservablesError, EdgeError are ValueErrors
         raise MechanismError(str(e)) from None
     if groups:
         _check_declared_reads(where, groups, reactions, assignments, derived)
@@ -360,7 +368,42 @@ def _load(path) -> Mechanism:
                      doc=str(mech.get("doc", "")), bounds=bounds,
                      groups=groups, forms=forms, inputs=inputs, observables=observables,
                      assignments=assignments, declared=declared, bound_entries=bound_entries,
-                     functions=functions, derived=derived)
+                     functions=functions, derived=derived, edges=edges)
+
+
+def _gain_sbml(where: str, inputs: dict, groups) -> str | None:
+    """The SBML name of the kinase drive's gain, which a file's K must read: ``ck`` (the default, as v0.7.x), the
+    named group's (``[[inputs]] kinase_drive gain``), or None (``gain = "none"``)."""
+    from phoskintime.networkmodel.model.inputs import NO_GAIN
+
+    gain = getattr(inputs.get("kinase_drive"), "gain", "")
+    if not gain:
+        return "ck"
+    if gain == NO_GAIN:
+        return None
+    if groups:
+        g = next((g for g in groups if g.id == gain), None)
+        if g is None or g.per != "kinase":
+            raise MechanismError(f"{where}: [[inputs]] kinase_drive gain = {gain!r} is not a per-kinase group of the "
+                                 f"file's [[parameters]] ({[x.id for x in groups if x.per == 'kinase']}), nor "
+                                 "\"none\"")
+        return g.sbml
+    if gain != "c_k":
+        raise MechanismError(f"{where}: [[inputs]] kinase_drive gain = {gain!r}: a file without [[parameters]] has "
+                             "the groups of its family; its per-kinase group is c_k (or gain = \"none\")")
+    return PRESET_SBML[gain]
+
+
+def _check_edge_groups(where: str, edges, groups, inputs) -> None:
+    """The θ groups of a fitted edge set (λ option 4: v_<id>, kappa_<id>) are new names; an input id is not an edge
+    set id."""
+    ids = {g.id for g in groups} | set(PARAMETER_GROUPS)
+    for e in edges:
+        if e.estimated:
+            clash = sorted({e.weight_group, e.kappa_group} & ids)
+            if clash:
+                raise MechanismError(f"{where}: [[edges]] {e.id}: weights = \"dirichlet\" adds the groups "
+                                     f"{e.weight_group} and {e.kappa_group}; {clash} is already a parameter group")
 
 
 def _check_observable_groups(where: str, observables, groups) -> None:

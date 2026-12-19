@@ -111,6 +111,10 @@ class ExportPlan:
     #: K_<k> -> the activity of a kinase whose mechanism file's K is not v0.7.1's, written over its drive K_<k>
     #: (exchange.sbml_model writes it as the Kt_<k> rule; v0.7.1's K is ck * K there)
     kinase_activity: dict[str, str] = field(default_factory=dict)
+    #: U_<id> -> the formula (in ``time``) of a global input of the mechanism file (model.inputs; boundary species)
+    input_formulas: dict[str, str] = field(default_factory=dict)
+    #: the SBML name of the kinase drive's gain (``ck`` in the presets), or None for a drive without gain
+    gain: str | None = "ck"
     counts: dict[str, int] = field(default_factory=dict)
     # VAL (final phase): the model family, the SBML species of every state index (the System's state layout), and events
     # [(id, trigger formula, [(target, formula)])] (the PEtab export stores R(t_rna_base) with one).
@@ -253,7 +257,7 @@ def _species_ids(genes: list[str], sites: dict[str, list[str]], kinases: list[st
 MODEL_NAMES = {0: "distributive", 1: "sequential", 2: "combinatorial", 4: "saturation"}
 
 
-def kinase_tf_driver(plan, sys_obj, kinase: str) -> str:
+def kinase_tf_driver(plan, sys_obj, kinase: str, gain: str | None = "ck") -> str:
     """The TF-input term of a TF that is itself the kinase ``kinase``, KNOWN_ISSUES V33.
 
     In the plan ``K_<kinase>`` is the kinase activity c_k·K (1/min); the TF input is dimensionless.
@@ -263,7 +267,9 @@ def kinase_tf_driver(plan, sys_obj, kinase: str) -> str:
     transcription).
     """
     if str(getattr(sys_obj, "tf_kinase_input", "activity")) == "drive":
-        return f"({sid('K', kinase)} / {sid('ck', kinase)})"
+        if gain is None:  # a drive without gain (model.inputs gain = "none"): K is the drive
+            return sid("K", kinase)
+        return f"({sid('K', kinase)} / {sid(gain, kinase)})"
     plan.parameters["tf_activity_time"] = 1.0
     plan.parameter_units["tf_activity_time"] = "min"
     return f"({sid('K', kinase)} * tf_activity_time)"
@@ -349,12 +355,15 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
         raise ValueError("Rebuilt KinaseInput time grid does not match data matrix")
     plan.raw_kinase_grid = grid.tolist()
     plan.raw_kinase_matrix = Kmat.tolist()
-    gains = ptable.tagged("kinase_gain")  # c_k: the gain of the kinase drive K = c_k * PCHIP(...)
-    gain = gains[0] if len(gains) == 1 else None
-    if gain is None:  # the kinase drive's gain is structural here (generic inputs: phase 4 of the no-hardcoding run)
-        raise ValueError(f"mechanism {mech.name!r}: the SBML export needs one per-kinase group tagged 'kinase_gain' "
-                         f"(c_k in the presets), the file has {[g.id for g in gains]}; fix its [[parameters]]")
-    all_drives = np.asarray(sys_obj.W_global @ (Kmat * np.asarray(fitted[gain.id])[:, None]))
+    from phoskintime.networkmodel.model.inputs import InputError, gain_group
+
+    try:  # the kinase drive's gain (model.inputs: [[inputs]] kinase_drive gain; c_k in the presets), or None
+        gain = gain_group(mech, ptable)
+    except InputError as e:
+        raise ValueError(f"mechanism {mech.name!r}: {e}") from None
+    plan.gain = None if gain is None else gain.sbml
+    gain_values = np.ones(len(kinases)) if gain is None else np.asarray(fitted[gain.id])
+    all_drives = np.asarray(sys_obj.W_global @ (Kmat * gain_values[:, None]))
     if not np.all(np.isfinite(all_drives)):
         raise ValueError("Nonfinite fitted site phosphorylation drives")
     if np.any(all_drives < -1e-10):
@@ -445,21 +454,40 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
     position = {g.id: {e: n for n, e in enumerate(ptable.entities(g, idx))} for g in ptable.groups
                 if getattr(g, "where", "")}
 
+    # the mechanism file's global inputs (model.inputs per = "global"): boundary species U_<id> set by their formula,
+    # read as {input.<id>} and as the source of a file's own edge set (model.edges)
+    from phoskintime.networkmodel.model.inputs import global_inputs
+
+    inputs_env = {}
+    for inp in global_inputs(mech.inputs):
+        uid = sid("U", inp.id)
+        add_species(uid, None)
+        plan.input_formulas[uid] = sbml_formula(inp, "")
+        add_assignment(uid, plan.input_formulas[uid])
+        inputs_env[f"input.{inp.id}"] = uid
+    from phoskintime.networkmodel.model import edges as _edges
+
+    own_sets = _own_edge_sets(_edges.own(mech), genes, sites, kinases, inputs_env, plan)
+
     def kinase_env(kinase):
         """The placeholders of a kinase's scope (model.assignments): its parameters, K, and its own protein's
         per-protein assignments ({protein.<id>}, when the kinase is a protein of the model)."""
-        env = {"kinase": kinase, "K": sid("K", kinase), "__protein__": kinase in gene_names,
+        env = {"kinase": kinase, "K": sid("K", kinase), "__protein__": kinase in gene_names, **inputs_env,
                **{g.sbml: g.sbml for g in ptable.groups if g.per == "global"},
                **{g.sbml: sid(g.sbml, kinase) for g in ptable.groups if g.per == "kinase"}}
         if kinase in gene_names:
             env.update({f"protein.{a.id}": sid(a.id, kinase) for a in assigns if a.per == "protein" and has(a, kinase)})
         return env
 
+    def kinase_sets(kinase):
+        """A file's own edge sets into the kinase (model.edges, target = "kinase")."""
+        return {sid_: rows.get(kinase, []) for sid_, (target, rows) in own_sets.items() if target == "kinase"}
+
     for k, kinase in enumerate(kinases):
         kid = sid("K", kinase)
-        ckid = sid(gain.sbml, kinase)
         add_species(kid, None)
-        add_group_param(gain, ckid, float(fitted[gain.id][k]))
+        if gain is not None:
+            add_group_param(gain, sid(gain.sbml, kinase), float(fitted[gain.id][k]))
         if prescribed is None or not prescribed.covers(str(kinase)):  # v0.7.1: PCHIP through the kinase's data
             u = piecewise_pchip(grid, Kmat[k], drive.slopes[k], drive.extrapolation, drive.tau)
         else:  # the mechanism file's [[inputs]] kinase_drive (model.inputs): its own formula and grid
@@ -467,18 +495,18 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
             plan.kinase_formulas[kid] = u
         a_k = next(x for x in assigns if x.id == "K")  # [[assignments]] K (model.assignments; v0.7.1: {ck} * {drive})
         env = kinase_env(kinase)
-        add_assignment(kid, _expand(a_k, {**env, "drive": f"({u})"}, {}))
+        add_assignment(kid, _expand(a_k, {**env, "drive": f"({u})"}, kinase_sets(kinase)))
         if not is_shipped(a_k):  # the SBML model's Kt_<k>: the activity over the drive species K_<k>
-            plan.kinase_activity[kid] = _expand(a_k, {**env, "drive": kid}, {})
+            plan.kinase_activity[kid] = _expand(a_k, {**env, "drive": kid}, kinase_sets(kinase))
     for a in assigns:
         if a.per == "kinase" and a.id != "K":
             for k, kinase in enumerate(kinases):
                 env = kinase_env(kinase)
                 add_param(sid(a.id, kinase), None)
-                add_assignment(sid(a.id, kinase), _expand(a, env, {}))
+                add_assignment(sid(a.id, kinase), _expand(a, env, kinase_sets(kinase)))
     for a in assigns:
         if a.per == "global":
-            env = {**{g.sbml: g.sbml for g in ptable.groups if g.per == "global"},
+            env = {**{g.sbml: g.sbml for g in ptable.groups if g.per == "global"}, **inputs_env,
                    **{x.id: x.id for x in assigns if x.per == "global"}}
             add_assignment(a.id, _expand(a, env, {}))
 
@@ -581,6 +609,7 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
         initial.setdefault(sid("Ptotal0", gene), (" + ".join(protein_states[gene]),
                                                  float(np.sum(y0[off + 1: off + 1 + n_forms]))))
         env.update({lam: lam for lam, on in (("lambda_kin", blend_kin), ("lambda_tf", blend_tf)) if on})
+        env.update(inputs_env)
         env.update({g.sbml: g.sbml for g in ptable.groups if g.per == "global"})
         env.update({a.id: a.id for a in assigns if a.per == "global"})
         env.update({g.sbml: sid(g.sbml, gene) for g in ptable.groups if g.per == "protein" and has(g, gene)})
@@ -605,6 +634,7 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
     # Explicit phosphorylating kinases are derived from W and the fitted c_k.
     W = sys_obj.W_global.tocsr()
     kinase_by_index = {i: k for i, k in enumerate(kinases)}
+    fitted_rows = dirichlet_weights(plan, sys_obj, ptable, fitted, add_group_param, add_param, add_assignment)
     site_modifiers: dict[tuple[str, str], list[str]] = {}
     gene_set = set(genes)
     for i, gene in enumerate(genes):
@@ -627,13 +657,17 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
                 kname = kinase_by_index[int(k_idx)]
                 own = {f"kinase.{a.id}": (sid(a.id, kname) if kname in gene_set and has(a, kname) else "1")
                        for a in assigns if a.per == "protein"}  # the kinase's own protein (1: not a protein here)
-                edges.append({"w": float(w), "K": kid, "kinase": kname, **own, **blend.get(int(k_idx), {})})
+                edges.append({"w": float(w), "K": kid, "kinase": kname, **own, **blend.get(int(k_idx), {}),
+                              **({"w_sym": fitted_rows[(row, int(k_idx))]} if (row, int(k_idx)) in fitted_rows
+                                 else {})})
                 if int(k_idx) in in_w:  # an edge of W1 only: in the set, not a modifier (v0.7.1's graph)
                     mods.append(kid)
             off = int(idx.offset_y[i])
             carry = [protein_states[gene][k] for k in forms.forms_with_site(len(sites[gene]), j)]
             sets = {"site_kinases": edges, "site_forms": [{"state": s} for s in carry],
-                    "forms": [{"state": s} for s in protein_states[gene]]}
+                    "forms": [{"state": s} for s in protein_states[gene]],
+                    **{k: rows.get((gene, site), []) for k, (target, rows) in own_sets.items() if target == "site"},
+                    **{k: rows.get(gene, []) for k, (target, rows) in own_sets.items() if target == "protein"}}
             env = site_env(i, gene, j, site)
             for a in assigns:
                 if a.per == "site" and has(a, gene):
@@ -669,7 +703,7 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
                 reg_edges.append({"w": float(w), "source": source, **tf_blend.get(int(pidx), {}),
                                   **regulator_params(source),
                                   "driver": driven.get(source) if source in driven else (
-                                      kinase_tf_driver(plan, sys_obj, source) if source in kinase_set
+                                      kinase_tf_driver(plan, sys_obj, source, plan.gain) if source in kinase_set
                                       else sid("Ptotal", source))})
                 continue
             kinase_tf = source if source in kinase_set else None  # a TF that is itself a kinase
@@ -677,7 +711,7 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
                 driver_expr = driven[source]
                 regulators.append(driver_expr)
             elif kinase_tf is not None:
-                driver_expr = kinase_tf_driver(plan, sys_obj, kinase_tf)
+                driver_expr = kinase_tf_driver(plan, sys_obj, kinase_tf, plan.gain)
                 regulators.append(sid("K", kinase_tf))
             else:
                 driver_expr = sid("Ptotal", source)
@@ -698,7 +732,8 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
                                "x0": sid("x0", gene, site)})
             initial.setdefault(sid("x0", gene, site), (carry[0] if len(carry) == 1 else " + ".join(carry),
                                                       float(sum(y0[off + 1 + k] for k in ks))))
-        sets = {"regulators": reg_edges, "forms": [{"state": s} for s in protein_states[gene]], "sites": site_items}
+        sets = {"regulators": reg_edges, "forms": [{"state": s} for s in protein_states[gene]], "sites": site_items,
+                **{k: rows.get(gene, []) for k, (target, rows) in own_sets.items() if target == "protein"}}
         for a in assigns:
             if a.per == "protein" and has(a, gene):
                 add_assignment(sid(a.id, gene), _expand(a, env, sets))
@@ -798,6 +833,35 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
     if getattr(sys_obj, "smoothing_targets", None) is not None and ("lambda_kin" in fitted or "lambda_tf" in fitted):
         smoothing_expressions(plan, sys_obj, fitted, assignments=assigns)
     return plan
+
+
+def _own_edge_sets(sets, genes, sites, kinases, inputs_env, plan) -> dict:
+    """A file's own edge sets (model.edges) as set id -> (target kind, {target: [edge dicts]}): ``{w}`` the weight,
+    ``{source}`` the source's SBML symbol (an input's U_<id>, a kinase's K_<k> (its activity), a protein's
+    Ptotal_<p>). An edge whose source or target is not in the model is left out (counted in the plan's notes)."""
+    gene_set, kinase_set = set(genes), set(kinases)
+    site_set = {(g, s) for g in genes for s in sites[g]}
+    out = {}
+    for es in sets:
+        rows, skipped = {}, 0
+        for e in es.edges:
+            if es.source == "input":
+                src = inputs_env.get(f"input.{e.source}")
+            elif es.source == "kinase":
+                src = sid("K", e.source) if e.source in kinase_set else None
+            else:
+                src = sid("Ptotal", e.source) if e.source in gene_set else None
+            ok = (e.target in site_set if es.target == "site" else
+                  e.target in kinase_set if es.target == "kinase" else e.target in gene_set)
+            if src is None or not ok:
+                skipped += 1
+                continue
+            rows.setdefault(e.target, []).append({"w": float(e.weight), "source": src})
+        if skipped:
+            plan.notes.append(f"Edge set {es.id}: {skipped} of {len(es.edges)} edges name a source or target that is "
+                              "not in the model; left out.")
+        out[es.id] = (es.target, rows)
+    return out
 
 
 def _distributive_state_map(plan: ExportPlan, idx) -> list[str]:
@@ -1186,6 +1250,38 @@ def main(argv=None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+def dirichlet_weights(plan, sys_obj, ptable, fitted, add_group_param, add_param, add_assignment) -> dict:
+    """λ option 4 (``fit.dirichlet``): the fitted weights of the kinase network as SBML. Per fitted edge the parameter
+    ``v_site_kinases_<protein>_<site>_<kinase>`` (θ) and the assignment ``w_site_kinases_<protein>_<site>_<kinase> =
+    s · sign · v / Σ_row v``; the site's ``sum(site_kinases, ...)`` reads the w. {(W row, column): w id}, {} without
+    λ option 4."""
+    prep = (getattr(sys_obj, "dirichlet", None) or {}).get("site_kinases")
+    if not prep:
+        return {}
+    group = ptable.group("v_site_kinases")
+    values = np.asarray(fitted["v_site_kinases"], dtype=float).reshape(-1)
+    kinases = list(map(str, sys_obj.idx.kinases))
+    out, k = {}, 0
+    for r in prep["rows"]:
+        v_ids = []
+        for (label, kinase) in r["entities"]:
+            v_ids.append(sid(group.sbml, label, kinase))
+            add_group_param(group, v_ids[-1], float(values[k + len(v_ids) - 1]))
+        total = " + ".join(v_ids)
+        for c, s, v_id, (label, kinase) in zip(r["columns"], r["signs"], v_ids, r["entities"]):
+            if kinases[c] != kinase:
+                raise ValueError(f"λ option 4: the fitted edge {label}|{kinase} is not column {c} of W")
+            w_id = sid("w_site_kinases", label, kinase)
+            add_param(w_id, None)
+            plan.dimensionless.add(w_id)
+            add_assignment(w_id, f"{num(r['scale'] * s)} * {v_id} / ({total})")
+            out[(r["row"], int(c))] = w_id
+        k += len(v_ids)
+    plan.notes.append(f"λ option 4: {k} kinase-network weights in {len(prep['rows'])} rows are fitted shares "
+                      "(w_site_kinases_* = s · v / Σ_row v; fit.dirichlet).")
+    return out
 
 
 def smoothing_expressions(plan, sys_obj, fitted: dict, assignments=None) -> None:
