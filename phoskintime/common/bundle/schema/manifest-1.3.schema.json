@@ -431,13 +431,17 @@
           "group": {
             "type": "string"
           },
+          "parameter": {
+            "type": "string",
+            "description": "The parameter (its name in the parameter table). Absent: the row is the whole group's."
+          },
           "provenance": {
             "type": "string",
-            "enum": ["fitted", "prior_draw", "literature", "user"]
+            "enum": ["fitted", "from_tool", "user", "literature", "prior_draw", "derived", "held"]
           }
         }
       },
-      "description": "Since 1.3. Where each parameter group's values come from: fitted for an estimated model; prior_draw, literature or user for a model without data."
+      "description": "Since 1.3. Where each parameter's value comes from, one row per parameter (or, in a bundle of a run before the per-parameter record, per group): fitted (estimated), from_tool (the KinOpt/TFOpt workbook), user (given: a [[bounds]] fix, the bounds table, a value of the mechanism file or of phoskintime build), literature, prior_draw (drawn from the prior by phoskintime build --draw-from-prior), derived (computed at t0 by an initial assignment of the mechanism file), held (not estimated, at its start value: no influence on the data, or read by no formula)."
     }
   },
   "$defs": {
