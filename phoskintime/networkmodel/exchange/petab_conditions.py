@@ -34,6 +34,13 @@ tests/test_golden_exports.py).
 
 Refused here: ``initial_condition_policy = "steady_state_all"`` (a pre-equilibration per condition is not written
 yet).
+
+References:
+    - PEtab v1 conditions table and ``simulationConditionId``: Schmiester L. et al. (2021) PEtab—Interoperable
+      specification of parameter estimation problems in systems biology. PLoS Comput Biol 17(1): e1008646.
+      https://doi.org/10.1371/journal.pcbi.1008646
+    - PEtab v2 experiments: the PEtab data format specification 2.0,
+      https://petab.readthedocs.io/en/latest/v2/documentation_data_format.html (a standard, no DOI).
 """
 from __future__ import annotations
 
@@ -63,7 +70,15 @@ class ConditionExportError(SystemExit):
 # the conditions and their ids
 # --------------------------------------------------------------------------------------------------------------------
 def refused_conditions(eff: dict, conditions) -> list[str]:
-    """The settings a multi-condition export refuses (empty if it exports)."""
+    """The settings a multi-condition export refuses (empty if it exports).
+
+    Args:
+        eff (dict): The run's effective settings.
+        conditions (Sequence): The problem's conditions.
+
+    Returns:
+        list[str]: One reason per refused setting (``initial_condition_policy = "steady_state_all"``).
+    """
     why = []
     if str((eff or {}).get("initial_condition_policy", "data")) == "steady_state_all":
         why.append(f"initial_condition_policy steady_state_all with {len(tuple(conditions))} conditions (a "
@@ -74,6 +89,12 @@ def refused_conditions(eff: dict, conditions) -> list[str]:
 def petab_condition_ids(conditions) -> list[str]:
     """The PEtab ``conditionId`` of each condition: its own id when that is a valid PEtab id, else ``c_<id>``
     sanitised (``exchange.sbml.sid``). The original id is the ``conditionName``.
+
+    Args:
+        conditions (Sequence): The problem's conditions (each with ``id``).
+
+    Returns:
+        list[str]: One PEtab id per condition, in order.
 
     Raises:
         ConditionExportError: Two conditions that map to the same id.
@@ -190,6 +211,14 @@ def perturbation_values(problem_def, parts, nmap) -> dict:
 
     ``apply_overrides`` sets x <- x * factor (inhibit, knockout, knockdown) or x <- value (set), in order; their
     composition is affine, x <- x * pf + pa.
+
+    Args:
+        problem_def: The multi-condition problem (``parameter_names``, ``layout``).
+        parts (Sequence): Per condition (id, objective, overrides); an override is (group, row, factor, value).
+        nmap (dict): Parameter name -> SBML id (``petab.name_map_of``).
+
+    Returns:
+        dict: SBML id -> one (pf, pa) per condition ((1, 0) where the condition leaves it).
     """
     names = list(problem_def.parameter_names)
     layout = problem_def.layout
@@ -208,7 +237,15 @@ def perturbation_values(problem_def, parts, nmap) -> dict:
 def write_perturbations(path, perturbed) -> None:
     """Rewrite every use of a perturbed parameter in the model's math as ``eff_<id> = <id> * pf_<id> + pa_<id>``
     (libSBML), adding ``pf_<id>`` (dimensionless, 1) and ``pa_<id>`` (the parameter's unit, 0). Only math is
-    rewritten: the parameter itself, its assignment (``ln_`` coordinates) and the parameter table are unchanged."""
+    rewritten: the parameter itself, its assignment (``ln_`` coordinates) and the parameter table are unchanged.
+
+    Args:
+        path (str | Path): The merged SBML file (rewritten in place).
+        perturbed (Iterable[str]): The SBML ids of the perturbed parameters.
+
+    Raises:
+        ConditionExportError: A perturbed parameter the model lacks, or an ``eff_``/``pf_``/``pa_`` id it has.
+    """
     import libsbml
 
     path = Path(path)
@@ -248,6 +285,16 @@ def check_merged(path, plans, rows, systems, perturbed) -> dict:
     the condition's row of the conditions table equal the condition's plan with its perturbations applied
     (``exchange.sbml.evaluate_reaction_plan_rhs``), at the times and state of ``exchange.sbml.verify_rhs``
     (``np.allclose`` rtol 1e-8, atol 1e-9).
+
+    Args:
+        path (str | Path): The merged SBML file.
+        plans (Sequence): Each condition's own reaction plan.
+        rows (Sequence[dict]): Each condition's row of the conditions table.
+        systems (Sequence): Each condition's System.
+        perturbed (dict): ``perturbation_values``'s result.
+
+    Returns:
+        dict: ``max_abs_rhs_error`` (the largest difference), ``conditions`` (their number) and ``reference``.
 
     Raises:
         ConditionExportError: A condition whose rates differ.
@@ -315,6 +362,9 @@ def placeholders(oid: str, forms: dict, kind: str):
 
     Returns:
         tuple: (formula, {condition id: [values]}); the values are empty when the formulas are all equal.
+
+    Raises:
+        ConditionExportError: Formulas that differ in more than their numbers.
     """
     from phoskintime.networkmodel.exchange.sbml import num
 
@@ -345,6 +395,10 @@ def merge_observables(tables: dict):
 
     Returns:
         tuple: (observable table, {(condition, oid): observable values}, {(condition, oid): noise values}).
+
+    Raises:
+        ConditionExportError: An observable whose formula or another column differs between the conditions in more
+            than its numbers.
     """
     rows, obs_vals, noise_vals = {}, {}, {}
     order = list(dict.fromkeys(o for t in tables.values() for o in t["observableId"]))
@@ -404,8 +458,17 @@ def export_conditions(problem_def, theta, out, *, eff: dict, label: str = "", lo
                       noise_variance: float = 0.5) -> dict:
     """Write the PEtab v1 problem of a multi-condition problem (see the module docstring).
 
-    Args and the files written: as ``exchange.petab.export_problem``; ``conditions.tsv`` has one row per condition
+    The files written are those of ``exchange.petab.export_problem``; ``conditions.tsv`` has one row per condition
     and ``phoskintime_reference.tsv`` a ``condition`` column.
+
+    Args:
+        problem_def: The finalised multi-condition problem (``conditions``, one objective part per condition).
+        theta (np.ndarray): Raw parameter vector (the parameter table's nominal values).
+        out (str | Path): Output folder (created).
+        eff (dict): The effective settings (``run.run_settings``).
+        label (str): Recorded in ``phoskintime_reference.json``.
+        log_parameters (bool): As ``exchange.petab.export_problem``.
+        noise_variance (float): As ``exchange.petab.export_problem``.
 
     Returns:
         dict: The content of ``phoskintime_reference.json``: the objective at ``theta`` (data terms summed over the
