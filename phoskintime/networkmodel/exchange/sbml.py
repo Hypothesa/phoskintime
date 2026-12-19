@@ -349,10 +349,11 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
         raise ValueError("Rebuilt KinaseInput time grid does not match data matrix")
     plan.raw_kinase_grid = grid.tolist()
     plan.raw_kinase_matrix = Kmat.tolist()
-    gain = ptable.one("kinase_gain")  # c_k: the gain of the kinase drive K = c_k * PCHIP(...)
+    gains = ptable.tagged("kinase_gain")  # c_k: the gain of the kinase drive K = c_k * PCHIP(...)
+    gain = gains[0] if len(gains) == 1 else None
     if gain is None:  # the kinase drive's gain is structural here (generic inputs: phase 4 of the no-hardcoding run)
-        raise ValueError(f"mechanism {mech.name!r}: the SBML export needs a per-kinase group tagged 'kinase_gain' "
-                         "(c_k in the presets); add it to [[parameters]]")
+        raise ValueError(f"mechanism {mech.name!r}: the SBML export needs one per-kinase group tagged 'kinase_gain' "
+                         f"(c_k in the presets), the file has {[g.id for g in gains]}; fix its [[parameters]]")
     all_drives = np.asarray(sys_obj.W_global @ (Kmat * np.asarray(fitted[gain.id])[:, None]))
     if not np.all(np.isfinite(all_drives)):
         raise ValueError("Nonfinite fitted site phosphorylation drives")
