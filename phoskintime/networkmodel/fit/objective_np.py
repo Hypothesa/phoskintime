@@ -251,6 +251,19 @@ def likelihood_nll(preds, rows, sigma, layers, floor=None) -> tuple[float, dict]
     return total, br
 
 
+def _in_coordinates(method):
+    """Run an Objective method in its problem's per-parameter coordinates (``Objective.coords``), so that a problem
+    built later in the same process (another mechanism file, other coordinates) does not change this one."""
+    import functools
+
+    @functools.wraps(method)
+    def wrapped(self, *args, **kwargs):
+        with self.P.using_coordinates(self.coords):
+            return method(self, *args, **kwargs)
+
+    return wrapped
+
+
 class Objective:
     """PhosKinTime's objective of a ``phoskintime.networkmodel.fit.problem.Problem`` without JAX (see the module docstring)."""
 
@@ -261,6 +274,9 @@ class Objective:
 
         self.p = problem
         self.P = P
+        #: the problem's per-parameter coordinates (Problem.coordinates; an older caller's object without them: those in
+        #: effect now); every public method converts with them (``_in_coordinates``)
+        self.coords = problem.coordinates if hasattr(problem, "coordinates") else P.get_coordinates()
         self.sys = problem.sys
         self.prior_off = bool(prior_off)
         #: Optional hook run between the parameter update and the solve, inside ``System.hold()`` -- how a
@@ -318,6 +334,7 @@ class Objective:
         self.lambdas = dict(problem.lambdas)
         self.tol = {"rtol": float(ODE_REL_TOL), "atol": float(ODE_ABS_TOL), "max_steps": int(ODE_MAX_STEPS)}
 
+    @_in_coordinates
     def observable_params(self, theta):
         """The physical parameters at raw ``theta`` when an observable has a scale or offset (``predict_observables``),
         else None."""
@@ -328,6 +345,7 @@ class Objective:
 
         return unpack_params(np.asarray(theta, dtype=float)[: self.n_model], self.layout)
 
+    @_in_coordinates
     def trajectory(self, theta):
         """(solver times, the SBML trajectory on them) at raw ``theta``. Under initial_condition_policy
         "steady_state_all" it starts at the accepted rest point under the drive held at the first solver time (as the
@@ -355,6 +373,7 @@ class Objective:
                 y0 = self.sys.data_y0()
             return self.time_grid, simulate(self.sys, self.time_grid, y0=y0, **self.tol)
 
+    @_in_coordinates
     def terms(self, theta) -> dict:
         """objective, data_term, prior_term and the breakdown at raw ``theta``."""
         theta = np.asarray(theta, dtype=float)
@@ -380,6 +399,7 @@ class Objective:
         total = data + prior_term
         return {"objective": total, "data_term": data, "prior_term": prior_term, "breakdown": br}
 
+    @_in_coordinates
     def prior_terms(self, theta, br: dict | None = None, sig=None) -> float:
         """The prior term at raw ``theta``: the parameters' prior and, with an estimated σ, its prior.
 
@@ -428,6 +448,7 @@ class Objective:
         r = self.terms(theta)
         return r["objective"], r["breakdown"]
 
+    @_in_coordinates
     def residual_table(self, theta) -> dict:
         """Per-row residuals of the data term at raw ``theta``: {modality: DataFrame(series, time_index, obs, pred,
         residual, in_likelihood)} (``GlobalODEScalarObjective.residual_table`` on the SBML trajectory)."""
@@ -464,6 +485,7 @@ class Objective:
                                    "obs": obs, "pred": pred, "residual": res, "in_likelihood": keep})
         return out
 
+    @_in_coordinates
     def value(self, theta) -> float:
         """The objective at raw ``theta``."""
         return float(self.terms(theta)["objective"])
