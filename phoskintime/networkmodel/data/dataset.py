@@ -448,8 +448,9 @@ def _observation_tables(ds: Dataset):
     def keys(df, base):
         return [*base, "condition"] if "condition" in getattr(df, "columns", ()) else list(base)
 
+    pho = ["protein", "psite", "time", *(["state"] if "state" in getattr(ds.phospho, "columns", ()) else [])]
     return (("protein", ds.protein, keys(ds.protein, ["protein", "time"]), "protein"),
-            ("phospho", ds.phospho, keys(ds.phospho, ["protein", "psite", "time"]), "phospho"),
+            ("phospho", ds.phospho, keys(ds.phospho, pho), "phospho"),
             ("rna", ds.rna, keys(ds.rna, ["protein", "time"]), "mrna"))
 
 

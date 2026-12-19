@@ -14,18 +14,27 @@ a protein's block of the state vector, which states make up the total protein an
 species ids, the initial state from site occupancies. The state order is v0.7.1's (rule 1): per protein the mRNA R,
 then the forms (``singletons`` / ``prefixes``: P, then one per site in site order; ``subsets``: masks 0 .. 2^n - 1).
 
-``layout`` is the name the objective's observable code uses for each set (``standard``, ``sequential``,
-``combinatorial``; ``data.cache`` ``state_layout``); the objective keeps its own arithmetic per layout.
+Each set is a form table of ``model.form_table`` (``Forms.table(gene, sites)``): ``singletons`` is one binary site
+group with ``order = "exclusive"``, ``prefixes`` ``sequential``, ``subsets`` ``combinatorial``, with v0.7.1's ids and
+order. Instead of ``sets``, a file may declare the generator (V51): ``[ptm.<type>]`` (PTM types with several states),
+``[[site_groups]]`` (orders per group of sites, initial-state rules) and ``[[crosstalk]]``; its Forms is
+``Forms.generated(spec)`` (``sets = "generated"``) and each protein has a table of its own.
 
-Entry points: ``Forms.of(sets)``, ``SETS``.
+``layout`` is the name the objective's observable code uses for each set (``standard``, ``sequential``,
+``combinatorial``, ``generated``; ``data.cache`` ``state_layout``); the objective keeps its own arithmetic per layout.
+
+Entry points: ``Forms.of(sets)``, ``Forms.generated(spec)``, ``Forms.table``, ``SETS``.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 
 import numpy as np
 
 SETS = ("singletons", "prefixes", "subsets")
+#: the ``sets`` of a generated table (model.form_table: ``[[site_groups]]``)
+GENERATED = "generated"
 #: the objective's name of each form set (data.cache state_layout; fit.objective_np, analysis.posterior_ensemble)
 LAYOUT = {"singletons": "standard", "prefixes": "sequential", "subsets": "combinatorial"}
 #: the set of v0.7.1's family names (the converter of format-1 files and the records of a run)
@@ -38,9 +47,12 @@ class FormsError(ValueError):
 
 @dataclass(frozen=True)
 class Forms:
-    """The forms of a mechanism (see the module docstring)."""
+    """The forms of a mechanism (see the module docstring): a shipped set (``sets``) or the generator's ``spec``
+    (``sets = "generated"``, model.form_table)."""
 
     sets: str
+    #: model.form_table.Spec of a generated table (``[[site_groups]]``); None for a shipped set
+    spec: object = None
 
     @staticmethod
     def of(sets: str) -> "Forms":
@@ -48,69 +60,83 @@ class Forms:
             raise FormsError(f"[forms] sets must be one of {list(SETS)}, got {sets!r}")
         return Forms(sets=str(sets))
 
+    @staticmethod
+    def generated(spec) -> "Forms":
+        """The forms of a file's generator (``[ptm.<type>]``, ``[[site_groups]]``, ``[[crosstalk]]``)."""
+        return Forms(sets=GENERATED, spec=spec)
+
     # ---- what the set is ---------------------------------------------------------------------------------------------
     @property
     def layout(self) -> str:
-        return LAYOUT[self.sets]
+        return LAYOUT.get(self.sets, GENERATED)
 
     @property
     def by_mask(self) -> bool:
         """The forms are subsets (``M_<mask>``); otherwise P plus one ``X_<site>`` per site."""
         return self.sets == "subsets"
 
+    @property
+    def is_generated(self) -> bool:
+        """The forms come from the generator: per protein a table of its own (``table``), ids ``F_<gene>_<code>``."""
+        return self.sets == GENERATED
+
+    def table(self, gene, sites):
+        """The protein's form table (model.form_table.FormTable): its forms in state order and the moves."""
+        return _table(self, str(gene), tuple(map(str, sites)))
+
+    def _preset(self, n_sites: int):
+        if self.is_generated:
+            raise FormsError("a generated form table depends on the protein and its sites: use Forms.table(gene, "
+                             "sites) (or Index.table(i))")
+        return _table(self, "", tuple(str(k) for k in range(int(n_sites))))
+
     # ---- sizes and positions ---------------------------------------------------------------------------------------
     def n_forms(self, n_sites: int) -> int:
-        """Forms of a protein with ``n_sites`` sites."""
-        n = int(n_sites)
-        return (1 << n) if self.by_mask else 1 + n
+        """Forms of a protein with ``n_sites`` sites (a shipped set)."""
+        return self._preset(n_sites).n_forms
 
     def block_size(self, n_sites: int) -> int:
-        """States of a protein in the state vector: the mRNA and its forms."""
+        """States of a protein in the state vector: the mRNA and its forms (a shipped set)."""
         return 1 + self.n_forms(n_sites)
 
     def forms_with_site(self, n_sites: int, s: int) -> list[int]:
         """Positions (0 = the first form) of the forms that carry site ``s``: the states of its signal."""
-        n = int(n_sites)
-        if self.by_mask:
-            return [m for m in range(1 << n) if m & (1 << s)]
-        if self.sets == "prefixes":
-            return [1 + k for k in range(s, n)]
-        return [1 + s]
+        return self._preset(n_sites).with_site(int(s))
 
     # ---- SBML ------------------------------------------------------------------------------------------------------
     def species(self, gene: str, sites: list) -> list[str]:
         """SBML ids of a protein's forms in state order (``exchange.sbml.sid``)."""
         from phoskintime.networkmodel.exchange.sbml import sid
 
-        if self.by_mask:
-            return [sid("M", gene, m) for m in range(1 << len(sites))]
-        return [sid("P", gene)] + [sid("X", gene, s) for s in sites]
+        return self.table(gene, sites).ids(sid)
 
     # ---- the initial state -----------------------------------------------------------------------------------------
-    def assign(self, y0, st: int, P_tot: float, site_mass, *, eps: float, gene=None) -> None:
-        """Write a protein's forms into ``y0`` from the total protein and the site occupancies (masses), in place.
+    def assign(self, y0, st: int, P_tot: float, site_mass, *, eps: float, gene=None, sites=None) -> None:
+        """Write a protein's forms into ``y0`` from the total protein and the site occupancies (masses), in place,
+        by each site group's initial rule (model.form_table.initial_amounts).
 
-        ``singletons`` and ``subsets`` put a site's mass on the form that carries that site only and the rest on the
-        unmodified form; ``prefixes`` take the differences of the (non-increasing) occupancies (N20).
+        The shipped sets: ``singletons`` and ``subsets`` put a site's mass on the form that carries that site only
+        and the rest on the unmodified form (``single_site``); ``prefixes`` take the differences of the
+        (non-increasing) occupancies (``chain``, N20).
         """
-        site_mass = np.asarray(site_mass, dtype=np.float64)
-        pho_sum = site_mass.sum()
-        if self.by_mask:
-            y0[st + 1] = max(P_tot - pho_sum, eps)
-            for j, mass in enumerate(site_mass):
-                if mass > 0:
-                    y0[st + 1 + (1 << j)] = max(mass, eps)
-        elif self.sets == "prefixes" and len(site_mass):
-            from phoskintime.networkmodel.model.initial_conditions import sequential_states_from_occupancy
+        from phoskintime.networkmodel.model.form_table import initial_amounts
 
-            states = sequential_states_from_occupancy(site_mass, gene=gene)
-            y0[st + 1] = max(P_tot - float(states.sum()), eps)
-            for j, mass in enumerate(states):
-                y0[st + 2 + j] = max(mass, eps)
-        else:
-            y0[st + 1] = max(P_tot - pho_sum, eps)
-            for j, mass in enumerate(site_mass):
-                y0[st + 2 + j] = max(mass, eps)
+        site_mass = np.asarray(site_mass, dtype=np.float64)
+        if sites is None:
+            if self.is_generated:
+                raise FormsError("Forms.assign of a generated table needs the protein's sites")
+            sites = [str(k) for k in range(site_mass.size)]
+        table = self.table(gene if self.is_generated else "", sites)
+        y0[st + 1: st + 1 + table.n_forms] = initial_amounts(table, P_tot, site_mass, eps=eps, gene=gene)
+
+
+@lru_cache(maxsize=4096)
+def _table(forms: Forms, gene: str, sites: tuple):
+    from phoskintime.networkmodel.model.form_table import generate, preset_table
+
+    if forms.is_generated:
+        return generate(forms.spec, gene, sites)
+    return preset_table(forms.sets, gene, sites)
 
 
 def forms_of(obj=None) -> Forms:
@@ -137,7 +163,13 @@ def run_forms() -> Forms:
 def forms_of_plan(plan) -> Forms:
     """The forms of an export plan: its mechanism record's ``forms``, else the form set of its family label or model
     code (a plan read back from an SBML file, ``app.sbgn``)."""
+    own = getattr(plan, "forms", None)
+    if isinstance(own, Forms):  # the plan's own (make_plan): a generated table's spec
+        return own
     rec = getattr(plan, "mechanism", None) or {}
+    if isinstance(rec, dict) and rec.get("forms") == GENERATED:
+        raise FormsError("the plan's forms are generated ([[site_groups]]) and it does not carry them; rebuild the "
+                         "plan from its mechanism file")
     if isinstance(rec, dict) and rec.get("forms"):
         return Forms.of(rec["forms"])
     family = rec.get("family") if isinstance(rec, dict) else None

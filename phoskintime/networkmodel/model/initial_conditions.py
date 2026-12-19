@@ -54,7 +54,20 @@ def _dump_y0(sys, out_dir, max_sites=200):
         # mRNA State
         R0 = float(y0[st])
 
-        if idx.forms.by_mask:
+        if idx.forms.is_generated:
+            # a generated form table (model.form_table): one row per form, its id and its sites' states
+            from phoskintime.networkmodel.exchange.sbml import sid
+
+            table = idx.table(i)
+            rows.append(dict(entity=gene, kind="mRNA", substate="R", value=R0))
+            rows.append(dict(entity=gene, kind="protein_total", substate="P_total",
+                             value=float(y0[st + 1: st + 1 + table.n_forms].sum())))
+            for k, name in enumerate(table.ids(sid)[:max_sites]):
+                label = " ".join(f"{table.sites[j]}:{table.ptms[j].states[d]}"
+                                 for j, d in enumerate(table.digits(k)) if d) or "unmodified"
+                rows.append(dict(entity=gene, kind="protein_state", substate=f"{name} ({label})",
+                                 value=float(y0[st + 1 + k])))
+        elif idx.forms.by_mask:
             # Combinatorial Model: States are bitmasks
             nst = int(idx.n_states[i])
             Pm0 = float(y0[st + 1])  # mask 0 (Unphosphorylated)
@@ -203,6 +216,9 @@ def build_y0_from_data(
     # ------------------------------------------------------------------
     # Phospho ICs at t0_pho (direct data lookup)
     # ------------------------------------------------------------------
+    if df_pho is not None and "state" in getattr(df_pho, "columns", ()):
+        # rows of one state (data.io State column) are not the site's marginal: the initial state reads the others
+        df_pho = df_pho[df_pho["state"].fillna("").astype(str).str.strip().eq("")]
     pho_init = _dict_at_time(
         df_pho, ["protein", "psite"], t0_pho, tol=time_tol
     )
@@ -248,6 +264,7 @@ def build_y0_from_data(
         # -------------------
         # the forms of the mechanism file (model.forms): the site masses on the single-site forms (singletons,
         # subsets) or the occupancy differences of the chain (prefixes, N20); the rest unmodified
-        idx.forms.assign(y0, st, P_tot, site_mass, eps=eps, gene=gene)
+        idx.forms.assign(y0, st, P_tot, site_mass, eps=eps, gene=gene,
+                         **({"sites": sites} if idx.forms.is_generated else {}))
 
     return y0

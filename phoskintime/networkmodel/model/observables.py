@@ -45,14 +45,21 @@ Entry points: ``Observables.of(mech)``, ``Observables.default()``, ``parse_obser
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 import numpy as np
 
 #: data layer -> the entity a row of it belongs to
 LAYERS = {"mrna": "protein", "protein": "protein", "phospho": "site"}
-#: value -> the layers it may describe
+#: value -> the layers it may describe; a phospho value may also be a pattern (``PATTERN``)
 VALUES = {"R": ("mrna",), "sum(forms)": ("protein",), "sum(forms_with_site)": ("phospho",)}
+#: ``sum(forms where site == <state>)``: the forms whose site is in ``<state>`` (a state name of the site's PTM type,
+#: ``modified``: any state but the first, ``unmodified``: the first); ``sum(forms_with_site)`` is
+#: ``sum(forms where site == modified)``
+PATTERN = re.compile(r"^sum\(forms where site == ([A-Za-z_][A-Za-z0-9_]*)\)$")
+#: the observable value of a data row with a State (the site at the row's state), whatever the layer declares
+MODIFIED = "modified"
 NORMALISE = ("fold_change", "relative", "absolute", "none")
 #: normalise = "relative": the values a layer's observable may be divided by (the same protein's; a site's own protein)
 REFERENCES = {"mrna": ("sum(forms)",), "protein": ("R",), "phospho": ("sum(forms)", "R")}
@@ -116,8 +123,11 @@ def parse_observables(entries, where: str) -> tuple:
             raise ObservablesError(f"{what}: layer {layer!r} is declared twice")
         if "per" in e and e["per"] != LAYERS[layer]:
             raise ObservablesError(f"{what}: per must be {LAYERS[layer]!r} for layer {layer!r}, got {e['per']!r}")
-        if value not in VALUES or layer not in VALUES[value]:
-            allowed = [v for v, layers in VALUES.items() if layer in layers]
+        if layer == "phospho" and isinstance(value, str) and site_state(value) is not None:
+            pass  # a pattern (PATTERN): its state is checked against the sites' PTM types when the model is built
+        elif value not in VALUES or layer not in VALUES[value]:
+            allowed = [v for v, layers in VALUES.items() if layer in layers] + \
+                (["sum(forms where site == <state>)"] if layer == "phospho" else [])
             raise ObservablesError(f"{what}: value must be one of {allowed} for layer {layer!r}, got {value!r}")
         norm = e.get("normalise", "fold_change")
         if norm not in NORMALISE:
@@ -152,6 +162,42 @@ def parse_observables(entries, where: str) -> tuple:
     # a layer without an entry is not observed (no-hardcoding phase 2): its data are not fitted, not exported and
     # not in the trajectories (mRNA, protein and phospho are each optional; a file without [[observables]] has all)
     return tuple(out[layer] for layer in LAYERS if layer in out)
+
+
+def site_state(value: str) -> str | None:
+    """The state a per-site value selects: ``modified`` for ``sum(forms_with_site)``, ``<state>`` for a pattern
+    ``sum(forms where site == <state>)``, None for a value that is not per site."""
+    if value == "sum(forms_with_site)":
+        return MODIFIED
+    m = PATTERN.match(str(value))
+    return m.group(1) if m else None
+
+
+def row_pattern(state: str, sites, site: int) -> tuple:
+    """The pattern of a data row's ``State`` (``data.io``): ``me2`` (the row's site in me2), ``K4:me2`` or
+    ``S15:p+T18:p`` (every named site in its state), as ((site index, (state,)), ...).
+
+    Raises:
+        ObservablesError: A site the protein does not have.
+    """
+    out = []
+    for part in str(state).split("+"):
+        part = part.strip()
+        name, _, st = part.rpartition(":")
+        if not st:
+            raise ObservablesError(f"State {state!r}: an empty state")
+        k = int(site) if not name else (list(map(str, sites)).index(name) if name in map(str, sites) else None)
+        if k is None:
+            raise ObservablesError(f"State {state!r}: the protein has no site {name!r} ({list(map(str, sites))})")
+        out.append((k, (st,)))
+    return tuple(out)
+
+
+def table_for(idx, i: int):
+    """The form table of protein ``i`` for the observable positions: a generated table (model.form_table), else None
+    (the shipped sets keep v0.7.1's arithmetic)."""
+    forms = getattr(idx, "forms", None)
+    return idx.table(i) if getattr(forms, "is_generated", False) else None
 
 
 class Observables:
@@ -206,57 +252,67 @@ class Observables:
                 out["rna" if o.layer == "mrna" else o.layer] = float(o.baseline)
         return out
 
-    def value_positions(self, value: str, forms, off: int, n_sites: int, site: int = 0):
-        """``positions`` of a value (``VALUES``) rather than of a layer's declared one."""
+    def value_positions(self, value: str, forms, off: int, n_sites: int, site: int = 0, *, table=None,
+                        pattern=None):
+        """``positions`` of a value (``VALUES`` or a pattern) rather than of a layer's declared one."""
         off = int(off)
         if value == "R":
             return np.array([off]), None
         n = int(n_sites)
         if value == "sum(forms)":
-            return off + 1 + np.arange(forms.n_forms(n)), None
+            return off + 1 + np.arange(table.n_forms if table is not None else forms.n_forms(n)), None
         if site >= n:
             return None, None
-        if forms.by_mask:  # v0.7.1: every pattern, weighted by its bit for the site
-            states = np.arange(forms.n_forms(n))
-            return off + 1 + states, ((states >> int(site)) & 1).astype(float)
-        return off + 1 + np.asarray(forms.forms_with_site(n, int(site)), dtype=int), None
+        state = site_state(value)
+        if pattern is None and state == MODIFIED and not getattr(forms, "is_generated", False):
+            if forms.by_mask:  # v0.7.1: every pattern, weighted by its bit for the site
+                states = np.arange(forms.n_forms(n))
+                return off + 1 + states, ((states >> int(site)) & 1).astype(float)
+            return off + 1 + np.asarray(forms.forms_with_site(n, int(site)), dtype=int), None
+        table = table if table is not None else _table(forms, n)
+        if pattern is None:
+            pattern = ((int(site), (state,)),)
+        return off + 1 + np.asarray(table.matching(pattern), dtype=int), None
 
-    def form_positions(self, layer: str, forms, n_sites: int, site: int = 0) -> list[int]:
+    def form_positions(self, layer: str, forms, n_sites: int, site: int = 0, *, table=None, pattern=None) -> list[int]:
         """Positions (0 = the protein's first form) of the forms the layer's observable sums; empty for mRNA (it is
         the protein's mRNA state, not a form) and for a site the protein does not have."""
         value = self.by_layer[layer].value
         if value == "R":
             return []
         if value == "sum(forms)":
-            return list(range(forms.n_forms(int(n_sites))))
+            return list(range(table.n_forms if table is not None else forms.n_forms(int(n_sites))))
         if site >= int(n_sites):
             return []
-        return list(forms.forms_with_site(int(n_sites), int(site)))
+        state = site_state(value)
+        if pattern is None and state == MODIFIED and not getattr(forms, "is_generated", False):
+            return list(forms.forms_with_site(int(n_sites), int(site)))
+        table = table if table is not None else _table(forms, n_sites)
+        return list(table.matching(pattern if pattern is not None else ((int(site), (state,)),)))
 
-    def positions(self, layer: str, forms, off: int, n_sites: int, site: int = 0):
+    def positions(self, layer: str, forms, off: int, n_sites: int, site: int = 0, *, table=None, pattern=None):
         """The state vector positions an observable sums, as v0.7.1's objective summed them.
+
+        ``table`` is the protein's form table (needed for a generated one, ``table_for``); ``pattern`` a data row's
+        State (``row_pattern``): the forms it names, in place of the layer's value.
 
         Returns:
             tuple: ``(positions, mask)``: ``positions`` (np.ndarray of int), ``mask`` (np.ndarray of float, the forms
             set ``subsets``: the observable is ``(Y[pos] * mask).sum()`` over all the protein's forms) or None (the
             observable is ``Y[pos].sum()``); ``(None, None)`` for a site the protein does not have (value 0).
         """
-        value = self.by_layer[layer].value
-        off = int(off)
-        if value == "R":
-            return np.array([off]), None
-        n = int(n_sites)
-        if value == "sum(forms)":
-            return off + 1 + np.arange(forms.n_forms(n)), None
-        if site >= n:
-            return None, None
-        if forms.by_mask:  # v0.7.1: every pattern, weighted by its bit for the site
-            states = np.arange(forms.n_forms(n))
-            return off + 1 + states, ((states >> int(site)) & 1).astype(float)
-        return off + 1 + np.asarray(forms.forms_with_site(n, int(site)), dtype=int), None
+        return self.value_positions(self.by_layer[layer].value, forms, off, n_sites, site, table=table,
+                                    pattern=pattern)
 
     def records(self) -> list[dict]:
         """The entries as plain dicts (spec.json, the bundle, the docs)."""
         return [{"layer": o.layer, "per": o.per, "value": o.value, "normalise": o.normalise,
                  **({k: getattr(o, k) for k in ("noise", "transformation", "baseline", "reference", "scale", "offset")
                      if getattr(o, k) not in ("", None)})} for o in self.entries]
+
+
+def _table(forms, n_sites):
+    """The table of a shipped set (its positions depend on the number of sites only)."""
+    if getattr(forms, "is_generated", False):
+        raise ObservablesError("the observable of a generated form table needs the protein's table (table_for)")
+    return forms.table("", [str(k) for k in range(int(n_sites))])

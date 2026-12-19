@@ -180,12 +180,14 @@ def measure_trajectory(Y, idx, times, t_points_p, t_points_r, t_points_pho, base
             out = out + value(o.offset)
         return out
 
-    def _ref(layer, st, n_sites, s_idx=0):
+    from phoskintime.networkmodel.model.observables import table_for
+
+    def _ref(layer, st, n_sites, s_idx=0, table=None):
         """The reference series of a relative layer (None otherwise)."""
         o = _declared.by_layer[layer]
         if o.normalise != "relative":
             return None
-        pos, mask = _declared.value_positions(o.reference, idx.forms, st, n_sites, s_idx)
+        pos, mask = _declared.value_positions(o.reference, idx.forms, st, n_sites, s_idx, table=table)
         return Y[:, pos].sum(axis=1) if mask is None else Y[:, pos] @ mask
 
     # The run's baseline times (sys.baseline_times; observable_reference), default the configured ones.
@@ -209,24 +211,25 @@ def measure_trajectory(Y, idx, times, t_points_p, t_points_r, t_points_pho, base
     for i, gene in enumerate(idx.proteins):
         st = int(idx.offset_y[i])
         n_sites = int(idx.n_sites[i])
+        table = table_for(idx, i)  # a generated form table (None: a shipped set)
 
         if obs.observed("mrna"):  # a layer the model does not observe has no series
             pos_r, _ = obs.positions("mrna", idx.forms, st, n_sites)
             R = Y[:, int(pos_r[0])]
-            fc_r = _pred(("rna", gene), R, R[rna_b], _ref("mrna", st, n_sites))
+            fc_r = _pred(("rna", gene), R, R[rna_b], _ref("mrna", st, n_sites, table=table))
             rows_r.append(pd.DataFrame({"protein": gene, "time": times, "pred_fc": fc_r}))
 
         if obs.observed("protein"):
-            pos_p, _ = obs.positions("protein", idx.forms, st, n_sites)
+            pos_p, _ = obs.positions("protein", idx.forms, st, n_sites, table=table)
             if idx.forms.by_mask:
                 tot = cols(pos_p).sum(axis=1)
             else:  # v0.7.1: the first form plus the sum of the others
                 tot = Y[:, int(pos_p[0])] + (cols(pos_p[1:]).sum(axis=1) if len(pos_p) > 1 else np.zeros(len(times)))
-            fc_p = _pred(("protein", gene), tot, tot[prot_b], _ref("protein", st, n_sites))
+            fc_p = _pred(("protein", gene), tot, tot[prot_b], _ref("protein", st, n_sites, table=table))
             rows_p.append(pd.DataFrame({"protein": gene, "time": times, "pred_fc": fc_p}))
 
         for s_idx, psite in enumerate(idx.sites[i] if obs.observed("phospho") else ()):
-            pos, mask = obs.positions("phospho", idx.forms, st, n_sites, s_idx)
+            pos, mask = obs.positions("phospho", idx.forms, st, n_sites, s_idx, table=table)
             if pos is None:
                 continue
             if mask is not None:  # subsets: the patterns weighted by the site's bit
@@ -235,7 +238,7 @@ def measure_trajectory(Y, idx, times, t_points_p, t_points_r, t_points_pho, base
                 sig = Y[:, int(pos[0])]
             else:  # prefixes (N20): the forms from the site's position on
                 sig = cols(pos).sum(axis=1)
-            fc = _pred(("phospho", gene, psite), sig, sig[pho_b], _ref("phospho", st, n_sites, s_idx))
+            fc = _pred(("phospho", gene, psite), sig, sig[pho_b], _ref("phospho", st, n_sites, s_idx, table=table))
             rows_pho.append(pd.DataFrame({"protein": gene, "psite": psite, "time": times, "pred_fc": fc}))
 
     df_p = pd.concat(rows_p, ignore_index=True) if rows_p else pd.DataFrame(columns=["protein", "time", "pred_fc"])

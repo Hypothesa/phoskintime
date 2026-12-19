@@ -736,27 +736,45 @@ def _check_time_columns(df, grid, path, what):
 
 
 def _state_column(raw: pd.DataFrame, path) -> pd.DataFrame:
-    """The MS table without its optional ``State`` column (no-hardcoding phase 2; KNOWN_ISSUES V51).
+    """The MS table with its optional ``State`` column (no-hardcoding phases 2 and 3; KNOWN_ISSUES V51).
 
-    A ``State`` column names the state a row measures (a pattern such as ``K4:me2`` or ``S15:p+T18:p``); empty is the
-    site's marginal, the only meaning before. An empty column is dropped, so the rows are v0.7.1's bit for bit. A row
-    with a state needs the model's observation patterns, which come with the state generator (V51, phase 3); until
-    then it is refused, naming the rows.
+    A ``State`` column names the state a row measures: ``me2`` (the row's site in state me2), ``K4:me2`` or
+    ``S15:p+T18:p`` (every named site in its state; state names of the sites' PTM types, ``modified`` or
+    ``unmodified``). Such a row is fitted against the sum of the forms of that pattern (``model.observables``); an
+    empty State is the site's marginal, the only meaning before. A column without a value is dropped, so the rows are
+    v0.7.1's bit for bit; otherwise it is kept as ``State`` (empty for the marginal rows).
 
     Raises:
-        InputError: A row has a non-empty State.
+        InputError: A row with a State and no Psite (a State is a site's), or a State that is not a pattern.
     """
     cols = [c for c in raw.columns if str(c).strip().lower() == "state"]
     if not cols:
         return raw
     col = cols[0]
-    filled = raw[col].fillna("").astype(str).str.strip().replace({"nan": "", "NaN": ""}).ne("")
-    if filled.any():
-        rows = [int(i) + 2 for i in raw.index[filled][:5]]  # file lines (header = 1)
-        raise InputError(f"MS file {path}: {int(filled.sum())} row(s) with a State (lines {rows}, e.g. "
-                         f"{raw.loc[filled, col].iloc[0]!r}); per-state data need the model's observation patterns "
-                         "(the state generator, V51), not yet available: leave State empty (the site's marginal)")
-    return raw.drop(columns=[col])
+    values = raw[col].fillna("").astype(str).str.strip().replace({"nan": "", "NaN": ""})
+    filled = values.ne("")
+    if not filled.any():
+        return raw.drop(columns=[col])
+    psite = next((c for c in raw.columns if str(c).strip().lower() in ("psite", "site")), None)
+    no_site = filled & (raw[psite].fillna("").astype(str).str.strip().replace({"nan": ""}).eq("")
+                        if psite is not None else True)
+    if np.any(no_site):
+        rows = [int(i) + 2 for i in raw.index[no_site][:5]]  # file lines (header = 1)
+        raise InputError(f"MS file {path}: {int(np.sum(no_site))} row(s) with a State but no Psite (lines {rows}); a "
+                         "State is the state of the row's site (its Psite)")
+    bad = filled & ~values.str.fullmatch(_STATE_RE)
+    if bad.any():
+        rows = [int(i) + 2 for i in raw.index[bad][:5]]
+        raise InputError(f"MS file {path}: {int(bad.sum())} State value(s) are not a pattern (lines {rows}, e.g. "
+                         f"{values[bad].iloc[0]!r}); write a state (me2), site:state (K4:me2) or several joined by "
+                         "'+' (S15:p+T18:p)")
+    out = raw.drop(columns=[col])
+    out["State"] = values
+    return out
+
+
+#: a State value: state, site:state, joined by "+"
+_STATE_RE = r"(?:[A-Za-z0-9_]+:)?[A-Za-z_][A-Za-z0-9_]*(?:\+(?:[A-Za-z0-9_]+:)?[A-Za-z_][A-Za-z0-9_]*)*"
 
 
 def read_ms(path, *, time_points, scaling_method, report: dict | None = None):
@@ -768,7 +786,8 @@ def read_ms(path, *, time_points, scaling_method, report: dict | None = None):
     ``SCALING_REPORT["ms"]``.
 
     Args:
-        path (str | Path): The MS CSV (GeneID, Psite, optional State, x1..xn; ``_state_column``).
+        path (str | Path): The MS CSV (GeneID, Psite, optional State, x1..xn; ``_state_column``). With a State,
+            the phospho table has a ``state`` column ("" for a site's marginal).
         time_points (array-like): The protein time grid (one point per time column).
         scaling_method (str): Scaling method passed to ``process_and_scale_raw_data``.
         report (dict | None): Filled with the counts.
@@ -781,11 +800,13 @@ def read_ms(path, *, time_points, scaling_method, report: dict | None = None):
     """
     report = {} if report is None else report
     raw = _state_column(pd.read_csv(path), path)
+    with_state = "State" in raw.columns  # rows of one state (V51): their own series
     xcols = _check_time_columns(raw, time_points, path, "MS")
     cond_raw = condition_column(raw)  # issue #82: one row per (entity, site, condition) when the file declares one
     SCALING_REPORT["ms"] = {}
     tidy = _normcols(process_and_scale_raw_data(raw, time_points=time_points,
-                                                id_cols=["GeneID", "Psite", *( [cond_raw] if cond_raw else [])],
+                                                id_cols=["GeneID", "Psite", *( [cond_raw] if cond_raw else []),
+                                                         *(["State"] if with_state else [])],
                                                 scale_method=scaling_method, report=SCALING_REPORT["ms"]))
     gcol, scol = _find_col(tidy, ["geneid", "protein"]), _find_col(tidy, ["psite", "site"])
     ccol = _find_col(tidy, ["condition", "condition_id", "conditionid"]) if cond_raw else None
@@ -795,8 +816,11 @@ def read_ms(path, *, time_points, scaling_method, report: dict | None = None):
         tidy["psite"], scol = "", "psite"
     else:
         tidy[scol] = tidy[scol].fillna("").astype(str).str.strip().replace({"nan": "", "NaN": ""})
-    out = tidy[[gcol, scol, "time", "fc", *([ccol] if ccol else [])]].copy()
-    out.columns = ["protein", "psite", "time", "fc", *(["condition"] if ccol else [])]
+    stcol = _find_col(tidy, ["state"]) if with_state else None
+    out = tidy[[gcol, scol, "time", "fc", *([ccol] if ccol else []), *([stcol] if stcol else [])]].copy()
+    out.columns = ["protein", "psite", "time", "fc", *(["condition"] if ccol else []), *(["state"] if stcol else [])]
+    if stcol:
+        out["state"] = out["state"].fillna("").astype(str).str.strip().replace({"nan": ""})
     out["protein"] = out["protein"].astype(str).str.strip().str.upper()
     out["fc"] = pd.to_numeric(out["fc"], errors="coerce")
     out["time"] = pd.to_numeric(out["time"], errors="coerce")
@@ -807,7 +831,8 @@ def read_ms(path, *, time_points, scaling_method, report: dict | None = None):
     is_prot = out["psite"].str.len().eq(0)
     tail = ["condition"] if ccol else []
     df_prot = out.loc[is_prot, ["protein", "time", "fc", *tail]].reset_index(drop=True)
-    df_pho = out.loc[~is_prot, ["protein", "psite", "time", "fc", *tail]].reset_index(drop=True)
+    df_pho = out.loc[~is_prot, ["protein", "psite", "time", "fc", *tail, *(["state"] if stcol else [])]
+                     ].reset_index(drop=True)
     report.update({"path": str(path), "rows": int(len(raw)), "time_columns": len(xcols),
                    "missing_values_dropped": _n_missing(raw, xcols), "values_after_scaling": int(n),
                    "non_finite_after_scaling_dropped": int(n - len(out)),

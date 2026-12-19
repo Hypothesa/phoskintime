@@ -105,7 +105,8 @@ def _refuse(eff: dict, opts: dict, prior, *, conditions=()) -> None:
         raise SystemExit("PEtab export refused: " + "; ".join(why))
 
 
-def series_formula(plan, idx, y0, modality: str, p: int, s: int, floor: float | None = None) -> tuple[str, str]:
+def series_formula(plan, idx, y0, modality: str, p: int, s: int, floor: float | None = None,
+                   pattern=None) -> tuple[str, str]:
     """(observable id, formula) of one measured series.
 
     mRNA: ``R_<gene> / R4_<gene>``. Protein: sum of the gene's protein states divided by its initial value. Phospho:
@@ -122,6 +123,8 @@ def series_formula(plan, idx, y0, modality: str, p: int, s: int, floor: float | 
         p (int): Protein index.
         s (int): Site index within the protein (phospho only).
         floor (float | None): The run's fold-change floor (``fc_floor``; None: ``FC_FLOOR``).
+        pattern (tuple | None): A phospho row's State (``model.observables.row_pattern``): the sum of the forms it
+            names, observable ``obs_state_<gene>_<site>_<state>...``.
 
     Returns:
         tuple[str, str]: Observable id and observable formula.
@@ -141,20 +144,25 @@ def series_formula(plan, idx, y0, modality: str, p: int, s: int, floor: float | 
     observables = getattr(idx, "observables", None) or Observables.default()  # [[observables]] (model.observables)
     o = observables.by_layer[modality]
     if o.normalise != "fold_change" or o.has_scale_offset:  # phase 2: the other normalisations, scale and offset
-        return declared_formula(plan, idx, y0, o, p, s, FC_FLOOR)
+        return declared_formula(plan, idx, y0, o, p, s, FC_FLOOR, pattern=pattern)
     if modality == "mrna":
         return sid("obs_mrna", gene), f"max({sid('R', gene)}, {floor}) / max({sid('R4', gene)}, {floor})"
-    from phoskintime.networkmodel.model.forms import Forms
+    from phoskintime.networkmodel.model.observables import table_for
 
     states = plan.state_map
-    forms = Forms.of(plan.mechanism["forms"])  # the mechanism file's [forms] (model.forms)
+    forms = _forms_of_plan(plan)  # the mechanism file's [forms] (model.forms)
+    table = table_for(idx, p)  # a generated form table (None: a shipped set)
     n_sites = len(idx.sites[p])
     if modality == "protein":
-        ks = [off + 1 + k for k in observables.form_positions("protein", forms, n_sites)]
+        ks = [off + 1 + k for k in observables.form_positions("protein", forms, n_sites, table=table)]
         base = float(np.sum(y0[ks[0]: ks[-1] + 1]))
         return sid("obs_protein", gene), fc(f"({' + '.join(states[k] for k in ks)})", base)
     site = idx.sites[p][s]
-    ks = [off + 1 + k for k in observables.form_positions("phospho", forms, n_sites, s)]  # the forms with the site
+    ks = [off + 1 + k for k in observables.form_positions("phospho", forms, n_sites, s, table=table,
+                                                          pattern=pattern)]  # its forms
+    if pattern is not None:  # a row with a State: the forms of its pattern
+        base = float(np.sum(y0[ks]))
+        return state_id(gene, idx.sites[p], pattern), fc(f"({' + '.join(states[k] for k in ks)})", base)
     base = float(np.sum(y0[ks]))
     return sid("obs_phospho", gene, site), fc(f"({' + '.join(states[k] for k in ks)})", base)
 
@@ -166,22 +174,31 @@ def declared_layer(idx, modality: str) -> bool:
     return o is not None and (o.normalise != "fold_change" or o.has_scale_offset)
 
 
-def _value_sum(plan, idx, observables, value: str, p: int, s: int) -> str:
+def _value_sum(plan, idx, observables, value: str, p: int, s: int, pattern=None) -> str:
     """The SBML expression of a value (``model.observables.VALUES``) of protein ``p`` (site ``s``)."""
-    from phoskintime.networkmodel.model.forms import Forms
+    from phoskintime.networkmodel.model.observables import table_for
 
     gene = idx.proteins[p]
     if value == "R":
         return sid("R", gene)
     off, n_sites = int(idx.offset_y[p]), len(idx.sites[p])
-    forms = Forms.of(plan.mechanism["forms"])
-    layer = "protein" if value == "sum(forms)" else "phospho"
-    ks = [off + 1 + k for k in observables.form_positions(layer, forms, n_sites, s)] if layer == "protein" else \
-        [off + 1 + k for k in forms.forms_with_site(n_sites, s)]
+    forms = _forms_of_plan(plan)
+    pos, _mask = observables.value_positions(value, forms, off, n_sites, s, table=table_for(idx, p),
+                                             pattern=pattern if value != "sum(forms)" else None)
+    if value != "sum(forms)" and not getattr(forms, "is_generated", False) and _mask is not None:
+        # subsets: the forms with the site (the mask's ones), as before
+        ks = [off + 1 + k for k in forms.forms_with_site(n_sites, s)]
+    else:
+        ks = [int(k) for k in pos]
     return f"({' + '.join(plan.state_map[k] for k in ks)})"
 
 
-def declared_formula(plan, idx, y0, o, p: int, s: int, floor: float) -> tuple[str, str]:
+def state_id(gene, sites, pattern) -> str:
+    """The PEtab observable id of a State row's series: ``obs_state_<gene>_<site>_<state>...``."""
+    return sid("obs_state", gene, *[f"{sites[k]}_{'_'.join(st)}" for k, st in pattern])
+
+
+def declared_formula(plan, idx, y0, o, p: int, s: int, floor: float, pattern=None) -> tuple[str, str]:
     """(observable id, formula) of a series whose observable is not v0.7.1's plain fold change (no-hardcoding phase
     2): ``normalise`` relative (the value over its reference, both floored), absolute or none (the value), or a
     fold change with ``scale`` / ``offset`` (``scale · h + offset``, the groups' SBML parameters).
@@ -203,15 +220,20 @@ def declared_formula(plan, idx, y0, o, p: int, s: int, floor: float) -> tuple[st
     observables = getattr(idx, "observables", None) or Observables.default()
     gene = idx.proteins[p]
     oid = sid("obs_phospho", gene, idx.sites[p][s]) if o.layer == "phospho" else sid(f"obs_{o.layer}", gene)
+    if pattern is not None:
+        oid = state_id(gene, idx.sites[p], pattern)
     fl = num(floor)
-    value = _value_sum(plan, idx, observables, o.value, p, s)
+    value = _value_sum(plan, idx, observables, o.value, p, s, pattern=pattern)
     if o.normalise == "relative":
         h = f"max({value}, {fl}) / max({_value_sum(plan, idx, observables, o.reference, p, s)}, {fl})"
     elif o.normalise == "fold_change":
         if o.layer == "mrna":
             h = f"max({value}, {fl}) / max({sid('R4', gene)}, {fl})"
         else:
-            pos, mask = observables.positions(o.layer, _forms_of_plan(plan), int(idx.offset_y[p]), len(idx.sites[p]), s)
+            from phoskintime.networkmodel.model.observables import table_for
+
+            pos, mask = observables.positions(o.layer, _forms_of_plan(plan), int(idx.offset_y[p]), len(idx.sites[p]), s,
+                                              table=table_for(idx, p), pattern=pattern)
             base = float(np.sum(y0[pos] if mask is None else y0[pos] * mask))
             h = f"max({value}, {fl}) / {num(max(base, floor))}"
     else:  # absolute, none
@@ -234,9 +256,9 @@ def declared_formula(plan, idx, y0, o, p: int, s: int, floor: float) -> tuple[st
 
 
 def _forms_of_plan(plan):
-    from phoskintime.networkmodel.model.forms import Forms
+    from phoskintime.networkmodel.model.forms import forms_of_plan
 
-    return Forms.of(plan.mechanism["forms"])
+    return forms_of_plan(plan)
 
 
 def export(run: Path, out: Path, *, overwrite: bool = False) -> dict:
@@ -387,7 +409,9 @@ def export_problem(problem_def, theta, out: Path, *, eff: dict, label: str = "",
         for r in df[df["in_likelihood"]].itertuples():
             p = int(ld[f"p_{key}"][r.Index])
             s = int(ld["s_pho"][r.Index]) if m == "phospho" else -1
-            oid, formula = series_formula(plan, idx, y0, m, p, s, FC_FLOOR)
+            kinds = ld.get("pattern_pho") if m == "phospho" else None  # a row with a State (data.io)
+            pattern = ld["pho_patterns"][int(kinds[r.Index])] if kinds is not None and kinds[r.Index] >= 0 else None
+            oid, formula = series_formula(plan, idx, y0, m, p, s, FC_FLOOR, pattern=pattern)
             if steady and declared_layer(idx, m):
                 raise SystemExit(f"PEtab export: the {m} observable is not a plain fold change (normalise "
                                  "relative / absolute / none, or scale / offset); initial_condition_policy "

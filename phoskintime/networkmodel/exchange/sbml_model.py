@@ -238,9 +238,12 @@ def build_model(plan, sys_obj, *, model_id: str | None = None, notes: str | None
                                    substanceUnit=U.dimensionless, boundaryCondition=True, constant=False,
                                    sboTerm=SBO["kinase_drive"], name=label, annotations=ann.get(key)))
             continue
-        role = {"R": "mrna", "P": "protein", "X": "phospho", "M": "protein"}[key.split("_", 1)[0]]
+        role = {"R": "mrna", "P": "protein", "X": "phospho", "M": "protein", "F": "protein"}[key.split("_", 1)[0]]
+        states = (getattr(plan, "form_states", None) or {}).get(key)  # a generated form (model.form_table)
+        named = {} if states is None else {
+            "name": " ".join(f"{s}:{v}" for s, v in states.items()) or "unmodified"}
         species.append(Species(key, compartment="cell", initialAmount=float(initial), hasOnlySubstanceUnits=True,
-                               substanceUnit=U.dimensionless, sboTerm=SBO[role], annotations=ann.get(key)))
+                               substanceUnit=U.dimensionless, sboTerm=SBO[role], annotations=ann.get(key), **named))
 
     parameters, rules = [], []
     dimensionless_derived = ("Ptotal_", "TFinput_", "q_")

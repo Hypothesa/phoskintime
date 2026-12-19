@@ -73,20 +73,28 @@ MODELS_DIR = _models_dir()
 #: bundle's ``variant``, the config's ``default_model``). No code path branches on it; a file of another label has none.
 MODEL_CODES = {"distributive": 0, "sequential": 1, "combinatorial": 2, "saturation": 4}
 #: The reaction scopes of each form set (``[forms] sets``, model.forms).
-SCOPES = {"singletons": ("protein", "site"), "prefixes": ("protein", "site"),
-          "subsets": ("protein", "state", "state_site")}
+#: ``form`` and ``move`` are the generator's scopes (model.form_table): every table has them.
+SCOPES = {"singletons": ("protein", "site", "form", "move"), "prefixes": ("protein", "site", "form", "move"),
+          "subsets": ("protein", "state", "state_site", "form", "move"), "generated": ("protein", "form", "move")}
+#: the scopes that run over a site (its S, Dp, kinases and own groups)
+SITE_SCOPES = ("site", "state_site", "move")
 _PROTEIN = {"gene", "R", "A", "B", "C", "D", "E", "synth"}
 SYMBOLS = {
     "protein": _PROTEIN | {"P", "M0"},
     "site": _PROTEIN | {"P", "site", "X", "S", "Dp", "prev"},
     "state": _PROTEIN | {"M0", "m", "M", "D_state"},
     "state_site": _PROTEIN | {"M0", "m", "M", "D_state", "site", "S", "Dp", "M_to"},
+    "form": _PROTEIN | {"P", "M0", "form", "code", "D_form"},
+    "move": _PROTEIN | {"P", "M0", "form", "code", "D_form", "site", "S", "Dp", "from", "to"},
 }
 # species symbols per scope (the rest are parameters, assignments or labels)
-SPECIES = {"R", "P", "M0", "X", "prev", "M", "M_to"}
+SPECIES = {"R", "P", "M0", "X", "prev", "M", "M_to", "form", "from", "to"}
 _TOP = {"format", "mechanism", "forms", "ptm", "reactions", "parameters", "inputs", "observables", "assignments",
-        "bounds", "functions", "edges"}
-_FORMS = {"sets", "doc"}
+        "bounds", "functions", "edges", "site_groups", "crosstalk"}
+_FORMS = {"sets", "doc", "max_forms_per_protein", "max_states"}
+_PTM_TYPE = {"states", "moves", "doc"}
+_SITE_GROUP = {"id", "ptm", "order", "initial", "sites", "residues", "proteins", "doc"}
+_CROSSTALK = {"site", "move", "to_state", "requires", "forbid", "kind", "rate", "proteins", "doc"}
 _PARAMETER = {"id", "per", "sbml", "unit", "tags", "label", "bounds", "bounds_without_data", "doc", "value", "prior",
               "where", "estimate", "initial", "value_source", "parameterisation", "interval"}
 #: the values a file's own group can take from an external tool (``value = "<source>"``; fit.posterior_objective)
@@ -104,7 +112,7 @@ PRESET_SBML = {"A_i": "A", "B_i": "B", "C_i": "C", "D_i": "D", "E_i": "E", "c_k"
 _MECH = {"name", "family", "doc"}
 _PTM = {"name", "modification", "demodification"}
 _REACTION = {"kind", "per", "when", "reactants", "products", "modifiers", "rate", "reversible_if_signed_drive", "sbo",
-             "go"}
+             "go", "move", "ptm", "from_state", "to_state"}
 
 
 class MechanismError(ValueError):
@@ -125,6 +133,12 @@ class Reaction:
     reversible_if_signed_drive: bool = False
     sbo: str | None = None
     go: str | None = None
+    #: per = "move" (the generator's scope): the move kind (modify | demodify) and the optional filters on the
+    #: site's PTM type and its states before / after the move
+    move: str = ""
+    ptm: str = ""
+    from_state: str = ""
+    to_state: str = ""
 
 
 @dataclass(frozen=True)
@@ -252,17 +266,28 @@ def _load(path) -> Mechanism:
     from phoskintime.networkmodel.model.forms import SETS, Forms
 
     forms_doc = doc.get("forms")
-    if not isinstance(forms_doc, dict) or "sets" not in forms_doc:
-        raise MechanismError(f"{where}: [forms] sets is required (one of {list(SETS)})")
-    unknown(forms_doc, _FORMS, "[forms]")
-    if forms_doc["sets"] not in SETS:
-        raise MechanismError(f"{where}: [forms] sets must be one of {list(SETS)}, got {forms_doc['sets']!r}")
-    forms = Forms.of(forms_doc["sets"])
-    ptm = doc.get("ptm") or {}
+    ptm_all = doc.get("ptm") or {}
+    ptm = {k: v for k, v in ptm_all.items() if not isinstance(v, dict)}  # [ptm.<type>]: the generator's types
     unknown(ptm, _PTM, "[ptm]")
     for key in sorted(_PTM):
         if not isinstance(ptm.get(key), str) or not ptm[key]:
             raise MechanismError(f"{where}: [ptm] {key} must be a non-empty string")
+    if doc.get("site_groups"):
+        forms = Forms.generated(_generator(doc, ptm_all, where, unknown))
+    else:
+        if not isinstance(forms_doc, dict) or "sets" not in forms_doc:
+            raise MechanismError(f"{where}: [forms] sets is required (one of {list(SETS)}), or [[site_groups]] (the "
+                                 "form generator)")
+        unknown(forms_doc, _FORMS, "[forms]")
+        if forms_doc["sets"] not in SETS:
+            raise MechanismError(f"{where}: [forms] sets must be one of {list(SETS)}, got {forms_doc['sets']!r}")
+        extra = sorted(k for k in ("max_forms_per_protein", "max_states") if k in forms_doc) + \
+            sorted(f"[ptm.{k}]" for k, v in ptm_all.items() if isinstance(v, dict)) + \
+            (["[[crosstalk]]"] if doc.get("crosstalk") else [])
+        if extra:
+            raise MechanismError(f"{where}: {extra} belong to the form generator ([[site_groups]]), not to [forms] "
+                                 f"sets = {forms_doc['sets']!r}")
+        forms = Forms.of(forms_doc["sets"])
     own = _own_symbols(doc)  # the file's own parameter groups and assignments: rate-law symbols too
     from phoskintime.networkmodel.model.formula import FormulaError, builtins, parse_functions
 
@@ -284,6 +309,7 @@ def _load(path) -> Mechanism:
         if (per == "state_site") != (when is not None) or when not in (None, "bit_set", "bit_clear"):
             raise MechanismError(f"{where}: {what}: 'when' (bit_set | bit_clear) is required for per = 'state_site' "
                                  "and not allowed otherwise")
+        move_keys = _move_filters(r, per, forms, where, what)
         kind = r.get("kind")
         if not isinstance(kind, str) or not kind.isidentifier():
             raise MechanismError(f"{where}: {what}: kind must be an identifier, got {kind!r}")
@@ -296,7 +322,7 @@ def _load(path) -> Mechanism:
             _parse_formula(rate, template=True, where=f"{where}: {what}: rate", functions=callable_)
         except FormulaError as err:
             raise MechanismError(str(err)) from None
-        allowed = SYMBOLS[per] | own["protein"] | (own["site"] if per in ("site", "state_site") else set())
+        allowed = SYMBOLS[per] | own["protein"] | (own["site"] if per in SITE_SCOPES else set())
         bad = sorted(_fields(rate) - allowed)
         if bad:
             raise MechanismError(f"{where}: {what}: unknown symbol(s) {bad} in rate; allowed {sorted(allowed)}")
@@ -311,7 +337,7 @@ def _load(path) -> Mechanism:
         if isinstance(mods, str):
             if mods not in ("regulators", "site_kinases"):
                 raise MechanismError(f"{where}: {what}: modifiers must be 'regulators', 'site_kinases' or a list")
-            if mods == "site_kinases" and per not in ("site", "state_site"):
+            if mods == "site_kinases" and per not in SITE_SCOPES:
                 raise MechanismError(f"{where}: {what}: modifiers 'site_kinases' needs a site scope")
         elif not isinstance(mods, list) or any(s not in allowed or s not in SPECIES for s in mods):
             raise MechanismError(f"{where}: {what}: modifiers must list species symbols of the scope, got {mods!r}")
@@ -320,19 +346,21 @@ def _load(path) -> Mechanism:
         if used:
             raise MechanismError(f"{where}: {what}: the rate uses species {sorted(used)} that the reaction does not "
                                  "list as reactant, product or modifier")
-        key = (kind, per, when)
+        key = (kind, per, when, *move_keys.values())
         if key in seen:
             raise MechanismError(f"{where}: {what}: a reaction of kind {kind!r} in scope {per!r} exists already")
         seen.add(key)
         reactions.append(Reaction(kind=kind, per=per, rate=rate, reactants=lists["reactants"],
                                   products=lists["products"], modifiers=mods if isinstance(mods, str) else tuple(mods),
                                   when=when, reversible_if_signed_drive=bool(r.get("reversible_if_signed_drive", False)),
-                                  sbo=r.get("sbo"), go=r.get("go")))
+                                  sbo=r.get("sbo"), go=r.get("go"), **move_keys))
     if not reactions:
         raise MechanismError(f"{where}: no [[reactions]]")
     if not any(r.kind == ptm["modification"] and r.modifiers == "site_kinases" for r in reactions):
         raise MechanismError(f"{where}: no reaction of the modification kind {ptm['modification']!r} with modifiers "
                              "'site_kinases' (the kinases' inflow S must drive the modification)")
+    if forms.is_generated:
+        _check_crosstalk_rates(forms.spec, reactions, ptm, own, callable_, where)
     bounds = _bounds(doc.get("parameters") or [], where, unknown)
     groups = _groups(doc.get("parameters") or [], where)
     derived = _derived(doc.get("parameters") or [], where)
@@ -363,12 +391,207 @@ def _load(path) -> Mechanism:
     if groups:
         _check_declared_reads(where, groups, reactions, assignments, derived)
     _check_observable_groups(where, observables, groups)
+    _check_pattern_states(where, observables, forms)
     return Mechanism(name=str(mech.get("name") or path.stem), family=family, model_code=MODEL_CODES.get(family),
                      ptm=dict(ptm), reactions=tuple(reactions), path=str(path), sha256=hashlib.sha256(raw).hexdigest(),
                      doc=str(mech.get("doc", "")), bounds=bounds,
                      groups=groups, forms=forms, inputs=inputs, observables=observables,
                      assignments=assignments, declared=declared, bound_entries=bound_entries,
                      functions=functions, derived=derived, edges=edges)
+
+
+def _check_pattern_states(where: str, observables, forms) -> None:
+    """An observable ``sum(forms where site == <state>)`` names a state of the file's PTM types (``modified`` and
+    ``unmodified`` always; the shipped form sets are two-state)."""
+    from phoskintime.networkmodel.model.form_table import BINARY
+    from phoskintime.networkmodel.model.observables import site_state
+
+    spec = getattr(forms, "spec", None)
+    ptms = tuple(spec.ptms) if spec is not None and spec.ptms else (BINARY,)
+    known = {"modified", "unmodified", *(st for t in ptms for st in t.states)}
+    for ob in observables or ():
+        st = site_state(ob.value)
+        if st is not None and st not in known:
+            raise MechanismError(f"{where}: [[observables]] {ob.layer}: {ob.value!r} names the state {st!r}, which no "
+                                 f"PTM type of the file has (states: {sorted(known)})")
+
+
+def _states_of(value, where: str, what: str) -> tuple:
+    """A state condition of a crosstalk rule: a state name, ``modified``, ``unmodified``, or a list of them."""
+    items = [value] if isinstance(value, str) else value
+    if not isinstance(items, list) or not items or not all(isinstance(x, str) and x.isidentifier() for x in items):
+        raise MechanismError(f"{where}: {what}: a condition is a state name, 'modified', 'unmodified' or a list of "
+                             f"them, got {value!r}")
+    return tuple(items)
+
+
+def _names(value, where: str, what: str, key: str):
+    if value is None:
+        return None
+    if not isinstance(value, list) or not value or not all(isinstance(x, str) and x for x in value):
+        raise MechanismError(f"{where}: {what}: {key} must be a non-empty list of names, got {value!r}")
+    return tuple(value)
+
+
+def _generator(doc, ptm_all, where: str, unknown):
+    """The form generator of a file (model.form_table.Spec): ``[ptm.<type>]``, ``[[site_groups]]``,
+    ``[[crosstalk]]`` and the caps in ``[forms]``."""
+    from phoskintime.networkmodel.model import form_table as ft
+
+    forms_doc = doc.get("forms") or {}
+    if not isinstance(forms_doc, dict):
+        raise MechanismError(f"{where}: [forms] must be a table")
+    unknown(forms_doc, _FORMS, "[forms]")
+    if "sets" in forms_doc:
+        raise MechanismError(f"{where}: [forms] sets and [[site_groups]] exclude each other: a file declares a shipped "
+                             "form set or the generator's site groups")
+    caps = {}
+    for key, default in (("max_forms_per_protein", ft.MAX_FORMS_PER_PROTEIN), ("max_states", ft.MAX_STATES)):
+        v = forms_doc.get(key, default)
+        if isinstance(v, bool) or not isinstance(v, int) or v < 1:
+            raise MechanismError(f"{where}: [forms] {key} must be a positive integer, got {v!r}")
+        caps[key] = int(v)
+    types = []
+    for name, t in ptm_all.items():
+        if not isinstance(t, dict):
+            continue
+        what = f"[ptm.{name}]"
+        unknown(t, _PTM_TYPE, what)
+        states = t.get("states")
+        if not isinstance(states, list) or len(states) < 2 or len(set(states)) != len(states) \
+                or not all(isinstance(x, str) and x.isidentifier() for x in states):
+            raise MechanismError(f"{where}: {what}: states must list at least two distinct names (identifiers), the "
+                                 f"first one unmodified; got {states!r}")
+        if set(states) & {"modified"} and states.index("modified") == 0:
+            raise MechanismError(f"{where}: {what}: the first state is the unmodified one; 'modified' cannot be it")
+        moves = t.get("moves", "star")
+        if moves not in ft.MOVE_STYLES:
+            raise MechanismError(f"{where}: {what}: moves must be one of {list(ft.MOVE_STYLES)}, got {moves!r}")
+        types.append(ft.PtmType(str(name), tuple(states), moves))
+    if not types:  # binary sites, named after the file's PTM
+        types = [ft.PtmType(str((ptm_all or {}).get("name") or "modification"), ft.BINARY_STATES, "star")]
+    by_name = {t.name: t for t in types}
+    entries = doc.get("site_groups")
+    if not isinstance(entries, list):
+        raise MechanismError(f"{where}: [[site_groups]] must be an array of tables")
+    groups, ids = [], set()
+    for n, e in enumerate(entries, start=1):
+        what = f"[[site_groups]] #{n} ({e.get('id', '?')})"
+        unknown(e, _SITE_GROUP, what)
+        gid = e.get("id")
+        if not isinstance(gid, str) or not gid.isidentifier() or gid in ids:
+            raise MechanismError(f"{where}: {what}: id must be a new identifier, got {gid!r}")
+        ids.add(gid)
+        ptm_name = e.get("ptm", "")
+        if not ptm_name and len(types) > 1:
+            raise MechanismError(f"{where}: {what}: ptm is required when the file declares several PTM types "
+                                 f"({sorted(by_name)})")
+        if ptm_name and ptm_name not in by_name:
+            raise MechanismError(f"{where}: {what}: ptm {ptm_name!r} is not a declared [ptm.<type>] ({sorted(by_name)})")
+        ptype = by_name[ptm_name] if ptm_name else types[0]
+        order = e.get("order")
+        if order not in ft.ORDERS:
+            raise MechanismError(f"{where}: {what}: order must be one of {list(ft.ORDERS)}, got {order!r}")
+        initial = e.get("initial", "")
+        if initial and initial not in ft.INITIAL:
+            raise MechanismError(f"{where}: {what}: initial must be one of {list(ft.INITIAL)}, got {initial!r}")
+        rule = initial or ft.DEFAULT_INITIAL[order]
+        if rule == "chain" and ptype.radix != 2:
+            raise MechanismError(f"{where}: {what}: initial = 'chain' needs two-state sites; the PTM type "
+                                 f"{ptype.name!r} has {ptype.radix} states (set initial = 'single_site')")
+        if rule == "independent_product" and order not in ("combinatorial", "independent"):
+            raise MechanismError(f"{where}: {what}: initial = 'independent_product' needs order 'combinatorial' or "
+                                 "'independent'")
+        residues = _names(e.get("residues"), where, what, "residues")
+        if residues is not None:
+            residues = tuple(r.upper() for r in residues)
+            if any(len(r) != 1 for r in residues):
+                raise MechanismError(f"{where}: {what}: residues are one-letter codes (S, T, Y, K, ...), got "
+                                     f"{list(residues)}")
+        groups.append(ft.SiteGroup(gid, ptype.name, order, initial, _names(e.get("sites"), where, what, "sites"),
+                                   residues, _names(e.get("proteins"), where, what, "proteins")))
+    rules = []
+    for n, e in enumerate(doc.get("crosstalk") or [], start=1):
+        what = f"[[crosstalk]] #{n} ({e.get('site', '?')})"
+        unknown(e, _CROSSTALK, what)
+        site = e.get("site")
+        if not isinstance(site, str) or not site:
+            raise MechanismError(f"{where}: {what}: site (the site whose move the rule is about) is required")
+        move = e.get("move", "modify")
+        if move not in ft.MOVE_KINDS:
+            raise MechanismError(f"{where}: {what}: move must be one of {list(ft.MOVE_KINDS)}, got {move!r}")
+        conds = {}
+        for key in ("requires", "forbid"):
+            table = e.get(key, {})
+            if not isinstance(table, dict):
+                raise MechanismError(f"{where}: {what}: {key} must be a table {{site = state}}, got {table!r}")
+            if site in table:
+                raise MechanismError(f"{where}: {what}: {key} names the rule's own site {site!r}")
+            conds[key] = tuple((str(k), _states_of(v, where, f"{what} {key} {k}")) for k, v in table.items())
+        rate, kind = str(e.get("rate", "")), str(e.get("kind", ""))
+        if kind and not rate:
+            raise MechanismError(f"{where}: {what}: kind names the reaction whose rate the rule replaces; give rate")
+        if not (conds["requires"] or conds["forbid"] or rate):
+            raise MechanismError(f"{where}: {what}: a rule needs requires, forbid or rate")
+        rules.append(ft.Crosstalk(site, move, str(e.get("to_state", "")), conds["requires"], conds["forbid"], kind,
+                                  rate, _names(e.get("proteins"), where, what, "proteins")))
+    return ft.Spec(ptms=tuple(types), groups=tuple(groups), crosstalk=tuple(rules), **caps)
+
+
+def _move_filters(r: dict, per: str, forms, where: str, what: str) -> dict:
+    """The move scope's keys of a reaction: ``move`` (required there), ``ptm``, ``from_state``, ``to_state``."""
+    keys = {k: r.get(k, "") for k in ("move", "ptm", "from_state", "to_state")}
+    if per != "move":
+        given = sorted(k for k, v in keys.items() if v)
+        if given:
+            raise MechanismError(f"{where}: {what}: {given} belong to per = 'move'")
+        return {}
+    from phoskintime.networkmodel.model.form_table import BINARY, MOVE_KINDS
+
+    if keys["move"] not in MOVE_KINDS:
+        raise MechanismError(f"{where}: {what}: per = 'move' needs move = one of {list(MOVE_KINDS)}, got "
+                             f"{keys['move']!r}")
+    types = forms.spec.ptms if forms.is_generated else (BINARY,)
+    named = [t for t in types if not keys["ptm"] or t.name == keys["ptm"]]
+    if not named:
+        raise MechanismError(f"{where}: {what}: ptm {keys['ptm']!r} is not a PTM type of the file "
+                             f"({[t.name for t in types]})")
+    for k in ("from_state", "to_state"):
+        if keys[k] and not any(keys[k] in t.states for t in named):
+            raise MechanismError(f"{where}: {what}: {k} {keys[k]!r} is not a state of "
+                                 f"{[t.name for t in named]} ({sorted({x for t in named for x in t.states})})")
+    return {k: str(v) for k, v in keys.items()}
+
+
+def _check_crosstalk_rates(spec, reactions, ptm, own, callable_, where: str) -> None:
+    """A crosstalk rule's rate replaces the rate of a ``per = "move"`` reaction (its ``kind``, by default the PTM's
+    modification or demodification kind): that reaction exists, and the rate reads its symbols and species."""
+    from phoskintime.networkmodel.model.formula import FormulaError, parse as _parse_formula
+
+    for n, rule in enumerate(spec.crosstalk, start=1):
+        if not rule.rate:
+            continue
+        what = f"[[crosstalk]] #{n} ({rule.site})"
+        kind = rule.kind or ptm["modification" if rule.move == "modify" else "demodification"]
+        rx = [r for r in reactions if r.per == "move" and r.kind == kind and r.move == rule.move]
+        if not rx:
+            raise MechanismError(f"{where}: {what}: no [[reactions]] entry with per = 'move', kind = {kind!r} and move "
+                                 f"= {rule.move!r} whose rate the rule could replace")
+        try:
+            _parse_formula(rule.rate, template=True, where=f"{where}: {what}: rate", functions=callable_)
+        except FormulaError as err:
+            raise MechanismError(str(err)) from None
+        allowed = SYMBOLS["move"] | own["protein"] | own["site"]
+        bad = sorted(_fields(rule.rate) - allowed)
+        if bad:
+            raise MechanismError(f"{where}: {what}: unknown symbol(s) {bad} in rate; allowed {sorted(allowed)}")
+        for r in rx:
+            listed = set(r.reactants) | set(r.products) | (set(r.modifiers) if not isinstance(r.modifiers, str) else
+                                                           set())
+            used = (_fields(rule.rate) & SPECIES) - listed
+            if used:
+                raise MechanismError(f"{where}: {what}: the rate uses species {sorted(used)} that the reaction "
+                                     f"{kind!r} does not list")
 
 
 def _gain_sbml(where: str, inputs: dict, groups) -> str | None:
@@ -431,7 +654,7 @@ def _reads(text: str) -> set:
     import re
 
     out = set(re.findall(r"\{([A-Za-z_][A-Za-z0-9_]*)\}", text))
-    if "D_state" in out:  # a pattern's decay: D + the Dp of its modified sites (exchange.sbml.make_plan)
+    if "D_state" in out or "D_form" in out:  # a form's decay: D + the Dp of its modified sites (exchange.sbml)
         out |= {"D", "Dp"}
     return out
 

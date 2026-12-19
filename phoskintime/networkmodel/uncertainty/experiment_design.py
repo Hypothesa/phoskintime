@@ -70,6 +70,7 @@ def design_rows_function(problem, rows, grid, *, absolute=False, hook=None):
     from phoskintime.networkmodel.fit.objective_np import _forms_of, _observables_of
 
     forms, observables = _forms_of(ld), _observables_of(ld)
+    tables = ld.get("form_tables")  # a generated form table per protein (model.form_table)
     if observables.scale_offset_groups:
         raise NotImplementedError("the experiment design's observables have no scale / offset; this model's "
                                   f"[[observables]] declare {observables.scale_offset_groups}")
@@ -88,7 +89,8 @@ def design_rows_function(problem, rows, grid, *, absolute=False, hook=None):
         for m, p, s, t in rows:
             h = _observable(Y, int(offsets[p]), int(counts[p]), int(n_sites[p]), tidx[float(t)], base[m], layer=m,
                             site=max(int(s), 0), layout=layout, normalise=not absolute, forms=forms,
-                            observables=observables, floor=FC_FLOOR)
+                            observables=observables, floor=FC_FLOOR,
+                            table=tables[p] if tables is not None else None)
             vals.append(np.log(max(float(h), FC_FLOOR)) if log_model else float(h))
         return np.asarray(vals, dtype=float)
 
