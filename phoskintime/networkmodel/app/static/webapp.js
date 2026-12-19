@@ -34,10 +34,10 @@
     localStorage.setItem('phoskintime-theme', next);
   });
 
-  // what run to build: whatever the Explorer put in the query (a project run, or an opened bundle)
+  // what run to build: whatever the Explorer put in the query (an opened run folder, or an opened bundle)
   const source = () => {
     const out = {};
-    for (const k of ['project', 'run', 'bundle', 'points', 'genes']) {
+    for (const k of ['run', 'bundle', 'points', 'genes']) {
       const v = P.get(k);
       if (v !== null && v !== '') out[k] = v;
     }

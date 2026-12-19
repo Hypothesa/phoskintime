@@ -22,7 +22,7 @@ import pytest
 from phoskintime.networkmodel.app import explorer as ex
 from phoskintime.networkmodel.app.backend import BusyError, Session
 
-PROJECT, RUN = "ex", "fit1"
+RUN = "fit1"
 GENES = ["EGFR", "MAPK1"]
 #: a short grid keeps every simulation quick; the Explorer's own default is 960 min at 1000 points
 GRID = {"t_end": 60.0, "n": 120, "spacing": "log"}
@@ -69,11 +69,11 @@ def _write_run(run_dir) -> None:
 @pytest.fixture(scope="module")
 def explorer(tmp_path_factory):
     """One Explorer on a session that holds the synthetic finished run."""
-    session = Session(tmp_path_factory.mktemp("explorer") / "ws", max_upload_bytes=1 << 20)
-    session.create_example(PROJECT)
-    folder = session.project_dir(PROJECT) / "runs" / RUN    # run_dir() refuses a run that does not exist yet
-    folder.mkdir(parents=True)
+    session = Session(tmp_path_factory.mktemp("explorer") / "ws")
+    folder = tmp_path_factory.mktemp("runs") / RUN
+    folder.mkdir()
     _write_run(folder)
+    assert session.open_run(folder)["run"] == RUN          # as phoskintime app RUN_FOLDER does
     x = ex.Explorer(session)
     yield x
     if x._engine is not None:                              # the simulation process: end it with the module
@@ -84,7 +84,7 @@ def explorer(tmp_path_factory):
 
 def run(x, **spec) -> str:
     """Start an experiment and wait for it; returns its key. The job must finish, not fail or stop."""
-    out = x.start({"project": PROJECT, "run": RUN, "grid": GRID, **spec})
+    out = x.start({"run": RUN, "grid": GRID, **spec})
     deadline = time.monotonic() + TIMEOUT
     while x.status()["state"] == "running":
         assert time.monotonic() < deadline, f"still running after {TIMEOUT} s: {x.status()}"
@@ -98,7 +98,7 @@ def run(x, **spec) -> str:
 # --------------------------------------------------------------------------------------------- the model
 
 def test_the_model_offers_its_genes_variables_controls_and_presets(explorer):
-    info = explorer.model_info(PROJECT, RUN)
+    info = explorer.model_info(RUN)
     assert info["genes"] == GENES and set(info["kinases"]) == set(GENES)
     assert info["family"] == "distributive"                # from metadata.json
     assert info["draws"] is True                           # posterior/posterior_samples.csv
@@ -179,7 +179,7 @@ def test_a_custom_experiment_of_controls_and_a_removed_edge(explorer):
 
 def test_the_same_experiment_again_comes_from_memory(explorer):
     key = run(explorer, preset="knockout", target="EGFR")
-    out = explorer.start({"project": PROJECT, "run": RUN, "grid": GRID, "preset": "knockout", "target": "EGFR"})
+    out = explorer.start({"run": RUN, "grid": GRID, "preset": "knockout", "target": "EGFR"})
     assert out == {"key": key, "state": "finished"}
     assert explorer.status()["message"] == "from memory"
 
@@ -192,7 +192,7 @@ def test_plotted_variables_are_refined_on_the_fine_grid(explorer):
     (p,) = explorer.plot_data(key, ["P_EGFR"], "value", [])
     assert p["source"] == "fine" and p["n_total"] == grid["n"]
     # asking for one more plotted variable adds it to the same result, without simulating everything again
-    out = explorer.start({"project": PROJECT, "run": RUN, "grid": grid, "preset": "timecourse",
+    out = explorer.start({"run": RUN, "grid": grid, "preset": "timecourse",
                           "focus": ["P_EGFR", "R_EGFR"]})
     assert out["key"] == key
     deadline = time.monotonic() + TIMEOUT
@@ -368,7 +368,7 @@ def test_the_binary_plot_message_has_the_layout_the_page_reads(explorer):
 ])
 def test_a_bad_experiment_is_refused_before_anything_runs(explorer, spec, error):
     with pytest.raises(Exception, match=error):
-        explorer.start({"project": PROJECT, "run": RUN, "grid": GRID, **spec})
+        explorer.start({"run": RUN, "grid": GRID, **spec})
 
 
 def test_the_request_must_be_an_experiment(explorer):
@@ -379,7 +379,7 @@ def test_the_request_must_be_an_experiment(explorer):
 def test_a_second_experiment_waits_for_the_first(explorer, monkeypatch):
     monkeypatch.setitem(explorer._job, "state", "running")
     with pytest.raises(BusyError):
-        explorer.start({"project": PROJECT, "run": RUN, "grid": GRID, "preset": "d5"})
+        explorer.start({"run": RUN, "grid": GRID, "preset": "d5"})
 
 
 def test_a_result_no_longer_in_memory_says_so(explorer):
@@ -401,10 +401,10 @@ def test_stop_asks_the_running_job_and_leaves_an_idle_one_alone(explorer, monkey
 
 
 def test_a_variable_definition_is_offered_in_latex_or_says_why_not(explorer):
-    out = explorer.latex(PROJECT, RUN, "P_EGFR")
+    out = explorer.latex(RUN, "P_EGFR")
     assert isinstance(out, dict) and "state" in out
     with pytest.raises(KeyError, match="no variable"):
-        explorer.latex(PROJECT, RUN, "not_a_variable")
+        explorer.latex(RUN, "not_a_variable")
 
 
 # --------------------------------------------------------------------------------------- the pure helpers
@@ -464,7 +464,7 @@ def test_a_timed_change_is_written_as_sbml_events(explorer):
 
 
 def test_preparing_the_uncertain_continuation_returns_at_once(explorer):
-    out = explorer.prepare({"project": PROJECT, "run": RUN, "grid": {"t_end": 240.0},
+    out = explorer.prepare({"run": RUN, "grid": {"t_end": 240.0},
                             "after_data": {"mode": "gp"}})
     assert out == {"state": "preparing", "t_end": 240.0}
 
@@ -541,13 +541,13 @@ def test_the_web_app_is_built_once_per_run_and_selection(explorer, monkeypatch):
     built = []
     _fake_build(monkeypatch, built)
     explorer._webapp.clear()
-    first = explorer.webapp(PROJECT, RUN, genes=["EGFR"], points=150)
+    first = explorer.webapp(RUN, genes=["EGFR"], points=150)
     assert built == [(["EGFR"], 150)] and first["run"] == RUN and first["web"] == {"version": "test"}
-    assert explorer.webapp(PROJECT, RUN, genes=["EGFR"], points=150) is first      # from memory
+    assert explorer.webapp(RUN, genes=["EGFR"], points=150) is first      # from memory
     explorer._webapp.clear()
-    assert explorer.webapp(PROJECT, RUN, genes=["EGFR"], points=150)["id"] == first["id"]
+    assert explorer.webapp(RUN, genes=["EGFR"], points=150)["id"] == first["id"]
     assert len(built) == 1                                 # from disk: verified, not built again
-    other = explorer.webapp(PROJECT, RUN, genes=["MAPK1"], points=150)
+    other = explorer.webapp(RUN, genes=["MAPK1"], points=150)
     assert other["id"] != first["id"] and len(built) == 2  # another selection is another bundle
 
 
@@ -555,7 +555,7 @@ def test_a_web_app_file_never_leaves_its_folder(explorer, monkeypatch, tmp_path)
     built = []
     _fake_build(monkeypatch, built)
     explorer._webapp.clear()
-    token = explorer.webapp(PROJECT, RUN, genes=["EGFR"], points=120)["id"]
+    token = explorer.webapp(RUN, genes=["EGFR"], points=120)["id"]
     data, ctype = explorer.webapp_file(token, "index.html")
     assert data.startswith(b"<!DOCTYPE html>") and ctype == "text/html"
 
@@ -573,7 +573,7 @@ def test_a_web_app_file_never_leaves_its_folder(explorer, monkeypatch, tmp_path)
 def test_old_web_app_builds_are_pruned_but_never_the_one_in_use(tmp_path):
     # an Explorer of its own: the module's shared one holds the builds of the tests before, which are newer than
     # anything made here and would rightly be the ones kept
-    explorer = ex.Explorer(Session(tmp_path / "ws", max_upload_bytes=1 << 20))
+    explorer = ex.Explorer(Session(tmp_path / "ws"))
     root = explorer.session.workspace / ex.WEBAPP_DIR
     root.mkdir(parents=True, exist_ok=True)
     tokens = [f"{i:012x}" for i in range(explorer.WEBAPP_CACHE + 3)]

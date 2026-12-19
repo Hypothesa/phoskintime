@@ -1,5 +1,6 @@
 """The app's HTTP server: Python standard library only, loopback only, one random token per session (as TFOpt's and
-KinOpt's apps).
+KinOpt's apps). It serves the two views of a finished run: the Experiment Explorer (``/``) and the run as a web app
+(``/webapp``, sbmlsim-web).
 
 Security (the machine may be shared with other users):
 
@@ -7,20 +8,20 @@ Security (the machine may be shared with other users):
 - every request must carry the session token, in the URL (``?token=``) or the ``X-PhosKinTime-Token`` header; it is
   compared in constant time and requests without it get 403;
 - the ``Host`` header must name the loopback address (against DNS rebinding);
-- uploads: only the inputs of `backend.INPUT_ROLES` with their file type (.csv, .xlsx), at most
-  ``Session.max_upload_bytes`` (checked from Content-Length before the body is read);
-- names and paths from the browser are resolved inside the workspace and refused if they leave it; the output folder,
-  the priors file and other paths of the config cannot be set from the browser;
-- the browser never sends a command line: runs, analyses and exports are built here from fixed registries;
+- the only upload is a run bundle (``.zip``, at most ``backend.DEFAULT_MAX_BUNDLE_BYTES``, checked from
+  Content-Length before the body is read), checked against its contract before anything of it is used;
+- the browser never sends a path or a command line: a run folder is opened from the command line only
+  (``phoskintime app RUN_FOLDER``) and named by the browser by its run name; derived files are written inside the
+  workspace only;
 - responses carry ``Referrer-Policy: no-referrer`` (the token is in the URL), ``X-Content-Type-Options: nosniff``,
   ``X-Frame-Options: DENY`` and a Content-Security-Policy that allows only the app's own files.
 """
 from __future__ import annotations
 
 import hmac
+import html as _html
 import json
 import re
-import shutil
 import sys
 import urllib.parse
 import webbrowser
@@ -28,8 +29,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
 from pathlib import Path
 
-from phoskintime.networkmodel.app.backend import (DEFAULT_MAX_UPLOAD_BYTES, INPUT_LABELS, INPUT_ROLES, REQUIRED_INPUTS,
-                                      RUN_ANALYSES, BusyError, PathError, Session, UploadError, settings_schema)
+from phoskintime.networkmodel.app.backend import CLI_COMMANDS, BusyError, PathError, Session, UploadError
 
 _STATIC = {"/static/app.js": "application/javascript; charset=utf-8",
            "/static/app.css": "text/css; charset=utf-8",
@@ -54,9 +54,10 @@ _CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-s
        "style-src 'self' 'unsafe-inline'; " \
        "img-src 'self' data: blob:; connect-src 'self' blob: data:; " \
        "frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+#: the POST routes that take a JSON body (besides the bundle upload, /api/explorer/bundle)
+_POST_JSON = ("/api/explorer/simulate", "/api/explorer/stop", "/api/explorer/prepare", "/api/explorer/figure")
 _TOKEN_HEADER = "X-PhosKinTime-Token"
 _MAX_JSON_BYTES = 1_000_000
-VIS_URL = "https://biovisforge.github.io/phoskintime-vis/"
 
 
 def _static_bytes(name: str) -> bytes:
@@ -76,6 +77,15 @@ def _katex_files() -> dict:
 
 
 _KATEX = _katex_files()
+
+
+def _cli_rows() -> bytes:
+    """The rows of the page's table of what the command line does (`backend.CLI_COMMANDS`), as HTML."""
+    rows = []
+    for task, command, _page in CLI_COMMANDS:
+        cmds = "<br>".join(f"<code>{_html.escape(c.strip())}</code>" for c in command.split(";"))
+        rows.append(f"<tr><td>{_html.escape(task)}</td><td>{cmds}</td></tr>")
+    return "".join(rows).encode()
 
 
 def _version() -> str:
@@ -185,10 +195,11 @@ class _Handler(BaseHTTPRequestHandler):
         q = lambda k: (query.get(k) or [""])[0]  # noqa: E731
         if path in ("/", "/index.html"):
             html = (_static_bytes("index.html").replace(b"__PKT_VERSION__", _version().encode())
+                    .replace(b"__CLI_COMMANDS__", _cli_rows())
                     .replace(b"__TOKEN__", urllib.parse.quote(s.token).encode()))
             self._send(200, html, "text/html; charset=utf-8")
         elif path == "/webapp":
-            # the Explorer's sbmlsim-web app in a window of its own: the shell, which builds the bundle itself
+            # the run's sbmlsim-web app in a window of its own: the shell, which builds the bundle itself
             html = (_static_bytes("webapp.html").replace(b"__PKT_VERSION__", _version().encode())
                     .replace(b"__TOKEN__", urllib.parse.quote(s.token).encode()))
             self._send(200, html, "text/html; charset=utf-8")
@@ -200,44 +211,9 @@ class _Handler(BaseHTTPRequestHandler):
                 data = data.replace(b".woff2)", b".woff2?token=" + urllib.parse.quote(s.token).encode() + b")")
             self._send(200, data, _KATEX[path])
         elif path == "/api/state":
-            from phoskintime.networkmodel.analysis import ANALYSES
-            self._json(200, {"version": _version(), "workspace": str(s.workspace), "projects": s.projects(),
-                             "schema": settings_schema(), "inputs": {r: {"suffix": INPUT_ROLES[r],
-                                                                         "label": INPUT_LABELS[r],
-                                                                         "required": r in REQUIRED_INPUTS}
-                                                                     for r in INPUT_ROLES},
-                             "max_upload_bytes": s.max_upload_bytes, "vis_url": VIS_URL,
-                             "cli_only_analyses": sorted(set(ANALYSES) - set(RUN_ANALYSES))})
-        elif path == "/api/project":
-            self._json(200, s.project(q("project")))
-        elif path == "/api/config":
-            self._json(200, {"text": s.config_text(q("project"))})
-        elif path == "/api/runs":
-            self._json(200, {"runs": s.runs(q("project"))})
-        elif path == "/api/job":
-            lines = int(q("lines") or 200)
-            self._json(200, s.job_status(q("project"), q("run"), q("name"), log_lines=max(0, min(lines, 2000))))
-        elif path == "/api/results":
-            self._json(200, s.results(q("project"), q("run")))
-        elif path == "/api/experiments":
-            self._json(200, s.experiments(q("project"), q("run")))
-        elif path == "/api/experiment-bundle":
-            bundle = s.experiment_bundle(q("project"), q("run"), q("name"))
-            self._headers(200, "application/zip", bundle.stat().st_size,
-                          {"Content-Disposition": f'attachment; filename="{bundle.name}"'})
-            if self.command != "HEAD":
-                with bundle.open("rb") as fh:
-                    shutil.copyfileobj(fh, self.wfile)
+            self._json(200, {"version": _version(), "workspace": str(s.workspace), "source": s.source})
         elif path.startswith("/api/explorer/"):
             self._explorer_get(path, q)
-        elif path == "/api/bundle":
-            bundle = s.bundle_path(q("project"), q("run"))
-            size = bundle.stat().st_size
-            self._headers(200, "application/zip", size,
-                          {"Content-Disposition": f'attachment; filename="{bundle.name}"'})
-            if self.command != "HEAD":
-                with bundle.open("rb") as fh:
-                    shutil.copyfileobj(fh, self.wfile)
         else:
             self._error(404, "not found")
 
@@ -268,9 +244,9 @@ class _Handler(BaseHTTPRequestHandler):
         x = self.explorer
         names = lambda k: [v for v in q(k).split(",") if v]  # noqa: E731
         if path == "/api/explorer/model":
-            self._json_gz(200, x.model_info(q("project"), q("run"), q("bundle") or None))
+            self._json_gz(200, x.model_info(q("run"), q("bundle") or None))
         elif path == "/api/explorer/latex":
-            self._json(200, x.latex(q("project"), q("run"), q("id"), q("bundle") or None))
+            self._json(200, x.latex(q("run"), q("id"), q("bundle") or None))
         elif path == "/api/explorer/status":
             self._json(200, x.status())
         elif path == "/api/explorer/result":
@@ -291,8 +267,8 @@ class _Handler(BaseHTTPRequestHandler):
         elif path == "/api/explorer/sbgn_view":
             self._json_gz(200, x.sbgn_view(q("key"), q("scenario"), q("kind") or "pd"))
         elif path == "/api/explorer/webapp":
-            self._json_gz(200, x.webapp(q("project") or None, q("run"), q("bundle") or None,
-                                        names("genes") or None, int(q("points") or 300)))
+            self._json_gz(200, x.webapp(q("run"), q("bundle") or None, names("genes") or None,
+                                        int(q("points") or 300)))
         elif path == "/api/explorer/webapp_archive":
             self._download(*x.webapp_archive(q("id")))
         elif path == "/api/explorer/webapp_file":
@@ -311,12 +287,6 @@ class _Handler(BaseHTTPRequestHandler):
     def _post(self, path, query):
         s = self.session
         q = lambda k: (query.get(k) or [""])[0]  # noqa: E731
-        if path == "/api/upload":
-            length = self._length() if self.headers.get("Content-Length") else -1
-            s.check_upload(q("project"), q("role"), q("filename"), length)  # before the body is read
-            data = self.rfile.read(length)
-            self._json(200, s.save_upload(q("project"), q("role"), q("filename"), data))
-            return
         if path == "/api/explorer/bundle":  # a run bundle dropped on the page, for the Explorer
             length = self._length() if self.headers.get("Content-Length") else -1
             s.check_bundle_upload(q("filename"), length)  # before the body is read
@@ -334,31 +304,12 @@ class _Handler(BaseHTTPRequestHandler):
             finally:
                 target.unlink(missing_ok=True)
             return
+        if path not in _POST_JSON:  # refused before its body is read
+            self.close_connection = True
+            self._error(404, "not found")
+            return
         body = self._body_json()
-        if path == "/api/project":
-            if body.get("example"):
-                self._json(200, s.create_example(body.get("project")))
-            else:
-                self._json(200, s.create_project(body.get("project"), body.get("files") or {}))
-        elif path == "/api/project/input":
-            self._json(200, s.set_input(body.get("project"), body.get("role"), body.get("path") or ""))
-        elif path == "/api/settings":
-            self._json(200, s.update_settings(body.get("project"), body.get("settings")))
-        elif path == "/api/validate":
-            self._json(200, s.validate(body.get("project")))
-        elif path == "/api/run":
-            self._json(200, s.start_run(body.get("project"), body.get("name") or None))
-        elif path == "/api/stop":
-            self._json(200, s.stop(body.get("project"), body.get("run"), body.get("name") or ""))
-        elif path == "/api/experiment":
-            self._json(200, s.start_experiment(body.get("project"), body.get("run"), body.get("preset"),
-                                               target=body.get("target"), fraction=body.get("fraction", 0.5),
-                                               t_off=body.get("t_off", 30.0), bands=bool(body.get("bands"))))
-        elif path == "/api/analysis":
-            self._json(200, s.start_analysis(body.get("project"), body.get("run"), body.get("name")))
-        elif path == "/api/bundle":
-            self._json(200, s.make_bundle(body.get("project"), body.get("run")))
-        elif path == "/api/explorer/simulate":
+        if path == "/api/explorer/simulate":
             self._json(200, self.explorer.start(body))
         elif path == "/api/explorer/stop":
             self._json(200, self.explorer.stop())
@@ -389,29 +340,62 @@ def url(httpd: ThreadingHTTPServer, session: Session) -> str:
     return f"http://127.0.0.1:{httpd.server_address[1]}/?token={session.token}"
 
 
-def serve(port: int = 8765, open_browser: bool = True, workspace=None,
-          max_upload_bytes: int = DEFAULT_MAX_UPLOAD_BYTES) -> int:
-    """Start the app for a workspace and serve until Ctrl+C (``phoskintime app``, ``python -m phoskintime.networkmodel.app``).
+def open_source(session: Session, path) -> dict:
+    """Open what ``phoskintime app PATH`` names in ``session``: a run bundle (``.zip``) or a finished run folder.
+
+    Returns:
+        dict: ``{"bundle": <record>}`` or ``{"run": <record>}`` (``Session.open_bundle`` / ``Session.open_run``),
+        also set as ``session.source``, the source the page opens first.
+
+    Raises:
+        FileNotFoundError: No such file or folder, or not a finished run.
+        UploadError: Not a valid run bundle.
+    """
+    path = Path(path).expanduser()
+    if path.is_file() and path.name.lower().endswith(".zip"):
+        session.check_bundle_upload(path.name, path.stat().st_size)
+        source = {"bundle": session.open_bundle(path, path.name)}
+    elif path.is_dir():
+        source = {"run": session.open_run(path)}
+    else:
+        raise FileNotFoundError(f"{path}: neither a run folder nor a run bundle (.pkt.zip)")
+    session.source = source
+    return source
+
+
+def serve(port: int = 8765, open_browser: bool = True, workspace=None, source=None) -> int:
+    """Start the app and serve until Ctrl+C (``phoskintime app``, ``python -m phoskintime.networkmodel.app``).
 
     Args:
         port (int): Port on 127.0.0.1; if it is taken, a free port is used. 0: a free port.
         open_browser (bool): Open the URL in the browser.
-        workspace (str | Path | None): Folder for the app's projects and runs (default: the current folder).
-        max_upload_bytes (int): Largest accepted upload.
+        workspace (str | Path | None): Folder for the app's derived files (opened bundles, built web apps;
+            default: the current folder).
+        source (str | Path | None): A finished run folder or a run bundle (``.pkt.zip``) to open (`open_source`);
+            without one the page says how to open one.
 
     Returns:
-        int: Exit status.
+        int: Exit status (2: ``source`` cannot be opened).
     """
-    session = Session(Path(workspace) if workspace is not None else Path.cwd(), max_upload_bytes=max_upload_bytes)
+    session = Session(Path(workspace) if workspace is not None else Path.cwd())
+    if source is not None:
+        try:
+            open_source(session, source)
+        except (FileNotFoundError, UploadError) as exc:
+            print(f"cannot open {source}: {session._hide(str(exc))}", file=sys.stderr)
+            return 2
     try:
         httpd = make_server(session, port=port)
     except OSError as exc:
         print(f"port {port} is not available ({exc}); using a free port", file=sys.stderr)
         httpd = make_server(session, port=0)
     link = url(httpd, session)
-    print(f"PhosKinTime app, workspace {session.workspace}")
+    opened = session.source or {}
+    what = (f"run {opened['run']['path']}" if "run" in opened else
+            f"bundle {opened['bundle']['file']}" if "bundle" in opened else "no run yet (open a bundle in the page)")
+    print(f"PhosKinTime app ({what}), workspace {session.workspace}")
     print(f"Open (the link contains this session's token; do not share it): {link}")
-    print("Stop with Ctrl+C (a run still running is stopped too).", flush=True)
+    print("Stop with Ctrl+C.", flush=True)
     if open_browser:
         webbrowser.open(link)
     try:
@@ -419,6 +403,5 @@ def serve(port: int = 8765, open_browser: bool = True, workspace=None,
     except KeyboardInterrupt:
         pass
     finally:
-        session.stop_all()
         httpd.server_close()
     return 0

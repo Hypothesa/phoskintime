@@ -1,4 +1,4 @@
-"""The app's Experiment Explorer (step 6): experiments on a run's fitted SBML model, simulated on a dense grid.
+"""The app's Experiment Explorer: experiments on a run's fitted SBML model, simulated on a dense grid.
 
 The server simulates with ``phoskintime.networkmodel.sim`` (sbmlsim, ``sim.run.TOLERANCES``) in a background thread,
 one simulation at a time per app session, and keeps the last results in memory; the page asks for the series it draws
@@ -1144,18 +1144,18 @@ class Explorer:
 
     # ---------------------------------------------------------------------------------------- the model
 
-    def _source(self, project, run, bundle=None) -> tuple[Path, str]:
-        """(run folder, run name): a finished run of a project, or a run bundle opened in the page
-        (``Session.open_bundle``), whose folder holds the same files."""
+    def _source(self, run, bundle=None) -> tuple[Path, str]:
+        """(run folder, run name): a run folder the app was started on (``Session.open_run``), or a run bundle
+        opened from the command line or in the page (``Session.open_bundle``), whose folder holds the same files."""
         if bundle:
             return self.session.bundle_dir(bundle)
-        return self.session._finished(project, run), run
+        return self.session.run_folder(run), run
 
-    def _model(self, project, run, bundle=None):
+    def _model(self, run, bundle=None):
         """(run folder, FittedModel, its metadata), cached by the model file's mtime."""
         from phoskintime.networkmodel import sim
 
-        run_dir, _name = self._source(project, run, bundle)
+        run_dir, _name = self._source(run, bundle)
         path = run_dir / "model" / "model.xml"
         if not path.is_file():
             raise FileNotFoundError(f"run {run} has no model/model.xml")
@@ -1199,13 +1199,13 @@ class Explorer:
                 self._models.popitem(last=False)
             return self._models[key]
 
-    def model_info(self, project, run, bundle=None) -> dict:
-        info = self._model(project, run, bundle)[2]
-        return {**info, "run": self._source(project, run, bundle)[1] if bundle else run, "bundle": bundle or None}
+    def model_info(self, run, bundle=None) -> dict:
+        info = self._model(run, bundle)[2]
+        return {**info, "run": self._source(run, bundle)[1] if bundle else run, "bundle": bundle or None}
 
-    def latex(self, project, run, variable, bundle=None) -> dict:
+    def latex(self, run, variable, bundle=None) -> dict:
         """A variable's definition in LaTeX (SBML2LaTeX): {state, latex}; see ``latex.Store.get``."""
-        _, model, info = self._model(project, run, bundle)
+        _, model, info = self._model(run, bundle)
         plottable = {v["id"] for v in info["variables"]}
         if variable not in plottable:
             raise KeyError(f"no variable {variable!r}")
@@ -1214,17 +1214,17 @@ class Explorer:
     # ------------------------------------------------------------------------------------------ the job
 
     def start(self, spec: dict) -> dict:
-        """Start a simulation of ``spec``: ``{project, run, preset, target, fraction, t_off, controls, edges,
+        """Start a simulation of ``spec``: ``{run | bundle, preset, target, fraction, t_off, controls, edges,
         grid: {t_end, n, spacing}, bands, focus}``; returns ``{key, state}``. ``focus``: the plotted variables,
         simulated on the fine grid when ``n`` exceeds ``COARSE_POINTS`` (every variable on the coarse grid). A result in
         memory is reused; focus variables it lacks are added (``refine``)."""
         if not isinstance(spec, dict):
             raise ValueError("the request body must be an experiment")
-        project, run, bundle = spec.get("project"), spec.get("run"), spec.get("bundle") or None
-        run_dir, model, info = self._model(project, run, bundle)
+        run, bundle = spec.get("run"), spec.get("bundle") or None
+        run_dir, model, info = self._model(run, bundle)
         if bundle:  # the run's own name (figure and data file names)
-            run = self._source(project, run, bundle)[1]
-            spec = {**spec, "project": None, "run": run}
+            run = self._source(run, bundle)[1]
+            spec = {**spec, "run": run}
         grid = spec.get("grid") or {}
         t_end, n, spacing = float(grid.get("t_end", 960.0)), int(grid.get("n", 1000)), grid.get("spacing", "log")
         fine = dense_grid(t_end, n, spacing) if n > COARSE_POINTS else None
@@ -1246,7 +1246,7 @@ class Explorer:
         elif after["mode"] != "baseline":
             after = {"mode": after["mode"]}
         spec = {**spec, "after_data": after}
-        canon = {k: spec.get(k) for k in ("project", "run", "bundle", "preset", "target", "fraction", "t_off", "controls", "after_data",
+        canon = {k: spec.get(k) for k in ("run", "bundle", "preset", "target", "fraction", "t_off", "controls", "after_data",
                                           "edges", "grid", "bands")}
         key = hashlib.sha256(json.dumps({**canon, "model": model.sha256}, sort_keys=True, default=str).encode()
                              ).hexdigest()[:16]
@@ -1442,7 +1442,7 @@ class Explorer:
         """Prepare the uncertain continuation (after-data mode "gp") of a run for an end time in the simulation process,
         before it is simulated: its model is built and loaded there (the drives' GPs are fitted when the run is
         opened). Returns at once."""
-        _run_dir, model, _info = self._model(spec.get("project"), spec.get("run"), spec.get("bundle") or None)
+        _run_dir, model, _info = self._model(spec.get("run"), spec.get("bundle") or None)
         t_end = float((spec.get("grid") or {}).get("t_end", spec.get("t_end", 960.0)))
         scheme = "mixed" if (spec.get("after_data") or {}).get("mode") == "gp_mixed" else "per_drive"
         path = self._last_model
@@ -1692,7 +1692,7 @@ class Explorer:
     #: genes a web app declares a page for, unless the caller asks for others
     WEBAPP_GENES = 12
 
-    def webapp(self, project, run, bundle=None, genes=None, points: int = 300) -> dict:
+    def webapp(self, run, bundle=None, genes=None, points: int = 300) -> dict:
         """Build (or reuse) the static sbmlsim-web bundle of a run and report what it holds.
 
         The bundle is written under the workspace, once per run and gene selection, and served by the app
@@ -1701,9 +1701,8 @@ class Explorer:
         because it is the app's own origin.
 
         Args:
-            project (str | None): The project, or None with a bundle.
-            run (str): The run name.
-            bundle (str | None): An opened run bundle instead of a project run.
+            run (str | None): The name of an opened run folder (``Session.open_run``), or None with a bundle.
+            bundle (str | None): An opened run bundle instead of a run folder.
             genes (list | None): The genes to give a page; by default ``panels.build``'s own choice (up to
                 ``DEFAULT_MAX_GENES``, genes with phosphosites first).
             points (int): Points per curve.
@@ -1713,7 +1712,7 @@ class Explorer:
         """
         from phoskintime.networkmodel.sim import panels_bundle
 
-        run_dir, name = self._source(project, run, bundle)
+        run_dir, name = self._source(run, bundle)
         chosen = tuple(genes) if genes else None
         # the fingerprint of the export recipe belongs in the key: a bundle is derived, and verify() accepts a
         # stale one as sound, so without it a change to the declaration is served from an old directory for ever
@@ -1732,7 +1731,7 @@ class Explorer:
             try:  # a build left half-written (an interrupted export) is built again, not served
                 info = panels_bundle.verify(built)
             except (OSError, ValueError):
-                _, model, _info = self._model(project, run, bundle)
+                _, model, _info = self._model(run, bundle)
                 panels_bundle.export(run_dir, out_dir, genes=list(chosen) if chosen else None, points=int(points),
                                      model=model)
                 info = panels_bundle.verify(built)

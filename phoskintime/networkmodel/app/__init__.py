@@ -1,10 +1,15 @@
-"""``phoskintime app``: the guided app of PhosKinTime in the browser (as TFOpt's and KinOpt's apps).
+"""``phoskintime app``: a finished network-model run in the browser, in two views (as TFOpt's and KinOpt's apps).
 
-Pages: projects (from the synthetic example or your own files) → settings → validation → run (live console log, stop)
-→ results (summary, parameters with labels, analyses and exports, the run bundle for phoskintime-vis). The server is
-the Python standard library, the page is plain HTML/JS/CSS shipped in the package; it calls the same functions as the
-command line and the library (``phoskintime.networkmodel.run.api``). Plots are not part of the app: phoskintime-vis reads the run
-bundle. See ``phoskintime.networkmodel.app.server`` for the security measures.
+- the **Experiment Explorer** (``explorer``): experiments on the run's fitted SBML model, simulated on a dense grid,
+  with plots of any variable, changepoints, SBGN maps, formulas in LaTeX and exports of data, figures and SBML;
+- the **web app** (``/webapp``, ``panels``): the run as an interactive sbmlsim-web app of panels, simulated in the
+  page; ``phoskintime export webapp`` writes the same app as a portable folder.
+
+The run is a run folder or a run bundle given on the command line (``phoskintime app RUN_FOLDER | RUN.pkt.zip``), or
+a bundle dropped on the page. Setting up, validating and running a project, its results and bundle, the analyses and
+the experiments are on the command line (``backend.CLI_COMMANDS``). The server is the Python standard library, the
+page is plain HTML/JS/CSS shipped in the package. See ``phoskintime.networkmodel.app.server`` for the security
+measures.
 """
 from phoskintime.networkmodel.app.backend import Session
 from phoskintime.networkmodel.app.server import make_server, serve, url
