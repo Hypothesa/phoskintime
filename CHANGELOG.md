@@ -4,6 +4,29 @@ All notable changes to this project are documented here.
 
 ## [Unreleased] - mechanism format 2 (target 0.7.2)
 
+### Named parameters (no-hardcoding run, phase 1)
+- **θ is ordered and named by the model's parameter table.** A mechanism file declares the groups it has, in any
+  order and any subset; a group exists only if the file declares it (T3 no longer carries the placeholder
+  `tf_scale`). A file whose rate, assignment or initial formula reads a preset group it does not declare is refused
+  with the line and a fix. The four shipped families keep v0.7.x's groups and order, so their θ, names, bounds,
+  SBML, objective and exports are bit-identical (golden tests).
+- `params.Layout` (group → slice, with `scalars`, `tagged()`, `one()`); `System.update` and `System.private` work
+  for any group; the zero-influence mask, the result tables, insights, posterior jobs, the bundle and the sampling
+  gains read groups by name, tag and what they are per.
+- **Deprecated:** `Problem.slices`. Use `Problem.layout`; `slices` returns the same object with a
+  `params.SlicesDeprecationWarning`. `params.SHIPPED_GROUPS` is an alias of `PRESET_GROUPS`.
+- `model.theta_v07`: v0.7.x's θ layout (`names`) and `remap` by name; `fit.problem.load_problem` reads a run's
+  recorded arrays by name when only the order differs, and names the parameters when the sets differ.
+- Priors files name any group the model has (a file's own groups, a global group by its id); an entry for a preset
+  group the model lacks is ignored, any other unknown group is refused; pooling is refused for any global group.
+- SBML units come from the table: the parameters of a dimensionless group are dimensionless (before: only
+  `tf_scale` and λ, by name; the examples' own dimensionless groups were `per_min`).
+- **Per-parameter parameterisation:** a `[[parameters]]` group may set `parameterisation = "log"`, `"softplus"` or
+  `"logit"` (with `interval = [a, b]`, 0 ≤ a < b, bounds strictly inside); the others follow
+  `[networkmodel] parameterisation`. Recorded in `model_spec/spec.json` (`coordinates`, only when a group sets one).
+  `model.parameterisation.to_physical_np` / `to_raw_np` take the θ positions (`index=`).
+- Insights name the fitted λ `lambda_kin`, not `lambda_kin[0]`.
+
 ### Changed
 - **A kinase without protein data is an error** unless the mechanism file declares an input for it (owner decision,
   KNOWN_ISSUES V52): `model.network.KinaseDataError` names the kinases. v0.7.1 set their drive to 1 with a warning.
