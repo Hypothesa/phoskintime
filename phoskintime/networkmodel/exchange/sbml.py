@@ -634,6 +634,7 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
     # Explicit phosphorylating kinases are derived from W and the fitted c_k.
     W = sys_obj.W_global.tocsr()
     kinase_by_index = {i: k for i, k in enumerate(kinases)}
+    fitted_rows = dirichlet_weights(plan, sys_obj, ptable, fitted, add_group_param, add_param, add_assignment)
     site_modifiers: dict[tuple[str, str], list[str]] = {}
     gene_set = set(genes)
     for i, gene in enumerate(genes):
@@ -656,7 +657,9 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
                 kname = kinase_by_index[int(k_idx)]
                 own = {f"kinase.{a.id}": (sid(a.id, kname) if kname in gene_set and has(a, kname) else "1")
                        for a in assigns if a.per == "protein"}  # the kinase's own protein (1: not a protein here)
-                edges.append({"w": float(w), "K": kid, "kinase": kname, **own, **blend.get(int(k_idx), {})})
+                edges.append({"w": float(w), "K": kid, "kinase": kname, **own, **blend.get(int(k_idx), {}),
+                              **({"w_sym": fitted_rows[(row, int(k_idx))]} if (row, int(k_idx)) in fitted_rows
+                                 else {})})
                 if int(k_idx) in in_w:  # an edge of W1 only: in the set, not a modifier (v0.7.1's graph)
                     mods.append(kid)
             off = int(idx.offset_y[i])
@@ -1247,6 +1250,38 @@ def main(argv=None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+def dirichlet_weights(plan, sys_obj, ptable, fitted, add_group_param, add_param, add_assignment) -> dict:
+    """λ option 4 (``fit.dirichlet``): the fitted weights of the kinase network as SBML. Per fitted edge the parameter
+    ``v_site_kinases_<protein>_<site>_<kinase>`` (θ) and the assignment ``w_site_kinases_<protein>_<site>_<kinase> =
+    s · sign · v / Σ_row v``; the site's ``sum(site_kinases, ...)`` reads the w. {(W row, column): w id}, {} without
+    λ option 4."""
+    prep = (getattr(sys_obj, "dirichlet", None) or {}).get("site_kinases")
+    if not prep:
+        return {}
+    group = ptable.group("v_site_kinases")
+    values = np.asarray(fitted["v_site_kinases"], dtype=float).reshape(-1)
+    kinases = list(map(str, sys_obj.idx.kinases))
+    out, k = {}, 0
+    for r in prep["rows"]:
+        v_ids = []
+        for (label, kinase) in r["entities"]:
+            v_ids.append(sid(group.sbml, label, kinase))
+            add_group_param(group, v_ids[-1], float(values[k + len(v_ids) - 1]))
+        total = " + ".join(v_ids)
+        for c, s, v_id, (label, kinase) in zip(r["columns"], r["signs"], v_ids, r["entities"]):
+            if kinases[c] != kinase:
+                raise ValueError(f"λ option 4: the fitted edge {label}|{kinase} is not column {c} of W")
+            w_id = sid("w_site_kinases", label, kinase)
+            add_param(w_id, None)
+            plan.dimensionless.add(w_id)
+            add_assignment(w_id, f"{num(r['scale'] * s)} * {v_id} / ({total})")
+            out[(r["row"], int(c))] = w_id
+        k += len(v_ids)
+    plan.notes.append(f"λ option 4: {k} kinase-network weights in {len(prep['rows'])} rows are fitted shares "
+                      "(w_site_kinases_* = s · v / Σ_row v; fit.dirichlet).")
+    return out
 
 
 def smoothing_expressions(plan, sys_obj, fitted: dict, assignments=None) -> None:

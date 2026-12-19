@@ -144,6 +144,29 @@ def with_declared(spec: dict, mechanism) -> dict:
     return {**spec, "group": groups}
 
 
+def with_edges(spec: dict, mechanism) -> dict:
+    """The spec with the entries of the edge sets with fitted weights (λ option 4, ``model.edges``): ``v_<set>`` flat
+    (its density is the Dirichlet term, ``fit.dirichlet``) and ``kappa_<set>`` the prior the file gives κ. A priors
+    file that names either group is refused: the mechanism file's declaration is the one."""
+    from phoskintime.networkmodel.model.edges import estimated
+
+    sets = estimated(mechanism) if mechanism is not None else []
+    if not sets:
+        return spec
+    groups = dict(spec.get("group") or {})
+    for s in sets:
+        for gid in (s.weight_group, s.kappa_group):
+            if gid in groups or any(str(k).split(":", 1)[0] == gid for k in (spec.get("entity") or {})):
+                raise PriorSpecError(f"the priors file names {gid!r}, a group of the edge set {s.id!r} (λ option 4); "
+                                     "its prior is the mechanism file's [[edges]] entry")
+        groups[s.weight_group] = {"family": "flat",
+                                  "source": f"λ option 4 ({s.id}): the Dirichlet term on ln v (fit.dirichlet)"}
+        _check_entry(Path(str(getattr(mechanism, "path", "mechanism"))), f"[[edges]] {s.id} kappa.prior",
+                     s.dirichlet.kappa_prior)
+        groups[s.kappa_group] = dict(s.dirichlet.kappa_prior)
+    return {**spec, "group": groups}
+
+
 def load_spec(path) -> dict:
     """Read and validate a priors file (TOML; schema in the module docstring).
 
@@ -652,6 +675,8 @@ class Prior:
     pool_rows: list = field(default_factory=list)  # empirical_bayes: the pools' mu and tau (not fitted coordinates)
     #: [[laplacian]] terms: {group, graph, lam, source, edges: [[parameter a, parameter b, weight]]} (fit.graph_prior)
     laplacian: list = field(default_factory=list)
+    #: λ option 4 terms: {edge_set, kappa, rows: [{members, centre}]} (fit.dirichlet; set by ``with_dirichlet``)
+    dirichlet: list = field(default_factory=list)
 
     @property
     def n(self) -> int:
@@ -718,7 +743,21 @@ class Prior:
         """Same layout (incl. hyperparameters), no prior term: the data-only objective of a run with this prior."""
         return Prior(rows=self.rows, mode="none", strength=self.strength, aggregation=self.aggregation,
                      source=self.source, initialization=self.initialization, spec_path=self.spec_path,
-                     hyper_rows=self.hyper_rows, pool_rows=self.pool_rows, laplacian=self.laplacian)
+                     hyper_rows=self.hyper_rows, pool_rows=self.pool_rows, laplacian=self.laplacian,
+                     dirichlet=self.dirichlet)
+
+    def with_dirichlet(self, terms: list) -> "Prior":
+        """This prior with the λ option 4 terms (``fit.dirichlet.blocks``). Only mode "likelihood" with strength 1
+        takes them: the term is a log-density on ℓ = ln v, not a penalty, and it is not tempered."""
+        if not terms:
+            return self
+        if self.mode != "likelihood":
+            raise PriorSpecError(f"the model fits network weights with a Dirichlet prior (λ option 4): it needs a "
+                                 f"priors file in mode \"likelihood\", got {self.mode!r}")
+        if self.strength != 1.0:
+            raise PriorSpecError(f"the Dirichlet term of λ option 4 is not scaled by strength: it needs strength = 1, "
+                                 f"got {self.strength:g}")
+        return replace(self, dirichlet=list(terms))
 
     @property
     def n_free(self) -> int:
@@ -729,7 +768,7 @@ class Prior:
     def active(self) -> bool:
         """True when the prior contributes a term: mode not "none", strength not 0 and some family not flat."""
         return self.mode != "none" and self.strength != 0.0 and (any(r["family"] != "flat" for r in self.rows)
-                                                                 or bool(self.laplacian))
+                                                                 or bool(self.laplacian) or bool(self.dirichlet))
 
     def _laplacian_index(self):
         """Per edge of every [[laplacian]] term: (row index a, row index b, sqrt(lam·w)), cached."""
@@ -866,6 +905,11 @@ class Prior:
             m = np.linalg.solve(Q, D @ mu)
             const -= 0.5 * (np.linalg.slogdet(Q)[1] - np.linalg.slogdet(D)[1])
             const -= 0.5 * float(strength) * float(mu @ D @ mu - m @ Q @ m)  # completing the square
+        if self.dirichlet and self.mode != "none":  # λ option 4: the Gamma-representation density on ℓ = ln v
+            from phoskintime.networkmodel.fit.dirichlet import neg_log_density as _dir
+
+            pos = {r["parameter"]: k for k, r in enumerate(self.rows)}
+            total += _dir(self.dirichlet, lambda name: th[pos[name]])
         return total + const
 
     def _pooled(self, theta_physical, hyper_physical):
@@ -1024,9 +1068,15 @@ class Prior:
             pd.DataFrame: One row per parameter.
 
         Raises:
-            ValueError: For fixed_tau hyperparameters or a hierarchical_lognormal family.
+            ValueError: For fixed_tau hyperparameters or a hierarchical_lognormal family, or a Dirichlet term
+                (λ option 4: PEtab has no Dirichlet prior).
         """
         import pandas as pd
+
+        if self.dirichlet:
+            from phoskintime.networkmodel.fit.dirichlet import refuse_petab
+
+            raise ValueError(refuse_petab("the PEtab parameter table"))
 
         if self.n_hyper and self.mode != "penalty":
             raise ValueError("pooling fixed_tau (fitted hyperparameter mu) is defined in mode 'penalty' only")

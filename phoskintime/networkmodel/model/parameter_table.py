@@ -194,6 +194,10 @@ class ParameterTable:
             out["protein"], out["psite"] = ent.split("_", 1)
         elif g.per == "protein":
             out["protein"] = ent
+        elif g.per == EDGE and ent and "|" in ent:  # λ option 4: <protein>_<site>|<kinase> of site_kinases
+            row, out["kinase"] = ent.split("|", 1)
+            if "_" in row:
+                out["protein"], out["psite"] = row.split("_", 1)
         return out
 
 

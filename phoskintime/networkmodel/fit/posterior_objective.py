@@ -85,6 +85,37 @@ def kinase_network_for_rebuild(df_kin, cfg: dict):
     return pd.read_csv(path)
 
 
+def dirichlet_rows(mechanism, idx, W_global, *, weight_smoothing: bool = False) -> dict:
+    """λ option 4 (``fit.dirichlet``): edge set -> its fitted rows (``fit.dirichlet.prepare``), and the edge entities
+    of the parameter table on ``idx.edge_entities``. {} when the mechanism fits no network weights.
+
+    Only the built-in ``site_kinases`` (the kinase network W) takes ``weights = "dirichlet"`` in a run so far; the
+    TF network and a file's own sets are refused (open item of phase 4), as is weight_smoothing_estimate (λ option 1
+    fits the same weights another way)."""
+    from phoskintime.networkmodel.fit.dirichlet import prepare
+    from phoskintime.networkmodel.model import edges as _edges
+
+    sets = _edges.estimated(mechanism)
+    idx.edge_entities = {}
+    if not sets:
+        return {}
+    other = [s.id for s in sets if s.id != "site_kinases"]
+    if other:
+        raise ValueError(f"weights = \"dirichlet\" (λ option 4) on {other}: a run fits the weights of site_kinases "
+                         "(the kinase network) only, so far")
+    if weight_smoothing:
+        raise ValueError("weights = \"dirichlet\" (λ option 4) and weight_smoothing_estimate (λ option 1) both fit "
+                         "the kinase network's weights: use one")
+    rows = []
+    for i, p in enumerate(idx.proteins):
+        rows.extend(f"{p}_{site}" for site in idx.sites[i])
+    kinases = list(idx.kinases)
+    s = _edges.get(mechanism, "site_kinases")
+    prep = prepare(W_global, lambda r, c: (rows[r], str(kinases[c])), s.dirichlet.floor)
+    idx.edge_entities = {"site_kinases": list(prep["entities"])}
+    return {"site_kinases": prep}
+
+
 def declared_from_kinopt(g, entities, kinase_beta: dict, site_beta: dict, *, held: bool, log=None) -> np.ndarray:
     """The values of a file's own group with ``value = "kinopt_beta"`` (model.mechanism VALUE_SOURCES): KinOpt's β of
     each entity: per protein or kinase the kinase-level β (``Beta Values`` rows without a Psite), per site the β of
@@ -322,7 +353,18 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
         defaults["lambda_kin"] = max(float(opts["weight_smoothing_kin"]), LAMBDA_START_MIN)
         defaults["lambda_tf"] = max(float(opts["weight_smoothing_tf"]), LAMBDA_START_MIN)
 
+    dirichlet = dirichlet_rows(mechanism, idx, W_global, weight_smoothing=bool(opts["weight_smoothing_estimate"]))
+    for eid, prep in dirichlet.items():  # λ option 4: v starts at the centre shares, κ at the file's start
+        from phoskintime.networkmodel.model import edges as _edges
+
+        es = _edges.get(mechanism, eid)
+        defaults[es.weight_group] = prep["start"]
+        defaults[es.kappa_group] = float(es.dirichlet.kappa_start)
+        log.info("[Model] λ option 4 on %s: %d edges in %d rows fitted on a simplex per row (Dirichlet prior, κ "
+                 "start %g)", eid, len(prep["entities"]), len(prep["rows"]), es.dirichlet.kappa_start)
+
     sys_obj = System(idx, W_global, tf_mat, kin_in, defaults, tf_deg)
+    sys_obj.dirichlet = dirichlet  # λ option 4 (fit.dirichlet): the fitted rows; System.update rebuilds W from v
     sys_obj.held_groups = dict(held)  # the mechanism file's held groups (model constants; exchange.sbml.make_plan)
     # where a held kinopt_beta group's values come from (fit.problem.value_provenance: from_tool)
     sys_obj.value_tools = {}

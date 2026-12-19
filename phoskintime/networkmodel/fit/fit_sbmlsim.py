@@ -83,8 +83,11 @@ def unsupported(problem_def, eff: dict) -> list[str]:
     from phoskintime.networkmodel.exchange.petab import refused_settings
     from phoskintime.networkmodel.run.options import from_run
 
-    return refused_settings(eff, from_run(eff), problem_def.prior,
-                            conditions=getattr(problem_def, "conditions", ()))
+    why = list(refused_settings(eff, from_run(eff), problem_def.prior,
+                                conditions=getattr(problem_def, "conditions", ())))
+    if getattr(problem_def.prior, "dirichlet", None):  # λ option 4 (fit.dirichlet): no PEtab form
+        why.append("network weights fitted with a Dirichlet prior (λ option 4; PEtab has no Dirichlet prior)")
+    return why
 
 
 def _raw_vector(problem_def, values: dict[str, float]) -> np.ndarray:

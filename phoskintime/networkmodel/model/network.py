@@ -534,6 +534,9 @@ class System:
         Every group of ``values`` must be a parameter group of the System (``parameter_groups``); groups not given
         keep their values. A scalar group is set to a float, an array group is written in place (``self.A_i[:] = ...``).
 
+        With λ option 4 (``dirichlet``, fit.dirichlet) and ``v_site_kinases`` given, ``W_global`` is rebuilt at the
+        fitted shares (the row totals and signs of the given network kept).
+
         When the System has ``smoothing_targets`` (weight_smoothing_estimate, LK-1) and a λ is given, ``W_global`` (and
         ``tf_mat`` with its ``tf_deg``) are rebuilt as W0 + λ (W1 − W0) and the cached export RHS is cleared.
 
@@ -557,6 +560,16 @@ class System:
                 setattr(self, k, float(v))
             else:
                 getattr(self, k)[:] = np.atleast_1d(v) if np.ndim(v) == 0 else v
+        dirichlet = getattr(self, "dirichlet", None)
+        if dirichlet and "v_site_kinases" in values:
+            # λ option 4 (fit.dirichlet): W at the fitted shares, for every consumer that reads the matrix (exports);
+            # the SBML model computes the same weights from v in its assignment rules (exchange.sbml)
+            from phoskintime.networkmodel.fit.dirichlet import weights_of
+
+            W = self.W_global.tocsr(copy=True)
+            for (r, c), w in weights_of(dirichlet["site_kinases"], self.v_site_kinases).items():
+                W[r, c] = w
+            self.W_global = W
         targets = getattr(self, "smoothing_targets", None)
         if targets is not None and (lambda_kin is not None or lambda_tf is not None):
             # weight_smoothing_estimate (LK-1): the network at the fitted λ, for every consumer that reads the
