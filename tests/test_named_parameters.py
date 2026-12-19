@@ -259,3 +259,43 @@ def test_sbml_units_come_from_the_table(tmp_path):
     rho = [k for k in units if k.startswith("rho_tx_")]
     assert rho and {units[k] for k in rho} == {"dimensionless"}  # declared dimensionless (was per_min by name)
     assert {units[k] for k in units if k.startswith("B_") and not k.startswith("B_i")} == {"per_min"}
+
+
+# ---- consumers: bundle entities, posterior jobs, report names --------------------------------------------------------
+def test_the_bundle_reads_entities_from_the_runs_parameter_table(tmp_path):
+    import pandas as pd
+
+    from phoskintime.common.bundle.build import _entities_of_run, split_parameter_name
+
+    assert _entities_of_run(tmp_path) is split_parameter_name  # a v0.7.0 run: no parameter table
+    (tmp_path / "model_spec").mkdir()
+    pd.DataFrame([{"parameter": "beta_site[K1_T_3]", "group": "beta_site", "per": "site", "protein": "K1",
+                   "psite": "T_3", "kinase": ""}]).to_csv(tmp_path / "model_spec" / "parameter_table.tsv", sep="\t",
+                                                          index=False)
+    split = _entities_of_run(tmp_path)
+    assert split("beta_site[K1_T_3]") == {"protein": "K1", "psite": "T_3", "kinase": None}
+    assert split("c_k[K1]") == split_parameter_name("c_k[K1]")
+
+
+def test_a_posterior_job_takes_every_group_of_its_protein():
+    from phoskintime.networkmodel.uncertainty import posterior_zeus as Z
+
+    names = ["A_i[A]", "rho[A]", "Dp_i[A_S_1]", "beta_site[A_S_2]", "A_i[B]", "c_k[K1]", "tf_scale", "sigma[A]"]
+    lay = SimpleNamespace(names=names, free=[True] * len(names))
+    assert [names[i] for i in Z.job_index(lay, IDX, "A", "protein")] == ["A_i[A]", "rho[A]", "Dp_i[A_S_1]",
+                                                                         "beta_site[A_S_2]"]
+    assert [names[i] for i in Z.job_index(lay, IDX, "K1", "protein")] == ["c_k[K1]"]
+
+
+def test_report_names_follow_the_layouts_table():
+    from phoskintime.networkmodel.insights import _parameter_labels, build_parameter_names
+
+    t = ParameterTable(groups=(*ParameterTable.default().groups,
+                               ParameterTable.default().group("Dp_i").__class__(id="beta_site", per="site",
+                                                                                sbml="beta_site")))
+    d = _defaults(t)
+    _, lay, *_ = init_raw_params(d, _bounds(d), table=t)
+    names = build_parameter_names(IDX, lay)
+    assert names == t.names(lay, IDX)
+    assert _parameter_labels("beta_site", np.ones(4), IDX, lay)[1:] == (["A:S_1", "A:S_2", "B:Y_4", "K1:T_3"],
+                                                                         "phosphosite")

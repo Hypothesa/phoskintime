@@ -294,15 +294,32 @@ def _trajectories_dense(run: Path, out: BuiltTables):
     out.tables["trajectories_dense"] = dense
 
 
+def _entities_of_run(run: Path):
+    """name -> {protein, psite, kinase}: from the run's own parameter table (``model_spec/parameter_table.tsv``, which
+    knows a mechanism file's own groups) when it has one, else ``split_parameter_name`` (the shipped table; v0.7.0
+    runs have no parameter table)."""
+    tsv = Path(run) / "model_spec" / "parameter_table.tsv"
+    if not tsv.is_file():
+        return split_parameter_name
+    t = pd.read_csv(tsv, sep="\t", dtype=str, keep_default_na=False)
+    known = {r["parameter"]: {k: (r[k] or None) for k in ("protein", "psite", "kinase")} for r in t.to_dict("records")}
+
+    def split(name):
+        return dict(known[name]) if name in known else split_parameter_name(name)
+
+    return split
+
+
 def _parameters(run: Path, out: BuiltTables):
     """Build ``parameters`` (best fit from parameter_status.csv, plus multistart rows); returns names and groups."""
     st = _first(run, "parameter_status.csv", "tables/parameter_status.csv")
     if st is None:
         raise BundleError(f"{run}: parameter_status.csv not found")
     ps = pd.read_csv(st)
+    split = _entities_of_run(run)
     rows = []
     for r in ps.itertuples(index=False):
-        parts = split_parameter_name(r.parameter)
+        parts = split(r.parameter)
         rows.append({"workflow": WORKFLOW, "scenario": "fit", "sample_id": "best", "name": str(r.parameter),
                      "group": _nullable_str(getattr(r, "group", None)), "label": None, **parts,
                      "value": float(r.value), "lower": getattr(r, "lower", np.nan),
@@ -322,7 +339,7 @@ def _parameters(run: Path, out: BuiltTables):
                 if name in r and pd.notna(r[name]):
                     rows.append({"workflow": WORKFLOW, "scenario": "multistart",
                                  "sample_id": f"start{int(r['start_id'])}", "name": name, "group": groups.get(name),
-                                 "label": None, **split_parameter_name(name), "value": float(r[name]),
+                                 "label": None, **split(name), "value": float(r[name]),
                                  "lower": np.nan, "upper": np.nan, "unit": None})
     out.tables["parameters"] = pd.DataFrame(rows)
     return best_names, {r["name"]: r["group"] for r in rows if r["sample_id"] == "best"}

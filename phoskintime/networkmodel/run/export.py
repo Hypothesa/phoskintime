@@ -35,6 +35,18 @@ from phoskintime.config.logconf import setup_logger
 logger = setup_logger(log_dir=RESULTS_DIR)
 
 
+
+def _kinase_gain(sys) -> np.ndarray:
+    """The fitted gain of each kinase's drive: the group tagged ``kinase_gain`` (c_k in the presets; named
+    parameters), 1 for a model without one."""
+    from phoskintime.networkmodel.model.parameter_table import table_of
+
+    hits = table_of(sys).tagged("kinase_gain")
+    g = hits[0] if len(hits) == 1 else None
+    if g is None or getattr(sys, g.id, None) is None:
+        return np.ones(len(sys.idx.kinases), dtype=float)
+    return np.asarray(getattr(sys, g.id), dtype=float)
+
 def _standardize_merged_fc(df, obs_suffix="_obs", pred_suffix="_pred"):
     """Rename the observed and predicted fold-change columns of a merged frame to ``fc_obs`` and ``fc_pred``.
 
@@ -412,6 +424,17 @@ def export_results(
 
     # --- Gene/protein-level parameters (one row per protein) ---
     N = len(idx.proteins)
+    n_sites_total = int(np.sum(np.asarray(idx.n_sites, dtype=int)))
+
+    def _group(gid, size):
+        """A group of the System as an array (named parameters: a group the model lacks is NaN in these tables)."""
+        v = getattr(sys, gid, None)
+        if v is None or gid not in getattr(sys, "parameter_groups", (gid,)):
+            return np.full(size, np.nan, dtype=float) if size else float("nan")
+        return float(v) if size == 0 else np.asarray(v, dtype=float)
+
+    A, B, C, D, E = (_group(g, N) for g in ("A_i", "B_i", "C_i", "D_i", "E_i"))
+    Dp, ck, tf_scale = _group("Dp_i", n_sites_total), _group("c_k", len(idx.kinases)), _group("tf_scale", 0)
 
     dp_mean = np.full(N, np.nan, dtype=float)
     dp_min = np.full(N, np.nan, dtype=float)
@@ -421,7 +444,7 @@ def export_results(
         ns = int(idx.n_sites[i])
         if ns > 0:
             s0 = int(idx.offset_s[i])
-            dps = np.asarray(sys.Dp_i[s0:s0 + ns], dtype=float)  # per-site Dp for this protein
+            dps = np.asarray(Dp[s0:s0 + ns], dtype=float)  # per-site Dp for this protein
             dp_mean[i] = float(np.mean(dps))
             dp_min[i] = float(np.min(dps))
             dp_max[i] = float(np.max(dps))
@@ -429,15 +452,15 @@ def export_results(
     df_params_genes = pd.DataFrame(
         {
             "Protein_Gene": idx.proteins,
-            "Synthesis_A": sys.A_i,
-            "mRNA_Degradation_B": sys.B_i,
-            "Translation_C": sys.C_i,
-            "Protein_Degradation_D": sys.D_i,
+            "Synthesis_A": A,
+            "mRNA_Degradation_B": B,
+            "Translation_C": C,
+            "Protein_Degradation_D": D,
             "Phospho_Degradation_Dp_mean": dp_mean,
             "Phospho_Degradation_Dp_min": dp_min,
             "Phospho_Degradation_Dp_max": dp_max,
-            "De-Phosphorylation_E": sys.E_i,
-            "Global_TF_Scale": np.full(N, sys.tf_scale, dtype=float),
+            "De-Phosphorylation_E": E,
+            "Global_TF_Scale": np.full(N, tf_scale, dtype=float),
         }
     )
 
@@ -465,13 +488,13 @@ def export_results(
                 {
                     "Protein_Gene": prot,
                     "psite": np.nan,
-                    "Synthesis_A": sys.A_i[i],
-                    "mRNA_Degradation_B": sys.B_i[i],
-                    "Translation_C": sys.C_i[i],
-                    "Protein_Degradation_D": sys.D_i[i],
+                    "Synthesis_A": A[i],
+                    "mRNA_Degradation_B": B[i],
+                    "Translation_C": C[i],
+                    "Protein_Degradation_D": D[i],
                     "Phospho_Degradation_Dp": np.nan,
-                    "De-Phosphorylation_E": sys.E_i[i],
-                    "Global_TF_Scale": sys.tf_scale,
+                    "De-Phosphorylation_E": E[i],
+                    "Global_TF_Scale": tf_scale,
                 }
             )
             continue
@@ -482,19 +505,19 @@ def export_results(
         psite_list = psites_by_protein.get(prot, [])
         for psite in psite_list:
             j = site_to_j.get(psite, None)
-            dp_val = float(sys.Dp_i[s0 + j]) if j is not None else np.nan
+            dp_val = float(Dp[s0 + j]) if j is not None else np.nan
 
             rows.append(
                 {
                     "Protein_Gene": prot,
                     "psite": psite,
-                    "Synthesis_A": sys.A_i[i],
-                    "mRNA_Degradation_B": sys.B_i[i],
-                    "Translation_C": sys.C_i[i],
-                    "Protein_Degradation_D": sys.D_i[i],
+                    "Synthesis_A": A[i],
+                    "mRNA_Degradation_B": B[i],
+                    "Translation_C": C[i],
+                    "Protein_Degradation_D": D[i],
                     "Phospho_Degradation_Dp": dp_val,
-                    "De-Phosphorylation_E": sys.E_i[i],
-                    "Global_TF_Scale": sys.tf_scale,
+                    "De-Phosphorylation_E": E[i],
+                    "Global_TF_Scale": tf_scale,
                 }
             )
 
@@ -508,7 +531,7 @@ def export_results(
     df_kin_params = pd.DataFrame(
         {
             "Kinase": idx.kinases,
-            "Activity_Scale_ck": sys.c_k,
+            "Activity_Scale_ck": ck,
         }
     )
     df_kin_params.to_csv(os.path.join(output_dir, "model_parameters_kinases.csv"), index=False)
@@ -932,7 +955,7 @@ def export_dense_diagnostics(sys, idx, output_dir, n_points=1001):
     t = np.unique(np.concatenate([np.linspace(grid[0], grid[-1], int(n_points)), grid]))
     out = os.path.join(output_dir, "diagnostics")
     os.makedirs(out, exist_ok=True)
-    drive = np.stack([np.asarray(sys.kin.eval(float(ti)), dtype=float) for ti in t], axis=0) * np.asarray(sys.c_k)
+    drive = np.stack([np.asarray(sys.kin.eval(float(ti)), dtype=float) for ti in t], axis=0) * _kinase_gain(sys)
     pd.DataFrame(drive, columns=list(idx.kinases)).assign(time=t)[["time", *idx.kinases]].to_csv(
         os.path.join(out, "dense_kinase_drive.csv"), index=False)
     Y = simulate_trajectory(sys, t)
@@ -967,7 +990,7 @@ def export_kinase_activities(sys, idx, output_dir, t_max=None, n_points=1001):
     orig_t = np.asarray(sys.kin.grid, dtype=float)
     t_grid = np.linspace(orig_t[0], orig_t[-1] if t_max is None else float(t_max), int(n_points))
     drive = KinaseDrive(orig_t, sys.kin.Kmat).evaluate_many(t_grid)  # (n_kinases, n_points)
-    activities = drive * np.asarray(sys.c_k, dtype=float)[:, None]
+    activities = drive * _kinase_gain(sys)[:, None]
 
     # Build DataFrame
     df_act = pd.DataFrame(np.array(activities).T, columns=idx.kinases)
