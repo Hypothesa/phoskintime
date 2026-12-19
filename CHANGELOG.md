@@ -189,6 +189,13 @@ All notable changes to this project are documented here.
   files, "Generated forms". Tests: `tests/test_form_table.py`, `tests/test_form_generator.py`,
   `tests/test_state_column.py`.
 
+### Fixed (no-hardcoding run)
+- `model.mechanism.unused_groups` reads the groups behind `{D_form}`, `[[crosstalk]]` rates and dotted placeholders
+  (`{tf.Kd}`). Before, the fit held D_i and Dp_i of `methylation_chain` and `two_site_groups`, also `k_prime` of
+  `primed_site`, and Kd of `activator_repressor_n2` at their start values, and `mechanism check` warned about them.
+  The shipped files were not affected. `tests/test_unused_groups.py` pins the result for every shipped and example
+  file. Found by the docs agent.
+
 ### Changed
 - **A kinase without protein data is an error** unless the mechanism file declares an input for it (owner decision,
   KNOWN_ISSUES V52): `model.network.KinaseDataError` names the kinases. v0.7.1 set their drive to 1 with a warning.
