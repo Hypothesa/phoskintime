@@ -56,7 +56,10 @@ def _models_dir() -> Path:
     ``<prefix>/share/phoskintime/models/`` in an installed wheel (as ``phoskintime.config_loader.shipped_file``)."""
     import sysconfig
 
-    from phoskintime.config_loader import _code_root
+    import phoskintime
+
+    def _code_root() -> Path:  # as config_loader._code_root, without importing the run's configuration (the sim layer)
+        return Path(phoskintime.__file__).resolve().parents[1]
 
     # _code_root(), not parents[n] of this file: the folder holding the package, wherever in it this module sits
     here = _code_root() / "models"
@@ -77,7 +80,7 @@ SYMBOLS = {
 # species symbols per scope (the rest are parameters, assignments or labels)
 SPECIES = {"R", "P", "M0", "X", "prev", "M", "M_to"}
 _TOP = {"format", "mechanism", "ptm", "reactions", "parameters"}
-_PARAMETER = {"id", "bounds", "bounds_without_data", "doc"}
+_PARAMETER = {"id", "per", "sbml", "unit", "tags", "label", "bounds", "bounds_without_data", "doc"}
 #: The parameter groups whose bounds a mechanism file gives (the groups of model.params).
 PARAMETER_GROUPS = ("A_i", "B_i", "C_i", "D_i", "E_i", "c_k", "tf_scale", "Dp_i")
 _MECH = {"name", "family", "doc"}
@@ -131,6 +134,8 @@ class Mechanism:
     doc: str = ""
     #: group -> bound_rules.BoundRule; empty: the file has no [[parameters]] (see ``bound_rules_of``).
     bounds: dict = field(default_factory=dict)
+    #: parameter_table.Group per [[parameters]] entry, in θ order; empty without the section.
+    groups: tuple = ()
 
     def scope(self, per: str) -> list[Reaction]:
         """The reactions of one scope, in file order."""
@@ -236,9 +241,11 @@ def load(path) -> Mechanism:
         raise MechanismError(f"{where}: no reaction of the modification kind {ptm['modification']!r} with modifiers "
                              "'site_kinases' (the kinases' inflow S must drive the modification)")
     bounds = _bounds(doc.get("parameters") or [], where, unknown)
+    groups = _groups(doc.get("parameters") or [], where)
     return Mechanism(name=str(mech.get("name") or path.stem), family=family, model_code=FAMILIES[family],
                      ptm=dict(ptm), reactions=tuple(reactions), path=str(path), sha256=hashlib.sha256(raw).hexdigest(),
-                     doc=str(mech.get("doc", "")), bounds=bounds)
+                     doc=str(mech.get("doc", "")), bounds=bounds,
+                     groups=groups)
 
 
 def _bounds(entries, where: str, unknown) -> dict:
@@ -279,6 +286,37 @@ def _bounds(entries, where: str, unknown) -> dict:
         except br.BoundRuleError as err:
             raise MechanismError(f"{where}: [[parameters]]: {err}") from None
     return rules
+
+
+def _groups(entries, where: str) -> tuple:
+    """The [[parameters]] entries as parameter_table.Group, in file order (which must be θ order)."""
+    from phoskintime.networkmodel.model.parameter_table import PER, UNITS, Group
+
+    out = []
+    for n, e in enumerate(entries, start=1):
+        what = f"[[parameters]] #{n} ({e.get('id', '?')})"
+        per, sbml, unit = e.get("per"), e.get("sbml"), e.get("unit", "per_min")
+        tags, label = e.get("tags", []), e.get("label", "")
+        if per not in PER:
+            raise MechanismError(f"{where}: {what}: per must be one of {list(PER)}, got {per!r}")
+        if not isinstance(sbml, str) or not sbml.isidentifier():
+            raise MechanismError(f"{where}: {what}: sbml must be an SBML id (prefix), got {sbml!r}")
+        if unit not in UNITS:
+            raise MechanismError(f"{where}: {what}: unit must be one of {list(UNITS)}, got {unit!r}")
+        if not isinstance(tags, list) or not all(isinstance(t, str) and t.isidentifier() for t in tags):
+            raise MechanismError(f"{where}: {what}: tags must be a list of names, got {tags!r}")
+        out.append(Group(id=e["id"], per=per, sbml=sbml, unit=unit, tags=tuple(tags), label=str(label)))
+    if out and [g.id for g in out] != list(PARAMETER_GROUPS):
+        raise MechanismError(f"{where}: [[parameters]] must list the groups in θ order {list(PARAMETER_GROUPS)}, got "
+                             f"{[g.id for g in out]}")
+    return tuple(out)
+
+
+def parameter_groups_of(mech: Mechanism) -> list:
+    """The parameter groups (parameter_table.Group) of a mechanism: its own, or its family's built-in file's."""
+    if mech.groups:
+        return list(mech.groups)
+    return list(load(MODELS_DIR / f"{mech.family}.toml").groups)
 
 
 def bound_rules_of(mech: Mechanism, *, log=None) -> dict:

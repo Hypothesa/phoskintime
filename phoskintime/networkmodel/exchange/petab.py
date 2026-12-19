@@ -53,27 +53,23 @@ import pandas as pd
 from phoskintime.networkmodel.exchange.sbml import make_plan, num, sid, verify_rhs
 
 
-def name_map(idx) -> dict[str, str]:
-    """PhosKinTime parameter name -> SBML parameter id (make_plan's ids).
+def name_map(idx, table=None) -> dict[str, str]:
+    """PhosKinTime parameter name -> SBML parameter id (make_plan's ids), from the model's parameter table
+    (``model.parameter_table``; default: the shipped one) with the smoothing strengths.
 
     Names have the form ``tf_scale``, ``c_k[<kinase>]``, ``A_i[<gene>]`` ... ``E_i[<gene>]`` and
     ``Dp_i[<gene>_<site>]``.
 
     Args:
         idx: Model index (needs ``kinases``, ``proteins`` and ``sites``).
+        table: The model's ParameterTable (None: the shipped table).
 
     Returns:
         dict[str, str]: Parameter name to SBML id.
     """
-    out = {"tf_scale": "tf_scale", "lambda_kin": "lambda_kin", "lambda_tf": "lambda_tf"}
-    for k in idx.kinases:
-        out[f"c_k[{k}]"] = sid("ck", k)
-    for i, g in enumerate(idx.proteins):
-        for grp, short in (("A_i", "A"), ("B_i", "B"), ("C_i", "C"), ("D_i", "D"), ("E_i", "E")):
-            out[f"{grp}[{g}]"] = sid(short, g)
-        for s in idx.sites[i]:
-            out[f"Dp_i[{g}_{s}]"] = sid("Dp", g, s)
-    return out
+    from phoskintime.networkmodel.model.parameter_table import AUX, ParameterTable
+
+    return (table or ParameterTable.default()).with_aux(AUX).sbml_ids(idx)
 
 
 def refused_settings(eff: dict, opts: dict, prior, *, conditions=()) -> list[str]:

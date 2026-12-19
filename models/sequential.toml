@@ -87,44 +87,84 @@ go = "GO:0030163"
 # Docs: docs/Documentation/mechanisms.md (Parameter bounds).
 
 [[parameters]]
+id = "A_i"
+per = "protein"
+sbml = "A"
+unit = "per_min"
+tags = ["rate", "synthesis", "transcription", "nonnegative"]
+label = "transcription rate"
+doc = "mRNA synthesis: R_ss = A f / B with the TF modulation f in (1/(1 + tf), 1 + tf/2) (f = 1 without TF edges)"
+bounds = { lower = "B_i.lower * R_lo / if_else(tf_edges > 0, 1.0 + tf_scale.upper / 2.0, 1.0)", upper = "B_i.upper * R_hi / if_else(tf_edges > 0, 1.0 / (1.0 + tf_scale.upper), 1.0)" }
+bounds_without_data = { lower = "B_i.lower * 0.2 / if_else(tf_edges > 0, 1.0 + tf_scale.upper / 2.0, 1.0)", upper = "B_i.upper * 5.0 / if_else(tf_edges > 0, 1.0 / (1.0 + tf_scale.upper), 1.0)" }
+
+[[parameters]]
 id = "B_i"
+per = "protein"
+sbml = "B"
+unit = "per_min"
+tags = ["rate", "decay", "mrna_decay", "nonnegative"]
+label = "mRNA decay rate"
 doc = "mRNA decay rate: sampling design of the RNA grid"
 bounds = { lower = "k_min_rna", upper = "k_max_rna" }
 
 [[parameters]]
+id = "C_i"
+per = "protein"
+sbml = "C"
+unit = "per_min"
+tags = ["rate", "translation", "nonnegative"]
+label = "translation rate"
+doc = "translation rate: protein: T_ss = trans / (D + Dp_eff), Dp_eff <= Dp_max (one Dp per state)"
+bounds = { lower = "D_i.lower * P_lo / R_hi", upper = "(D_i.upper + 1 * Dp_i.upper) * P_hi / R_lo" }
+bounds_without_data = { lower = "D_i.lower * 0.2 / 5.0", upper = "(D_i.upper + 1 * Dp_i.upper) * 5.0 / 0.2" }
+
+[[parameters]]
 id = "D_i"
+per = "protein"
+sbml = "D"
+unit = "per_min"
+tags = ["rate", "decay", "protein_decay", "nonnegative"]
+label = "protein decay rate"
 doc = "protein decay rate: sampling design of the protein grid"
 bounds = { lower = "k_min_protein", upper = "k_max_protein" }
 
 [[parameters]]
 id = "E_i"
+per = "protein"
+sbml = "E"
+unit = "per_min"
+tags = ["rate", "dephosphorylation", "nonnegative"]
+label = "dephosphorylation rate"
 doc = "dephosphorylation rate: sampling design of the phospho grid"
 bounds = { lower = "k_min_phospho", upper = "k_max_phospho" }
 
 [[parameters]]
-id = "Dp_i"
-doc = "decay rate of a phosphorylated form: sampling design of the phospho grid"
-bounds = { lower = "k_min_phospho", upper = "k_max_phospho" }
-
-[[parameters]]
 id = "c_k"
+per = "kinase"
+sbml = "ck"
+unit = "per_min"
+tags = ["gain", "kinase_gain"]
+label = "kinase gain"
 doc = "kinase gain: design lower bound; upper clip(0.1 / var(K), 5, 15), 15 for a constant drive (N25)"
 bounds = { lower = "k_min_phospho", upper = "if_else(var(kinase_drive) <= 0, 15, clip(0.1 / var(kinase_drive), 5, 15))" }
 bounds_without_data = { lower = "k_min_phospho", upper = "15" }
 
 [[parameters]]
 id = "tf_scale"
+per = "global"
+sbml = "tf_scale"
+unit = "dimensionless"
+tags = ["gain", "tf_gain", "nonnegative"]
+label = "TF gain"
 doc = "TF gain: [0.5, 5] for a sparse TF network (fewer than 2 edges per protein), else [0.1, 2.5]"
 bounds = { lower = "if_else(tf_density < 2, 0.5, 0.1)", upper = "if_else(tf_density < 2, 5.0, 2.5)" }
 
 [[parameters]]
-id = "A_i"
-doc = "mRNA synthesis: R_ss = A f / B with the TF modulation f in (1/(1 + tf), 1 + tf/2) (f = 1 without TF edges)"
-bounds = { lower = "B_i.lower * R_lo / if_else(tf_edges > 0, 1.0 + tf_scale.upper / 2.0, 1.0)", upper = "B_i.upper * R_hi / if_else(tf_edges > 0, 1.0 / (1.0 + tf_scale.upper), 1.0)" }
-bounds_without_data = { lower = "B_i.lower * 0.2 / if_else(tf_edges > 0, 1.0 + tf_scale.upper / 2.0, 1.0)", upper = "B_i.upper * 5.0 / if_else(tf_edges > 0, 1.0 / (1.0 + tf_scale.upper), 1.0)" }
-
-[[parameters]]
-id = "C_i"
-doc = "translation rate: protein: T_ss = trans / (D + Dp_eff), Dp_eff <= Dp_max (one Dp per state)"
-bounds = { lower = "D_i.lower * P_lo / R_hi", upper = "(D_i.upper + 1 * Dp_i.upper) * P_hi / R_lo" }
-bounds_without_data = { lower = "D_i.lower * 0.2 / 5.0", upper = "(D_i.upper + 1 * Dp_i.upper) * 5.0 / 0.2" }
+id = "Dp_i"
+per = "site"
+sbml = "Dp"
+unit = "per_min"
+tags = ["rate", "decay", "phospho_decay", "nonnegative"]
+label = "decay rate of a phosphorylated form"
+doc = "decay rate of a phosphorylated form: sampling design of the phospho grid"
+bounds = { lower = "k_min_phospho", upper = "k_max_phospho" }

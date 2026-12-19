@@ -47,7 +47,6 @@ FIT_AGREEMENT_REL = 5e-8
 # A disagreement beyond this, relative to the largest state, is a defect (not solver accuracy): the export stops.
 FIT_CHECK_REL = 1e-5
 MODEL_NAMES = {0: "distributive", 1: "sequential", 2: "combinatorial", 4: "saturation"}
-PARAM_ORDER = ("c_k", "A_i", "B_i", "C_i", "D_i", "Dp_i", "E_i", "tf_scale")
 RUN_FILES = ("metadata.json", "fitted_params_picked.json", "model_spec/spec.json", "model_spec/theta_hat.npy",
              "parameter_status.csv")
 
@@ -60,7 +59,7 @@ class RunModel:
         run_dir (Path): The run folder.
         sys: The System (``idx``, ``kin``, the fitted parameters; ``tf_drive`` for data-driven TFs).
         model_id (int): Model code (``MODEL_NAMES``).
-        params (dict): Fitted physical parameters per group (``PARAM_ORDER``).
+        params (dict): Fitted physical parameters per group (the groups of the parameter table).
         y0 (np.ndarray): Initial state of the fit's solve.
         state_names (list): State names (``<protein>:R``, ``<protein>:state<k>``), the run's dense-trajectory columns.
         site_labels (list): ``(protein, psite)`` in S row order.
@@ -133,6 +132,8 @@ def load_run(run_dir) -> RunModel:
     Raises:
         ValueError: The fit's own solve has no finite trajectory at θ̂, or the run's model code is unknown.
     """
+    from phoskintime.networkmodel.model.parameter_table import table_of
+
     from phoskintime.networkmodel.exchange.sbml import fitted_plan
     from phoskintime.networkmodel.run.run_settings import load_run_settings
     from phoskintime.networkmodel.sim.simulate_sbml import model_of
@@ -157,7 +158,7 @@ def load_run(run_dir) -> RunModel:
     kin = sys.kin
     return RunModel(
         run_dir=run, sys=sys, model_id=model_id,
-        params={k: np.atleast_1d(np.asarray(fitted[k], dtype=np.float64)) for k in PARAM_ORDER if k in fitted},
+        params={k: np.atleast_1d(np.asarray(fitted[k], dtype=np.float64)) for k in table_of(sys).ids if k in fitted},
         y0=np.asarray(Y_fit[0], dtype=np.float64), state_names=state_names_of(idx),
         site_labels=[(str(p), str(s)) for i, p in enumerate(idx.proteins) for s in idx.sites[i]],
         solver={k: obj.tol[k] for k in ("rtol", "atol", "max_steps")},
@@ -376,15 +377,18 @@ def _constants(model: RunModel) -> pd.DataFrame:
 
     Columns of parameter_status.csv are joined when the run has them.
     """
+    from phoskintime.networkmodel.model.parameter_table import table_of
+
     idx = model.idx
     rows = []
-    ent = {"c_k": idx.kinases, "A_i": idx.proteins, "B_i": idx.proteins, "C_i": idx.proteins, "D_i": idx.proteins,
-           "E_i": idx.proteins, "Dp_i": [f"{p}_{s}" for p, s in model.site_labels], "tf_scale": [""]}
-    for g in PARAM_ORDER:
-        if g not in model.params:
+    table = table_of(model.sys)
+    for grp in table.groups:  # θ order (model.parameter_table)
+        if grp.id not in model.params:
             continue
-        for e, v in zip(ent[g], np.ravel(model.params[g])):
-            rows.append({"parameter": g if g == "tf_scale" else f"{g}[{e}]", "group": g, "entity": e,
+        ents = ["" if e is None else (f"{e[0]}_{e[1]}" if isinstance(e, tuple) else e)
+                for e in table.entities(grp, idx)]
+        for name, e, v in zip(table.names_of(grp, idx), ents, np.ravel(model.params[grp.id])):
+            rows.append({"parameter": name, "group": grp.id, "entity": e,
                          "value": float(v), "raw_value": float(_raw_of(v)) if v > 0 else float("nan")})
     df = pd.DataFrame(rows)
     if model.status is not None:

@@ -43,6 +43,8 @@ import numpy as np
 
 SPEC_DIR = "model_spec"
 SPEC_FILE = "spec.json"
+#: One row per model parameter (mechanism v2, step 4): ``parameter_rows``.
+PARAMETER_TABLE_FILE = "parameter_table.tsv"
 FIT_FILE = "fit.json"
 SPEC_FORMAT = "phoskintime.model_spec/1"
 INPUT_KEYS = ("kinase_net", "tf_net", "ms", "rna", "kinopt", "tfopt", "collectri", "conditions", "mechanism")
@@ -266,30 +268,21 @@ def read_arrays(run_dir) -> dict[str, np.ndarray]:
 # ----------------------------------------------------------------------------------------------------------------------
 # the problem
 # ----------------------------------------------------------------------------------------------------------------------
-def parameter_names(slices, idx) -> list[str]:
-    """Parameter names in θ order: ``c_k[kinase]``, ``Dp_i[protein_site]``, the scalars by name, the other groups as
-    ``<group>[protein]``.
+def parameter_names(slices, idx, table=None) -> list[str]:
+    """Parameter names in θ order (``model.parameter_table``): ``c_k[kinase]``, ``Dp_i[protein_site]``, a global group
+    by its id, the other groups as ``<group>[protein]``.
 
     Args:
         slices (dict): {parameter group: slice of θ}.
         idx: The model index (kinases, proteins, sites).
+        table: The model's ParameterTable (None: the shipped table).
 
     Returns:
         list[str]: One name per model parameter.
     """
-    n = max((int(sl.stop) for sl in slices.values()), default=0)
-    names = np.empty(n, dtype=object)
-    for name, sl in slices.items():
-        if name == "c_k":
-            labels = [f"c_k[{k}]" for k in idx.kinases]
-        elif name == "Dp_i":
-            labels = [f"Dp_i[{p}_{s}]" for p, sites in zip(idx.proteins, idx.sites) for s in sites]
-        elif name in ("tf_scale", "lambda_kin", "lambda_tf"):
-            labels = [name]
-        else:
-            labels = [f"{name}[{p}]" for p in idx.proteins]
-        names[sl] = labels
-    return names.tolist()
+    from phoskintime.networkmodel.model.parameter_table import ParameterTable
+
+    return (table or ParameterTable.default()).with_aux(slices).names(slices, idx)
 
 
 @dataclass
@@ -543,6 +536,7 @@ def build_problem(net, settings: dict, *, lambdas: dict, optimizer: str, max_ite
     from phoskintime.networkmodel.data.baselines import baseline_index
     from phoskintime.networkmodel.data.cache import prepare_fast_loss_data
     from phoskintime.networkmodel.model.params import init_raw_params
+    from phoskintime.networkmodel.model.parameter_table import table_of
     from phoskintime.networkmodel.utils import apply_zero_influence_mask, mechanism_bounds, zero_influence_parameters
 
     idx, sys_obj = net.idx, net.sys
@@ -580,7 +574,7 @@ def build_problem(net, settings: dict, *, lambdas: dict, optimizer: str, max_ite
                    slices=slices, custom_bounds=custom_bounds, design_lower=design_lower, design_upper=design_upper,
                    lower=np.asarray(xl, dtype=float), upper=np.asarray(xu, dtype=float),
                    fixed_mask=np.asarray(mask, dtype=bool), theta_start=np.asarray(theta0, dtype=float),
-                   parameter_names=parameter_names(slices, idx), zero_influence=zi,
+                   parameter_names=parameter_names(slices, idx, table_of(sys_obj)), zero_influence=zi,
                    lambdas={k: float(lambdas[k]) for k in ("protein", "rna", "phospho", "prior")},
                    optimizer=str(optimizer), max_iter=int(max_iter), tol=float(tol), seed=int(seed),
                    parameterisation=str(settings.get("parameterisation", "softplus")),
@@ -720,6 +714,7 @@ def write_model_spec(problem: Problem, run_dir, *, inputs: dict, switches: dict,
                   "resolved": _file_record(pr, run_dir) if pr.is_file() else None,
                   "n_hyper": problem.n_hyper},
         "parameter_names": list(problem.parameter_names),
+        "parameter_table": PARAMETER_TABLE_FILE,
         "n_model": problem.n_model,
         "data_mode": str(getattr(problem.data_mode, "data_mode", "")),
         "arrays": dict(ARRAY_FILES),
@@ -730,8 +725,44 @@ def write_model_spec(problem: Problem, run_dir, *, inputs: dict, switches: dict,
     write_once(d / ARRAY_FILES["upper"], _npy_bytes(np.asarray(problem.upper, dtype=np.float64)))
     write_once(d / ARRAY_FILES["fixed_mask"], _npy_bytes(np.asarray(problem.fixed_mask, dtype=bool)))
     write_once(d / ARRAY_FILES["theta_start"], _npy_bytes(np.asarray(problem.theta_start, dtype=np.float64)))
+    write_once(d / PARAMETER_TABLE_FILE, parameter_rows(problem).to_csv(sep="\t", index=False).encode("utf-8"))
     write_once(d / SPEC_FILE, _json_bytes(spec))
     return d
+
+
+def parameter_rows(problem: Problem):
+    """The parameter table of the problem, one row per model parameter in θ order (``model.parameter_table``).
+
+    Columns: ``parameter`` (the name of ``parameter_names``), ``group``, ``per`` (protein, kinase, site, global),
+    ``protein``, ``psite``, ``kinase``, ``sbml_id``, ``unit``, ``tags`` (``;``-joined), ``lower`` / ``upper`` (the
+    physical box), ``start`` (physical θ_start), ``estimate`` (0 for a parameter fixed by the zero-influence mask).
+
+    Returns:
+        pandas.DataFrame: The table (the noise sd tail of θ is not a model parameter and is left out).
+    """
+    import pandas as pd
+
+    from phoskintime.networkmodel.model import parameterisation as coordinate
+    from phoskintime.networkmodel.model.parameter_table import table_of
+
+    sys_obj = getattr(problem.net, "sys", None)
+    idx = sys_obj.idx
+    table = table_of(sys_obj, aux=problem.slices)
+    ids = table.sbml_ids(idx)
+    n = int(problem.n_model)
+    lo = coordinate.to_physical_np(np.asarray(problem.lower[:n], dtype=np.float64))
+    hi = coordinate.to_physical_np(np.asarray(problem.upper[:n], dtype=np.float64))
+    start = coordinate.to_physical_np(np.asarray(problem.theta_start[:n], dtype=np.float64))
+    fixed = np.asarray(problem.fixed_mask[:n], dtype=bool)
+    rows = []
+    for k, name in enumerate(problem.parameter_names[:n]):
+        e = table.entity(name)
+        g = table.group(e["group"])
+        rows.append({"parameter": name, "group": g.id, "per": g.per, "protein": e["protein"], "psite": e["psite"],
+                     "kinase": e["kinase"], "sbml_id": ids[name], "unit": g.unit, "tags": ";".join(g.tags),
+                     "lower": float(lo[k]), "upper": float(hi[k]), "start": float(start[k]),
+                     "estimate": int(not fixed[k])})
+    return pd.DataFrame(rows)
 
 
 def noise_record(problem: Problem) -> dict:

@@ -60,7 +60,17 @@ import numpy as np
 
 TOOLS = ("sbmlutils", "pymetadata", "libsbgnpy", "sbmlode", "sbml2cellml", "libcellml", "sbmlsim", "sbmlsim-core",
          "libroadrunner", "python-libsbml", "python-libsedml", "petab")
-KINETIC_PREFIXES = ("ck_", "A_", "B_", "C_", "D_", "E_", "Dp_")
+def _kinetic():
+    from phoskintime.networkmodel.model.parameter_table import ParameterTable
+
+    t = ParameterTable.default()
+    return (tuple(f"{g.sbml}_" for g in t.groups if g.per != "global"),
+            tuple(g.sbml for g in t.groups if g.per == "global"))
+
+
+#: SBML id prefixes of the fitted groups per protein, kinase or site, and the ids of the global ones (the parameter
+#: table, model.parameter_table).
+KINETIC_PREFIXES, KINETIC_GLOBALS = _kinetic()
 
 
 def tool_versions() -> dict[str, str]:
@@ -78,7 +88,7 @@ def kinetic_parameters(sbml_path) -> list[str]:
     """The model's rate parameters (``ck_*``, ``A_*`` ... ``Dp_*``, ``tf_scale``), which the fit estimates."""
     from phoskintime.networkmodel.exchange.experiments import parameter_values
 
-    return [p for p in parameter_values(sbml_path) if p.startswith(KINETIC_PREFIXES) or p == "tf_scale"]
+    return [p for p in parameter_values(sbml_path) if p.startswith(KINETIC_PREFIXES) or p in KINETIC_GLOBALS]
 
 
 def write_bundle(plan, start, out: Path, *, times, name: str = "model", provenance: dict | None = None,

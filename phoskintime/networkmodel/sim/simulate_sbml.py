@@ -24,14 +24,25 @@ from pathlib import Path
 
 import numpy as np
 
-PARAM_KEYS = ("c_k", "A_i", "B_i", "C_i", "D_i", "Dp_i", "E_i", "tf_scale")
-_SHORT = {"A_i": "A", "B_i": "B", "C_i": "C", "D_i": "D", "E_i": "E"}
+def _param_keys() -> tuple:
+    from phoskintime.networkmodel.model.parameter_table import ParameterTable
+
+    return tuple(ParameterTable.default().ids)
+
+
+#: The parameter groups of the shipped parameter table (a System of another mechanism: ``table_of(sys).ids``).
+PARAM_KEYS = _param_keys()
 
 
 def _parameters(sys) -> dict:
-    """The System's current parameters as the plan's dict."""
-    out = {k: np.asarray(getattr(sys, k), dtype=float) for k in PARAM_KEYS if k != "tf_scale"}
-    out["tf_scale"] = float(np.asarray(sys.tf_scale, dtype=float).reshape(-1)[0])
+    """The System's current parameters as the plan's dict (the groups of its parameter table; a global group as a
+    float)."""
+    from phoskintime.networkmodel.model.parameter_table import table_of
+
+    out = {}
+    for g in table_of(sys).groups:
+        v = np.asarray(getattr(sys, g.id), dtype=float)
+        out[g.id] = float(v.reshape(-1)[0]) if g.per == "global" else v
     for lam in ("lambda_kin", "lambda_tf"):  # fitted weight smoothing: λ is an SBML parameter (make_plan)
         if getattr(sys, "smoothing_targets", None) is not None and getattr(sys, f"fitted_{lam}", None) is not None:
             out[lam] = float(getattr(sys, f"fitted_{lam}"))
@@ -93,10 +104,10 @@ class SbmlModel:
         fl = list(self.rr.model.getFloatingSpeciesIds())
         self._order = np.array([fl.index(s) for s in self.state_map], dtype=int)
         self._n_floating = len(fl)
-        idx = sys.idx
-        self._ids = {k: [ex.sid(s, g) for g in idx.proteins] for k, s in _SHORT.items()}
-        self._ids["Dp_i"] = [ex.sid("Dp", g, site) for i, g in enumerate(idx.proteins) for site in idx.sites[i]]
-        self._ids["c_k"] = [ex.sid("ck", k) for k in idx.kinases]
+        from phoskintime.networkmodel.model.parameter_table import table_of
+
+        table = table_of(sys)
+        self._ids = {g.id: table.sbml_ids_of(g, sys.idx) for g in table.groups}
 
     def set_parameters(self, sys) -> None:
         """Set the System's current parameters."""
@@ -105,7 +116,6 @@ class SbmlModel:
         for key, ids in self._ids.items():
             for sid_, v in zip(ids, np.asarray(p[key], float).reshape(-1)):
                 m[sid_] = float(v)
-        m["tf_scale"] = p["tf_scale"]
         for lam in ("lambda_kin", "lambda_tf"):
             if lam in p and lam in self._lambdas:
                 m[lam] = p[lam]

@@ -24,6 +24,17 @@ All notable changes to this project are documented here.
   record rules, values and comparison in `model_spec/spec.json` (`bounds`). `calculate_bio_bounds` stays as the
   reference until the owner has checked the real inputs (B4–B7).
 
+- **The parameter table** (`model.parameter_table`): a mechanism file's `[[parameters]]` entries also declare `per`
+  (protein, kinase, site, global), the SBML id or prefix, the unit, tags and a label, in θ order. The group lists, the
+  group-to-SBML-id maps and the entity rules that were written out separately in `exchange.sbml`, `exchange.petab`
+  (`name_map`), `exchange.standards` (`KINETIC_PREFIXES`), `exchange.experiments`, `fit.problem`
+  (`parameter_names`), `sim.simulate_sbml`, `sim.run`, `sim.bands`, `sim.experiments`, `sim.time_resolved`,
+  `data.conditions` (`SET_GROUPS`), `uncertainty.sensitivity` and `common.bundle.build` (`split_parameter_name`) now
+  read the table. Inhibit, knockout and knockdown find their target through the tags `kinase_gain` and `synthesis`.
+  Every name, id and entity is the same as before (`tests/test_parameter_table.py` compares them with v0.7.1's
+  copies), and the golden record is unchanged.
+- `model_spec/parameter_table.tsv`: one row per model parameter (group, entity, SBML id, unit, tags, physical bounds,
+  start, estimated or fixed); `spec.json` names it (`parameter_table`).
 ### Removed
 - `model.time_bucket.kin_eval_step`: a step interpolation of the kinase drive that no code called and that
   contradicted the PCHIP drive.

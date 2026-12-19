@@ -21,7 +21,19 @@ from phoskintime.networkmodel.sim.model import FittedModel, load, sbml_id
 TOLERANCES = {"relative_tolerance": 1e-10, "absolute_tolerance": 1e-12}
 QUANTILES = (0.025, 0.5, 0.975)
 #: parameter names of PhosKinTime's posterior samples -> SBML id prefixes
-_GROUPS = {"c_k": "ck", "A_i": "A", "B_i": "B", "C_i": "C", "D_i": "D", "E_i": "E", "Dp_i": "Dp"}
+def column_sbml_id(col: str, table=None) -> str | None:
+    """The SBML id of a parameter column of PhosKinTime's samples (``A_i[<gene>]``, ``Dp_i[<gene>_<site>]``,
+    ``tf_scale``), from the model's parameter table (``model.parameter_table``; default: the shipped one); None for a
+    column of no group (a noise sd, a smoothing strength)."""
+    from phoskintime.networkmodel.model.parameter_table import ParameterTable
+
+    table = table or ParameterTable.default()
+    m = re.fullmatch(r"(\w+)\[(.+)\]", col)
+    if m and m.group(1) in table.ids and table.group(m.group(1)).per != "global":
+        return f"{table.group(m.group(1)).sbml}_{sbml_id(m.group(2))}"
+    if col in table.ids and table.group(col).per == "global":
+        return table.group(col).sbml
+    return None
 
 
 @dataclass
@@ -104,11 +116,9 @@ def load_draws(run_dir, source: str = "laplace", n: int = 200, seed: int = 0, pr
     df = pd.read_csv(f)
     out = {}
     for col in df.columns:
-        m = re.fullmatch(r"(\w+)\[(.+)\]", col)
-        if m and m.group(1) in _GROUPS:
-            out[f"{_GROUPS[m.group(1)]}_{sbml_id(m.group(2))}"] = df[col].to_numpy(float)
-        elif col == "tf_scale":
-            out[col] = df[col].to_numpy(float)
+        key = column_sbml_id(col)
+        if key is not None:
+            out[key] = df[col].to_numpy(float)
     d = pd.DataFrame(out)
     if n < len(d):
         d = d.iloc[np.sort(np.random.default_rng(seed).choice(len(d), n, replace=False))].reset_index(drop=True)

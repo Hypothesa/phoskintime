@@ -294,6 +294,9 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
     kinases = list(map(str, idx.kinases))
     sites = {str(g): list(map(str, idx.sites[i])) for i, g in enumerate(genes)}
     _species_ids(genes, sites, kinases)
+    from phoskintime.networkmodel.model.parameter_table import ParameterTable
+
+    ptable = ParameterTable.of(mech)
     plan = ExportPlan(genes, sites, kinases, model_code=int(model_code),
                       mechanism={"name": mech.name, "family": mech.family, "path": mech.path, "sha256": mech.sha256,
                                  "ptm": mech.ptm["name"]})
@@ -353,11 +356,12 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
     plan.drive_extrapolation, plan.drive_tau = str(drive.extrapolation), float(drive.tau)
     plan.notes.append(f"Kinase drive: PCHIP through the measured points; after the last knot: {drive.extrapolation}"
                       + (f" (tau = {drive.tau:g} min)" if drive.extrapolation == "baseline" else "") + ".")
+    gain = ptable.one("kinase_gain")  # c_k: the gain of the kinase drive K = c_k * PCHIP(...)
     for k, kinase in enumerate(kinases):
         kid = sid("K", kinase)
-        ckid = sid("ck", kinase)
+        ckid = sid(gain.sbml, kinase)
         add_species(kid, None)
-        add_param(ckid, float(fitted["c_k"][k]))
+        add_param(ckid, float(fitted[gain.id][k]))
         add_assignment(kid, f"{ckid} * ({piecewise_pchip(grid, Kmat[k], drive.slopes[k], drive.extrapolation, drive.tau)})")
 
     # tf_orphan_policy "data_drive" (N31): a driven protein's activity in the TF input is the PCHIP drive through its
@@ -398,14 +402,19 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
                 add_species(sid("X", gene, site), float(y0[off+2+j]))
                 state_map[off + 2 + j] = sid("X", gene, site)
                 protein_states[gene].append(sid("X", gene, site))
-        for pname, short in (("A_i", "A"), ("B_i", "B"), ("C_i", "C"),
-                             ("D_i", "D"), ("E_i", "E")):
-            add_param(sid(short, gene), float(fitted[pname][i]))
-        for j, site in enumerate(sites[gene]):
-            add_param(sid("Dp", gene, site), float(fitted["Dp_i"][int(idx.offset_s[i])+j]))
+        # the parameters of the gene and its sites: the model's parameter table (model.parameter_table), θ order
+        for g in ptable.groups:
+            if g.per == "protein":
+                add_param(sid(g.sbml, gene), float(fitted[g.id][i]))
+        for g in ptable.groups:
+            if g.per == "site":
+                for j, site in enumerate(sites[gene]):
+                    add_param(sid(g.sbml, gene, site), float(fitted[g.id][int(idx.offset_s[i])+j]))
         for derived in ("Ptotal", "TFinput", "q", "synth"):
             add_param(sid(derived, gene), None)
-    add_param("tf_scale", float(fitted["tf_scale"]))
+    for g in ptable.groups:
+        if g.per == "global":
+            add_param(g.sbml, float(np.asarray(fitted[g.id], dtype=float).reshape(-1)[0]))
 
     # Explicit phosphorylating kinases are derived from W and the fitted c_k.
     W = sys_obj.W_global.tocsr()

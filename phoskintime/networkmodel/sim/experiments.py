@@ -178,15 +178,19 @@ def preset(name: str, model: FittedModel, *, target: str | None = None, fraction
 
 def _parameter_of(p: Perturbation, model: FittedModel) -> tuple[str, float | None]:
     """(parameter id, factor on its value; None for ``set``)."""
+    from phoskintime.networkmodel.model.parameter_table import ParameterTable
+
+    table = ParameterTable.default()
+    gain, synth = table.one("kinase_gain").sbml, table.one("synthesis").sbml  # ck_<kinase>, A_<gene>
     if p.kind in ("inhibit", "knockout"):
-        pid = f"ck_{sbml_id(p.target)}"
+        pid = f"{gain}_{sbml_id(p.target)}"
         factor = 0.0 if p.kind == "knockout" else 1.0 - p.fraction
     elif p.kind == "knockdown":
-        pid, factor = f"A_{sbml_id(p.target)}", 1.0 - p.fraction
+        pid, factor = f"{synth}_{sbml_id(p.target)}", 1.0 - p.fraction
     else:
         pid, factor = p.target, None
     if pid not in model.parameters:
-        kind = "kinases" if pid.startswith("ck_") else "genes" if pid.startswith("A_") else "parameters"
+        kind = "kinases" if pid.startswith(f"{gain}_") else "genes" if pid.startswith(f"{synth}_") else "parameters"
         have = model.kinases if kind == "kinases" else model.genes if kind == "genes" else sorted(model.parameters)
         raise SpecError(f"{p.kind} {p.target!r}: the model has no {pid}; {kind}: {', '.join(have[:30])}")
     return pid, factor

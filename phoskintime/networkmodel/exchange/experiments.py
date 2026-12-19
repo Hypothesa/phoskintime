@@ -115,9 +115,13 @@ def d5_simulations(sbml_path, times, *, kinases=None, genes=None, factor: float 
     """
     from sbmlsim.simulation import Simulation
 
+    from phoskintime.networkmodel.model.parameter_table import ParameterTable
+
+    table = ParameterTable.default()
+    gain, synth = table.one("kinase_gain").sbml + "_", table.one("synthesis").sbml + "_"  # ck_<kinase>, A_<gene>
     vals = parameter_values(sbml_path)
-    targets = [p for p in vals if (p.startswith("ck_") and (kinases is None or p[3:] in kinases))
-               or (p.startswith("A_") and (genes is None or p[2:] in genes))]
+    targets = [p for p in vals if (p.startswith(gain) and (kinases is None or p[len(gain):] in kinases))
+               or (p.startswith(synth) and (genes is None or p[len(synth):] in genes))]
     base = timecourse(times)
     return {f"d5_{p}": Simulation(end=base.end, start=0.0, times=list(base.times),
                                   preinit_changes={p: factor * vals[p]}) for p in sorted(targets)}

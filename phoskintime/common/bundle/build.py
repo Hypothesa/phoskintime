@@ -97,9 +97,10 @@ def split_parameter_name(name: str) -> dict:
     """protein / psite / kinase of a network-model parameter name (``A_i[ABL2]``, ``Dp_i[ABL2_S_620]``,
     ``c_k[MAPK3]``, ``tf_scale``).
 
-    ``c_k`` names give the kinase; ``Dp_i`` names are split at the first ``_`` of the entity into protein and psite;
-    the noise parameters ``sigma[<modality>]`` (log_fc_gaussian, phoskintime.networkmodel.fit.noise) give all None; other bracketed
-    names give the protein. Names without brackets give all None.
+    The parameter table (``model.parameter_table``) says what a group's entries belong to: a kinase group's name gives
+    the kinase, a site group's is split at the first ``_`` of the entity into protein and psite, a protein group's gives
+    the protein. The noise parameters ``sigma[<modality>]`` (log_fc_gaussian, phoskintime.networkmodel.fit.noise) give
+    all None; other bracketed names give the protein. Names without brackets give all None.
 
     Args:
         name (str): Parameter name.
@@ -107,6 +108,8 @@ def split_parameter_name(name: str) -> dict:
     Returns:
         dict: ``protein``, ``psite`` and ``kinase`` (each a string or None).
     """
+    from phoskintime.networkmodel.model.parameter_table import ParameterTable
+
     out = {"protein": None, "psite": None, "kinase": None}
     m = _NAME.match(str(name))
     if not m:
@@ -114,13 +117,10 @@ def split_parameter_name(name: str) -> dict:
     prefix, entity = m.group("prefix"), m.group("entity")
     if prefix == "sigma":  # a modality's noise sd, not an entity of the network
         return out
-    if prefix.startswith("c_k"):
-        out["kinase"] = entity
-    elif prefix.startswith("Dp_i") and "_" in entity:
-        protein, psite = entity.split("_", 1)
-        out.update(protein=protein, psite=psite)
-    else:
-        out["protein"] = entity
+    e = ParameterTable.default().entity(name)  # what the group's entries belong to (model.parameter_table)
+    if e["group"] is not None:
+        return {k: e[k] for k in out}
+    out["protein"] = entity  # a bracketed name of no group of the table: the protein, as before
     return out
 
 

@@ -57,8 +57,16 @@ import numpy as np
 DEFAULT_CONDITION = "default"
 #: Perturbation kinds applied to the parameters after every update (the rest are applied once, at setup).
 PARAMETER_KINDS = ("inhibit", "knockout", "knockdown", "set")
-#: The parameter group a ``set`` perturbation may name (``set:<group>@<entity>=<value>``, e.g. ``set:D_i@PRKCA=0.3``).
-SET_GROUPS = ("c_k", "A_i", "B_i", "C_i", "D_i", "E_i")
+def set_groups(table=None) -> tuple:
+    """The parameter groups a ``set`` perturbation may name (``set:<group>@<entity>=<value>``, e.g.
+    ``set:D_i@PRKCA=0.3``): the groups of the parameter table with one parameter per protein or per kinase."""
+    from phoskintime.networkmodel.model.parameter_table import ParameterTable
+
+    return tuple(g.id for g in (table or ParameterTable.default()).groups if g.per in ("protein", "kinase"))
+
+
+#: The shipped table's ``set`` groups (see ``set_groups``).
+SET_GROUPS = set_groups()
 
 
 # --------------------------------------------------------------------------------------------------------------------
@@ -395,26 +403,30 @@ def parameter_overrides(sys_obj, perturbations) -> tuple:
     from phoskintime.networkmodel.sim.experiments import SpecError
 
     out = []
+    from phoskintime.networkmodel.model.parameter_table import table_of
+
+    table = table_of(sys_obj)
+    groups = set_groups(table)
     for p in perturbations:
         if p.kind not in PARAMETER_KINDS:
             continue
-        if p.kind in ("inhibit", "knockout"):
+        if p.kind in ("inhibit", "knockout"):  # the kinase's gain (the group tagged kinase_gain)
             row = _entity_index(sys_obj, "kinase", p.target)
             if row < 0:
                 raise SpecError(f"{p.kind}: {p.target} is not a kinase of the model")
-            out.append(("c_k", row, 1.0 - float(p.fraction), None))
-        elif p.kind == "knockdown":
+            out.append((table.one("kinase_gain").id, row, 1.0 - float(p.fraction), None))
+        elif p.kind == "knockdown":  # the gene's synthesis (the group tagged synthesis)
             row = _entity_index(sys_obj, "protein", p.target)
             if row < 0:
                 raise SpecError(f"knockdown: {p.target} is not a gene of the model")
-            out.append(("A_i", row, 1.0 - float(p.fraction), None))
+            out.append((table.one("synthesis").id, row, 1.0 - float(p.fraction), None))
         else:  # set:<group>@<entity>=<value>
             group, _, entity = str(p.target).partition("@")
             group = group.strip()
-            if group not in SET_GROUPS:
-                raise SpecError(f"set: {group!r} is not a parameter group ({', '.join(SET_GROUPS)}); write "
+            if group not in groups:
+                raise SpecError(f"set: {group!r} is not a parameter group ({', '.join(groups)}); write "
                                 "'set:<group>@<entity>=<value>'")
-            row = _entity_index(sys_obj, "kinase" if group == "c_k" else "protein", entity.strip())
+            row = _entity_index(sys_obj, table.group(group).per, entity.strip())
             if row < 0:
                 raise SpecError(f"set: {entity!r} is not an entity of the model")
             out.append((group, row, None, float(p.value)))

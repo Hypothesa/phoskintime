@@ -42,7 +42,8 @@ def _solve(model, t):
 
 def _model(model_id, seed=11, extrapolation="hold", tau=60.0):
     from phoskintime.networkmodel.model.kinase_drive import KinaseDrive
-    from phoskintime.networkmodel.sim.time_resolved import PARAM_ORDER, RunModel, state_names_of
+    from phoskintime.networkmodel.sim.simulate_sbml import PARAM_KEYS as PARAM_ORDER
+    from phoskintime.networkmodel.sim.time_resolved import RunModel, state_names_of
 
     rng = np.random.default_rng(seed + model_id)
     sys = _make_sys(2 if model_id == 2 else 0, rng)

@@ -56,18 +56,17 @@ logger = setup_logger(log_dir=RESULTS_DIR)
 def _is_nonnegative_parameter(name: str) -> bool:
     """Return whether a flattened parameter must stay non-negative.
 
-    True for names starting with ``A_i_``, ``B_i_``, ``C_i_``, ``D_i_``, ``Dp_i_``, ``E_i_`` and for ``tf_scale``.
-    c_k is intentionally not included because kinase multipliers/effects may be signed.
+    True for the parameters of the groups tagged ``nonnegative`` in the parameter table (``model.parameter_table``):
+    ``<group>_...`` for a group per protein, kinase or site, the group id for a global group. The shipped table tags
+    the rates ``A_i`` ... ``E_i``, ``Dp_i`` and ``tf_scale``; c_k is not tagged because kinase multipliers/effects may
+    be signed.
     """
-    return (
-            name.startswith("A_i_")
-            or name.startswith("B_i_")
-            or name.startswith("C_i_")
-            or name.startswith("D_i_")
-            or name.startswith("Dp_i_")
-            or name.startswith("E_i_")
-            or name == "tf_scale"
-    )
+    from phoskintime.networkmodel.model.parameter_table import ParameterTable
+
+    for g in ParameterTable.default().tagged("nonnegative"):
+        if (name == g.id) if g.per == "global" else name.startswith(f"{g.id}_"):
+            return True
+    return False
 
 
 def _as_array_like(value: Any) -> np.ndarray:

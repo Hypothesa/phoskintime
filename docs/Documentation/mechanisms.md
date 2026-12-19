@@ -164,6 +164,36 @@ The shipped files carry v0.7.1's rules as text; only `C_i` differs between the f
 group. Every run compares the file's bounds with v0.7.1's `calculate_bio_bounds`, logs any difference as a warning and
 records the rules, their values and the comparison in `model_spec/spec.json` (`bounds`).
 
+## The parameter table
+
+The same `[[parameters]]` entries say what each group is. PhosKinTime reads them as the model's parameter table
+(`phoskintime.networkmodel.model.parameter_table`). Code that names, groups or selects parameters asks the table
+instead of listing groups itself:
+
+| key | meaning |
+|---|---|
+| `per` | what one parameter of the group belongs to: `protein`, `kinase`, `site` (named `<protein>_<site>`) or `global` (one parameter) |
+| `sbml` | the SBML id: a prefix (`A` gives `A_<gene>`, `Dp` gives `Dp_<gene>_<site>`), or the full id of a `global` group |
+| `unit` | `per_min` or `dimensionless` |
+| `tags` | what the group is, e.g. `rate`, `decay`, `synthesis`, `kinase_gain`, `nonnegative` |
+| `label` | a short name for tables and the app |
+
+The entries must come in θ order (`A_i`, `B_i`, `C_i`, `D_i`, `E_i`, `c_k`, `tf_scale`, `Dp_i`). These code paths read
+the tags:
+
+- an `inhibit` or `knockout` perturbation scales the group tagged `kinase_gain`;
+- a `knockdown` scales the group tagged `synthesis`;
+- a sensitivity analysis keeps the groups tagged `nonnegative` at or above zero;
+- a `set:<group>@<entity>` perturbation may name any group per protein or per kinase.
+
+The weight-smoothing strengths `lambda_kin` and `lambda_tf` are not mechanism parameters. The table adds them when a
+run fits them.
+
+Every run writes the table, one row per parameter, to `model_spec/parameter_table.tsv`. Its columns are the name, the
+group, `per`, the protein, site and kinase, the SBML id, the unit, the tags, the physical bounds, the start, and
+`estimate` (0 for a parameter fixed because it has no influence on the data). The fit also writes the run's PEtab
+problem (`problem/petab_v1`, `problem/petab_v2`), whose `parameters.tsv` uses the same SBML ids.
+
 ## Writing your own file
 
 1. Copy the shipped file of the family you want, e.g. `models/distributive.toml`.
