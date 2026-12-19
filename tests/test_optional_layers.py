@@ -61,3 +61,32 @@ def test_explain_names_the_unobserved_layer():
 
     text = explain(EXAMPLE)
     assert "mrna: not observed" in text
+
+
+def _ms(tmp_path, state=None):
+    rows = {"GeneID": ["A", "A", "B"], "Psite": ["", "S1", "T2"], "x1": [1.0, 2.0, 3.0], "x2": [1.5, 2.5, 3.5]}
+    if state is not None:
+        rows["State"] = state
+    path = tmp_path / ("ms.csv" if state is None else "ms_state.csv")
+    pd.DataFrame(rows).to_csv(path, index=False)
+    return path
+
+
+def test_an_empty_state_column_reads_as_before(tmp_path):
+    """MS input: an empty State column is the site marginal, the rows bit-identical to a file without it."""
+    from phoskintime.networkmodel.data.io import read_ms
+
+    kw = dict(time_points=[0.0, 5.0], scaling_method="none")
+    a = read_ms(_ms(tmp_path), **kw)
+    b = read_ms(_ms(tmp_path, ["", None, ""]), **kw)
+    for x, y in zip(a, b):
+        pd.testing.assert_frame_equal(x, y, check_exact=True)
+
+
+def test_a_state_is_refused_until_the_generator(tmp_path):
+    import pytest
+
+    from phoskintime.networkmodel.data.io import InputError, read_ms
+
+    with pytest.raises(InputError, match=r"1 row\(s\) with a State \(lines \[3\].*S1:p"):
+        read_ms(_ms(tmp_path, ["", "S1:p", ""]), time_points=[0.0, 5.0], scaling_method="none")

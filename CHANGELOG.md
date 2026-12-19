@@ -59,6 +59,9 @@ All notable changes to this project are documented here.
   it; its data are not fitted, exported or written to the trajectories (before: an incomplete `[[observables]]` was
   an error). Example: `models/examples/no_mrna_layer.toml`; `phoskintime mechanism explain` lists the layers not
   observed.
+- **MS input: an optional `State` column** (KNOWN_ISSUES V51): empty is the site's marginal and reads bit-identical
+  to a file without it; a row with a state (a pattern such as `S15:p+T18:p`) is refused, naming its lines, until
+  the state generator brings observation patterns (phase 3).
 - New golden record `tests/golden/likelihood/` (`tests/test_golden_likelihood.py`): `log_fc_gaussian` of the four
   families, both `noise_sigma` modes, objective and PEtab export, captured before phase 2 and kept bit-identical.
 
