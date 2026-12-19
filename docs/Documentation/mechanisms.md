@@ -95,8 +95,14 @@ read the same names, so a new assignment is available to them as `{id}`.
 | `sites` | protein | `{site}`, `{x}` (the site's occupancy), `{x0}` (its initial amount), the site's own parameters and assignments |
 
 In `site_kinases`, `{kinase.<id>}` is the per-protein assignment `<id>` of the kinase's own protein when the kinase is
-a protein of the model, else `1` (example T1). Per protein, `{R0}` and `{P0}` are the initial amounts of the mRNA and
-of the first form (numbers).
+a protein of the model, else `1`. Per protein, `{R0}`, `{P0}` and `{Ptotal0}` are the initial amounts of the
+mRNA, of the first form and of all forms, and per site `{x0}` that of the forms carrying the site. They are SBML
+parameters with an initial assignment to the species, created only when a formula reads them, so they are the
+model's own initial state under every `initial_condition_policy` (the data's, or the rest point's): a ratio such as
+`{Ptotal} / {Ptotal0}` is 1 at t0.
+
+An assignment per protein or site may take `where = "kinase"`: it exists only for the proteins that are kinases of
+the network (and their sites), and `{protein.<id>}` / `{kinase.<id>}` read it there (example T1's `act`).
 
 K is the kinase's activity. Its scope holds the kinase's parameters (`{ck}`), `{drive}` (the `kinase_drive`
 input: the PCHIP through the kinase's data, or the file's `[[inputs]]`), `{kinase}` and, when the kinase is a protein
@@ -317,6 +323,21 @@ group as well is refused. The eight shipped groups take no `value` or `prior` (t
 priors file). The per-protein summary tables of a run (`run.export`) list the eight; the parameter table, the θ
 tables, the SBML model and the PEtab problem list every group. A model without data (`phoskintime build`) needs a
 value for the group like for the eight.
+
+Three more keys of a file's own group:
+
+- `where = "kinase"` (per protein or site): the group has values only for the proteins that are kinases of the
+  network and their sites.
+- `value = "kinopt_beta"`: the values come from the run's KinOpt workbook ("Beta Values"): per protein or kinase the
+  kinase-level row (empty Psite), per site the row of the kinase's own phosphosite (0 without one). The run needs the
+  workbook.
+- `estimate = false`: the group is a model constant, not a parameter of the fit (it is not in θ and takes no prior);
+  the run log and `metadata.json` (`zero_influence.held_by_mechanism`) name it. Its values may be signed, as KinOpt's
+  β are. A fitted group from `kinopt_beta` starts at max(|β|, 1e-12), its θ coordinate being positive.
+
+Example T1 (`models/examples/site_weighted_activity.toml`) holds KinOpt's β (`where = "kinase"`,
+`value = "kinopt_beta"`, `estimate = false`); `site_weighted_activity_fit_beta.toml` fits the site weights with the
+protein weight held, so the weights β / Σβ sum to one without a scale direction.
 
 A group that no rate law and no assignment of the file reads (`{<sbml name>}`; `{D_state}` reads D and Dp) has no
 effect on the model, and the fit holds it at its start value, as it does a parameter without influence on the data.

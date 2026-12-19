@@ -542,13 +542,10 @@ def export_assignments(sys, ids, times) -> np.ndarray:
         return np.empty((times.size, 0))
     m = model_of(sys)
     rr = m.rr
-    rr.reset()
-    m.set_parameters(sys)
+    m.start(sys, float(times[0]), np.asarray(sys.y0(), dtype=float))
     rr.integrator.relative_tolerance = float(ODE_REL_TOL)
     rr.integrator.absolute_tolerance = float(ODE_ABS_TOL)
     rr.integrator.maximum_num_steps = int(ODE_MAX_STEPS)
-    rr.model.setTime(float(times[0]))
-    m._set_state(np.asarray(sys.y0(), dtype=float))
     rr.timeCourseSelections = ["time"] + list(ids)
     if times.size == 1:
         return np.array([[float(rr[i]) for i in ids]])

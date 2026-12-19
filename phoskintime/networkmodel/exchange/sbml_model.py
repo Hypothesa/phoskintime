@@ -181,7 +181,8 @@ def build_model(plan, sys_obj, *, model_id: str | None = None, notes: str | None
     Returns:
         sbmlutils.factory.Model: The model definition.
     """
-    from sbmlutils.factory import (AssignmentRule, Compartment, Event, Model, ModelUnits, Parameter, RateRule,
+    from sbmlutils.factory import (AssignmentRule, Compartment, Event, InitialAssignment, Model, ModelUnits,
+                                   Parameter, RateRule,
                                    Reaction, Species, UnitDefinition, Units)
 
     from phoskintime.networkmodel.exchange.sbml import MODEL_NAMES, sid
@@ -235,8 +236,14 @@ def build_model(plan, sys_obj, *, model_id: str | None = None, notes: str | None
     event_targets = {target for _eid, _trigger, assigns in plan.events for target, _formula in assigns}
     explicit = dict(getattr(plan, "parameter_units", {}) or {})
     rate_targets = set(getattr(plan, "rate_rules", {}) or {})
+    initial = dict(getattr(plan, "initial_assignments", None) or {})
+    initial_assignments = []
     for key, value in plan.parameters.items():
-        if key in explicit:  # pre-equilibration quantities (preeq_flag, t_drive, ref_*, k_ref)
+        if key in initial:  # an initial amount a formula reads (P0_, R0_, x0_): the species' value at t0
+            parameters.append(Parameter(key, value=float(value), unit=U.dimensionless, constant=True,
+                                        name=f"initial amount ({initial[key]})"))
+            initial_assignments.append(InitialAssignment(key, initial[key], unit=U.dimensionless))
+        elif key in explicit:  # pre-equilibration quantities (preeq_flag, t_drive, ref_*, k_ref)
             unit = getattr(U, explicit[key])
             constant = value is not None and key not in rate_targets and key not in event_targets
             parameters.append(Parameter(key, value=None if value is None else float(value), unit=unit,
@@ -323,7 +330,7 @@ def build_model(plan, sys_obj, *, model_id: str | None = None, notes: str | None
         compartments=[Compartment("cell", value=1.0, unit=U.dimensionless, spatialDimensions=3, constant=True,
                                   name="cell (fold-change model, unit volume)")],
         species=species, parameters=parameters, rules=rules, rate_rules=rate_rules or None, reactions=reactions,
-        events=events,
+        events=events, assignments=initial_assignments or None,
     )
 
 

@@ -85,6 +85,36 @@ def kinase_network_for_rebuild(df_kin, cfg: dict):
     return pd.read_csv(path)
 
 
+def declared_from_kinopt(g, entities, kinase_beta: dict, site_beta: dict, *, held: bool, log=None) -> np.ndarray:
+    """The values of a file's own group with ``value = "kinopt_beta"`` (model.mechanism VALUE_SOURCES): KinOpt's β of
+    each entity: per protein or kinase the kinase-level β (``Beta Values`` rows without a Psite), per site the β of
+    the kinase's own phosphosite (rows with one; 0 for a site without a row). A held group (``estimate = false``)
+    takes them as they are (signed: KinOpt's β of one kinase sum to 1 and may be negative); a fitted group starts at
+    max(|β|, ``model.mechanism.VALUE_FLOOR``), its θ coordinate being log / softplus (positive).
+
+    Raises:
+        ValueError: No KinOpt workbook (no β at all).
+    """
+    from phoskintime.networkmodel.model.mechanism import VALUE_FLOOR
+
+    if not kinase_beta and not site_beta:
+        raise ValueError(f"the mechanism file's group {g.id} takes value = \"kinopt_beta\", but the run has no KinOpt "
+                         "workbook ([networkmodel] kinopt): give the workbook, or a number")
+    if g.per == "site":
+        vals = [float(site_beta.get((str(p), str(s)), 0.0)) for p, s in entities]
+    else:
+        vals = [float(kinase_beta.get(str(e), 0.0)) for e in entities]
+    arr = np.asarray(vals, dtype=float)
+    if held:
+        return arr
+    negative, floored = int((arr < 0).sum()), int((np.abs(arr) < VALUE_FLOOR).sum())
+    if (negative or floored) and log is not None:
+        log.warning(f"[Model] {g.id} is fitted from KinOpt's β: {negative} of {arr.size} are negative (started at "
+                    f"their magnitude; a fitted group is positive) and {floored} are below {VALUE_FLOOR:g} (0 for an "
+                    f"entity without a row; started at {VALUE_FLOOR:g})")
+    return np.maximum(np.abs(arr), VALUE_FLOOR)
+
+
 def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=None):
     """The run's network and System, built from its inputs and settings: the ONE path from the inputs to the model,
     used by the fit (runner), the posterior/profile/multistart-worker rebuild and the analysis scripts (DECISIONS_S6
@@ -263,15 +293,27 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
     from phoskintime.networkmodel.model.parameter_table import ParameterTable
 
     _table = ParameterTable.of(mechanism)
+    held = {}  # estimate = false: model constants, not in θ (signed values allowed: KinOpt's β)
     for gid, d in (getattr(mechanism, "declared", None) or {}).items():  # the file's own groups: its start value
         g = next(x for x in _table.groups if x.id == gid)
-        n = {"protein": idx.N, "site": idx.total_sites, "kinase": len(idx.kinases)}.get(g.per, 1)
-        defaults[gid] = np.full(n, float(d["value"]))
+        ents = _table.entities(g, idx)
+        if d.get("source") == "kinopt_beta":
+            vals = declared_from_kinopt(g, ents, kin_beta_map, _nm_io.KINOPT_SITE_BETA, held=not d["estimate"],
+                                        log=log)
+        else:
+            vals = np.full(len(ents), float(d["value"]))
+        if d.get("estimate", True):
+            defaults[gid] = vals
+        else:
+            held[gid] = vals
     if opts["weight_smoothing_estimate"]:
         defaults["lambda_kin"] = max(float(opts["weight_smoothing_kin"]), LAMBDA_START_MIN)
         defaults["lambda_tf"] = max(float(opts["weight_smoothing_tf"]), LAMBDA_START_MIN)
 
     sys_obj = System(idx, W_global, tf_mat, kin_in, defaults, tf_deg)
+    sys_obj.held_groups = dict(held)  # the mechanism file's held groups (model constants; exchange.sbml.make_plan)
+    for gid, vals in held.items():
+        setattr(sys_obj, gid, vals)
     attach_tf_drive(sys_obj, idx, tf_info)
     if opts["weight_smoothing_estimate"]:  # LK-1: W(λ), TF(λ) blended in the RHS
         tg = tf_info["smoothing"]["targets"]

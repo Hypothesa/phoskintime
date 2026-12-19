@@ -41,6 +41,8 @@ class Group:
     unit: str = "per_min"
     tags: tuple = ()
     label: str = ""
+    #: "kinase": only the proteins that are kinases of the network, and their sites (a file's own group, T1's β)
+    where: str = ""
 
     def has(self, tag: str) -> bool:
         return tag in self.tags
@@ -98,12 +100,13 @@ class ParameterTable:
     @staticmethod
     def entities(g: Group, idx) -> list:
         """The entities of one group, in θ order: proteins, kinases, (protein, site) pairs or [None]."""
+        keep = set(map(str, idx.kinases)) if getattr(g, "where", "") == "kinase" else None
         if g.per == "protein":
-            return list(idx.proteins)
+            return [p for p in idx.proteins if keep is None or str(p) in keep]
         if g.per == "kinase":
             return list(idx.kinases)
         if g.per == "site":
-            return [(p, s) for p, sites in zip(idx.proteins, idx.sites) for s in sites]
+            return [(p, s) for p, sites in zip(idx.proteins, idx.sites) for s in sites if keep is None or str(p) in keep]
         return [None]
 
     def names_of(self, g: Group, idx) -> list[str]:

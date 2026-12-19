@@ -19,9 +19,7 @@ def _t1_with_own_k(tmp_path):
     from phoskintime.networkmodel.model import unfitted as U
 
     text = (EXAMPLES / "site_weighted_activity.toml").read_text(encoding="utf-8")
-    text = text.replace('formula = "{ck} * {drive}"', f"formula = {OWN_K}", 1)
-    text = text.replace('formula = "sum(site_kinases, ({w}) * {K} * {kinase.act})"',
-                        'formula = "sum(site_kinases, ({w}) * {K})"', 1)
+    assert f"formula = {OWN_K}" in text  # T1 writes its own K
     path = tmp_path / "own_k.toml"
     path.write_text(text + EXPR, encoding="utf-8")
     vals = {**VALUES, "beta0": 1.0, "beta_site": 1.0}

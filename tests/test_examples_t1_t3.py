@@ -15,6 +15,7 @@ from phoskintime.networkmodel.model import mechanism as M
 
 EXAMPLES = M.MODELS_DIR / "examples"
 DECLARED = {"site_weighted_activity": {"beta0": 1.0, "beta_site": 1.0},
+            "site_weighted_activity_fit_beta": {"beta0": 1.0, "beta_site": 1.0},
             "saturating_drive": {"rho": 1e-3, "sigma_e": 1e-3},
             "activator_repressor": {"rho_tx": 2.0, "Ktf": 1.0}}
 
@@ -41,14 +42,31 @@ def test_the_example_loads_and_declares_its_groups(name):
     assert mech.forms.sets == "singletons"
 
 
-def test_t1_the_site_inflow_reads_the_kinases_modelled_activity(tmp_path):
-    rr = _rr(tmp_path, "site_weighted_activity")
-    # K1 is a protein of the example network (site T_3), K2 is not: S of A's S_2 = Kt_K1 act_K1 + Kt_K2
-    assert rr["act_K1"] == pytest.approx(1.0, rel=1e-12)  # 1 at t0
+def test_t1_a_modelled_kinase_is_driven_by_its_activity(tmp_path):
+    # KinOpt-like signed β of K1 (the example workbook's: -0.4 for the protein level, 1.4 for its site T_3)
+    rr = _rr(tmp_path, "site_weighted_activity", beta0={"K1": -0.4}, beta_site={"K1_T_3": 1.4})
+    ids = set(rr.model.getGlobalParameterIds())
+    # where = "kinase": act and β exist for K1 (a protein and a kinase), not for A, B (proteins only)
+    assert {"act_K1", "beta0_K1", "beta_site_K1_T_3"} <= ids
+    assert not {i for i in ids if i.startswith(("act_A", "act_B", "beta0_A", "beta0_B", "beta_site_A"))}
+    assert rr["act_K1"] == pytest.approx(1.0, rel=1e-12)  # 1 at t0: Ptotal0 and x0 are the initial state
     for _ in range(2):
-        assert rr["S_A_S_2"] == pytest.approx(rr["Kt_K1"] * rr["act_K1"] + rr["Kt_K2"], rel=1e-12)
+        # K1 is a protein of the model: K = c_k act (its drive is not read); K2 is not: c_k drive
+        assert rr["Kt_K1"] == pytest.approx(rr["ck_K1"] * rr["act_K1"], rel=1e-12)
+        assert rr["Kt_K2"] == pytest.approx(rr["ck_K2"] * rr["K_K2"], rel=1e-12)
+        assert rr["S_A_S_2"] == pytest.approx(rr["Kt_K1"] + rr["Kt_K2"], rel=1e-12)
         assert np.isfinite(np.asarray(rr.simulate(0.0, 30.0, 7))).all()
     assert rr["act_K1"] != pytest.approx(1.0, rel=1e-9)  # it moves with K1's own states
+
+
+def test_t1_the_initial_amounts_follow_the_initial_state(tmp_path):
+    rr = _rr(tmp_path, "site_weighted_activity")
+    assert rr["Ptotal0_K1"] == pytest.approx(rr["P_K1"] + rr["X_K1_T_3"], rel=1e-15)
+    assert rr["x0_K1_T_3"] == pytest.approx(rr["X_K1_T_3"], rel=1e-15)
+    # another initial state (the SBML initial assignments are evaluated from it): act is again 1 at t0
+    rr.model.setFloatingSpeciesInitAmounts(np.asarray(rr.model.getFloatingSpeciesAmounts()) * 1.7)
+    rr.resetAll()
+    assert rr["act_K1"] == pytest.approx(1.0, rel=1e-12)
 
 
 def test_t2_reduces_to_the_distributive_model(tmp_path):
@@ -97,9 +115,37 @@ def test_the_example_project_builds_the_fit_problem(tmp_path, name):
     conf = api.write_example(tmp_path / "proj")
     prob = api.problem(conf, ["--mechanism", str(EXAMPLES / f"{name}.toml")], work_dir=tmp_path / "work")
     names = list(prob.parameter_names)
+    held = prob.zero_influence["held_by_mechanism"]
     for g in DECLARED[name]:
-        assert any(n.startswith(f"{g}[") for n in names), g
+        # a held group (estimate = false) is a model constant, not a parameter of the fit
+        assert any(n.startswith(f"{g}[") for n in names) == (g not in held), g
     assert np.isfinite(prob.value(np.asarray(prob.theta_start, float)))
+
+
+def test_t1_takes_kinopts_beta_and_holds_it(tmp_path):
+    from phoskintime.networkmodel.run import api
+    from phoskintime.networkmodel.sim.simulate_sbml import model_of
+
+    conf = api.write_example(tmp_path / "proj")
+    prob = api.problem(conf, ["--mechanism", str(EXAMPLES / "site_weighted_activity.toml")], work_dir=tmp_path / "w")
+    sys_ = prob.sys
+    # the example workbook: K1's protein row -0.4 and its site T_3 1.4 (signed, as KinOpt writes them)
+    assert prob.zero_influence["held_by_mechanism"] == ["beta0", "beta_site"]
+    assert np.array_equal(sys_.beta0, [-0.4]) and np.array_equal(sys_.beta_site, [1.4])
+    m = model_of(sys_)
+    for policy in ("data", "steady_state_all"):
+        sys_.ic_policy = policy
+        y0 = sys_.y0()
+        assert m.values(sys_, 0.0, y0, ["act_K1"])[0] == pytest.approx(1.0, rel=1e-9), policy
+        m.start(sys_, 0.0, y0)
+        assert m.rr["act_K1"] == pytest.approx(1.0, rel=1e-12), policy
+    sys_.ic_policy = "data"
+
+    fit = api.problem(conf, ["--mechanism", str(EXAMPLES / "site_weighted_activity_fit_beta.toml")],
+                      work_dir=tmp_path / "w2")
+    assert fit.zero_influence["held_by_mechanism"] == ["beta0"]
+    assert np.array_equal(fit.sys.beta0, [-0.4]) and np.allclose(fit.sys.beta_site, [1.4])
+    assert "beta_site[K1_T_3]" in fit.parameter_names
 
 
 def test_t3_inputs_are_degree_normalised(tmp_path):

@@ -127,6 +127,9 @@ class ExportPlan:
     # explicit parameter units {id: "dimensionless" | "per_min" | "min"}, and the symbol the drives read instead of
     # ``time`` (t_drive = t0 + (time - t0)(1 - preeq_flag): the drive held at t0 during pre-equilibration)
     rate_rules: dict = field(default_factory=dict)
+    #: parameter id -> SBML formula of its initial assignment: the initial amounts a formula reads ({P0}, {R0}, {x0}:
+    #: P0_<gene>, R0_<gene>, x0_<gene>_<site>), so they follow the model's actual initial state
+    initial_assignments: dict = field(default_factory=dict)
     parameter_units: dict = field(default_factory=dict)
     drive_time: str | None = None
     # the mechanism file the reactions come from (phoskintime.networkmodel.model.mechanism): name, family, path, sha256, ptm name
@@ -399,6 +402,18 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
     from phoskintime.networkmodel.model.assignments import is_shipped
 
     gene_names = set(genes)
+    kinase_names = set(map(str, kinases))
+    # the mechanism file's held groups (estimate = false): model constants of the System, not in θ
+    fitted = {**{k: v for k, v in (getattr(sys_obj, "held_groups", None) or {}).items()}, **fitted}
+
+    def has(item, gene) -> bool:
+        """Whether a parameter group or assignment exists for ``gene``: ``where = "kinase"`` keeps the proteins
+        that are kinases of the network (and their sites)."""
+        return not getattr(item, "where", "") or str(gene) in kinase_names
+
+    # a group with where = "kinase": entity -> its position in the group's values (model.parameter_table.entities)
+    position = {g.id: {e: n for n, e in enumerate(ptable.entities(g, idx))} for g in ptable.groups
+                if getattr(g, "where", "")}
 
     def kinase_env(kinase):
         """The placeholders of a kinase's scope (model.assignments): its parameters, K, and its own protein's
@@ -407,7 +422,7 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
                **{g.sbml: g.sbml for g in ptable.groups if g.per == "global"},
                **{g.sbml: sid(g.sbml, kinase) for g in ptable.groups if g.per == "kinase"}}
         if kinase in gene_names:
-            env.update({f"protein.{a.id}": sid(a.id, kinase) for a in assigns if a.per == "protein"})
+            env.update({f"protein.{a.id}": sid(a.id, kinase) for a in assigns if a.per == "protein" and has(a, kinase)})
         return env
 
     for k, kinase in enumerate(kinases):
@@ -477,14 +492,19 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
                 protein_states[gene].append(sid("X", gene, site))
         # the parameters of the gene and its sites: the model's parameter table (model.parameter_table), θ order
         for g in ptable.groups:
-            if g.per == "protein":
+            if g.per == "protein" and not g.where:
                 add_param(sid(g.sbml, gene), float(fitted[g.id][i]))
+            elif g.per == "protein" and gene in position[g.id]:  # where = "kinase": the kinase proteins only
+                add_param(sid(g.sbml, gene), float(fitted[g.id][position[g.id][gene]]))
         for g in ptable.groups:
             if g.per == "site":
                 for j, site in enumerate(sites[gene]):
-                    add_param(sid(g.sbml, gene, site), float(fitted[g.id][int(idx.offset_s[i])+j]))
+                    if not g.where:
+                        add_param(sid(g.sbml, gene, site), float(fitted[g.id][int(idx.offset_s[i])+j]))
+                    elif (gene, site) in position[g.id]:
+                        add_param(sid(g.sbml, gene, site), float(fitted[g.id][position[g.id][(gene, site)]]))
         for a in assigns:
-            if a.per == "protein":
+            if a.per == "protein" and has(a, gene):
                 add_param(sid(a.id, gene), None)
     for g in ptable.groups:
         if g.per == "global":
@@ -517,16 +537,23 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
         d = " + ".join(f"abs(({num(w0)} + lambda_tf * ({num(w1 - w0)})))" for _, _, w0, w1 in rows)
         return f"piecewise(1, lt({d}, 1e-12), {d})"
 
+    initial: dict = {}  # candidate initial-amount parameters: id -> (species formula, value at the plan's y0)
+
     def protein_env(i, gene):
         """The placeholders of a protein's scope (model.assignments; the rate laws read the same names)."""
         off = int(idx.offset_y[i])
-        env = {"gene": gene, "R": sid("R", gene), "deg": tf_degree(i), "R0": num(float(y0[off])),
-               "P0": num(float(y0[off + 1]))}
+        env = {"gene": gene, "R": sid("R", gene), "deg": tf_degree(i), "R0": sid("R0", gene), "P0": sid("P0", gene),
+               "Ptotal0": sid("Ptotal0", gene)}
+        initial.setdefault(sid("R0", gene), (sid("R", gene), float(y0[off])))
+        initial.setdefault(sid("P0", gene), (protein_states[gene][0], float(y0[off + 1])))
+        n_forms = len(protein_states[gene])
+        initial.setdefault(sid("Ptotal0", gene), (" + ".join(protein_states[gene]),
+                                                 float(np.sum(y0[off + 1: off + 1 + n_forms]))))
         env.update({lam: lam for lam, on in (("lambda_kin", blend_kin), ("lambda_tf", blend_tf)) if on})
         env.update({g.sbml: g.sbml for g in ptable.groups if g.per == "global"})
         env.update({a.id: a.id for a in assigns if a.per == "global"})
-        env.update({g.sbml: sid(g.sbml, gene) for g in ptable.groups if g.per == "protein"})
-        env.update({a.id: sid(a.id, gene) for a in assigns if a.per == "protein"})
+        env.update({g.sbml: sid(g.sbml, gene) for g in ptable.groups if g.per == "protein" and has(g, gene)})
+        env.update({a.id: sid(a.id, gene) for a in assigns if a.per == "protein" and has(a, gene)})
         if forms.by_mask:
             env["M0"] = protein_states[gene][0]
         else:
@@ -536,8 +563,8 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
     def site_env(i, gene, j, site):
         env = protein_env(i, gene)
         env["site"] = site
-        env.update({g.sbml: sid(g.sbml, gene, site) for g in ptable.groups if g.per == "site"})
-        env.update({a.id: sid(a.id, gene, site) for a in assigns if a.per == "site"})
+        env.update({g.sbml: sid(g.sbml, gene, site) for g in ptable.groups if g.per == "site" and has(g, gene)})
+        env.update({a.id: sid(a.id, gene, site) for a in assigns if a.per == "site" and has(a, gene)})
         return env
 
     tf_deg = np.asarray(sys_obj.tf_deg, dtype=float).ravel()
@@ -567,7 +594,7 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
                     raise ValueError("Non-finite W entry")
                 kid = sid("K", kinase_by_index[int(k_idx)])
                 kname = kinase_by_index[int(k_idx)]
-                own = {f"kinase.{a.id}": (sid(a.id, kname) if kname in gene_set else "1")
+                own = {f"kinase.{a.id}": (sid(a.id, kname) if kname in gene_set and has(a, kname) else "1")
                        for a in assigns if a.per == "protein"}  # the kinase's own protein (1: not a protein here)
                 edges.append({"w": float(w), "K": kid, "kinase": kname, **own, **blend.get(int(k_idx), {})})
                 if int(k_idx) in in_w:  # an edge of W1 only: in the set, not a modifier (v0.7.1's graph)
@@ -578,7 +605,7 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
                     "forms": [{"state": s} for s in protein_states[gene]]}
             env = site_env(i, gene, j, site)
             for a in assigns:
-                if a.per == "site":
+                if a.per == "site" and has(a, gene):
                     add_param(sid(a.id, gene, site), None)
                     add_assignment(sid(a.id, gene, site), _expand(a, env, sets))
             site_modifiers[(gene, site)] = mods
@@ -628,10 +655,12 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
             senv = site_env(i, gene, j, site)
             site_items.append({**{k: v for k, v in senv.items() if k not in env or senv[k] != env[k]},
                                "site": site, "x": carry[0] if len(carry) == 1 else f"({' + '.join(carry)})",
-                               "x0": num(float(sum(y0[off + 1 + k] for k in ks)))})
+                               "x0": sid("x0", gene, site)})
+            initial.setdefault(sid("x0", gene, site), (carry[0] if len(carry) == 1 else " + ".join(carry),
+                                                      float(sum(y0[off + 1 + k] for k in ks))))
         sets = {"regulators": reg_edges, "forms": [{"state": s} for s in protein_states[gene]], "sites": site_items}
         for a in assigns:
-            if a.per == "protein":
+            if a.per == "protein" and has(a, gene):
                 add_assignment(sid(a.id, gene), _expand(a, env, sets))
 
         # The reactions of the mechanism file (phoskintime.networkmodel.model.mechanism), scope by scope in file order.
@@ -692,6 +721,15 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
     if any(v is None for v in state_map):
         raise ValueError("Not every state of the model has an SBML species")
     plan.state_map = state_map
+    # the initial amounts the formulas read ({P0}, {R0}, {x0}): parameters with an initial assignment to the species
+    # (the model's own initial state, under every initial_condition_policy); only those some formula reads
+    texts = list(plan.assignments.values()) + [r.formula for r in plan.reactions] + list(plan.rate_rules.values()) \
+        + list(plan.kinase_activity.values())
+    used = set(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", " ".join(texts)))
+    for key, (formula, value) in initial.items():
+        if key in used:
+            add_param(key, value)
+            plan.initial_assignments[key] = formula
     plan.notes += [f"Exported from fitted PhosKinTime networkmodel (MODEL={model_code} {MODEL_NAMES[model_code]}); "
                    f"reactions from the mechanism file {Path(mech.path).name} ({mech.name}, PTM {mech.ptm['name']}, "
                    f"sha256 {mech.sha256[:12]}).",

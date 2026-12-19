@@ -1173,6 +1173,7 @@ def main():
 
     _zi, _zi_names = problem_def.zero_influence, problem_def.zero_influence["names"]
     _unused = tuple(_zi.get("unused_by_mechanism") or ())
+    _held = tuple(_zi.get("held_by_mechanism") or ())
     for _n in _zi_names:
         _why = (f"all edge weights <= {_zi['threshold']:g}" if _n.startswith("c_k[")
                 else "read by no formula of the mechanism file" if _n.split("[")[0] in _unused
@@ -1191,7 +1192,7 @@ def main():
         "label": ZERO_INFLUENCE_LABEL, "fixed_parameters": _zi_names,
         "set_by_kinopt_weight": [f"c_k[{k}]" for k in _zi["c_k_weight_set"]], "set_by_kinopt_weight_note": WEIGHT_SET_NOTE,
         "sites_without_kinase_inflow": _zi["sites_without_kinase_inflow"],
-        "unused_by_mechanism": list(_unused)}})
+        "unused_by_mechanism": list(_unused), "held_by_mechanism": list(_held)}})
 
     theta0, xl, xu = problem_def.theta_start, problem_def.lower, problem_def.upper
     _record_effective_settings(args, custom_bounds, slices, xl, xu, weight_cfg)

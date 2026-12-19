@@ -79,6 +79,9 @@ class _RestStart(_DataStart):
 class SbmlModel:
     """The SBML model of a System in roadrunner, with the System's parameter ids (see the module docstring)."""
 
+    #: fixed-point iterations of the rest point of a model that reads its initial amounts (steady_state)
+    REST_ITERATIONS = 50
+
     def __init__(self, sys, model_code: int, *, drive_extrapolation: str | None = None,
                  drive_baseline_tau: float | None = None):
         import roadrunner
@@ -101,6 +104,9 @@ class SbmlModel:
         self.rr = roadrunner.RoadRunner(self.sbml)
         self.state_map = list(plan.state_map)
         self._lambdas = {lam for lam in ("lambda_kin", "lambda_tf") if lam in plan.parameters}
+        # initial amounts read by the formulas ({P0}, {R0}, {x0}; exchange.sbml): initial assignments, evaluated
+        # from the initial state at every start (start)
+        self._initial = bool(getattr(plan, "initial_assignments", None))
         fl = list(self.rr.model.getFloatingSpeciesIds())
         self._order = np.array([fl.index(s) for s in self.state_map], dtype=int)
         self._n_floating = len(fl)
@@ -120,6 +126,22 @@ class SbmlModel:
             if lam in p and lam in self._lambdas:
                 m[lam] = p[lam]
 
+    def start(self, sys, t0: float, y0) -> None:
+        """Reset to the start of a solve: the System's current parameters, model time ``t0`` and the state ``y0``.
+        A model whose formulas read initial amounts (initial assignments, ``exchange.sbml``) takes ``y0`` as its
+        initial amounts and re-evaluates them (roadrunner ``resetAll``); the others as before (``reset``)."""
+        rr = self.rr
+        if self._initial:
+            state = np.empty(self._n_floating)
+            state[self._order] = np.asarray(y0, dtype=float)
+            rr.model.setFloatingSpeciesInitAmounts(state)
+            rr.resetAll()
+        else:
+            rr.reset()
+        self.set_parameters(sys)
+        rr.model.setTime(float(t0))
+        self._set_state(y0)
+
     def _set_state(self, y) -> None:
         state = np.empty(self._n_floating)
         state[self._order] = np.asarray(y, dtype=float)
@@ -131,14 +153,11 @@ class SbmlModel:
         t = np.asarray(t_eval, dtype=float)
         y0 = np.asarray(sys.y0() if y0 is None else y0, dtype=float)
         rr = self.rr
-        rr.reset()
-        self.set_parameters(sys)
+        self.start(sys, float(t[0]), y0)
         integ = rr.integrator
         integ.relative_tolerance = float(rtol)
         integ.absolute_tolerance = float(atol)
         integ.maximum_num_steps = int(max_steps)
-        rr.model.setTime(float(t[0]))
-        self._set_state(y0)
         if t.size == 1:
             return y0[None, :]
         rr.timeCourseSelections = ["time"] + self.state_map
@@ -154,20 +173,34 @@ class SbmlModel:
         ``tol``, every state >= −``tol`` and every eigenvalue of the Jacobian with a negative real part.
         """
         rr = self.rr
-        rr.reset()
-        self.set_parameters(sys)
-        rr.model.setTime(float(t0))
-        self._set_state(guess)
-        try:
-            solver = rr.getSteadyStateSolver()
-            if "allow_presimulation" in solver.getSettings():
-                solver.setValue("allow_presimulation", False)
-            rr.steadyState()
-        except Exception:
-            return None
-        rr.model.setTime(float(t0))
-        fl = np.asarray(rr.model.getFloatingSpeciesAmounts(), dtype=float)
-        y = fl[self._order]
+        y = np.asarray(guess, dtype=float)
+        # a model that reads its initial amounts: the rest point is the state whose initial amounts are itself
+        # (fixed-point iteration over the solve; one solve otherwise)
+        for _ in range(self.REST_ITERATIONS if self._initial else 1):
+            self.start(sys, t0, y)
+            try:
+                solver = rr.getSteadyStateSolver()
+                if "allow_presimulation" in solver.getSettings():
+                    solver.setValue("allow_presimulation", False)
+                if self._initial and "auto_moiety_analysis" in solver.getSettings():
+                    # the moiety analysis regenerates the model and resets its initial amounts to the file's, so the
+                    # initial assignments would not follow the state (every species here is made and degraded)
+                    solver.setValue("auto_moiety_analysis", False)
+                rr.steadyState()
+            except Exception:
+                return None
+            rr.model.setTime(float(t0))
+            fl = np.asarray(rr.model.getFloatingSpeciesAmounts(), dtype=float)
+            y_new = fl[self._order]
+            done = float(np.max(np.abs(y_new - y), initial=0.0)) <= tol
+            y = y_new
+            if done:
+                break
+        else:
+            if self._initial:
+                return None
+        if self._initial:  # the accepted state's own initial amounts
+            self.start(sys, t0, y)
         resid = self.rates(sys, t0, y)
         J = np.asarray(rr.getFullJacobian(), dtype=float)[np.ix_(self._order, self._order)]
         ok = (np.all(np.isfinite(y)) and float(np.max(np.abs(resid))) <= tol and float(np.min(y)) >= -tol

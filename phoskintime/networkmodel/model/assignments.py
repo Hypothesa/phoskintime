@@ -65,7 +65,7 @@ SETS = {
     "site_forms": ("site", ("state",)),
     "sites": ("protein", ("site", "x", "x0")),
 }
-_KEYS = {"id", "per", "formula", "doc", "export", "unit"}
+_KEYS = {"id", "per", "formula", "doc", "export", "unit", "where"}
 _ID = re.compile(r"^[A-Za-z][A-Za-z0-9]*$")
 _AGG = re.compile(r"\b(sum|prod)\(")
 _FILTER = re.compile(r"^\s*([A-Za-z_]+)\s*(?:\[\s*w\s*([<>])\s*0\s*\])?\s*$")
@@ -86,6 +86,8 @@ class Assignment:
     doc: str = field(default="", compare=False)
     export: bool = field(default=False, compare=False)
     unit: str = field(default="", compare=False)
+    #: "kinase": only for the proteins that are kinases of the network (and their sites)
+    where: str = ""
 
 
 #: v0.7.1's derived quantities, written as assignments (exchange.sbml.make_plan expands them to its strings)
@@ -245,6 +247,10 @@ def parse_assignments(entries, where: str, *, parameter_ids=()) -> tuple:
         if aid == "K" and "{ck}" not in formula:
             raise AssignmentError(f"{what}: K must contain the gain {{ck}} as a factor (inhibit and knockout "
                                   "experiments scale it)")
+        where_ = e.get("where", "")
+        if where_ and (where_ != "kinase" or per not in ("protein", "site") or aid in SHIPPED):
+            raise AssignmentError(f"{what}: where = \"kinase\" is for a file's own assignment per protein or site, "
+                                  f"got where = {where_!r} per {per!r}")
         if "if_protein(" in formula and per != "kinase":
             raise AssignmentError(f"{what}: if_protein(...) is for per = 'kinase' assignments")
         try:
@@ -255,7 +261,7 @@ def parse_assignments(entries, where: str, *, parameter_ids=()) -> tuple:
         except AssignmentError as err:
             raise AssignmentError(f"{what}: {err}") from None
         declared[aid] = Assignment(aid, per, formula, str(e.get("doc", "")), bool(e.get("export", False)),
-                                   str(e.get("unit", "")))
+                                   str(e.get("unit", "")), str(where_))
     merged = [declared.pop(a.id, a) for a in DEFAULT]
     return tuple(merged + list(declared.values()))
 

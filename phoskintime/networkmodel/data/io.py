@@ -83,6 +83,9 @@ EXTERNAL_RESULTS_PROVENANCE: list[dict] = []
 SCALING_REPORT: dict[str, dict] = {}
 # Counts of the last load (metadata "inputs_report"; N37).
 INPUT_REPORT: dict[str, dict] = {}
+#: KinOpt's site-level β, {(kinase, psite): β}: the "Beta Values" rows with a Psite (the kinase's own phosphosites),
+#: filled by read_kinopt (a mechanism file's group with value = "kinopt_beta": T1's beta_site)
+KINOPT_SITE_BETA: dict[tuple[str, str], float] = {}
 # The Dataset of the last load_data() call (S7; its manifest and validation report are written per run,
 # phoskintime.networkmodel.data.dataset.write_input_records). The three reports above are kept as they were: they are
 # read by the runner, the library (api.validate_inputs) and the notebooks, and the Dataset carries copies of them.
@@ -475,6 +478,10 @@ def read_kinopt(path, args=None, report: dict | None = None):
     b["kinase"] = _norm_upper(b["kinase"])
     level = b[_level_rows(b, "psite")]
     beta = dict(zip(level["kinase"], level["beta"]))
+    KINOPT_SITE_BETA.clear()
+    sites = b[~_level_rows(b, "psite")]
+    KINOPT_SITE_BETA.update({(str(k), str(s).strip()): float(v)
+                             for k, s, v in zip(sites["kinase"], sites["psite"], sites["beta"])})
     report.update({"workbook": str(res.path), "sha256": res.sha256, "alpha_rows": int(len(alpha)),
                    "kinase_level_beta": len(beta), "site_level_beta_rows_not_used": int(len(b) - len(level))})
     logger.info(f"       Found {len(beta)} kinase priors.")

@@ -274,13 +274,10 @@ def evaluate(model: RunModel, times) -> dict:
               "TF_inputs": [sid("TFinput", g) for g in genes], "synth": [sid("synth", g) for g in genes],
               "P_vec": _driver_ids(model, plan), "TFD": tfd, "rates": [r.id for r in plan.reactions]}
     rr = sm.rr
-    rr.reset()
-    sm.set_parameters(model.sys)
+    sm.start(model.sys, float(times[0]), model.y0)
     rr.integrator.relative_tolerance = float(s["rtol"])
     rr.integrator.absolute_tolerance = float(s["atol"])
     rr.integrator.maximum_num_steps = int(s["max_steps"])
-    rr.model.setTime(float(times[0]))
-    sm._set_state(model.y0)
     extra = [x for ids in groups.values() for x in ids]
     rr.timeCourseSelections = ["time"] + sm.state_map + extra
     res = np.asarray(rr.simulate(times=[float(x) for x in times]), dtype=np.float64)

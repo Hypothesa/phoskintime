@@ -580,6 +580,14 @@ def build_problem(net, settings: dict, *, lambdas: dict, optimizer: str, max_ite
         if log is not None:
             log.info(f"[Fit] {g} is read by no formula of the mechanism file: fixed at its start value")
     zi["unused_by_mechanism"] = unused
+    # a file's own group with estimate = false (model.mechanism declared): held at its value (T1's KinOpt β)
+    declared = getattr(getattr(sys_obj, "mechanism", None), "declared", None) or {}
+    held = [g for g, d in declared.items() if not d.get("estimate", True)]  # model constants, not in θ
+    for g in held:
+        if log is not None:
+            log.info(f"[Fit] {g}: estimate = false in the mechanism file; a model constant, not estimated"
+                     + (" (KinOpt's β)" if declared[g].get("source") == "kinopt_beta" else ""))
+    zi["held_by_mechanism"] = held
     zi["names"] = list(zi_names)
     if "alpha" in slices or "beta" in slices:
         raise ValueError("alpha/beta are fixed network weights and must not be optimized")

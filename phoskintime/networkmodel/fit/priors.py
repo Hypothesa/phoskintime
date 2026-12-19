@@ -124,6 +124,8 @@ def with_declared(spec: dict, mechanism) -> dict:
         return spec
     groups = dict(spec.get("group") or {})
     for gid, d in declared.items():
+        if not d.get("prior"):  # estimate = false: held at its value, no prior
+            continue
         if gid in groups or any(str(k).split(":", 1)[0] == gid for k in (spec.get("entity") or {})):
             raise PriorSpecError(f"the priors file names {gid!r}, a group the mechanism file declares with its own "
                                  "prior; remove it from one of them")

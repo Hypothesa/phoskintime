@@ -1,15 +1,21 @@
 # Example mechanism file (format phoskintime-mechanism/2), target T1 of the format-2 brief:
 # kinase activity weighted by its own phosphosites.
 #
-#   a_k = (beta0_k P_k / P_k(t0) + sum_j beta_kj x_kj / x_kj(t0)) / (beta0_k + sum_j beta_kj),   a_k(t0) = 1
+#   act_k = (beta0_k Ptotal_k / Ptotal_k(t0) + sum_j beta_kj x_kj / x_kj(t0)) / (beta0_k + sum_j beta_kj)
+#   K_k   = c_k act_k         for a kinase that is a protein of the model (its states, not its data, drive it)
+#   K_k   = c_k drive_k       for the others (the kinase_drive input: its protein data)
+#   S     = sum_k w K_k
 #
-# computed from the model's states when kinase k is a protein of the model (x_kj: the occupancy of its site j),
-# and 1 for a kinase that is not. The site inflow is S = sum_k w c_k K_k a_k: the kinase's drive K_k (its data, or
-# the [[inputs]] kinase_drive) times its modelled activity, which closes kinase -> site -> kinase loops. beta0 and
-# beta are fitted (lognormal priors centred at 1; KinOpt's site-level beta could centre them). This differs from
-# the brief in one point: a modelled kinase's data still drive K_k; to drive it by its activity alone, declare an
-# [[inputs]] kinase_drive with kind = "expr", value = "1" and kinases = [<the modelled kinases>].
-# x_kj(t0) must be > 0 (the data-built initial state gives every site a positive occupancy).
+# act is computed from the model's states (x_kj: the occupancy of the kinase's site j); Ptotal_k(t0) and x_kj(t0)
+# are initial assignments, the model's own initial state, so act(t0) = 1 under every initial_condition_policy.
+# beta0 and beta_site are KinOpt's β (its "Beta Values" sheet: the kinase-level row and the rows of the kinase's
+# own phosphosites), declared only for the proteins that are kinases of the network (where = "kinase") and held at
+# KinOpt's values (estimate = false); a β of 0 (KinOpt's simplex vertices) is written as 1e-12. To fit β instead,
+# use site_weighted_activity_fit_beta.toml: beta0 stays at KinOpt's value and beta_site is fitted, so the weights
+# beta / (beta0 + sum beta) sum to one and the scale direction is gone.
+# The kinases that are not proteins of the model are driven by their protein data; [[inputs]] kinase_drive with
+# kind = "kinopt_activity" drives them by KinOpt's β-weighted protein and site data instead (see the docs).
+# x_kj(t0) must be > 0 (the data-built initial state gives every site a positive occupancy). Needs a KinOpt workbook.
 #
 # Use it with [networkmodel] mechanism = "models/examples/site_weighted_activity.toml" and
 # [networkmodel.models] default_model = "distributive".
@@ -189,14 +195,14 @@ bounds = { lower = "k_min_phospho", upper = "k_max_phospho" }
 [[assignments]]
 id = "K"
 per = "kinase"
-formula = "{ck} * {drive}"
+formula = "{ck} * if_protein({protein.act}, {drive})"
 unit = "per_min"
-doc = "the kinase's activity: its gain times its drive (the kinase_drive input: its data, or [[inputs]])"
+doc = "the kinase's activity: its gain times its modelled activity (a protein of the model) or its drive"
 
 [[assignments]]
 id = "S"
 per = "site"
-formula = "sum(site_kinases, ({w}) * {K} * {kinase.act})"
+formula = "sum(site_kinases, ({w}) * {K})"
 export = true
 unit = "per_min"
 doc = "the site's kinase inflow: the W-weighted sum of its kinases' drives"
@@ -250,27 +256,30 @@ doc = "a site's occupancy: the sum of the forms that carry the site"
 [[parameters]]
 id = "beta0"
 per = "protein"
+where = "kinase"
 sbml = "beta0"
 unit = "dimensionless"
 tags = ["shape"]
-label = "weight of the unmodified form in the protein's activity"
-bounds = { lower = "1e-3", upper = "1e3" }
-value = 1.0
-prior = { family = "lognormal", center = 1.0, width = 1.0, source = "example: a broad prior; replace it with what you know" }
+label = "KinOpt's weight of the kinase's protein level in its activity"
+bounds = { lower = "1e-12", upper = "1e3" }
+value = "kinopt_beta"
+estimate = false
 
 [[parameters]]
 id = "beta_site"
 per = "site"
+where = "kinase"
 sbml = "beta_site"
 unit = "dimensionless"
 tags = ["shape"]
-label = "weight of a site in its protein's activity"
-bounds = { lower = "1e-3", upper = "1e3" }
-value = 1.0
-prior = { family = "lognormal", center = 1.0, width = 1.0, source = "example: a broad prior; replace it with what you know" }
+label = "KinOpt's weight of a kinase's phosphosite in its activity"
+bounds = { lower = "1e-12", upper = "1e3" }
+value = "kinopt_beta"
+estimate = false
 
 [[assignments]]
 id = "act"
 per = "protein"
-formula = "({beta0} * {P} / {P0} + sum(sites, {beta_site} * {x} / {x0})) / ({beta0} + sum(sites, {beta_site}))"
-doc = "the protein's activity relative to t0: its unmodified form and its sites' occupancies, beta-weighted (1 at t0)"
+where = "kinase"
+formula = "({beta0} * {Ptotal} / {Ptotal0} + sum(sites, {beta_site} * {x} / {x0})) / ({beta0} + sum(sites, {beta_site}))"
+doc = "the kinase's activity relative to t0: its protein level and its sites' occupancies, KinOpt's β-weighted (1 at t0)"

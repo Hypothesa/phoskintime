@@ -86,7 +86,12 @@ SYMBOLS = {
 SPECIES = {"R", "P", "M0", "X", "prev", "M", "M_to"}
 _TOP = {"format", "mechanism", "forms", "ptm", "reactions", "parameters", "inputs", "observables", "assignments"}
 _FORMS = {"sets", "doc"}
-_PARAMETER = {"id", "per", "sbml", "unit", "tags", "label", "bounds", "bounds_without_data", "doc", "value", "prior"}
+_PARAMETER = {"id", "per", "sbml", "unit", "tags", "label", "bounds", "bounds_without_data", "doc", "value", "prior",
+              "where", "estimate"}
+#: the values a file's own group can take from an external tool (``value = "<source>"``; fit.posterior_objective)
+VALUE_SOURCES = ("kinopt_beta",)
+#: a value from a tool below this is written as it (θ is log / softplus; KinOpt's simplex β can be exactly 0, N32)
+VALUE_FLOOR = 1e-12
 #: names a declared parameter group cannot take (the weight-smoothing λ and the prior's hyperparameters)
 _RESERVED_GROUPS = ("lambda_kin", "lambda_tf", "sigma", "alpha", "beta")  # alpha/beta: the network's weights
 #: The parameter groups whose bounds a mechanism file gives (the groups of model.params).
@@ -354,7 +359,13 @@ def _groups(entries, where: str) -> tuple:
             raise MechanismError(f"{where}: {what}: unit must be one of {list(UNITS)}, got {unit!r}")
         if not isinstance(tags, list) or not all(isinstance(t, str) and t.isidentifier() for t in tags):
             raise MechanismError(f"{where}: {what}: tags must be a list of names, got {tags!r}")
-        out.append(Group(id=e["id"], per=per, sbml=sbml, unit=unit, tags=tuple(tags), label=str(label)))
+        where_ = e.get("where", "")
+        if where_ and (e["id"] in PARAMETER_GROUPS or where_ != "kinase" or per not in ("protein", "site")):
+            raise MechanismError(f"{where}: {what}: where = \"kinase\" is for a file's own group per protein or site "
+                                 f"(only the proteins that are kinases of the network, and their sites), got "
+                                 f"where = {where_!r} per {per!r}")
+        out.append(Group(id=e["id"], per=per, sbml=sbml, unit=unit, tags=tuple(tags), label=str(label),
+                         where=str(where_)))
     n = len(PARAMETER_GROUPS)
     if out and [g.id for g in out[:n]] != list(PARAMETER_GROUPS):
         raise MechanismError(f"{where}: [[parameters]] must list the groups in θ order {list(PARAMETER_GROUPS)} (then "
@@ -401,14 +412,24 @@ def _declared(entries, where: str) -> dict:
                                          f"start value and prior of {gid} come from the run (priors file)")
             continue
         what = f"[[parameters]] #{n} ({gid})"
-        value, prior = e.get("value"), e.get("prior")
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not value > 0:
-            raise MechanismError(f"{where}: {what}: a file's own group needs value = <its start value, > 0>, "
-                                 f"got {value!r}")
-        if not isinstance(prior, dict) or not prior.get("family") or not prior.get("source"):
+        value, prior, estimate = e.get("value"), e.get("prior"), e.get("estimate", True)
+        if not isinstance(estimate, bool):
+            raise MechanismError(f"{where}: {what}: estimate must be true or false, got {estimate!r}")
+        source = value if isinstance(value, str) else None
+        if source is not None and source not in VALUE_SOURCES:
+            raise MechanismError(f"{where}: {what}: value must be a number > 0 or one of {list(VALUE_SOURCES)}, got "
+                                 f"{value!r}")
+        if source is None and (isinstance(value, bool) or not isinstance(value, (int, float)) or not value > 0):
+            raise MechanismError(f"{where}: {what}: a file's own group needs value = <its start value, > 0> (or one "
+                                 f"of {list(VALUE_SOURCES)}), got {value!r}")
+        if estimate and (not isinstance(prior, dict) or not prior.get("family") or not prior.get("source")):
             raise MechanismError(f"{where}: {what}: a file's own group needs prior = {{ family = ..., center = ..., "
-                                 f"width = ..., source = \"...\" }} (a priors file's [group] entry), got {prior!r}")
-        out[gid] = {"value": float(value), "prior": dict(prior)}
+                                 f"width = ..., source = \"...\" }} (a priors file's [group] entry), got {prior!r}; "
+                                 "a group with estimate = false needs none")
+        if not estimate and prior is not None:
+            raise MechanismError(f"{where}: {what}: estimate = false holds the group at its value; it takes no prior")
+        out[gid] = {"value": None if source else float(value), "source": source, "estimate": estimate,
+                    "prior": dict(prior) if prior else None}
     return out
 
 

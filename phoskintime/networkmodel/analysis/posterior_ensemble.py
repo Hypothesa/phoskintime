@@ -321,14 +321,11 @@ class Run:
         """The SBML model with the System's current parameters from ``y0`` at ``times`` (first = start): states in
         PhosKinTime's order, then the ``extra`` selections (``SbmlModel.simulate`` with more selections)."""
         m, rr = self.model, self.model.rr
-        rr.reset()
-        m.set_parameters(self.sys)
+        m.start(self.sys, float(times[0]), y0)
         integ = rr.integrator
         integ.relative_tolerance = self.tol["rtol"]
         integ.absolute_tolerance = self.tol["atol"]
         integ.maximum_num_steps = self.tol["max_steps"]
-        rr.model.setTime(float(times[0]))
-        m._set_state(y0)
         rr.timeCourseSelections = ["time"] + list(m.state_map) + list(extra)
         return np.asarray(rr.simulate(times=[float(x) for x in times]), dtype=float)[:, 1:]
 
