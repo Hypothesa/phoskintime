@@ -21,10 +21,10 @@ LOG2PI = math.log(2.0 * math.pi)
 
 # ---- observables (backend.predict_observables, numpy) ----
 
-def _fold(value, base):
-    from phoskintime.networkmodel.data.baselines import model_fold_change
+def _fold(value, base, floor=None):
+    from phoskintime.networkmodel.data.baselines import FC_FLOOR, model_fold_change
 
-    return model_fold_change(value, base)
+    return model_fold_change(value, base, FC_FLOOR if floor is None else floor)
 
 
 _FORMS_OF_LAYOUT = {}
@@ -53,13 +53,14 @@ def _observables_of(loss_data):
     return obs if obs is not None else Observables.default()
 
 
-def _observable(Y, off, count, n_sites_p, t, b, *, layer, site, layout, normalise, forms=None, observables=None):
+def _observable(Y, off, count, n_sites_p, t, b, *, layer, site, layout, normalise, forms=None, observables=None,
+                floor=None):
     """One observable for one row: the states the model's observables (model.observables, [[observables]]) sum for
     the layer, at time index ``t``, as a fold change over time index ``b`` (``normalise``). ``count`` is unused (the
     forms give the protein's block); ``layout`` names the forms when ``forms`` is not given."""
     from phoskintime.networkmodel.model.observables import Observables
 
-    fold = _fold if normalise else (lambda value, _base: value)
+    fold = (lambda value, base: _fold(value, base, floor)) if normalise else (lambda value, _base: value)
     forms = forms if forms is not None else _layout_forms(layout)
     observables = observables if observables is not None else Observables.default()
     pos, mask = observables.positions(layer, forms, off, n_sites_p, site)
@@ -68,6 +69,13 @@ def _observable(Y, off, count, n_sites_p, t, b, *, layer, site, layout, normalis
     if mask is None:
         return fold(Y[t, pos].sum(), Y[b, pos].sum())
     return fold((Y[t, pos] * mask).sum(), (Y[b, pos] * mask).sum())
+
+
+def _floor_of(loss_data) -> float:
+    """The run's fold-change floor (loss data ``fc_floor``, the run setting; default ``FC_FLOOR``)."""
+    from phoskintime.networkmodel.data.baselines import fc_floor_of
+
+    return fc_floor_of(loss_data)
 
 
 _LAYERS = (("protein", "prot", "protein", "prot_base_idx"), ("mrna", "rna", "mrna", "rna_base_idx"),
@@ -86,9 +94,10 @@ def _rows(Y, loss_data, key, layer, base_key, *, normalise: bool):
     t = np.asarray(loss_data[f"t_{key}"], dtype=np.int64)
     s = np.asarray(loss_data["s_pho"], dtype=np.int64) if layer == "phospho" else np.zeros_like(p)
     b = int(loss_data.get(base_key, 0))
+    floor = _floor_of(loss_data)
     pred = np.array([_observable(Y, int(offsets[pi]), int(counts[pi]), int(n_sites[pi]), int(ti), b, layer=layer,
                                  site=int(si), layout=layout, normalise=normalise, forms=forms,
-                                 observables=observables)
+                                 observables=observables, floor=floor)
                      for pi, ti, si in zip(p, t, s)], dtype=float)
     return pred, np.asarray(loss_data[f"obs_{key}"], dtype=float), np.asarray(loss_data[f"w_{key}"], dtype=float)
 
@@ -120,10 +129,12 @@ def linear_fc_mse(preds, weights) -> tuple[float, dict]:
     return total, br
 
 
-def log_fc_gaussian(preds, rows, sigma) -> tuple[float, dict]:
-    """−log likelihood of the ln fold changes with σ_m given (backend._log_fc_gaussian)."""
+def log_fc_gaussian(preds, rows, sigma, floor=None) -> tuple[float, dict]:
+    """−log likelihood of the ln fold changes with σ_m given (backend._log_fc_gaussian); predictions floored at
+    ``floor`` (the run's fc_floor; default ``FC_FLOOR``)."""
     from phoskintime.networkmodel.data.baselines import FC_FLOOR
 
+    FC_FLOOR = FC_FLOOR if floor is None else float(floor)  # noqa: N806 (the name of the formula)
     total, br = 0.0, {}
     for m, r in rows.items():
         if m not in preds or r["n"] == 0:
@@ -238,7 +249,7 @@ class Objective:
                 sigma = {m: sig[k] for k, m in enumerate(noise.modalities)}
             else:
                 sigma = dict(getattr(self.sys, "noise_delta", {}) or {})
-            data, br = log_fc_gaussian(preds, self.rows, sigma)
+            data, br = log_fc_gaussian(preds, self.rows, sigma, _floor_of(self.p.loss_data))
             for m, (pred, obs, w) in preds.items():
                 br[f"mse_{m}"] = _weighted_mse(pred, obs, w)
         prior_term = self.prior_terms(theta, br, sig)
@@ -299,8 +310,8 @@ class Objective:
         import pandas as pd
 
         from phoskintime.networkmodel.model.backend import OBS_KEYS, likelihood_rows
-        from phoskintime.networkmodel.data.baselines import FC_FLOOR
 
+        FC_FLOOR = _floor_of(self.loss_data)  # noqa: N806 (the run's fc_floor)
         _, Y = self.trajectory(theta)
         preds = predict_observables(Y, self.loss_data, self.data_mode)
         rows = likelihood_rows(self.loss_data, self.data_mode, self.weights)

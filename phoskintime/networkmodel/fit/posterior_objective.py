@@ -347,10 +347,18 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
     sys_obj.observable_reference = str(opts["observable_reference"])
     _options.check_combinations(opts, scaling_method=run_eff["scaling_method"],
                                 initial_condition_policy=sys_obj.ic_policy)
-    from phoskintime.networkmodel.data.baselines import baseline_times_for
+    from phoskintime.networkmodel.data.baselines import baseline_times_for, rna_reference_time_of
 
+    try:  # the run setting rna_reference_time (empty: today's rule)
+        rna_ref = rna_reference_time_of(opts.get("rna_reference_time", ""), run_eff["time_points"],
+                                        run_eff.get("scaling_method"))
+    except ValueError as err:
+        raise _options.OptionError(f"[networkmodel] {err}") from None
     sys_obj.baseline_times = baseline_times_for(sys_obj.observable_reference, run_eff["time_points"],
-                                                run_eff.get("baseline_times"))
+                                                run_eff.get("baseline_times"), rna_reference_time=rna_ref)
+    # the run setting fc_floor: the floor of every model fold change (data.baselines; default FC_FLOOR)
+    sys_obj.fc_floor = float(opts.get("fc_floor", 1e-12))
+    idx.fc_floor = sys_obj.fc_floor  # read by the loss data (data.cache), as idx.observables
     # LK-1: the data term (backend.make_simple_objective reads these from the System).
     sys_obj.observation_model = str(opts["observation_model"])
     sys_obj.noise_sigma = str(opts["noise_sigma"])

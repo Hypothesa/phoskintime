@@ -55,11 +55,12 @@ def design_rows_function(problem, rows, grid, *, absolute=False):
     Returns:
         Callable: ``f(raw) -> np.ndarray`` with one value per row.
     """
-    from phoskintime.networkmodel.data.baselines import FC_FLOOR
+    from phoskintime.networkmodel.data.baselines import fc_floor_of
     from phoskintime.networkmodel.fit.objective_np import _observable
     from phoskintime.networkmodel.uncertainty.sensitivity_matrix import solve
 
     ld = problem.loss_data
+    FC_FLOOR = fc_floor_of(ld)  # noqa: N806 (the run's fc_floor)
     pm = np.asarray(ld["prot_map"], dtype=np.int64).reshape(-1, 2)
     offsets, counts = pm[:, 0], pm[:, 1]
     n_sites = np.asarray(ld.get("n_sites", counts), dtype=np.int64)
@@ -80,7 +81,7 @@ def design_rows_function(problem, rows, grid, *, absolute=False):
         for m, p, s, t in rows:
             h = _observable(Y, int(offsets[p]), int(counts[p]), int(n_sites[p]), tidx[float(t)], base[m], layer=m,
                             site=max(int(s), 0), layout=layout, normalise=not absolute, forms=forms,
-                            observables=observables)
+                            observables=observables, floor=FC_FLOOR)
             vals.append(np.log(max(float(h), FC_FLOOR)) if log_model else float(h))
         return np.asarray(vals, dtype=float)
 

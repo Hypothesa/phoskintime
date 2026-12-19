@@ -106,8 +106,10 @@ def observable_function(problem, *, modalities=None):
             per output row; ``log_model`` (bool) is True under log_fc_gaussian.
     """
     from phoskintime.networkmodel.model.backend import OBS_KEYS, likelihood_rows
-    from phoskintime.networkmodel.data.baselines import FC_FLOOR
+    from phoskintime.networkmodel.data.baselines import fc_floor_of
     from phoskintime.networkmodel.fit.objective_np import predict_observables
+
+    FC_FLOOR = fc_floor_of(problem.loss_data)  # noqa: N806 (the run's fc_floor)
 
     lam = {"protein": problem.lambdas.get("protein", 1.0), "rna": problem.lambdas.get("rna", 1.0),
            "phospho": problem.lambdas.get("phospho", 1.0)}

@@ -27,6 +27,16 @@ All notable changes to this project are documented here.
   `model.parameterisation.to_physical_np` / `to_raw_np` take the θ positions (`index=`).
 - Insights name the fitted λ `lambda_kin`, not `lambda_kin[0]`.
 
+### Layers and observation (no-hardcoding run, phase 2)
+- **The fold-change floor and the mRNA reference are run settings**, defaulting to today's values:
+  `[networkmodel] fc_floor` (1e-12, `data.baselines.FC_FLOOR`) and `rna_reference_time` (empty: the first RNA time,
+  or the first protein time under `observable_reference = "control"`). The objective, the PEtab export (its
+  formulas and the `R4_<gene>` event), the posterior ensemble, the experiment design, the sensitivity matrix and
+  `model_trajectories.csv` read the run's values. A reference time that is not on the grids, or that contradicts
+  `scaling_method = "fc_start"`, is refused. Models without data keep `FC_FLOOR`.
+- New golden record `tests/golden/likelihood/` (`tests/test_golden_likelihood.py`): `log_fc_gaussian` of the four
+  families, both `noise_sigma` modes, objective and PEtab export, captured before phase 2 and kept bit-identical.
+
 ### Changed
 - **A kinase without protein data is an error** unless the mechanism file declares an input for it (owner decision,
   KNOWN_ISSUES V52): `model.network.KinaseDataError` names the kinases. v0.7.1 set their drive to 1 with a warning.

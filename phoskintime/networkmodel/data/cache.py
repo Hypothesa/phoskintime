@@ -33,6 +33,8 @@ def prepare_fast_loss_data(idx, df_prot, df_rna, df_pho, time_grid):
             ``idx.p2i``.
     """
 
+    from phoskintime.networkmodel.data.baselines import fc_floor_of
+
     # Pre-compute time index map: Time Value (float) -> Grid Index (int)
     t_map = {float(t): i for i, t in enumerate(np.asarray(time_grid, dtype=float))}
 
@@ -165,6 +167,7 @@ def prepare_fast_loss_data(idx, df_prot, df_rna, df_pho, time_grid):
         "state_layout": idx.forms.layout,  # the mechanism file's [forms] (model.forms.LAYOUT)
         "forms": idx.forms,  # model.forms.Forms
         "observables": getattr(idx, "observables", None),  # model.observables.Observables ([[observables]])
+        "fc_floor": fc_floor_of(idx),  # the run setting fc_floor (data.baselines; default FC_FLOOR)
         "backend_mode": "networkmodel",
         "n_p": len(obs_prot),
         "n_r": len(obs_rna),

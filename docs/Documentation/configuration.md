@@ -107,6 +107,8 @@ successful ones is kept. Profiles, the posterior and empirical Bayes run in sbml
 | `noise_delta_protein`, `noise_delta_mrna`, `noise_delta_phospho` | `0.1` | δ_m: the fixed σ_m and the centre of the σ_m prior |
 | `sigma_prior_sd` | `1.0` | sd of the σ_m prior |
 | `observable_reference` | `baseline_time` | `baseline_time` \| `control` |
+| `fc_floor` | `1e-12` | floor of every model fold change, `max(x, fc_floor) / max(x_ref, fc_floor)`, and of a prediction under a log transformation. Not in `config.toml`; the default is the value in use since N7 |
+| `rna_reference_time` | `""` | time (min) the model's mRNA fold change is taken against. Empty: the first RNA time (the first protein time under `observable_reference = "control"`). A number must be a time of the observation grids, and with `scaling_method = "fc_start"` the first RNA time (the data are scaled to it). The PEtab export's `R4_<gene>` event fires at this time. Not in `config.toml` |
 | `lambda_protein`, `lambda_rna`, `lambda_phospho` | `1.0` | weight of each modality; `0` leaves it out (under `log_fc_gaussian` they only select modalities) |
 | `lambda_prior` | `0.1` | strength of the prior when the priors file says `strength = "regularization_lambda"` |
 | `prior_file` | `priors_lognormal.toml` | priors file (schema in `phoskintime/networkmodel/fit/priors.py`); `log_fc_gaussian` needs one in mode `likelihood` (`priors_likelihood.toml`) or `none` |

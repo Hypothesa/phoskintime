@@ -106,7 +106,7 @@ def _refuse(eff: dict, opts: dict, prior, *, conditions=()) -> None:
         raise SystemExit("PEtab export refused: " + "; ".join(why))
 
 
-def series_formula(plan, idx, y0, modality: str, p: int, s: int) -> tuple[str, str]:
+def series_formula(plan, idx, y0, modality: str, p: int, s: int, floor: float | None = None) -> tuple[str, str]:
     """(observable id, formula) of one measured series.
 
     mRNA: ``R_<gene> / R4_<gene>``. Protein: sum of the gene's protein states divided by its initial value. Phospho:
@@ -122,12 +122,14 @@ def series_formula(plan, idx, y0, modality: str, p: int, s: int) -> tuple[str, s
         modality (str): ``"mrna"``, ``"protein"`` or ``"phospho"``.
         p (int): Protein index.
         s (int): Site index within the protein (phospho only).
+        floor (float | None): The run's fold-change floor (``fc_floor``; None: ``FC_FLOOR``).
 
     Returns:
         tuple[str, str]: Observable id and observable formula.
     """
     from phoskintime.networkmodel.data.baselines import FC_FLOOR
 
+    FC_FLOOR = FC_FLOOR if floor is None else float(floor)  # noqa: N806 (the run's fc_floor)
     floor = num(FC_FLOOR)
 
     def fc(numerator: str, base: float) -> str:
@@ -227,7 +229,7 @@ def export_problem(problem_def, theta, out: Path, *, eff: dict, label: str = "",
     from phoskintime.networkmodel.run.options import from_run
     from phoskintime.networkmodel.model.params import unpack_params
 
-    from phoskintime.networkmodel.data.baselines import FC_FLOOR
+    from phoskintime.networkmodel.data.baselines import fc_floor_of
 
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
@@ -238,6 +240,7 @@ def export_problem(problem_def, theta, out: Path, *, eff: dict, label: str = "",
     # the reference the problem is checked against: the objective on the SBML model
     problem = problem_def.numpy_objective()
     sys_obj, idx, slices = problem.sys, problem.sys.idx, problem.layout
+    FC_FLOOR = fc_floor_of(problem.loss_data)  # noqa: N806 (the run's fc_floor, default data.baselines.FC_FLOOR)
     theta = np.asarray(theta, dtype=float)
     n_model = max(sl.stop for sl in slices.values())
     fitted = unpack_params(theta[:n_model], slices)
@@ -289,7 +292,7 @@ def export_problem(problem_def, theta, out: Path, *, eff: dict, label: str = "",
         for r in df[df["in_likelihood"]].itertuples():
             p = int(ld[f"p_{key}"][r.Index])
             s = int(ld["s_pho"][r.Index]) if m == "phospho" else -1
-            oid, formula = series_formula(plan, idx, y0, m, p, s)
+            oid, formula = series_formula(plan, idx, y0, m, p, s, FC_FLOOR)
             if steady and m != "mrna":  # the fold-change denominator: the sum at the rest point (a reference value)
                 numerator = formula.rsplit(" / ", 1)[0]  # max((sum), FC_FLOOR): the floored observable numerator
                 raw_sum = numerator[len("max("):numerator.rindex(", ")]  # (sum): SBML L3V1 (PEtab v1) has no max

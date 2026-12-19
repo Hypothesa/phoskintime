@@ -240,6 +240,14 @@ OPTIONS: tuple[Option, ...] = (
          "there) | control (data are FC vs the unstimulated control as given; model divided by its pre-stimulus steady "
          "state; needs initial_condition_policy steady_state_all and scaling_method none).",
          choices=("baseline_time", "control")),
+    # --- the fold change (no-hardcoding phase 2; today's values are the defaults) ---------------------------------
+    _opt("fc_floor", "float", 1e-12,
+         "Floor of every model fold change: max(x, fc_floor) / max(x_ref, fc_floor), and of the predictions under "
+         "a log transformation (phoskintime.networkmodel.data.baselines; 1e-12 since N7).", low=1e-300),
+    _opt("rna_reference_time", "str", "",
+         "Time (min) the model's mRNA fold change is taken against. Empty (default): the first RNA time (the first "
+         "protein time under observable_reference = control). A number must be a time of the observation grids; "
+         "with scaling_method = fc_start it must be the first RNA time (the data are scaled to it)."),
     # --- posterior (Laplace in sbmlsim) and the σ prior -------------------------------------------------------
     _opt("max_pho_frac", "float", 0.3,
          "initial_condition_policy = data: the largest phosphorylated fraction of a protein at the start; the "

@@ -136,9 +136,13 @@ def measure_trajectory(Y, idx, times, t_points_p, t_points_r, t_points_pho, base
 
     from phoskintime.networkmodel.data.baselines import baseline_index, model_fold_change  # baseline times defined once (N7)
 
+    from phoskintime.networkmodel.data.baselines import fc_floor_of
+
+    floor = fc_floor_of(idx)  # the run's fc_floor (idx.fc_floor; default FC_FLOOR)
+
     def _pred(key, h, base):
         """Prediction of series ``key``: the fold change of h against base."""
-        return model_fold_change(h, base)
+        return model_fold_change(h, base, floor)
 
     # The run's baseline times (sys.baseline_times; observable_reference), default the configured ones.
     prot_b = baseline_index(times, "protein", baseline_times)
