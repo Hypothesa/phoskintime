@@ -166,7 +166,13 @@ def explain(path) -> str:
         if getattr(o, "noise", "") or getattr(o, "transformation", ""):  # observation model "likelihood" only
             noise = (f"; noise {o.noise or 'the run\'s'} on {o.transformation or 'the run\'s transformation'} "
                      "(observation_model = \"likelihood\")")
-        out.append(f"- {o.layer} (per {o.per}): {o.value}, normalised as {o.normalise}{noise}")
+        how = o.normalise
+        if getattr(o, "reference", ""):
+            how += f" to {o.reference}"
+        if getattr(o, "baseline", None) is not None:
+            how += f" at t = {o.baseline:g}"
+        so = "".join(f", {k} {getattr(o, k)}" for k in ("scale", "offset") if getattr(o, k, ""))
+        out.append(f"- {o.layer} (per {o.per}): {o.value}, normalised as {how}{so}{noise}")
     out.append("")
 
     out += ["## Inputs", ""]

@@ -46,6 +46,15 @@ All notable changes to this project are documented here.
   noise only and stop otherwise; a design file still names `log_fc_gaussian` or `linear_fc_mse`. A noise model
   other than normal on log under `log_fc_gaussian` or `linear_fc_mse` is refused. Example:
   `models/examples/observation_noise.toml`. `phoskintime mechanism explain` shows a layer's noise model.
+- **Normalisation, scale and offset of an observable** (`[[observables]]`): `normalise = "fold_change"`
+  (default; `baseline = <time>` chooses the layer's time), `"relative"` (over `reference`, e.g. a site's occupancy
+  fraction), `"absolute"` (needs unscaled data) or `"none"`; `scale` / `offset` name the file's own parameter
+  groups (per global, protein or site), fitted like any group, so the observable is `scale · h + offset`. The
+  objective, the likelihood rows (only a plain fold change drops its baseline rows), the PEtab export
+  (`exchange.petab.declared_formula`, self-checked), the residual table and `model_trajectories.csv` follow it;
+  `predict_observables` and `measure_trajectory` take `params` for the scale and offset. The posterior ensemble and
+  the experiment design refuse what they cannot compute. A group the observables read is not "unused".
+  Example: `models/examples/observation_scale.toml`; tests: `tests/test_observation_normalise.py`.
 - New golden record `tests/golden/likelihood/` (`tests/test_golden_likelihood.py`): `log_fc_gaussian` of the four
   families, both `noise_sigma` modes, objective and PEtab export, captured before phase 2 and kept bit-identical.
 

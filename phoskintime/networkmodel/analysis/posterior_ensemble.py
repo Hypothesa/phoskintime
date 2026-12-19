@@ -302,6 +302,9 @@ class Run:
         self.names = list(self.problem.parameter_names)
         self.theta_hat = np.asarray(self.problem.theta_hat, dtype=float)
         self.ld = self.problem.loss_data
+        obs = getattr(self.idx, "observables", None)
+        if obs is not None:  # the ensemble's series are plain fold changes (state_value / fold)
+            obs.require_plain("the posterior ensemble")
         self.times = np.asarray(self.obj.time_grid, dtype=float)
         self.tol = {"rtol": float(ODE_REL_TOL), "atol": float(ODE_ABS_TOL), "max_steps": int(ODE_MAX_STEPS)}
         self.drive_extrapolation = str(DRIVE_EXTRAPOLATION)

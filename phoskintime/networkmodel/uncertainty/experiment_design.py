@@ -68,6 +68,9 @@ def design_rows_function(problem, rows, grid, *, absolute=False):
     from phoskintime.networkmodel.fit.objective_np import _forms_of, _observables_of
 
     forms, observables = _forms_of(ld), _observables_of(ld)
+    if observables.scale_offset_groups:
+        raise NotImplementedError("the experiment design's observables have no scale / offset; this model's "
+                                  f"[[observables]] declare {observables.scale_offset_groups}")
     grid = np.asarray(grid, dtype=float)
     bt = getattr(problem.sys, "baseline_times", None) or {}
     base = {m: int(np.argmin(np.abs(grid - float(bt.get(k, grid[0]))))) for m, k in

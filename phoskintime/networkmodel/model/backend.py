@@ -183,6 +183,10 @@ def likelihood_rows(loss_data: Mapping, mode: DataMode, weights: Mapping[str, fl
         obs = np.asarray(loss_data[f"obs_{key}"], dtype=float)
         w = np.asarray(loss_data.get(f"w_{key}", np.ones_like(obs)), dtype=float)
         keep = (w > 0) & ~((t == int(loss_data.get(base, 0))) & (obs == 1.0))
+        observables = loss_data.get("observables") if hasattr(loss_data, "get") else None
+        layer_obs = getattr(observables, "by_layer", {}).get(m) if observables is not None else None
+        if layer_obs is not None and (layer_obs.normalise != "fold_change" or layer_obs.has_scale_offset):
+            keep = w > 0  # only a plain fold change is 1 by construction at its baseline
         idx = np.flatnonzero(keep)
         layer = None if noise is None else noise.get(m)
         if layer is None:  # log_fc_gaussian, as before

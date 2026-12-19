@@ -168,6 +168,9 @@ def prepare_fast_loss_data(idx, df_prot, df_rna, df_pho, time_grid):
         "forms": idx.forms,  # model.forms.Forms
         "observables": getattr(idx, "observables", None),  # model.observables.Observables ([[observables]])
         "fc_floor": fc_floor_of(idx),  # the run setting fc_floor (data.baselines; default FC_FLOOR)
+        # [[observables]] scale / offset: their groups' per, and each protein's first site in the global site order
+        "observable_groups": dict(getattr(idx, "observable_groups", None) or {}),
+        "site_offset": np.ascontiguousarray(getattr(idx, "offset_s", np.zeros(idx.N)), dtype=np.int64),
         "backend_mode": "networkmodel",
         "n_p": len(obs_prot),
         "n_r": len(obs_rna),

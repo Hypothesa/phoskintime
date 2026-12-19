@@ -56,16 +56,24 @@ def _observables_of(loss_data):
 def _observable(Y, off, count, n_sites_p, t, b, *, layer, site, layout, normalise, forms=None, observables=None,
                 floor=None):
     """One observable for one row: the states the model's observables (model.observables, [[observables]]) sum for
-    the layer, at time index ``t``, as a fold change over time index ``b`` (``normalise``). ``count`` is unused (the
-    forms give the protein's block); ``layout`` names the forms when ``forms`` is not given."""
+    the layer, at time index ``t``, normalised as the layer declares (``normalise`` False: the value itself): a fold
+    change over time index ``b``, the value over its reference at ``t`` (relative), or the value (absolute, none).
+    ``count`` is unused (the forms give the protein's block); ``layout`` names the forms when ``forms`` is not
+    given. The scale and offset of an observable are applied by ``predict_observables``."""
     from phoskintime.networkmodel.model.observables import Observables
 
-    fold = (lambda value, base: _fold(value, base, floor)) if normalise else (lambda value, _base: value)
     forms = forms if forms is not None else _layout_forms(layout)
     observables = observables if observables is not None else Observables.default()
+    how = observables.by_layer[layer].normalise if normalise else "none"
+    fold = (lambda value, base: _fold(value, base, floor)) if how == "fold_change" else (lambda value, _base: value)
     pos, mask = observables.positions(layer, forms, off, n_sites_p, site)
     if pos is None:  # a site the protein does not have
         return 0.0
+    if how == "relative":  # the value over its reference at the same time
+        rpos, rmask = observables.value_positions(observables.by_layer[layer].reference, forms, off, n_sites_p, site)
+        value = Y[t, pos].sum() if mask is None else (Y[t, pos] * mask).sum()
+        ref = Y[t, rpos].sum() if rmask is None else (Y[t, rpos] * rmask).sum()
+        return _fold(value, ref, floor)
     if mask is None:
         return fold(Y[t, pos].sum(), Y[b, pos].sum())
     return fold((Y[t, pos] * mask).sum(), (Y[b, pos] * mask).sum())
@@ -102,14 +110,58 @@ def _rows(Y, loss_data, key, layer, base_key, *, normalise: bool):
     return pred, np.asarray(loss_data[f"obs_{key}"], dtype=float), np.asarray(loss_data[f"w_{key}"], dtype=float)
 
 
-def predict_observables(Y, loss_data, mode) -> dict:
-    """{modality: (pred, obs, w)} of the active modalities (backend.predict_observables with the network layout)."""
+def predict_observables(Y, loss_data, mode, params=None) -> dict:
+    """{modality: (pred, obs, w)} of the active modalities (backend.predict_observables with the network layout).
+
+    ``params`` (group -> physical values, ``params.unpack_params``) gives the observables' scale and offset groups
+    (``[[observables]] scale / offset``): pred = scale · h + offset. A model whose observables have them needs it.
+    """
     Y = np.asarray(Y, dtype=float)
+    observables = _observables_of(loss_data)
     out = {}
     for m, key, layer, base_key in _LAYERS:
         if not getattr(mode, f"fit_{m}", False):
             continue
         out[m] = _rows(Y, loss_data, key, layer, base_key, normalise=True)
+        o = observables.by_layer.get(layer)
+        if o is not None and o.has_scale_offset:
+            out[m] = (_scale_offset(out[m][0], o, loss_data, key, layer, params),) + tuple(out[m][1:])
+    return out
+
+
+def _scale_offset(pred, o, loss_data, key, layer, params):
+    """scale · pred + offset of one modality's rows (``[[observables]] scale / offset``; see ``predict_observables``).
+
+    Raises:
+        ValueError: ``params`` is None or lacks a group.
+    """
+    if params is None:
+        raise ValueError(f"the {layer} observable has scale / offset parameters ({o.scale or '-'}, {o.offset or '-'}); "
+                         "its prediction needs the parameters (predict_observables(..., params=unpack_params(...)))")
+    p = np.asarray(loss_data[f"p_{key}"], dtype=np.int64)
+    s = np.asarray(loss_data["s_pho"], dtype=np.int64) if layer == "phospho" else np.zeros_like(p)
+    site_of = np.asarray(loss_data.get("site_offset", np.zeros(0)), dtype=np.int64)
+
+    per_of = loss_data.get("observable_groups") or {}
+
+    def per_row(gid):
+        if gid not in params:
+            raise ValueError(f"the {layer} observable's {gid!r} is not among the parameters {sorted(params)}")
+        v = np.atleast_1d(np.asarray(params[gid], dtype=float))
+        per = per_of.get(gid, "global" if v.size == 1 else None)
+        if per == "global":
+            return np.full(p.size, float(v[0]))
+        if per == "protein":
+            return v[p]
+        if per == "site":  # the global site order (Index.offset_s)
+            return v[site_of[p] + s]
+        raise ValueError(f"the {layer} observable's {gid!r}: unknown per {per!r}")
+
+    out = np.asarray(pred, dtype=float)
+    if o.scale:
+        out = per_row(o.scale) * out
+    if o.offset:
+        out = out + per_row(o.offset)
     return out
 
 
@@ -251,6 +303,16 @@ class Objective:
         self.lambdas = dict(problem.lambdas)
         self.tol = {"rtol": float(ODE_REL_TOL), "atol": float(ODE_ABS_TOL), "max_steps": int(ODE_MAX_STEPS)}
 
+    def observable_params(self, theta):
+        """The physical parameters at raw ``theta`` when an observable has a scale or offset (``predict_observables``),
+        else None."""
+        obs = _observables_of(self.p.loss_data)
+        if not obs.scale_offset_groups:
+            return None
+        from phoskintime.networkmodel.model.params import unpack_params
+
+        return unpack_params(np.asarray(theta, dtype=float)[: self.n_model], self.layout)
+
     def trajectory(self, theta):
         """(solver times, the SBML trajectory on them) at raw ``theta``. Under initial_condition_policy
         "steady_state_all" it starts at the accepted rest point under the drive held at the first solver time (as the
@@ -282,7 +344,7 @@ class Objective:
         """objective, data_term, prior_term and the breakdown at raw ``theta``."""
         theta = np.asarray(theta, dtype=float)
         _, Y = self.trajectory(theta)
-        preds = predict_observables(Y, self.p.loss_data, self.p.data_mode)
+        preds = predict_observables(Y, self.p.loss_data, self.p.data_mode, params=self.observable_params(theta))
         sig = None
         if self.rows is None:
             data, br = linear_fc_mse(preds, self.weights)
@@ -360,7 +422,7 @@ class Objective:
 
         FC_FLOOR = _floor_of(self.loss_data)  # noqa: N806 (the run's fc_floor)
         _, Y = self.trajectory(theta)
-        preds = predict_observables(Y, self.loss_data, self.data_mode)
+        preds = predict_observables(Y, self.loss_data, self.data_mode, params=self.observable_params(theta))
         rows = likelihood_rows(self.loss_data, self.data_mode, self.weights, noise=self.layers)
         log_model = self.obs_model == "log_fc_gaussian"
         out = {}

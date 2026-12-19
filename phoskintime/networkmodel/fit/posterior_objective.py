@@ -340,6 +340,12 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
     from phoskintime.networkmodel.model.observables import Observables
 
     idx.observables = Observables.of(mechanism)  # [[observables]]: read by the loss data (data.cache)
+    if idx.observables.scale_offset_groups:  # their groups' per (the objective maps a group's values to the rows)
+        from phoskintime.networkmodel.model.parameter_table import ParameterTable
+
+        _table = ParameterTable.of(mechanism)
+        idx.observable_groups = {g: _table.group(g).per for g in idx.observables.scale_offset_groups}
+        idx.observable_sbml = {g: _table.group(g).sbml for g in idx.observables.scale_offset_groups}
     sys_obj.tf_kinase_input = str(opts["tf_kinase_input"])  # V33: activity (c_k*K x 1 min) | drive (K)
     # "model_defaults" starts from the fixed default state but solves like "data" (no pre-equilibration)
     sys_obj.ic_policy = "steady_state_all" if run_eff.get("initial_condition_policy") == "steady_state_all" else "data"
@@ -347,7 +353,7 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
     sys_obj.observable_reference = str(opts["observable_reference"])
     _options.check_combinations(opts, scaling_method=run_eff["scaling_method"],
                                 initial_condition_policy=sys_obj.ic_policy)
-    from phoskintime.networkmodel.data.baselines import baseline_times_for, rna_reference_time_of
+    from phoskintime.networkmodel.data.baselines import baseline_times_for, observable_baselines, rna_reference_time_of
 
     try:  # the run setting rna_reference_time (empty: today's rule)
         rna_ref = rna_reference_time_of(opts.get("rna_reference_time", ""), run_eff["time_points"],
@@ -356,6 +362,18 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
         raise _options.OptionError(f"[networkmodel] {err}") from None
     sys_obj.baseline_times = baseline_times_for(sys_obj.observable_reference, run_eff["time_points"],
                                                 run_eff.get("baseline_times"), rna_reference_time=rna_ref)
+    absolute = [o.layer for o in idx.observables.entries if o.normalise == "absolute"]
+    if absolute and str(run_eff.get("scaling_method")) not in ("none", "raw"):
+        raise _options.OptionError(f"[[observables]] {absolute}: normalise = 'absolute' compares the model's values "
+                                   "with the data as given; the run scales its data (scaling_method = "
+                                   f"{run_eff.get('scaling_method')!r}): use scaling_method = 'none'")
+    if not run_eff.get("baseline_times"):  # [[observables]] baseline: a layer's own fold-change time (a rebuild
+        # reads the recorded times, which include it)
+        try:
+            sys_obj.baseline_times = observable_baselines(idx.observables, sys_obj.baseline_times,
+                                                          run_eff["time_points"], run_eff.get("scaling_method"))
+        except ValueError as err:
+            raise _options.OptionError(str(err)) from None
     # the run setting fc_floor: the floor of every model fold change (data.baselines; default FC_FLOOR)
     sys_obj.fc_floor = float(opts.get("fc_floor", 1e-12))
     idx.fc_floor = sys_obj.fc_floor  # read by the loss data (data.cache), as idx.observables

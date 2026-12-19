@@ -544,6 +544,48 @@ the posterior ensemble, the experiment design, the PEtab observables and the mod
 sum from it (`phoskintime.networkmodel.model.observables`), and so does `model_trajectories.csv`
 (`sim.trajectory.measure_trajectory`). The values are a closed set; each layer has the one shown.
 
+### Normalisation, scale and offset (`normalise`, `baseline`, `reference`, `scale`, `offset`)
+
+`normalise` says what the model value h of a layer is compared with:
+
+| `normalise` | the observable | needs |
+|---|---|---|
+| `fold_change` (default) | h(t) / h(t_b), both floored at `fc_floor` | `baseline = <time>` (optional): the layer's t_b in place of the run's |
+| `relative` | h(t) / r(t), both floored, r the `reference` value at the same time | `reference`: `sum(forms)` (mRNA, phospho), `R` (protein, phospho) |
+| `absolute` | h(t), for data in the model's units | the data unscaled: `scaling_method = "none"` (checked) |
+| `none` | h(t), unchecked | |
+
+A site's occupancy fraction is `value = "sum(forms_with_site)"`, `normalise = "relative"`, `reference =
+"sum(forms)"`. A `baseline` must be a time of the observation grids, and the first time of the layer's grid with
+`scaling_method = "fc_start"` (the data are scaled to it); it becomes the layer's baseline time of the run
+(`baseline_times` in the run's settings), so the PEtab export, the trajectories and a rebuild read it. A protein or
+phospho baseline other than the first time does not export to PEtab (the export's existing rule); an mRNA one does
+(the `R4_<gene>` event).
+
+`scale` and `offset` name parameter groups of the file, per `global` or per the layer's entity (`protein`, and
+`site` for phospho), declared in `[[parameters]]` with their bounds, start value and prior like any group of the
+file; the observable is then `scale · h + offset`. They are fitted parameters: θ, the parameter table, the priors
+and the PEtab parameter table have them, and the PEtab formula reads their SBML parameters
+(`occ_scale_<gene>_<site> * (...) + occ_offset`). Example: `models/examples/observation_scale.toml` (a per-site
+response factor and a global background on the occupancy fraction).
+
+```toml
+[[observables]]
+layer = "phospho"
+value = "sum(forms_with_site)"
+normalise = "relative"
+reference = "sum(forms)"
+scale = "occ_scale"        # [[parameters]] id = "occ_scale", per = "site"
+offset = "occ_offset"      # [[parameters]] id = "occ_offset", per = "global"
+```
+
+Only a plain fold change has its baseline rows (observed 1 at t_b) left out of the likelihood; every other
+observable keeps them. The objective, the PEtab export (with its self-check), the residual table and
+`model_trajectories.csv` follow the declaration. The posterior ensemble and the experiment design compute plain
+fold changes and stop for a layer that declares anything else (the experiment design accepts the other
+normalisations, not a scale or offset); `initial_condition_policy = "steady_state_all"` exports plain fold changes
+only.
+
 ### Noise models (`noise`, `transformation`)
 
 Under `[networkmodel] observation_model = "likelihood"` each layer's data have a PEtab noise model: `noise` is

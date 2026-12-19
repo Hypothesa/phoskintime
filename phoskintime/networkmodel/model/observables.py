@@ -17,9 +17,23 @@ layer = "phospho"       # per site: the sum of the forms that carry the site (mo
 value = "sum(forms_with_site)"
 ```
 
-``normalise`` is ``fold_change`` (the default): the model value over its value at the layer's baseline time, floored
-as PhosKinTime's fold change (``data.baselines.model_fold_change``); the observation model of the run then compares it
-with the data. A file without ``[[observables]]`` gets these three (``DEFAULT``), which are v0.7.1's.
+``normalise`` (no-hardcoding phase 2) is
+
+- ``fold_change`` (the default): the model value over its value at the layer's baseline time, floored as PhosKinTime's
+  fold change (``data.baselines.model_fold_change``); ``baseline = <time>`` chooses that time for the layer (it then
+  replaces the run's baseline time of the layer, ``Observables.baseline_times``);
+- ``relative``: the value over ``reference`` (another value of the entity, at the same time), floored the same way:
+  a site's occupancy fraction is ``value = "sum(forms_with_site)"``, ``reference = "sum(forms)"``;
+- ``absolute``: the value itself, for data in the model's units (the layer's data must not be scaled:
+  ``scaling_method`` "none" or "raw");
+- ``none``: the value itself, unchecked.
+
+``scale`` and ``offset`` (optional) name parameter groups of the file (``[[parameters]]``, per ``global`` or per the
+layer's entity: ``protein``, and ``site`` for phospho); the observable is then ``scale · h + offset`` with h the
+normalised value. They are fitted parameters like any other (θ, the parameter table, the priors, PEtab).
+
+The observation model of the run then compares the observable with the data. A file without ``[[observables]]`` gets
+these three (``DEFAULT``), which are v0.7.1's.
 
 This is the one definition of the observables. ``fit.objective_np`` (the objective), ``analysis.posterior_ensemble``,
 ``exchange.petab.series_formula`` (the PEtab observables) and ``model.unfitted`` (a model without data) read the state
@@ -39,8 +53,13 @@ import numpy as np
 LAYERS = {"mrna": "protein", "protein": "protein", "phospho": "site"}
 #: value -> the layers it may describe
 VALUES = {"R": ("mrna",), "sum(forms)": ("protein",), "sum(forms_with_site)": ("phospho",)}
-NORMALISE = ("fold_change",)
-_KEYS = {"layer", "per", "value", "normalise", "doc", "noise", "transformation"}
+NORMALISE = ("fold_change", "relative", "absolute", "none")
+#: normalise = "relative": the values a layer's observable may be divided by (the same protein's; a site's own protein)
+REFERENCES = {"mrna": ("sum(forms)",), "protein": ("R",), "phospho": ("sum(forms)", "R")}
+_KEYS = {"layer", "per", "value", "normalise", "doc", "noise", "transformation", "baseline", "reference", "scale",
+         "offset"}
+#: the ``per`` a scale / offset group may have, per layer
+SCALE_PER = {"mrna": ("global", "protein"), "protein": ("global", "protein"), "phospho": ("global", "protein", "site")}
 
 
 class ObservablesError(ValueError):
@@ -58,6 +77,17 @@ class Observable:
     #: the layer's PEtab noise model (observation model "likelihood", fit.noise.LayerNoise): "" = the run's
     noise: str = ""            # normal | laplace
     transformation: str = ""   # lin | log | log10
+    #: normalise = "fold_change": the layer's baseline time (None: the run's)
+    baseline: float | None = None
+    #: normalise = "relative": the value the observable is divided by
+    reference: str = ""
+    #: parameter group ids: the observable is scale · h + offset ("": none)
+    scale: str = ""
+    offset: str = ""
+
+    @property
+    def has_scale_offset(self) -> bool:
+        return bool(self.scale or self.offset)
 
     @property
     def per(self) -> str:
@@ -92,6 +122,24 @@ def parse_observables(entries, where: str) -> tuple:
         norm = e.get("normalise", "fold_change")
         if norm not in NORMALISE:
             raise ObservablesError(f"{what}: normalise must be one of {list(NORMALISE)}, got {norm!r}")
+        baseline = e.get("baseline")
+        if baseline is not None:
+            if norm != "fold_change":
+                raise ObservablesError(f"{what}: baseline is the time of a fold change (normalise = 'fold_change')")
+            if isinstance(baseline, bool) or not isinstance(baseline, (int, float)):
+                raise ObservablesError(f"{what}: baseline must be a time in min, got {baseline!r}")
+            baseline = float(baseline)
+        reference = str(e.get("reference", ""))
+        if (norm == "relative") != bool(reference):
+            raise ObservablesError(f"{what}: reference (one of {list(REFERENCES[layer])}) is required for normalise "
+                                   "= 'relative' and not allowed otherwise")
+        if reference and reference not in REFERENCES[layer]:
+            raise ObservablesError(f"{what}: reference must be one of {list(REFERENCES[layer])} for layer {layer!r}, "
+                                   f"got {reference!r}")
+        scale, offset = (str(e.get(k, "")) for k in ("scale", "offset"))
+        for key, gid in (("scale", scale), ("offset", offset)):
+            if gid and not gid.isidentifier():
+                raise ObservablesError(f"{what}: {key} must name a [[parameters]] group, got {gid!r}")
         from phoskintime.networkmodel.fit.noise import DISTRIBUTIONS, TRANSFORMATIONS
 
         noise, trans = str(e.get("noise", "")), str(e.get("transformation", ""))
@@ -99,7 +147,8 @@ def parse_observables(entries, where: str) -> tuple:
             raise ObservablesError(f"{what}: noise must be one of {list(DISTRIBUTIONS)}, got {noise!r}")
         if trans and trans not in TRANSFORMATIONS:
             raise ObservablesError(f"{what}: transformation must be one of {list(TRANSFORMATIONS)}, got {trans!r}")
-        out[layer] = Observable(layer, value, norm, str(e.get("doc", "")), noise=noise, transformation=trans)
+        out[layer] = Observable(layer, value, norm, str(e.get("doc", "")), noise=noise, transformation=trans,
+                                baseline=baseline, reference=reference, scale=scale, offset=offset)
     missing = sorted(set(LAYERS) - set(out))
     if missing:
         raise ObservablesError(f"{where}: [[observables]] has no entry for the layer(s) {missing}; declare every "
@@ -128,6 +177,47 @@ class Observables:
 
     def __hash__(self):
         return hash(self.entries)
+
+    @property
+    def plain_fold_changes(self) -> bool:
+        """Every layer a fold change over its baseline without scale or offset (v0.7.1's observables)."""
+        return all(o.normalise == "fold_change" and not o.has_scale_offset for o in self.entries)
+
+    def require_plain(self, what: str) -> None:
+        """Raise NotImplementedError for ``what`` (an analysis) unless ``plain_fold_changes``."""
+        if not self.plain_fold_changes:
+            other = [o.layer for o in self.entries if o.normalise != "fold_change" or o.has_scale_offset]
+            raise NotImplementedError(f"{what} computes plain fold changes; the layer(s) {other} declare another "
+                                      "normalisation or a scale / offset ([[observables]])")
+
+    @property
+    def scale_offset_groups(self) -> list[str]:
+        """The parameter groups the observables' scale and offset name, in layer order."""
+        return [g for o in self.entries for g in (o.scale, o.offset) if g]
+
+    def baseline_times(self, recorded: dict) -> dict:
+        """``recorded`` (the run's baseline time per layer: protein, phospho, rna) with each ``baseline`` declared by
+        a fold-change observable in place of the run's."""
+        out = dict(recorded)
+        for o in self.entries:
+            if o.baseline is not None:
+                out["rna" if o.layer == "mrna" else o.layer] = float(o.baseline)
+        return out
+
+    def value_positions(self, value: str, forms, off: int, n_sites: int, site: int = 0):
+        """``positions`` of a value (``VALUES``) rather than of a layer's declared one."""
+        off = int(off)
+        if value == "R":
+            return np.array([off]), None
+        n = int(n_sites)
+        if value == "sum(forms)":
+            return off + 1 + np.arange(forms.n_forms(n)), None
+        if site >= n:
+            return None, None
+        if forms.by_mask:  # v0.7.1: every pattern, weighted by its bit for the site
+            states = np.arange(forms.n_forms(n))
+            return off + 1 + states, ((states >> int(site)) & 1).astype(float)
+        return off + 1 + np.asarray(forms.forms_with_site(n, int(site)), dtype=int), None
 
     def form_positions(self, layer: str, forms, n_sites: int, site: int = 0) -> list[int]:
         """Positions (0 = the protein's first form) of the forms the layer's observable sums; empty for mRNA (it is
@@ -166,5 +256,5 @@ class Observables:
     def records(self) -> list[dict]:
         """The entries as plain dicts (spec.json, the bundle, the docs)."""
         return [{"layer": o.layer, "per": o.per, "value": o.value, "normalise": o.normalise,
-                 **({"noise": o.noise} if o.noise else {}),
-                 **({"transformation": o.transformation} if o.transformation else {})} for o in self.entries]
+                 **({k: getattr(o, k) for k in ("noise", "transformation", "baseline", "reference", "scale", "offset")
+                     if getattr(o, k) not in ("", None)})} for o in self.entries]

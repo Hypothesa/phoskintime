@@ -109,6 +109,37 @@ def rna_reference_time_of(value, time_points: dict, scaling_method: str | None =
     return t
 
 
+def observable_baselines(observables, baseline_times: dict, time_points: dict, scaling_method: str | None = None) \
+        -> dict:
+    """The baseline times with each ``[[observables]] baseline`` (a fold-change layer's own time) in place.
+
+    Args:
+        observables: The model's ``model.observables.Observables``.
+        baseline_times (dict): The run's (``baseline_times_for``).
+        time_points (dict): The observation grids.
+        scaling_method (str | None): The data scaling; "fc_start" scales a layer to its first time, so a baseline
+            must be that time.
+
+    Raises:
+        ValueError: A baseline that is not a time of the grids, or that contradicts fc_start.
+    """
+    out = observables.baseline_times(baseline_times) if observables is not None else dict(baseline_times)
+    grid = sorted({float(x) for k in ("protein", "phospho", "rna") for x in np.asarray(time_points[k], dtype=float)})
+    for o in getattr(observables, "entries", ()) or ():
+        if o.baseline is None:
+            continue
+        key = "rna" if o.layer == "mrna" else o.layer
+        if float(o.baseline) not in grid:
+            raise ValueError(f"[[observables]] {o.layer!r}: baseline = {o.baseline!r} is not a time of the observation "
+                             f"grids ({grid})")
+        first = float(np.asarray(time_points[key], dtype=float)[0])
+        if scaling_method == "fc_start" and float(o.baseline) != first:
+            raise ValueError(f"[[observables]] {o.layer!r}: baseline = {o.baseline!r} with scaling_method = 'fc_start'"
+                             f": the data are scaled to their first time ({first!r}); use scaling_method = 'none' for "
+                             "data that are fold changes against another time")
+    return out
+
+
 def baseline_times_for(reference: str, time_points: dict, recorded: dict | None = None, *,
                        rna_reference_time: float | None = None) -> dict:
     """Return the baseline (fold-change reference) time per layer of a run.

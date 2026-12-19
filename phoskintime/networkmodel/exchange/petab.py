@@ -137,15 +137,18 @@ def series_formula(plan, idx, y0, modality: str, p: int, s: int, floor: float | 
 
     gene = idx.proteins[p]
     off = int(idx.offset_y[p])
+    from phoskintime.networkmodel.model.observables import Observables
+
+    observables = getattr(idx, "observables", None) or Observables.default()  # [[observables]] (model.observables)
+    o = observables.by_layer[modality]
+    if o.normalise != "fold_change" or o.has_scale_offset:  # phase 2: the other normalisations, scale and offset
+        return declared_formula(plan, idx, y0, o, p, s, FC_FLOOR)
     if modality == "mrna":
         return sid("obs_mrna", gene), f"max({sid('R', gene)}, {floor}) / max({sid('R4', gene)}, {floor})"
     from phoskintime.networkmodel.model.forms import Forms
 
-    from phoskintime.networkmodel.model.observables import Observables
-
     states = plan.state_map
     forms = Forms.of(plan.mechanism["forms"])  # the mechanism file's [forms] (model.forms)
-    observables = getattr(idx, "observables", None) or Observables.default()  # [[observables]] (model.observables)
     n_sites = len(idx.sites[p])
     if modality == "protein":
         ks = [off + 1 + k for k in observables.form_positions("protein", forms, n_sites)]
@@ -155,6 +158,86 @@ def series_formula(plan, idx, y0, modality: str, p: int, s: int, floor: float | 
     ks = [off + 1 + k for k in observables.form_positions("phospho", forms, n_sites, s)]  # the forms with the site
     base = float(np.sum(y0[ks]))
     return sid("obs_phospho", gene, site), fc(f"({' + '.join(states[k] for k in ks)})", base)
+
+
+def declared_layer(idx, modality: str) -> bool:
+    """The layer's observable is not v0.7.1's plain fold change (``declared_formula`` writes it)."""
+    obs = getattr(idx, "observables", None)
+    o = getattr(obs, "by_layer", {}).get(modality) if obs is not None else None
+    return o is not None and (o.normalise != "fold_change" or o.has_scale_offset)
+
+
+def _value_sum(plan, idx, observables, value: str, p: int, s: int) -> str:
+    """The SBML expression of a value (``model.observables.VALUES``) of protein ``p`` (site ``s``)."""
+    from phoskintime.networkmodel.model.forms import Forms
+
+    gene = idx.proteins[p]
+    if value == "R":
+        return sid("R", gene)
+    off, n_sites = int(idx.offset_y[p]), len(idx.sites[p])
+    forms = Forms.of(plan.mechanism["forms"])
+    layer = "protein" if value == "sum(forms)" else "phospho"
+    ks = [off + 1 + k for k in observables.form_positions(layer, forms, n_sites, s)] if layer == "protein" else \
+        [off + 1 + k for k in forms.forms_with_site(n_sites, s)]
+    return f"({' + '.join(plan.state_map[k] for k in ks)})"
+
+
+def declared_formula(plan, idx, y0, o, p: int, s: int, floor: float) -> tuple[str, str]:
+    """(observable id, formula) of a series whose observable is not v0.7.1's plain fold change (no-hardcoding phase
+    2): ``normalise`` relative (the value over its reference, both floored), absolute or none (the value), or a
+    fold change with ``scale`` / ``offset`` (``scale · h + offset``, the groups' SBML parameters).
+
+    Args:
+        plan: Export plan from ``make_plan``.
+        idx: Model index (``observables``, ``observable_groups``, ``observable_sbml``).
+        y0 (np.ndarray): Initial state vector (the fold change's reference values).
+        o: The layer's ``model.observables.Observable``.
+        p (int): Protein index.
+        s (int): Site index within the protein (phospho only).
+        floor (float): The run's fc_floor.
+
+    Returns:
+        tuple[str, str]: Observable id and formula.
+    """
+    from phoskintime.networkmodel.model.observables import Observables
+
+    observables = getattr(idx, "observables", None) or Observables.default()
+    gene = idx.proteins[p]
+    oid = sid("obs_phospho", gene, idx.sites[p][s]) if o.layer == "phospho" else sid(f"obs_{o.layer}", gene)
+    fl = num(floor)
+    value = _value_sum(plan, idx, observables, o.value, p, s)
+    if o.normalise == "relative":
+        h = f"max({value}, {fl}) / max({_value_sum(plan, idx, observables, o.reference, p, s)}, {fl})"
+    elif o.normalise == "fold_change":
+        if o.layer == "mrna":
+            h = f"max({value}, {fl}) / max({sid('R4', gene)}, {fl})"
+        else:
+            pos, mask = observables.positions(o.layer, _forms_of_plan(plan), int(idx.offset_y[p]), len(idx.sites[p]), s)
+            base = float(np.sum(y0[pos] if mask is None else y0[pos] * mask))
+            h = f"max({value}, {fl}) / {num(max(base, floor))}"
+    else:  # absolute, none
+        h = value
+    per = getattr(idx, "observable_groups", None) or {}
+    sbml = getattr(idx, "observable_sbml", None) or {}
+
+    def ident(gid):
+        if per.get(gid) == "protein":
+            return sid(sbml[gid], gene)
+        if per.get(gid) == "site":
+            return sid(sbml[gid], gene, idx.sites[p][s])
+        return sbml.get(gid, gid)
+
+    if o.scale:
+        h = f"{ident(o.scale)} * ({h})"
+    if o.offset:
+        h = f"{h} + {ident(o.offset)}"
+    return oid, h
+
+
+def _forms_of_plan(plan):
+    from phoskintime.networkmodel.model.forms import Forms
+
+    return Forms.of(plan.mechanism["forms"])
 
 
 def export(run: Path, out: Path, *, overwrite: bool = False) -> dict:
@@ -296,6 +379,10 @@ def export_problem(problem_def, theta, out: Path, *, eff: dict, label: str = "",
             p = int(ld[f"p_{key}"][r.Index])
             s = int(ld["s_pho"][r.Index]) if m == "phospho" else -1
             oid, formula = series_formula(plan, idx, y0, m, p, s, FC_FLOOR)
+            if steady and declared_layer(idx, m):
+                raise SystemExit(f"PEtab export: the {m} observable is not a plain fold change (normalise "
+                                 "relative / absolute / none, or scale / offset); initial_condition_policy "
+                                 "steady_state_all exports fold changes only")
             if steady and m != "mrna":  # the fold-change denominator: the sum at the rest point (a reference value)
                 numerator = formula.rsplit(" / ", 1)[0]  # max((sum), FC_FLOOR): the floored observable numerator
                 raw_sum = numerator[len("max("):numerator.rindex(", ")]  # (sum): SBML L3V1 (PEtab v1) has no max
@@ -319,6 +406,7 @@ def export_problem(problem_def, theta, out: Path, *, eff: dict, label: str = "",
                              "prediction": float(r.pred), "modality": m})
 
     # Self-check: the observable formulas on the fit's trajectory equal PhosKinTime's predictions.
+    scaled = bool(getattr(getattr(idx, "observables", None), "scale_offset_groups", None))
     _, Y = problem.trajectory(theta)
     rna_idx = int(np.argmin(np.abs(times - t_rna)))
     worst = 0.0
@@ -327,6 +415,8 @@ def export_problem(problem_def, theta, out: Path, *, eff: dict, label: str = "",
     for row in ref_rows:
         k = int(np.argmin(np.abs(times - row["time"])))
         env = {name: float(Y[k, j]) for j, name in enumerate(plan.state_map)}
+        if scaled:  # [[observables]] scale / offset: the groups' SBML parameters at θ
+            env.update({pid: float(v) for pid, v in plan.parameters.items() if isinstance(v, (int, float))})
         env.update({sid("R4", g): float(Y[rna_idx, int(idx.offset_y[i])]) for i, g in enumerate(idx.proteins)})
         if ref_exprs:  # the reference values: the sums at the rest point (the trajectory's first row)
             env0 = {name: float(Y[0, j]) for j, name in enumerate(plan.state_map)}
