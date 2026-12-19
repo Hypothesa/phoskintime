@@ -40,7 +40,7 @@ LAYERS = {"mrna": "protein", "protein": "protein", "phospho": "site"}
 #: value -> the layers it may describe
 VALUES = {"R": ("mrna",), "sum(forms)": ("protein",), "sum(forms_with_site)": ("phospho",)}
 NORMALISE = ("fold_change",)
-_KEYS = {"layer", "per", "value", "normalise", "doc"}
+_KEYS = {"layer", "per", "value", "normalise", "doc", "noise", "transformation"}
 
 
 class ObservablesError(ValueError):
@@ -55,6 +55,9 @@ class Observable:
     value: str
     normalise: str = "fold_change"
     doc: str = field(default="", compare=False)  # a description: not part of what is measured
+    #: the layer's PEtab noise model (observation model "likelihood", fit.noise.LayerNoise): "" = the run's
+    noise: str = ""            # normal | laplace
+    transformation: str = ""   # lin | log | log10
 
     @property
     def per(self) -> str:
@@ -89,7 +92,14 @@ def parse_observables(entries, where: str) -> tuple:
         norm = e.get("normalise", "fold_change")
         if norm not in NORMALISE:
             raise ObservablesError(f"{what}: normalise must be one of {list(NORMALISE)}, got {norm!r}")
-        out[layer] = Observable(layer, value, norm, str(e.get("doc", "")))
+        from phoskintime.networkmodel.fit.noise import DISTRIBUTIONS, TRANSFORMATIONS
+
+        noise, trans = str(e.get("noise", "")), str(e.get("transformation", ""))
+        if noise and noise not in DISTRIBUTIONS:
+            raise ObservablesError(f"{what}: noise must be one of {list(DISTRIBUTIONS)}, got {noise!r}")
+        if trans and trans not in TRANSFORMATIONS:
+            raise ObservablesError(f"{what}: transformation must be one of {list(TRANSFORMATIONS)}, got {trans!r}")
+        out[layer] = Observable(layer, value, norm, str(e.get("doc", "")), noise=noise, transformation=trans)
     missing = sorted(set(LAYERS) - set(out))
     if missing:
         raise ObservablesError(f"{where}: [[observables]] has no entry for the layer(s) {missing}; declare every "
@@ -155,4 +165,6 @@ class Observables:
 
     def records(self) -> list[dict]:
         """The entries as plain dicts (spec.json, the bundle, the docs)."""
-        return [{"layer": o.layer, "per": o.per, "value": o.value, "normalise": o.normalise} for o in self.entries]
+        return [{"layer": o.layer, "per": o.per, "value": o.value, "normalise": o.normalise,
+                 **({"noise": o.noise} if o.noise else {}),
+                 **({"transformation": o.transformation} if o.transformation else {})} for o in self.entries]

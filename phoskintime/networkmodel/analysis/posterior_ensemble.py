@@ -751,7 +751,11 @@ def _smoothing_rows(run: Run, protein: str, preds_best: dict, preds: list, sigma
 
 
 def _sigmas(run: Run, raw) -> dict | None:
-    """{modality: σ_m} from θ (estimated σ only), else None."""
+    """{modality: σ_m} from θ (estimated σ only), else None; None also when a layer's noise is not normal on log
+    (observation model "likelihood": the predictive band below draws ln-normal noise)."""
+    nz = getattr(run.problem, "noise", None)
+    if nz is not None and not getattr(nz, "gaussian_log", True):
+        return None
     phys = np.asarray(run.P.to_physical_np(np.asarray(raw, dtype=float)), dtype=float)
     out = {}
     for m in LAYER_KEYS:

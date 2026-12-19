@@ -102,8 +102,10 @@ successful ones is kept. Profiles, the posterior and empirical Bayes run in sbml
 
 | key | default | meaning |
 |---|---|---|
-| `observation_model` | `linear_fc_mse` | `linear_fc_mse`: Σ_m λ_m·MSE_m of the fold changes \| `log_fc_gaussian`: −log likelihood of ln fold changes, z ~ N(ẑ, σ_m²) |
-| `noise_sigma` | `estimated` | `log_fc_gaussian` only: σ_m is fitted with the prior ln σ_m ~ N(ln δ_m, `sigma_prior_sd`) \| `fixed` at δ_m |
+| `observation_model` | `linear_fc_mse` | `linear_fc_mse`: Σ_m λ_m·MSE_m of the fold changes \| `log_fc_gaussian`: −log likelihood of ln fold changes, z ~ N(ẑ, σ_m²) \| `likelihood`: each layer's PEtab noise model (Mechanism files, Observables: noise models) |
+| `noise_distribution` | `normal` | `likelihood` only: the distribution of a layer whose `[[observables]]` entry names none: `normal` \| `laplace`. Not in `config.toml` |
+| `noise_transformation` | `log` | `likelihood` only: the scale of that noise: `log` \| `log10` \| `lin`. Not in `config.toml` |
+| `noise_sigma` | `estimated` | `log_fc_gaussian` and `likelihood`: σ_m is fitted with the prior ln σ_m ~ N(ln δ_m, `sigma_prior_sd`) \| `fixed` at δ_m |
 | `noise_delta_protein`, `noise_delta_mrna`, `noise_delta_phospho` | `0.1` | δ_m: the fixed σ_m and the centre of the σ_m prior |
 | `sigma_prior_sd` | `1.0` | sd of the σ_m prior |
 | `observable_reference` | `baseline_time` | `baseline_time` \| `control` |

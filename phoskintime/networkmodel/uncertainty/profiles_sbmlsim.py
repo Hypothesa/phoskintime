@@ -40,6 +40,8 @@ See Also:
 """
 from __future__ import annotations
 
+from phoskintime.networkmodel.fit.noise import is_likelihood
+
 import json
 import math
 import shutil
@@ -179,7 +181,7 @@ def _reference(problem_def, starts, *, out: Path, eff: dict, rtol, atol, cores) 
         "parameter_names": list(problem_def.parameter_names), "n_eff": n_eff,
         "threshold": profile_threshold(f_ref=best["f"], n_eff=n_eff_used, observation_model=obs_model,
                                        inflation=inflation) if best is not None else float("nan"),
-        "rule": PROFILE_RULE_LIKELIHOOD if obs_model == "log_fc_gaussian" else PROFILE_RULE,
+        "rule": PROFILE_RULE_LIKELIHOOD if is_likelihood(obs_model) else PROFILE_RULE,
         "observation_model": obs_model, "n_eff_rule": opts.get("n_eff_rule", "rows"),
         "n_eff_autocorrelation": n_eff_ac, "threshold_inflation": inflation,
         "prior": "off (data-only objective)", "engine": "sbmlsim",
@@ -199,7 +201,7 @@ def _profiles(problem_def, reference: dict, indices, *, out: Path, eff: dict, rt
 
     threshold, f_ref = float(reference["threshold"]), float(reference["f_ref"])
     th_ref = np.asarray(reference["theta_ref"], float)
-    linear = reference["observation_model"] != "log_fc_gaussian"
+    linear = not is_likelihood(reference["observation_model"])
     if linear:  # cost = data / (2 σ̂²) + c: sbmlsim's χ²(1, .95)/2 is the threshold on the data term
         s2, alpha = threshold / CHI2_1_95, 0.95
     else:  # cost = data + c: χ²(1, α)/2 = threshold
@@ -258,7 +260,7 @@ def _walk_profiles(problem_def, reference: dict, indices, *, out: Path, eff: dic
 
     threshold, f_ref = float(reference["threshold"]), float(reference["f_ref"])
     th_ref = np.asarray(reference["theta_ref"], float)
-    linear = reference["observation_model"] != "log_fc_gaussian"
+    linear = not is_likelihood(reference["observation_model"])
     noise = threshold / CHI2_1_95 if linear else 0.5  # the legacy walk's problem: cost = factor x data term + c
     yaml_file, ref = _petab(problem_def, th_ref, out / "petab" / "profiles", eff=eff, noise_variance=noise)
     factor = float(ref["data_term_factor"])

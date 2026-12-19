@@ -150,6 +150,40 @@ def log_fc_gaussian(preds, rows, sigma, floor=None) -> tuple[float, dict]:
     return total, br
 
 
+def likelihood_nll(preds, rows, sigma, layers, floor=None) -> tuple[float, dict]:
+    """−log likelihood of observation model "likelihood": each layer's PEtab noise model (``fit.noise``), σ_m given,
+    without the transformations' Jacobians (constants). Normal on log is ``log_fc_gaussian``'s formula, bit for bit.
+
+    Args:
+        preds (dict): {modality: (pred, obs, w)} (``predict_observables``).
+        rows (dict): The likelihood rows (``backend.likelihood_rows`` with the layers' noise).
+        sigma (dict): σ_m per modality (the standard deviation or the Laplace scale of the transformed observable).
+        layers (dict): {modality: fit.noise.LayerNoise}.
+        floor (float | None): The run's fc_floor (default ``FC_FLOOR``).
+
+    Returns:
+        tuple: (total, breakdown): per modality its term, ``sigma_<m>``, ``n_<m>`` and ``rss_<m>`` (normal) or
+        ``sad_<m>`` (laplace, Σ √w |r|).
+    """
+    from phoskintime.networkmodel.data.baselines import FC_FLOOR
+    from phoskintime.networkmodel.fit.noise import DEFAULT_NOISE, nll_rows
+
+    floor = FC_FLOOR if floor is None else float(floor)
+    total, br = 0.0, {}
+    for m, r in rows.items():
+        if m not in preds or r["n"] == 0:
+            continue
+        noise = layers.get(m, DEFAULT_NOISE)
+        pred = preds[m][0][np.asarray(r["index"], dtype=np.int64)]
+        resid = np.asarray(r["z"], float) - noise.transform_model(pred, floor)
+        sig = float(sigma[m])
+        nll, stat = nll_rows(resid, r["w"], sig, noise, r["sum_log_w"])
+        total += nll
+        br[m], br[f"sigma_{m}"], br[f"n_{m}"] = nll, sig, float(r["n"])
+        br[f"rss_{m}" if noise.distribution == "normal" else f"sad_{m}"] = stat
+    return total, br
+
+
 class Objective:
     """PhosKinTime's objective of a ``phoskintime.networkmodel.fit.problem.Problem`` without JAX (see the module docstring)."""
 
@@ -180,22 +214,32 @@ class Objective:
         if self.obs_model not in OBSERVATION_MODELS:
             raise ValueError(f"observation_model must be one of {OBSERVATION_MODELS}, got {self.obs_model!r}")
         # V13: the data term and the prior term must have the same units (nats or the legacy objective units)
-        if self.prior is not None and self.obs_model == "log_fc_gaussian" and self.prior.mode == "penalty":
-            raise ValueError("observation_model 'log_fc_gaussian' (nats) cannot be combined with a priors file in mode "
-                             "'penalty' (objective units): use mode 'likelihood' (priors_likelihood.toml) or 'none'.")
+        from phoskintime.networkmodel.fit.noise import is_likelihood
+
+        self.is_likelihood = is_likelihood(self.obs_model)
+        if self.prior is not None and self.is_likelihood and self.prior.mode == "penalty":
+            raise ValueError(f"observation_model {self.obs_model!r} (nats) cannot be combined with a priors file in "
+                             "mode 'penalty' (objective units): use mode 'likelihood' (priors_likelihood.toml) or "
+                             "'none'.")
         if self.prior is not None and self.obs_model == "linear_fc_mse" and self.prior.mode == "likelihood":
             raise ValueError("observation_model 'linear_fc_mse' (objective units) cannot be combined with a priors file "
                              "in mode 'likelihood' (nats): use observation_model 'log_fc_gaussian' with it, or a priors "
                              "file in mode 'penalty' (priors_lognormal.toml) or 'none' with linear_fc_mse (V13).")
-        if self.obs_model == "log_fc_gaussian":
+        if self.is_likelihood:
             noise_sigma = str(getattr(self.sys, "noise_sigma", "estimated"))
             if noise_sigma not in NOISE_SIGMA_MODES:
                 raise ValueError(f"noise_sigma must be one of {NOISE_SIGMA_MODES}, got {noise_sigma!r}")
         lam = problem.lambdas
         self.weights = {"protein": lam.get("protein", 1.0), "rna": lam.get("rna", 1.0),
                         "phospho": lam.get("phospho", 1.0)}
-        self.rows = likelihood_rows(problem.loss_data, problem.data_mode, self.weights) \
-            if self.obs_model == "log_fc_gaussian" else None
+        #: {modality: fit.noise.LayerNoise} of observation model "likelihood" (None: log_fc_gaussian / linear)
+        self.layers = None
+        if self.obs_model == "likelihood":
+            nz = getattr(problem, "noise", None)
+            self.layers = dict(getattr(nz, "layers", None) or {}) or \
+                (problem.layer_noise() if hasattr(problem, "layer_noise") else {})
+        self.rows = likelihood_rows(problem.loss_data, problem.data_mode, self.weights, noise=self.layers) \
+            if self.is_likelihood else None
         # θ's layout: a Problem's ``layout``; an object of an older caller may still name it ``slices``
         layout = problem.layout if hasattr(problem, "layout") else problem.slices
         self.n_model = max(int(sl.stop) for sl in layout.values())
@@ -249,7 +293,10 @@ class Objective:
                 sigma = {m: sig[k] for k, m in enumerate(noise.modalities)}
             else:
                 sigma = dict(getattr(self.sys, "noise_delta", {}) or {})
-            data, br = log_fc_gaussian(preds, self.rows, sigma, _floor_of(self.p.loss_data))
+            if self.layers is None:  # log_fc_gaussian, unchanged
+                data, br = log_fc_gaussian(preds, self.rows, sigma, _floor_of(self.p.loss_data))
+            else:
+                data, br = likelihood_nll(preds, self.rows, sigma, self.layers, _floor_of(self.p.loss_data))
             for m, (pred, obs, w) in preds.items():
                 br[f"mse_{m}"] = _weighted_mse(pred, obs, w)
         prior_term = self.prior_terms(theta, br, sig)
@@ -314,7 +361,7 @@ class Objective:
         FC_FLOOR = _floor_of(self.loss_data)  # noqa: N806 (the run's fc_floor)
         _, Y = self.trajectory(theta)
         preds = predict_observables(Y, self.loss_data, self.data_mode)
-        rows = likelihood_rows(self.loss_data, self.data_mode, self.weights)
+        rows = likelihood_rows(self.loss_data, self.data_mode, self.weights, noise=self.layers)
         log_model = self.obs_model == "log_fc_gaussian"
         out = {}
         for m, (pred, obs, _w) in preds.items():
@@ -326,7 +373,13 @@ class Objective:
             if m in rows:
                 keep[rows[m]["index"]] = True
             with np.errstate(divide="ignore", invalid="ignore"):
-                res = (np.log(obs) - np.log(np.maximum(pred, FC_FLOOR))) if log_model else (pred - obs)
+                if self.layers is not None:  # "likelihood": the layer's transformation, z − ẑ
+                    from phoskintime.networkmodel.fit.noise import DEFAULT_NOISE
+
+                    nz = self.layers.get(m, DEFAULT_NOISE)
+                    res = nz.transform(obs) - nz.transform_model(pred, FC_FLOOR)
+                else:
+                    res = (np.log(obs) - np.log(np.maximum(pred, FC_FLOOR))) if log_model else (pred - obs)
             out[m] = pd.DataFrame({"series": series, "time_index": np.asarray(self.loss_data[f"t_{key}"], int),
                                    "obs": obs, "pred": pred, "residual": res, "in_likelihood": keep})
         return out

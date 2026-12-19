@@ -544,6 +544,47 @@ the posterior ensemble, the experiment design, the PEtab observables and the mod
 sum from it (`phoskintime.networkmodel.model.observables`), and so does `model_trajectories.csv`
 (`sim.trajectory.measure_trajectory`). The values are a closed set; each layer has the one shown.
 
+### Noise models (`noise`, `transformation`)
+
+Under `[networkmodel] observation_model = "likelihood"` each layer's data have a PEtab noise model: `noise` is
+the distribution (`normal` or `laplace`) and `transformation` the scale it is on (`lin`, `log` or `log10`). A
+layer that sets neither takes the run's `noise_distribution` and `noise_transformation` (defaults `normal`,
+`log`), so `likelihood` with the defaults is `log_fc_gaussian` bit for bit (`tests/test_noise_models.py`).
+
+```toml
+[[observables]]
+layer = "mrna"
+value = "R"
+noise = "laplace"          # sigma_mrna is the Laplace scale b of ln FC
+transformation = "log"
+
+[[observables]]
+layer = "phospho"
+value = "sum(forms_with_site)"
+transformation = "log10"   # normal (the run's), sd sigma_phospho of log10 FC
+```
+
+The data term per layer, with z = T(obs), ẑ = T(max(pred, `fc_floor`)) (lin: ẑ = pred) and a row's scale
+σ_m / √w:
+
+| `noise` | term |
+|---|---|
+| `normal` | Σ_r ln σ_r + ½ ln 2π + (z_r − ẑ_r)² / (2σ_r²) |
+| `laplace` | Σ_r ln σ_r + ln 2 + \|z_r − ẑ_r\| / σ_r |
+
+σ_m is estimated with its prior (`noise_sigma = "estimated"`) or fixed at δ_m, as under `log_fc_gaussian`. The
+PEtab export writes the layer's `observableTransformation` and `noiseDistribution`; PEtab's −log likelihood is
+this term plus the transformation's Jacobian, Σ ln obs (log) or Σ ln(obs ln 10) (log10), which
+`phoskintime_reference.json` records as `constant_offset`. PEtab v2 and sbmlsim have `normal`, `log-normal`,
+`laplace` and `log-laplace`; a log10 layer is `log-<distribution>` with σ·ln 10, exactly. Each model is tested
+against petab's `calculate_single_llh` and sbmlsim's `log_density`, and the export's sbmlsim cost against the
+objective (relative 5e-9 on the synthetic network, the two solvers' difference).
+
+A noise model other than normal on log needs `observation_model = "likelihood"`; under the other two the file
+is refused. The experiment design, the sensitivity matrix, the design report and the posterior ensemble's
+predictive bands assume normal noise on ln FC and stop (or leave the band out) for another one. Example:
+`models/examples/observation_noise.toml`.
+
 ## Inputs (`[[inputs]]`)
 
 An input is a prescribed function of time that drives the model. It is not an observation, and it has its own time

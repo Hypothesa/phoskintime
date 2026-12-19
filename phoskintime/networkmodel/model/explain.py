@@ -162,7 +162,11 @@ def explain(path) -> str:
 
     out += ["## Layers and observables", ""]
     for o in mech.observables:
-        out.append(f"- {o.layer} (per {o.per}): {o.value}, normalised as {o.normalise}")
+        noise = ""
+        if getattr(o, "noise", "") or getattr(o, "transformation", ""):  # observation model "likelihood" only
+            noise = (f"; noise {o.noise or 'the run\'s'} on {o.transformation or 'the run\'s transformation'} "
+                     "(observation_model = \"likelihood\")")
+        out.append(f"- {o.layer} (per {o.per}): {o.value}, normalised as {o.normalise}{noise}")
     out.append("")
 
     out += ["## Inputs", ""]

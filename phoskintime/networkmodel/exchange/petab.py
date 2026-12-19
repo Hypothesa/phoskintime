@@ -277,7 +277,10 @@ def export_problem(problem_def, theta, out: Path, *, eff: dict, label: str = "",
     plan.events.append(("ev_rna_reference", trigger, [(sid("R4", g), sid("R", g)) for g in idx.proteins]))
     ref_exprs = {}
 
-    log_model = str(getattr(sys_obj, "observation_model", "linear_fc_mse")) == "log_fc_gaussian"
+    from phoskintime.networkmodel.fit.noise import is_likelihood
+
+    obs_model = str(getattr(sys_obj, "observation_model", "linear_fc_mse"))
+    log_model = is_likelihood(obs_model)  # a likelihood: σ_m and the layers' noise models (noise_columns)
     tab = problem.residual_table(theta)
     ld = problem.loss_data
     lam = {"protein": problem.lambdas.get("protein", 1.0), "mrna": problem.lambdas.get("rna", 1.0),
@@ -304,15 +307,9 @@ def export_problem(problem_def, theta, out: Path, *, eff: dict, label: str = "",
                     ref_exprs[ref] = raw_sum
                 formula = f"({numerator}) / max({ref}, {num(FC_FLOOR)})"
             if oid not in obs_rows:
-                if not log_model:
-                    noise = num(math.sqrt(float(noise_variance) * n_m / float(lam[m])))
-                elif m in problem_def.noise.modalities:
-                    noise = f"sigma_{m}"
-                else:  # noise_sigma "fixed"
-                    noise = num(float(problem_def.noise.delta[m]))
                 obs_rows[oid] = {"observableId": oid, "observableFormula": formula,
-                                 "observableTransformation": "log" if log_model else "lin",
-                                 "noiseFormula": noise, "noiseDistribution": "normal"}
+                                 **noise_columns(problem_def.noise, m, likelihood=log_model,
+                                                 linear_sigma=math.sqrt(float(noise_variance) * n_m / float(lam[m])))}
                 formulas[oid] = formula
             t = float(times[int(r.time_index)])
             meas_rows.append({"observableId": oid, "simulationConditionId": "c0", "time": t,
@@ -404,7 +401,7 @@ def export_problem(problem_def, theta, out: Path, *, eff: dict, label: str = "",
     pd.DataFrame(ref_rows).to_csv(out / "phoskintime_reference.tsv", sep="\t", index=False)
     total, br = problem._objective_raw(theta)
     br = {k: float(v) for k, v in br.items()}
-    ref = {"run": str(run), "model_code": model_code, "observation_model": "log_fc_gaussian" if log_model
+    ref = {"run": str(run), "model_code": model_code, "observation_model": obs_model if log_model
            else "linear_fc_mse", "objective_at_theta_hat": float(total), "breakdown": br,
            "data_term": float(total) - br.get("prior", 0.0), "prior_term": br.get("prior", 0.0),
            "n_measurements": len(meas_rows), "rhs_check": verified, "observable_self_check_max_rel": worst,
@@ -412,19 +409,54 @@ def export_problem(problem_def, theta, out: Path, *, eff: dict, label: str = "",
            "constant_offset_note": ("PEtab −llh = data_term_factor × data term + Σ_rows [ln σ_m + ½ ln 2π] (linear model; "
                                     "data_term_factor = 1/(2 noise_variance), 1 at the default ½)" if not
                                     log_model else "PEtab −llh (log transformation) = PhosKinTime NLL at the same σ "
-                                    "+ Σ_rows ln(measurement) (the log-normal Jacobian)"),
+                                    "+ Σ_rows ln(measurement) (the log-normal Jacobian)" if obs_model ==
+                                    "log_fc_gaussian" else "PEtab −llh = PhosKinTime NLL at the same σ + the "
+                                    "transformations' Jacobians: Σ_rows ln(measurement) (log), ln(measurement ln 10) "
+                                    "(log10), 0 (lin) (fit.noise)"),
            "noise_variance": float(noise_variance) if not log_model else None,
            "data_term_factor": 1.0 / (2.0 * float(noise_variance)) if not log_model else 1.0,
            "constant_offset": (sum(math.log(math.sqrt(float(noise_variance) *
                                                       sum(np.asarray(ld[f'w_{OBS_KEYS[m]}'], float)) /
                                                       float(lam[m]))) + 0.5 * math.log(2 * math.pi)
                                    for m in (r["modality"] for r in ref_rows))
-                               if not log_model else float(sum(math.log(r["measurement"]) for r in ref_rows)))}
+                               if not log_model else float(sum(math.log(r["measurement"]) for r in ref_rows))
+                               if obs_model == "log_fc_gaussian" else likelihood_offset(problem_def.noise, ref_rows))}
     (out / "phoskintime_reference.json").write_text(json.dumps(ref, indent=2, default=float) + "\n", encoding="utf-8")
     return ref
 
 
 CORRELATION_FILE = "prior_correlation.json"
+
+
+def noise_columns(noise, modality: str, *, likelihood: bool, linear_sigma: float) -> dict:
+    """The noise columns of one observable (``observableTransformation``, ``noiseFormula``, ``noiseDistribution``).
+
+    linear_fc_mse: normal on lin with the fixed σ_m ``linear_sigma``. A likelihood: the layer's noise model
+    (``fit.noise.LayerNoise``; log_fc_gaussian: normal on log) with σ_m = ``sigma_<m>`` when estimated, else δ_m.
+
+    Args:
+        noise: The problem's ``fit.noise.NoiseModel``.
+        modality (str): "protein", "mrna" or "phospho".
+        likelihood (bool): The observation model is a likelihood (``fit.noise.is_likelihood``).
+        linear_sigma (float): linear_fc_mse's σ_m = sqrt(s N_m / λ_m).
+
+    Returns:
+        dict: The three columns.
+    """
+    if not likelihood:
+        return {"observableTransformation": "lin", "noiseFormula": num(linear_sigma), "noiseDistribution": "normal"}
+    trans, dist = noise.layer(modality).petab_v1()
+    sigma = f"sigma_{modality}" if modality in noise.modalities else num(float(noise.delta[modality]))
+    return {"observableTransformation": trans, "noiseFormula": sigma, "noiseDistribution": dist}
+
+
+def likelihood_offset(noise, ref_rows) -> float:
+    """PEtab v1's −llh minus PhosKinTime's data term under observation model "likelihood": the Jacobians of the layers'
+    transformations over the measurement rows (``fit.noise.LayerNoise.jacobian``)."""
+    total = 0.0
+    for m in sorted({r["modality"] for r in ref_rows}):
+        total += noise.layer(m).jacobian([r["measurement"] for r in ref_rows if r["modality"] == m])
+    return float(total)
 
 
 def convert(v1_dir, v2_dir) -> Path:

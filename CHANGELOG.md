@@ -34,6 +34,18 @@ All notable changes to this project are documented here.
   formulas and the `R4_<gene>` event), the posterior ensemble, the experiment design, the sensitivity matrix and
   `model_trajectories.csv` read the run's values. A reference time that is not on the grids, or that contradicts
   `scaling_method = "fc_start"`, is refused. Models without data keep `FC_FLOOR`.
+- **PEtab noise models: observation model `likelihood`.** Each layer's data have a noise distribution (`normal`,
+  `laplace`) on a transformation (`lin`, `log`, `log10`), from its `[[observables]]` entry's `noise` /
+  `transformation` or the run's `noise_distribution` / `noise_transformation` (defaults normal, log: then it is
+  `log_fc_gaussian` bit for bit). σ_m is estimated or fixed as before. The PEtab export writes each layer's
+  `observableTransformation` and `noiseDistribution` (`exchange.petab.noise_columns`) and the Jacobian constant
+  (`likelihood_offset`); sbmlsim's −log likelihood of the export equals the objective plus it (relative ~5e-9 on
+  the synthetic network). Parity tests against petab's `calculate_single_llh` and sbmlsim's `log_density`
+  (`tests/test_noise_models.py`). Profiles, AIC/BIC (`compare`), the posterior and MCMC accept `likelihood`; the
+  Fisher-information analyses (experiment design, sensitivity matrix, design report) accept it with normal-on-log
+  noise only and stop otherwise; a design file still names `log_fc_gaussian` or `linear_fc_mse`. A noise model
+  other than normal on log under `log_fc_gaussian` or `linear_fc_mse` is refused. Example:
+  `models/examples/observation_noise.toml`. `phoskintime mechanism explain` shows a layer's noise model.
 - New golden record `tests/golden/likelihood/` (`tests/test_golden_likelihood.py`): `log_fc_gaussian` of the four
   families, both `noise_sigma` modes, objective and PEtab export, captured before phase 2 and kept bit-identical.
 

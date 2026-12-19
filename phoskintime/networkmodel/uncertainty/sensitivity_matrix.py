@@ -116,7 +116,9 @@ def observable_function(problem, *, modalities=None):
     rows = likelihood_rows(problem.loss_data, problem.data_mode, lam)
     if modalities is not None:
         rows = {m: r for m, r in rows.items() if m in modalities}
-    log_model = str(getattr(problem.sys, "observation_model", "linear_fc_mse")) == "log_fc_gaussian"
+    from phoskintime.networkmodel.fit.noise import gaussian_log_model
+
+    log_model = gaussian_log_model(problem, "the sensitivity matrix")
     free = free_mask(problem)
     grid = np.asarray(problem.solver_times, dtype=float)
 

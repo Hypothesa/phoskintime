@@ -73,7 +73,9 @@ def design_rows_function(problem, rows, grid, *, absolute=False):
     base = {m: int(np.argmin(np.abs(grid - float(bt.get(k, grid[0]))))) for m, k in
             (("protein", "protein"), ("mrna", "rna"), ("phospho", "phospho"))}
     tidx = {float(t): k for k, t in enumerate(grid)}
-    log_model = str(getattr(problem.sys, "observation_model", "linear_fc_mse")) == "log_fc_gaussian" or absolute
+    from phoskintime.networkmodel.fit.noise import gaussian_log_model
+
+    log_model = gaussian_log_model(problem, "the experiment design") or absolute
 
     def f(raw):
         Y = solve(problem, raw, grid)

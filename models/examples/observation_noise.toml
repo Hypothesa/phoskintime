@@ -1,0 +1,108 @@
+# Example mechanism file (format phoskintime-mechanism/2): the distributive model with its own noise models.
+#
+# The reactions, parameters and assignments are the shipped distributive file's (models/distributive.toml); only the
+# [[observables]] differ: each layer names the PEtab noise model of its data (fit.noise.LayerNoise). These apply under
+#   [networkmodel] observation_model = "likelihood"
+#   [networkmodel] mechanism = "models/examples/observation_noise.toml"
+# with a priors file in mode "likelihood" (configs/priors_likelihood.toml). A layer that names none takes the run's
+# noise_distribution / noise_transformation (defaults normal, log: log_fc_gaussian's).
+# Docs: docs/Documentation/mechanisms.md (Observables: noise models).
+format = "phoskintime-mechanism/2"
+
+[mechanism]
+name = "observation_noise"
+family = "distributive"
+doc = "distributive, with a Laplace noise on the log mRNA and a normal noise on the log10 site occupancy"
+
+[forms]
+sets = "singletons"
+
+[ptm]
+name = "phosphorylation"
+modification = "phosphorylation"
+demodification = "dephosphorylation"
+
+[[reactions]]
+kind = "transcription"
+per = "protein"
+products = ["R"]
+modifiers = "regulators"
+rate = "{synth}"
+sbo = "SBO:0000183"
+go = "GO:0006351"
+
+[[reactions]]
+kind = "mrna_decay"
+per = "protein"
+reactants = ["R"]
+rate = "{B} * {R}"
+sbo = "SBO:0000179"
+go = "GO:0006402"
+
+[[reactions]]
+kind = "translation"
+per = "protein"
+products = ["P"]
+modifiers = ["R"]
+rate = "{C} * {R}"
+sbo = "SBO:0000184"
+go = "GO:0006412"
+
+[[reactions]]
+kind = "protein_decay"
+per = "protein"
+reactants = ["P"]
+rate = "{D} * {P}"
+sbo = "SBO:0000179"
+go = "GO:0030163"
+
+[[reactions]]
+kind = "phosphorylation"
+per = "site"
+reactants = ["P"]
+products = ["X"]
+modifiers = "site_kinases"
+rate = "{S} * {P}"
+reversible_if_signed_drive = true
+sbo = "SBO:0000216"
+go = "GO:0006468"
+
+[[reactions]]
+kind = "dephosphorylation"
+per = "site"
+reactants = ["X"]
+products = ["P"]
+rate = "{E} * {X}"
+sbo = "SBO:0000330"
+go = "GO:0006470"
+
+[[reactions]]
+kind = "phospho_decay"
+per = "site"
+reactants = ["X"]
+rate = "({D} + {Dp}) * {X}"
+sbo = "SBO:0000179"
+go = "GO:0030163"
+
+# ---- observables: what each layer measures and its noise model ---------------------------------------------------
+[[observables]]
+layer = "mrna"
+value = "R"
+normalise = "fold_change"
+noise = "laplace"          # robust to outlying mRNA time points
+transformation = "log"
+doc = "the gene's mRNA; Laplace noise on ln FC (sigma_mrna is the Laplace scale b)"
+
+[[observables]]
+layer = "protein"
+value = "sum(forms)"
+normalise = "fold_change"
+doc = "the protein's total; the run's noise model (default normal on ln FC)"
+
+[[observables]]
+layer = "phospho"
+value = "sum(forms_with_site)"
+normalise = "fold_change"
+noise = "normal"
+transformation = "log10"   # sigma_phospho is the sd of log10 FC
+doc = "a site's occupancy; normal noise on log10 FC"

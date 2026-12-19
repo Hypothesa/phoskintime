@@ -44,7 +44,9 @@ def _noise(problem, theta_raw) -> tuple[dict, str]:
     from phoskintime.networkmodel.utils import n_eff_per_modality
 
     br = problem.terms(np.asarray(theta_raw, dtype=float))["breakdown"]
-    if str(getattr(problem.sys, "observation_model", "linear_fc_mse")) == "log_fc_gaussian":
+    from phoskintime.networkmodel.fit.noise import gaussian_log_model
+
+    if gaussian_log_model(problem, "the design report"):
         return {m: br[f"sigma_{m}"] for m in ("protein", "mrna", "phospho") if f"sigma_{m}" in br}, \
             "LK-1 sigma-hat per modality (ln fold-change scale) at theta-hat"
     lam = {"protein": problem.lambdas.get("protein", 1.0), "rna": problem.lambdas.get("rna", 1.0),

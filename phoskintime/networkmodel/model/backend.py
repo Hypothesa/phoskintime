@@ -147,11 +147,14 @@ def validate_loss_data(loss_data: Mapping, mode: DataMode) -> None:
 OBS_KEYS = {"protein": "prot", "mrna": "rna", "phospho": "pho"}
 
 
-OBSERVATION_MODELS = ("linear_fc_mse", "log_fc_gaussian")
+#: linear_fc_mse: Σ λ_m MSE_m; log_fc_gaussian: normal on ln FC; likelihood: each layer's PEtab noise model
+#: (fit.noise.LayerNoise; the defaults are log_fc_gaussian's)
+OBSERVATION_MODELS = ("linear_fc_mse", "log_fc_gaussian", "likelihood")
 
 
 
-def likelihood_rows(loss_data: Mapping, mode: DataMode, weights: Mapping[str, float] | None = None) -> dict:
+def likelihood_rows(loss_data: Mapping, mode: DataMode, weights: Mapping[str, float] | None = None,
+                    noise: Mapping | None = None) -> dict:
     """Static row selection of the log_fc_gaussian likelihood, per modality with data and λ_m > 0: the rows with
     weight > 0, without baseline rows whose observed fold change is exactly 1 (the model observable is 1 there by
     construction; the n_eff rule, utils.n_eff_per_modality). {modality: {"index", "z" = ln obs, "w", "n",
@@ -161,6 +164,8 @@ def likelihood_rows(loss_data: Mapping, mode: DataMode, weights: Mapping[str, fl
         loss_data (Mapping): The loss arrays.
         mode (DataMode): The fitted layers.
         weights (Mapping[str, float] | None): The λ_m (keys "protein", "rna", "phospho").
+        noise (Mapping | None): modality -> fit.noise.LayerNoise (observation model "likelihood"): "z" is the
+            layer's transformation of obs, and only a log transformation needs obs > 0. None: ln obs (log_fc_gaussian).
 
     Returns:
         dict: The selection per modality as above.
@@ -179,9 +184,20 @@ def likelihood_rows(loss_data: Mapping, mode: DataMode, weights: Mapping[str, fl
         w = np.asarray(loss_data.get(f"w_{key}", np.ones_like(obs)), dtype=float)
         keep = (w > 0) & ~((t == int(loss_data.get(base, 0))) & (obs == 1.0))
         idx = np.flatnonzero(keep)
-        if np.any(~np.isfinite(obs[idx]) | (obs[idx] <= 0.0)):
-            raise ValueError(f"observation_model 'log_fc_gaussian': modality {m} has observed fold changes <= 0 or not "
-                             "finite; a log fold change needs positive values.")
-        out[m] = {"index": idx, "z": np.log(obs[idx]), "w": w[idx], "n": int(idx.size),
+        layer = None if noise is None else noise.get(m)
+        if layer is None:  # log_fc_gaussian, as before
+            if np.any(~np.isfinite(obs[idx]) | (obs[idx] <= 0.0)):
+                raise ValueError(f"observation_model 'log_fc_gaussian': modality {m} has observed fold changes <= 0 or "
+                                 "not finite; a log fold change needs positive values.")
+            z = np.log(obs[idx])
+        else:
+            bad = ~np.isfinite(obs[idx]) | ((obs[idx] <= 0.0) if layer.needs_positive else False)
+            if np.any(bad):
+                raise ValueError(f"observation_model 'likelihood': modality {m} has observed values that are not "
+                                 f"finite{' or <= 0' if layer.needs_positive else ''}; transformation "
+                                 f"{layer.transformation!r} needs {'positive' if layer.needs_positive else 'finite'} "
+                                 "values.")
+            z = layer.transform(obs[idx])
+        out[m] = {"index": idx, "z": z, "w": w[idx], "n": int(idx.size),
                   "sum_log_w": float(np.sum(np.log(w[idx])))}
     return out

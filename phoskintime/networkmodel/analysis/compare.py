@@ -40,9 +40,11 @@ def criteria(run_dir) -> dict:
     spec = json.loads((d / SPEC_FILE).read_text(encoding="utf-8"))
     fit = json.loads((d / FIT_FILE).read_text(encoding="utf-8"))
     obs = spec.get("observation_model")
-    if obs != "log_fc_gaussian":
+    from phoskintime.networkmodel.fit.noise import is_likelihood
+
+    if not is_likelihood(obs):
         raise CompareError(f"{run_dir}: observation_model {obs!r} has no likelihood; AIC and BIC need "
-                           "observation_model = \"log_fc_gaussian\"")
+                           "observation_model = \"log_fc_gaussian\" or \"likelihood\"")
     br = fit.get("breakdown") or {}
     n = int(sum(v for key, v in br.items() if key.startswith("n_")))
     if n <= 0:

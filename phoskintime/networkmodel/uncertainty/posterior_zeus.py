@@ -138,9 +138,11 @@ class LogPosterior:
 def check_allowed(problem) -> None:
     """Refuse a run whose objective is not a log-density (see the module docstring)."""
     obs = str(getattr(problem.sys, "observation_model", "linear_fc_mse"))
-    if obs != "log_fc_gaussian":
-        raise ValueError("MCMC needs observation_model = \"log_fc_gaussian\": the legacy data term is not a likelihood "
-                         "(KNOWN_ISSUES N6).")
+    from phoskintime.networkmodel.fit.noise import is_likelihood
+
+    if not is_likelihood(obs):
+        raise ValueError("MCMC needs observation_model = \"log_fc_gaussian\" or \"likelihood\": the legacy data "
+                         "term is not a likelihood (KNOWN_ISSUES N6).")
     prior = problem.prior
     if prior is not None and getattr(prior, "active", False) and prior.mode == "penalty":
         raise ValueError("MCMC needs a priors file in mode \"likelihood\" or \"none\": a \"penalty\" prior is a "
