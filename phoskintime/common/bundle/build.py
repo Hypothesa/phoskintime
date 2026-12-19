@@ -504,6 +504,26 @@ def _sensitivity(run: Path, metadata: dict, out: BuiltTables):
 STEADY_STATES = {"R_ss": "R", "P_unphos_ss": "P_unphos", "P_phos_ss": "P_phos", "P_total_ss": "P_total"}
 
 
+def _parameter_provenance(run: Path, out: BuiltTables):
+    """Build ``parameter_provenance`` (schema 1.3, owner decision Q7) from the run's parameter_provenance.csv."""
+    p = _first(run, "parameter_provenance.csv", "tables/parameter_provenance.csv")
+    if p is None:
+        out.missing.append({"artifact": "parameter_provenance", "workflow": WORKFLOW,
+                            "reason": "the run has no per-parameter provenance record (written since PhosKinTime "
+                                      "0.7.2)"})
+        return
+    df = pd.read_csv(p, dtype=str, keep_default_na=False)
+    if "parameter" not in df or "provenance" not in df:
+        raise BundleError(f"{p}: needs the columns parameter and provenance")
+    cols = [c["name"] for c in load_contract()["tables"]["parameter_provenance"]["columns"] if c["name"] != "workflow"]
+    tab = pd.DataFrame({"workflow": [WORKFLOW] * len(df)})
+    for c in cols:
+        vals = [(v if v != "" else None) for v in df[c]] if c in df else [None] * len(df)
+        tab[c] = pd.array([None if v is None else int(float(v)) for v in vals], dtype="Int64") \
+            if c in ("seed", "draw_index") else vals
+    out.tables["parameter_provenance"] = tab
+
+
 def _steady_state(run: Path, out: BuiltTables):
     p = _first(run, "steady_state_summary/steady_state_protein_summary.csv")
     if p is None:
@@ -557,6 +577,7 @@ def build_tables(run_dir) -> BuiltTables:
     meta_path = run / "metadata.json"
     _sensitivity(run, json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.is_file() else {}, out)
     _steady_state(run, out)
+    _parameter_provenance(run, out)
     if out.matrix_labels:
         out.tables["matrix_labels"] = pd.DataFrame(out.matrix_labels)
     if not fitted:  # schema 1.3: predictions of given values; the fit's tables need data
@@ -942,14 +963,9 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
     fitted = metadata.get("fitted", True) is not False
     traj = built.tables["trajectories"]
     n_obs = int((traj["value_obs"].notna() & (traj["role"] != "prescribed")).sum())
-    if metadata.get("value_provenance_rows"):  # per parameter (owner decision Q7)
-        provenance_of = [{"group": r["group"], "parameter": r["parameter"], "provenance": r["provenance"]}
-                         for r in metadata["value_provenance_rows"]]
-    elif fitted:  # a run before the per-parameter record
-        provenance_of = [{"group": g, "provenance": "fitted"} for g in groups]
-    else:
-        provenance_of = [{"group": g, "provenance": p} for g, p in
-                         sorted((metadata.get("value_provenance") or {}).items())]
+    # the counts per label of the table parameter_provenance (owner decision Q7); absent without the table
+    pp = built.tables.get("parameter_provenance")
+    provenance_of = None if pp is None else {k: int(v) for k, v in pp["provenance"].value_counts().items()}
     manifest = {
         "bundle_schema": BUNDLE_SCHEMA,
         "bundle_id": "pkt-" + _sha256("".join(f["sha256"] for f in file_entries).encode())[:16],
@@ -977,7 +993,7 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
         "inputs": inputs,
         "fitted": fitted,
         "observations": n_obs,
-        "value_provenance": provenance_of,
+        **({"value_provenance": provenance_of} if provenance_of is not None else {}),
         **({"model_inputs": metadata["model_inputs"]} if metadata.get("model_inputs") else {}),
         "files": file_entries,
         "missing": built.missing,

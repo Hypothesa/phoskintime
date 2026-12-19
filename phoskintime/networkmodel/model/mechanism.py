@@ -88,7 +88,7 @@ _TOP = {"format", "mechanism", "forms", "ptm", "reactions", "parameters", "input
         "bounds", "functions"}
 _FORMS = {"sets", "doc"}
 _PARAMETER = {"id", "per", "sbml", "unit", "tags", "label", "bounds", "bounds_without_data", "doc", "value", "prior",
-              "where", "estimate", "initial"}
+              "where", "estimate", "initial", "value_source"}
 #: the values a file's own group can take from an external tool (``value = "<source>"``; fit.posterior_objective)
 VALUE_SOURCES = ("kinopt_beta",)
 #: a value from a tool below this is written as it (θ is log / softplus; KinOpt's simplex β can be exactly 0, N32)
@@ -484,8 +484,23 @@ def _declared(entries, where: str) -> dict:
                                  "a group with estimate = false needs none")
         if not estimate and prior is not None:
             raise MechanismError(f"{where}: {what}: estimate = false holds the group at its value; it takes no prior")
+        # where a value the fit does not estimate comes from (owner decision Q7: no default label)
+        from phoskintime.networkmodel.model.provenance import ProvenanceError, entry as _entry
+
+        vs = e.get("value_source")
+        if source is not None and vs is not None:
+            raise MechanismError(f"{where}: {what}: value = {source!r} has its provenance (from_tool); it takes no "
+                                 "value_source")
+        if not estimate and source is None and vs is None:
+            raise MechanismError(f"{where}: {what}: estimate = false holds the group at value = {value!r}; say where "
+                                 "it comes from: value_source = { label = \"literature\", reference = \"doi:...\" } "
+                                 "(or estimate, placeholder, from_run, from_tool)")
+        try:
+            value_source = None if vs is None else _entry(vs, f"{where}: {what}: value_source")
+        except ProvenanceError as err:
+            raise MechanismError(str(err)) from None
         out[gid] = {"value": None if source else float(value), "source": source, "estimate": estimate,
-                    "prior": dict(prior) if prior else None}
+                    "prior": dict(prior) if prior else None, "value_source": value_source}
     return out
 
 

@@ -93,6 +93,9 @@ def write_synthetic_run(folder, git_commit: str | None = None, conditions=None) 
                    "value_fit": v, "value_data_only": v * 1.05, "profile_lower": v / 3 if i % 3 == 0 else np.nan,
                    "profile_upper": v * 3 if i % 3 != 2 else np.nan, "fit_inside_interval": True}
                   for i, (n, grp, v) in enumerate(params)]).to_csv(run / "parameter_status.csv", index=False)
+    # where each value comes from (schema 1.3: the table parameter_provenance): every parameter fitted
+    pd.DataFrame([{"parameter": n, "group": grp, "provenance": "fitted"} for n, grp, _ in params]).to_csv(
+        run / "parameter_provenance.csv", index=False)
 
     (run / "optimization").mkdir(exist_ok=True)
     pd.DataFrame([{"start_id": i, "seed": i, "convergence_status": "converged" if i != 2 else "near_converged",

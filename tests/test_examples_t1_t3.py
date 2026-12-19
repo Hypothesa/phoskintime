@@ -35,7 +35,7 @@ def _rr(tmp_path, name, **values):
     path.write_text(text + EXPR, encoding="utf-8")
     vals = {**VALUES, **(DECLARED.get(name) or {}), **values}
     kin, tf = _example_edges()
-    model = U.build(path, kin, tf, parameters=vals, provenance={g: "user" for g in vals})
+    model = U.build(path, kin, tf, parameters=vals, provenance={g: "estimate" for g in vals})
     import roadrunner
 
     return roadrunner.RoadRunner(str(model.write(tmp_path / f"out_{name}")))
@@ -84,7 +84,7 @@ def test_t2_reduces_to_the_distributive_model(tmp_path):
     path = tmp_path / "distributive.toml"
     path.write_text((M.MODELS_DIR / "distributive.toml").read_text(encoding="utf-8") + EXPR, encoding="utf-8")
     kin, tf = _example_edges()
-    base = U.build(path, kin, tf, parameters=VALUES, provenance={g: "user" for g in VALUES})
+    base = U.build(path, kin, tf, parameters=VALUES, provenance={g: "estimate" for g in VALUES})
     import roadrunner
 
     rd = roadrunner.RoadRunner(str(base.write(tmp_path / "out_d")))
@@ -238,9 +238,10 @@ def test_t3_the_fit_does_not_estimate_a(tmp_path, name):
 
 
 def test_the_value_provenance_of_a_fit(tmp_path):
-    """Per parameter (owner decision Q7): fitted, held (unused / no influence), derived (initial = ...), from_tool
-    (KinOpt's β held), user (a [[bounds]] fix)."""
-    from phoskintime.networkmodel.fit.problem import VALUE_PROVENANCE, parameter_rows, value_provenance
+    """Per parameter (owner decision Q7): fitted, placeholder (held at the start: unused / no influence), derived
+    (initial = ...), from_tool (KinOpt's β held), estimate (a [[bounds]] fix, with its reason)."""
+    from phoskintime.networkmodel.fit.problem import parameter_rows, value_provenance
+    from phoskintime.networkmodel.model.provenance import LABELS as VALUE_PROVENANCE
     from phoskintime.networkmodel.run import api
 
     conf = api.write_example(tmp_path / "proj")
@@ -248,16 +249,19 @@ def test_the_value_provenance_of_a_fit(tmp_path):
     rows = value_provenance(t3)
     assert {r["provenance"] for r in rows} <= set(VALUE_PROVENANCE)
     label = {r["parameter"]: r["provenance"] for r in rows}
-    assert label["tf_scale"] == "held" and label["B_i[A]"] == "fitted"
+    assert label["tf_scale"] == "placeholder" and label["B_i[A]"] == "fitted"
     assert {v for k, v in label.items() if k.startswith("A_i[")} == {"derived"}
+    assert next(r for r in rows if r["parameter"] == "A_i[A]")["rule"].startswith("initial = {B} * {R0}")
     assert parameter_rows(t3)["provenance"].tolist() == [label[n] for n in parameter_rows(t3)["parameter"]]
 
     t1 = api.problem(conf, ["--mechanism", str(EXAMPLES / "site_weighted_activity.toml")], work_dir=tmp_path / "w1")
     held = [r for r in value_provenance(t1) if r["group"] in ("beta0", "beta_site")]
     assert held and {r["provenance"] for r in held} == {"from_tool"}
+    assert {(r["tool"], r["sheet"]) for r in held} == {("KinOpt", "Beta Values")} and len(held[0]["sha256"]) == 64
 
     fixed = tmp_path / "fix.toml"
     fixed.write_text((EXAMPLES / "activator_repressor.toml").read_text()
                      + '\n[[bounds]]\nsymbol = "B"\nselect = { protein = "A" }\nfix = 0.05\nreason = "test"\n')
     tb = api.problem(conf, ["--mechanism", str(fixed)], work_dir=tmp_path / "wb")
-    assert {r["parameter"]: r["provenance"] for r in value_provenance(tb)}["B_i[A]"] == "user"
+    fixed_row = next(r for r in value_provenance(tb) if r["parameter"] == "B_i[A]")
+    assert fixed_row["provenance"] == "estimate" and fixed_row["reason"] == "test"

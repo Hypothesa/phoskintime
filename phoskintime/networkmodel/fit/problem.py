@@ -848,36 +848,52 @@ def require_data(loss_data: dict) -> None:
                           "phoskintime.networkmodel.model.unfitted (phoskintime build).")
 
 
-#: the labels of a parameter's value (owner decision Q7, 2026-12-19): fitted (estimated), from_tool (KinOpt/TFOpt's
-#: workbook), user (given: a [[bounds]] fix, the bounds table, a file's value), literature, prior_draw (only from
-#: phoskintime build --draw-from-prior), derived (computed at t0: initial = "..."), held (not estimated, at its start:
-#: no influence on the data, read by no formula)
-VALUE_PROVENANCE = ("fitted", "from_tool", "user", "literature", "prior_draw", "derived", "held")
-
-
 def value_provenance(problem: Problem) -> list[dict]:
-    """Where each model parameter's value comes from, one row per parameter (``parameter``, ``group``,
-    ``provenance``; ``VALUE_PROVENANCE``): θ's model parameters in θ order, then the mechanism file's held groups
-    (estimate = false; not in θ) in table order."""
+    """Where each model parameter's value comes from (owner decision Q7; ``model.provenance``): one row per parameter
+    (``model.provenance.COLUMNS``), θ's model parameters in θ order, then the mechanism file's held groups
+    (estimate = false; not in θ) in table order.
+
+    Estimated: ``fitted``. Not estimated: a ``[[bounds]]`` fix or the bounds table is ``estimate`` with its reason; a
+    group computed at t0 is ``derived`` with its rule; a parameter held at its start value (no influence on the data,
+    read by no formula) is ``placeholder`` with why. A held group of the mechanism file: KinOpt's β ``from_tool``
+    (the workbook's sha256), else its ``value_source``.
+    """
+    from phoskintime.networkmodel.model import provenance as V
     from phoskintime.networkmodel.model.parameter_table import table_of
 
     sys_obj = getattr(problem.net, "sys", None)
+    mech = getattr(sys_obj, "mechanism", None)
     table = table_of(sys_obj, aux=problem.slices)
     zi = problem.zero_influence or {}
-    by_bounds = set(zi.get("fixed_by_bounds") or ())
-    derived = set(zi.get("derived_by_mechanism") or ())
+    reasons = {r["parameter"]: r.get("reason") for r in (problem.bound_rows or []) if r.get("fixed") is not None}
+    derived = dict(getattr(mech, "derived", None) or {})
+    unused = set(zi.get("unused_by_mechanism") or ())
     fixed = np.asarray(problem.fixed_mask, dtype=bool)
     rows = []
     for k, name in enumerate(problem.parameter_names[:int(problem.n_model)]):
         group = table.entity(name)["group"]
-        label = "fitted" if not fixed[k] else "user" if name in by_bounds else "derived" if group in derived \
-            else "held"
-        rows.append({"parameter": name, "group": group, "provenance": label})
-    declared = getattr(getattr(sys_obj, "mechanism", None), "declared", None) or {}
+        if not fixed[k]:
+            e = {"provenance": "fitted"}
+        elif name in reasons:
+            e = {"provenance": "estimate", "reason": reasons[name], "note": "fixed by [[bounds]] or the bounds table"}
+        elif group in derived:
+            e = {"provenance": "derived", "rule": f"initial = {derived[group]}"}
+        else:
+            why = "read by no formula of the mechanism file" if group in unused else "no influence on the data"
+            e = {"provenance": "placeholder", "note": f"held at its start value: {why}"}
+        rows.append(V.row(name, group, e))
+    declared = dict(getattr(mech, "declared", None) or {})
+    tools = dict(getattr(sys_obj, "value_tools", None) or {})
     for gid in (getattr(sys_obj, "held_groups", None) or {}):
-        label = "from_tool" if (declared.get(gid) or {}).get("source") == "kinopt_beta" else "user"
+        d = declared.get(gid) or {}
+        if d.get("source"):
+            if d["source"] not in tools:
+                raise ModelSpecError(f"{gid}: value = {d['source']!r} without the tool's workbook recorded")
+            e = V.entry({"label": "from_tool", **tools[d["source"]]}, gid, given=False)
+        else:
+            e = d.get("value_source") or V.entry(None, gid)
         g = table.group(gid)
-        rows.extend({"parameter": n, "group": gid, "provenance": label} for n in table.names_of(g, sys_obj.idx))
+        rows.extend(V.row(n, gid, e) for n in table.names_of(g, sys_obj.idx))
     return rows
 
 

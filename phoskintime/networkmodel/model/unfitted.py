@@ -9,7 +9,8 @@ Data are never required to compile or simulate a model. ``build`` makes the mode
   ``uniform``, ``user``);
 - a value for every parameter group of the mechanism's parameter table (``model.parameter_table``): one number for
   the whole group, a list in entity order, or a table ``{entity = value}``; each group with its provenance, one
-  label for the group or a table ``{entity = label}`` (``PROVENANCE``: ``literature``, ``user``, ``from_tool``). A
+  label (or a table ``{label = ..., reference = ..., ...}``: ``model.provenance``) for the group, a list in entity
+  order, or a table ``{entity = label}`` (``PROVENANCE``: from_tool, from_run, literature, estimate, placeholder). A
   missing group or entity is an error, unless the values are drawn from the prior (``draw``): then every group
   without a value is drawn from its prior (the priors file's, or the mechanism file's own), truncated to its bounds
   without data, with the label ``prior_draw``, which a file cannot give (owner decision Q7, 2026-12-19).
@@ -39,10 +40,11 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-#: the labels a parameter-values file can give (prior_draw only comes from ``draw``: phoskintime build
-#: --draw-from-prior)
-PROVENANCE = ("literature", "user", "from_tool")
-DRAWN = "prior_draw"
+from phoskintime.networkmodel.model.provenance import FILE, counts, frame, row
+#: the labels a parameter-values file can give (model.provenance; prior_draw only comes from ``draw``:
+#: phoskintime build --draw-from-prior)
+from phoskintime.networkmodel.model.provenance import GIVEN as PROVENANCE
+
 EDGE_SOURCES = ("literature", "uniform", "user")
 INITIAL_STATES = ("model_defaults", "steady_state")
 MANIFEST_FORMAT = "phoskintime.unfitted/1"
@@ -76,6 +78,7 @@ class Unfitted:
             Path: The SBML file.
         """
         from phoskintime.networkmodel.exchange import sbml_model as sm
+        from phoskintime.networkmodel.model.parameter_table import ParameterTable
 
         out = Path(out)
         out.mkdir(parents=True, exist_ok=True)
@@ -86,6 +89,8 @@ class Unfitted:
             raise UnfittedError(f"the SBML model has {res['errors']} errors: {res['messages']}")
         rows = parameter_rows(self)
         rows.to_csv(out / "parameters.tsv", sep="\t", index=False)
+        table = ParameterTable.of(self.mechanism)
+        frame(_rows(table, self.sys.idx, self.provenance)).to_csv(out / FILE, index=False)
         _bundle_files(self, out, xml, rows, times)
         man = dict(self.manifest)
         man["files"] = {"sbml": {"path": xml.name, "sha256": hashlib.sha256(xml.read_bytes()).hexdigest()},
@@ -126,32 +131,34 @@ def _edges(df, cols, what: str, source: str) -> pd.DataFrame:
     return df
 
 
-def _labels(g, ents, p) -> list[str]:
-    """The provenance of each of a group's entities: one label, a list in entity order, or a table
-    {entity = label}."""
-    def check(label, what):
-        if label == DRAWN:
-            raise UnfittedError(f"provenance of {what}: {DRAWN!r} is set by phoskintime build --draw-from-prior, "
-                                "not by a file (give no value for the group and draw it)")
-        if label not in PROVENANCE:
-            raise UnfittedError(f"provenance of {what} must be one of {list(PROVENANCE)}, got {label!r}")
-        return label
+def _labels(g, ents, p) -> list[dict]:
+    """The provenance of each of a group's entities (``model.provenance.entry``): one label or table for the group, a
+    list in entity order, or a table {entity = label or table}."""
+    from phoskintime.networkmodel.model.provenance import ProvenanceError, entry
 
-    if isinstance(p, dict):
+    def one(v, what):
+        try:
+            return entry(v, f"provenance of {what}")
+        except ProvenanceError as err:
+            raise UnfittedError(str(err)) from None
+
+    if isinstance(p, dict) and "label" not in p:
         missing = [e for e in ents if e not in p]
         if missing:
             raise UnfittedError(f"provenance of {g.id!r}: no label for {missing[:10]}")
-        return [check(p[e], f"{g.id}[{e}]") for e in ents]
+        return [one(p[e], f"{g.id}[{e}]") for e in ents]
     if isinstance(p, (list, tuple)):
         if len(p) != len(ents):
             raise UnfittedError(f"provenance of {g.id!r}: {len(p)} labels for {len(ents)} parameters")
-        return [check(x, f"{g.id}[{e}]") for x, e in zip(p, ents)]
-    return [check(p, repr(g.id))] * len(ents)
+        return [one(x, f"{g.id}[{e}]") for x, e in zip(p, ents)]
+    e = one(p, repr(g.id))
+    return [dict(e) for _ in ents]
 
 
-def _values(table, idx, parameters: dict, provenance: dict, drawn=frozenset()) -> tuple[dict, dict]:
-    """The physical value of every group (System defaults) and its provenance (group -> label per entity), from
-    ``parameters``; the groups in ``drawn`` were drawn from the prior (``draw_from_prior``)."""
+def _values(table, idx, parameters: dict, provenance: dict, drawn=None) -> tuple[dict, dict]:
+    """The physical value of every group (System defaults) and its provenance (group -> one entry per entity,
+    ``model.provenance``), from ``parameters``; ``drawn``: group -> the entries of its draw (``draw_from_prior``)."""
+    drawn = drawn or {}
     out, prov = {}, {}
     for g in table.groups:
         if g.id not in parameters:
@@ -160,7 +167,7 @@ def _values(table, idx, parameters: dict, provenance: dict, drawn=frozenset()) -
                                 "missing ones from the prior (phoskintime build --draw-from-prior)")
         names = table.names_of(g, idx)
         ents = [e if not isinstance(e, tuple) else f"{e[0]}_{e[1]}" for e in table.entities(g, idx)]
-        p = [DRAWN] * len(ents) if g.id in drawn else _labels(g, ents, provenance.get(g.id))
+        p = drawn[g.id] if g.id in drawn else _labels(g, ents, provenance.get(g.id))
         v = parameters[g.id]
         if isinstance(v, dict):
             missing = [e for e in ents if e not in v]
@@ -197,10 +204,10 @@ class Draw:
 DRAW_TRIES = 10_000
 
 
-def draw_from_prior(table, mech, idx, tf_mat, groups, draw: Draw) -> tuple[dict, dict]:
+def draw_from_prior(table, mech, idx, tf_mat, groups, draw: Draw) -> tuple[dict, dict, dict]:
     """Values for ``groups`` drawn from their prior, truncated to their bounds without data (rejection): (group ->
-    values in entity order, the record: seed, priors file and its sha256, per group the family, centre, width,
-    scale, bounds).
+    values in entity order, group -> their provenance entries (prior_draw: seed, prior, draw_index), the record:
+    seed, priors file and its sha256, per group the family, centre, width, scale, bounds).
 
     The prior is resolved as the fit resolves it (``fit.priors.resolve``: "design_geomean" and "design_range/4" from
     the bounds); without data the bounds are the groups' ``bounds_without_data`` (``model.bound_rules``, the run
@@ -229,9 +236,10 @@ def draw_from_prior(table, mech, idx, tf_mat, groups, draw: Draw) -> tuple[dict,
                       regularization_lambda=1.0)
     rng = np.random.default_rng(int(draw.seed))
     out = {g: [] for g in groups}
+    labels = {g: [] for g in groups}
     record = {"seed": int(draw.seed), "priors": str(path),
               "priors_sha256": hashlib.sha256(path.read_bytes()).hexdigest(), "groups": {}}
-    for row, gid, lo, hi in zip(prior.rows, owner, lower, upper):
+    for k, (row, gid, lo, hi) in enumerate(zip(prior.rows, owner, lower, upper)):
         fam, c, w = row["family"], float(row.get("center") or np.nan), float(row.get("width") or np.nan)
         scale = row.get("scale") or ("log" if "lognormal" in fam else "linear")
 
@@ -252,9 +260,12 @@ def draw_from_prior(table, mech, idx, tf_mat, groups, draw: Draw) -> tuple[dict,
             raise UnfittedError(f"{row['parameter']}: no draw of its prior ({fam}, centre {c:g}, width {w:g}) inside "
                                 f"its bounds [{lo:g}, {hi:g}] in {DRAW_TRIES} tries")
         out[gid].append(v)
+        labels[gid].append({"provenance": "prior_draw", "seed": int(draw.seed), "draw_index": k,
+                            "prior": f"{fam}(center={c:.6g}, width={w:.6g}, scale={scale}) truncated to "
+                                     f"[{lo:.6g}, {hi:.6g}] ({path.name}, sha256 {record['priors_sha256'][:12]})"})
         record["groups"].setdefault(gid, {"family": fam, "center": c, "width": w, "scale": scale,
                                           "lower": lo, "upper": hi})
-    return out, record
+    return out, labels, record
 
 
 def build(mechanism, kinase_edges, tf_edges=None, *, parameters: dict, provenance: dict,
@@ -315,12 +326,12 @@ def build(mechanism, kinase_edges, tf_edges=None, *, parameters: dict, provenanc
     tf_deg = np.asarray(np.abs(tf_mat).sum(axis=1)).ravel().astype(np.float64)
     tf_deg[tf_deg < 1e-12] = 1.0
     table = ParameterTable.of(mech)
-    drawn, draw_record = {}, None
+    drawn, drawn_labels, draw_record = {}, {}, None
     if draw is not None:
         missing = [g.id for g in table.groups if g.id not in parameters]
         if missing:
-            drawn, draw_record = draw_from_prior(table, mech, idx, tf_mat, missing, draw)
-    values, prov = _values(table, idx, {**parameters, **drawn}, provenance, drawn=frozenset(drawn))
+            drawn, drawn_labels, draw_record = draw_from_prior(table, mech, idx, tf_mat, missing, draw)
+    values, prov = _values(table, idx, {**parameters, **drawn}, provenance, drawn=drawn_labels)
     sys = System(idx, W, tf_mat, kin, values, tf_deg)
     sys.mechanism = mech
     sys.ic_policy = "steady_state_all" if initial_state == "steady_state" else "data"  # "data" without data: defaults
@@ -334,7 +345,7 @@ def build(mechanism, kinase_edges, tf_edges=None, *, parameters: dict, provenanc
                       "path": str(mech.path), "sha256": mech.sha256},
         "inputs": [record(i) for i in mech.inputs.values()],
         "edges": edges, "initial_state": initial_state,
-        "parameters": {"provenance": _rows(table, idx, prov), "labels": [*PROVENANCE, DRAWN],
+        "parameters": {"provenance": counts(_rows(table, idx, prov)), "table": FILE,
                        **({"draw": draw_record} if draw_record else {})},
         "not_available": ["fit", "profiles", "posterior", "empirical_bayes", "identifiability", "goodness_of_fit"],
     }
@@ -343,9 +354,8 @@ def build(mechanism, kinase_edges, tf_edges=None, *, parameters: dict, provenanc
 
 
 def _rows(table, idx, prov) -> list[dict]:
-    """One row per parameter: parameter, group, provenance."""
-    return [{"parameter": n, "group": g.id, "provenance": label} for g in table.groups
-            for n, label in zip(table.names_of(g, idx), prov[g.id])]
+    """One row per parameter (``model.provenance.COLUMNS``)."""
+    return [row(n, g.id, e) for g in table.groups for n, e in zip(table.names_of(g, idx), prov[g.id])]
 
 
 def series(model: Unfitted, times) -> pd.DataFrame:
@@ -401,7 +411,7 @@ def _bundle_files(model: Unfitted, out: Path, xml: Path, rows: pd.DataFrame, tim
             "effective_settings": {"model": model.mechanism.family or model.mechanism.name,
                                    "model_code": model.mechanism.model_code, "initial_condition_policy": policy,
                                    "options": {}},
-            "value_provenance_rows": model.manifest["parameters"]["provenance"],
+            "value_provenance": model.manifest["parameters"]["provenance"],
             "model_inputs": model.manifest["inputs"], "edges": model.edges, "inputs": []}
     (out / "metadata.json").write_text(json.dumps(meta, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     (out / "config_resolved.yaml").write_text(
@@ -461,7 +471,7 @@ def parameter_rows(model: Unfitted) -> pd.DataFrame:
             e = table.entity(name)
             rows.append({"parameter": name, "group": g.id, "per": g.per, "protein": e["protein"], "psite": e["psite"],
                          "kinase": e["kinase"], "sbml_id": ids[name], "unit": g.unit, "value": float(v),
-                         "provenance": label})
+                         "provenance": label["provenance"]})
     return pd.DataFrame(rows)
 
 

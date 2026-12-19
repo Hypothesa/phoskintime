@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/bibymaths/phoskintime/contracts/phoskintime/1.3/manifest.schema.json",
   "title": "PhosKinTime run bundle manifest 1.3",
-  "description": "Manifest of a PhosKinTime run bundle (`phoskintime bundle create`). Version 1.3 adds the required fields fitted and observations, the optional fields model_inputs and value_provenance, and the file kind petab (the model's PEtab problem); a bundle of a model without data (fitted false) has no observations and lists the fit's tables in missing. Version 1.2 adds manifest fields, the trajectories columns role and condition, the metrics column condition and the table trajectories_dense: a 1.2 bundle passes the 1.1 contract with its version set to 1.1 (1.1 readers ignore the additions), but a 1.1 bundle is not a 1.2 one (every 1.2 bundle has trajectories.role and trajectories.condition and has or lists trajectories_dense). Version 1.1 added the identifiability columns of the parameter and profile tables; fields and file layout as 1.0, workflows limited to the network model, kinase_activity representation 'rhs_pchip' added (KNOWN_ISSUES N17 fixed), optional producer and input fields of the KinOpt/TFOpt bundles added. Unknown extra fields are allowed within a minor version.",
+  "description": "Manifest of a PhosKinTime run bundle (`phoskintime bundle create`). Version 1.3 adds the required fields fitted and observations, the optional fields model_inputs and value_provenance (counts per label of the new table parameter_provenance), and the file kind petab (the model's PEtab problem); a bundle of a model without data (fitted false) has no observations and lists the fit's tables in missing. Version 1.2 adds manifest fields, the trajectories columns role and condition, the metrics column condition and the table trajectories_dense: a 1.2 bundle passes the 1.1 contract with its version set to 1.1 (1.1 readers ignore the additions), but a 1.1 bundle is not a 1.2 one (every 1.2 bundle has trajectories.role and trajectories.condition and has or lists trajectories_dense). Version 1.1 added the identifiability columns of the parameter and profile tables; fields and file layout as 1.0, workflows limited to the network model, kinase_activity representation 'rhs_pchip' added (KNOWN_ISSUES N17 fixed), optional producer and input fields of the KinOpt/TFOpt bundles added. Unknown extra fields are allowed within a minor version.",
   "type": "object",
   "required": [
     "bundle_schema",
@@ -422,26 +422,15 @@
       "description": "Since 1.3. The prescribed inputs of the model ([[inputs]] of the mechanism file): forcing series on their own grid, never observations. Absent or empty: the kinase drive is the data's."
     },
     "value_provenance": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "required": ["group", "provenance"],
-        "additionalProperties": false,
-        "properties": {
-          "group": {
-            "type": "string"
-          },
-          "parameter": {
-            "type": "string",
-            "description": "The parameter (its name in the parameter table). Absent: the row is the whole group's."
-          },
-          "provenance": {
-            "type": "string",
-            "enum": ["fitted", "from_tool", "user", "literature", "prior_draw", "derived", "held"]
-          }
-        }
+      "type": "object",
+      "propertyNames": {
+        "enum": ["fitted", "from_tool", "from_run", "literature", "estimate", "placeholder", "prior_draw", "derived"]
       },
-      "description": "Since 1.3. Where each parameter's value comes from, one row per parameter (or, in a bundle of a run before the per-parameter record, per group): fitted (estimated), from_tool (the KinOpt/TFOpt workbook), user (given: a [[bounds]] fix, the bounds table, a value of the mechanism file or of phoskintime build), literature, prior_draw (drawn from the prior by phoskintime build --draw-from-prior), derived (computed at t0 by an initial assignment of the mechanism file), held (not estimated, at its start value: no influence on the data, or read by no formula)."
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "description": "Since 1.3. The number of parameters per provenance label in the table parameter_provenance (one row per parameter with the label's fields): fitted (estimated in this run), from_tool (KinOpt's or TFOpt's workbook), from_run (another fitted run), literature (a publication; reference required), estimate (a considered judgement of the model's author), placeholder (a stand-in with no meaning; viewers and registries flag it), prior_draw (drawn from the declared prior by phoskintime build --draw-from-prior), derived (computed by a rule: initial = \"...\" at t0). Absent when the bundle has no parameter_provenance table (a run before the per-parameter record)."
     }
   },
   "$defs": {

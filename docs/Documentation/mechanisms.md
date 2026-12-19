@@ -451,7 +451,10 @@ Three more keys of a file's own group:
   workbook.
 - `estimate = false`: the group is a model constant, not a parameter of the fit (it is not in θ and takes no prior);
   the run log and `metadata.json` (`zero_influence.held_by_mechanism`) name it. Its values may be signed, as KinOpt's
-  β are. A fitted group from `kinopt_beta` starts at max(|β|, 1e-12), its θ coordinate being positive.
+  β are. A fitted group from `kinopt_beta` starts at max(|β|, 1e-12), its θ coordinate being positive. A held
+  number needs `value_source`, its provenance label with the fields
+  ([labels](#where-a-value-comes-from-provenance-labels)), e.g. `value_source = { label = "literature",
+  reference = "doi:10.1000/xyz" }`: there is no default. `value = "kinopt_beta"` is `from_tool` and takes none.
 - `initial = "<formula>"` (per protein): the group is computed at t0 by the formula, an SBML initial assignment per
   protein, instead of estimated. The formula reads the protein's scope (its parameters, assignments, `{R0}`, `{P0}`)
   and not the group itself. The group keeps its place in θ's layout and is held at its start value; the model's value
@@ -579,9 +582,9 @@ phoskintime build --mechanism m.toml --kinase-edges kin.csv --tf-edges tf.csv --
   weight. A missing weight is an error. `--kinase-source` and `--tf-source` record where the weights come from
   (`literature`, `uniform`, `user`).
 - `p.toml`: `[values]` gives each group of the parameter table as a number (the whole group), a list in entity order,
-  or a table by entity. `[provenance]` gives each group's label (`literature`, `user`, `from_tool`) as one label, a
-  list in entity order or a table by entity, or one `provenance = "user"` covers every group. A missing group, entity
-  or label is an error.
+  or a table by entity. `[provenance]` gives each group's label with its fields (below) as one label or table for
+  the group, a list in entity order or a table by entity, or one `provenance = "estimate"` covers every group. A
+  missing group, entity or label is an error: there is no default label.
 - `--draw-from-prior --seed N [--priors FILE]`: every group `p.toml` gives no value is drawn from its prior (the
   priors file's entry, default `configs/priors_lognormal.toml`, or the mechanism file's own prior), resolved as the
   fit resolves it against the group's bounds without data, and truncated to those bounds. The label of a drawn value
@@ -590,13 +593,36 @@ phoskintime build --mechanism m.toml --kinase-edges kin.csv --tf-edges tf.csv --
 - `--initial-state`: `model_defaults` (mRNA and the unmodified form 1, every other form 0.01) or `steady_state` (the rest
   point under the input's value at its first time).
 
-The folder gets `model.xml` (validated SBML), `parameters.tsv` (name, group, entity, SBML id, unit, value, provenance)
-and `manifest.json` (`fitted: false`, `observations: 0`, the inputs marked as inputs, the edge sources, the provenance
-per parameter).
+The folder gets `model.xml` (validated SBML), `parameters.tsv` (name, group, entity, SBML id, unit, value, provenance),
+`parameter_provenance.csv` (one row per parameter: the label and its fields) and `manifest.json` (`fitted: false`,
+`observations: 0`, the inputs marked as inputs, the edge sources, the counts per label).
 
-A fitted run records the same per-parameter provenance: `model_spec/parameter_table.tsv` has a `provenance` column,
-`metadata.json` the rows (`value_provenance_rows`), and the bundle's manifest `value_provenance`. The labels are
-`fitted` (estimated), `from_tool` (the KinOpt/TFOpt workbook), `user` (given: a `[[bounds]]` fix, the bounds table, a value of the mechanism file or of `phoskintime build`), `literature`, `prior_draw` (drawn from the prior by `phoskintime build --draw-from-prior`), `derived` (computed at t0, `initial = "..."`), `held` (not estimated, at its start value).
+### Where a value comes from (provenance labels)
+
+Every parameter of every run and of every model without data has one label (`phoskintime.networkmodel.model.provenance`):
+
+| label | meaning | required fields |
+|---|---|---|
+| `fitted` | estimated in this run | |
+| `from_tool` | KinOpt's or TFOpt's result workbook | `tool`, `sha256` (of the workbook), `sheet` |
+| `from_run` | taken from another fitted run | `source_run`, `source_bundle_sha256`, `source_parameter` (`"same"`: the parameter's own name) |
+| `literature` | from a publication | `reference` (`doi:10.NNNN/...` or a PMID); `note` when the value was converted |
+| `estimate` | a considered judgement of the model's author | (`reason` optional) |
+| `placeholder` | a stand-in with no meaning; viewers and registries flag it | |
+| `prior_draw` | drawn from the declared prior (`--draw-from-prior` only) | `seed`, `prior`, `draw_index` |
+| `derived` | computed by a rule (`initial = "..."` at t0) | `rule` |
+
+A label with fields is a table, `{ label = "literature", reference = "doi:10.1000/xyz", note = "converted from 1/s" }`.
+There is no default label, and `user` is not one (say `estimate` or `placeholder`). A file gives `from_tool`,
+`from_run`, `literature`, `estimate` or `placeholder`; PhosKinTime sets `fitted`, `prior_draw` and `derived`. A
+reference is checked for its syntax only, never looked up.
+
+A fitted run writes `parameter_provenance.csv` and the counts per label (`metadata.json` `value_provenance`), and
+`model_spec/parameter_table.tsv` has a `provenance` column. A parameter it does not estimate is labelled by why: held
+at its start value (no influence on the data, read by no formula) is `placeholder`, a `[[bounds]]` fix or the bounds
+table is `estimate` with the entry's reason, a group computed at t0 is `derived` with its rule, and a held group of
+the mechanism file is `from_tool` (KinOpt's β, with the workbook's sha256) or its `value_source`. The run bundle
+carries the rows as its table `parameter_provenance` and the counts as the manifest's `value_provenance`.
 The model is simulated like any other (`phoskintime.networkmodel.sim.load` / `simulate`, `phoskintime simulate run`),
 including steady states and the Morris sensitivity per observable (`sim.sensitivity.by_observable`). The library
 interface is `phoskintime.networkmodel.model.unfitted.build`.

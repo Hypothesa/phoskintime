@@ -192,3 +192,25 @@ def test_a_custom_family_label_needs_its_own_parameters(tmp_path):
     with pytest.raises(mc.MechanismError, match="declare \\[\\[parameters\\]\\]"):
         mc.bound_rules_of(m)
     assert mc.for_run(str(_write(tmp_path, text)), 2).model_code is None  # a custom label is not a family switch
+
+
+def test_a_held_value_needs_its_provenance(tmp_path):
+    """Owner decision Q7: no default label; a mechanism file's held value says where it comes from."""
+    import re as _re
+
+    from phoskintime.networkmodel.model import mechanism as M
+
+    text = (M.MODELS_DIR / "examples" / "site_weighted_activity.toml").read_text()
+    # beta0 held at a number instead of KinOpt's β
+    held = _re.sub(r'(id = "beta0"(?:(?!\[\[).)*?)value = "kinopt_beta"', r"\1value = 0.5", text, count=1, flags=_re.S)
+    assert held != text
+    (tmp_path / "a.toml").write_text(held)
+    with pytest.raises(M.MechanismError, match="say where it comes from: value_source"):
+        M.load(tmp_path / "a.toml")
+    ok = held.replace("value = 0.5", 'value = 0.5\nvalue_source = { label = "estimate", reason = "half" }', 1)
+    (tmp_path / "b.toml").write_text(ok)
+    assert M.load(tmp_path / "b.toml").declared["beta0"]["value_source"] == {"provenance": "estimate", "reason": "half"}
+    bad = held.replace("value = 0.5", 'value = 0.5\nvalue_source = "user"', 1)
+    (tmp_path / "c.toml").write_text(bad)
+    with pytest.raises(M.MechanismError, match="'user' is not a label"):
+        M.load(tmp_path / "c.toml")

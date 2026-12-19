@@ -201,7 +201,7 @@ def test_a_file_function_becomes_an_sbml_function_definition(tmp_path):
     path = tmp_path / "fn.toml"
     path.write_text(text + EXPR, encoding="utf-8")
     kin, tf = _example_edges()
-    model = U.build(path, kin, tf, parameters=VALUES, provenance={g: "user" for g in VALUES})
+    model = U.build(path, kin, tf, parameters=VALUES, provenance={g: "estimate" for g in VALUES})
     out = model.write(tmp_path / "out")
     sbml = out.read_text(encoding="utf-8") if hasattr(out, "read_text") else open(out).read()
     assert "<functionDefinition" in sbml and 'id="sat"' in sbml and 'id="mm"' not in sbml

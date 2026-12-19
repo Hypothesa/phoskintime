@@ -27,7 +27,7 @@ def _t1_with_own_k(tmp_path):
     path.write_text(text + EXPR, encoding="utf-8")
     vals = {**VALUES, "beta0": 1.0, "beta_site": 1.0}
     kin, tf = _example_edges()
-    model = U.build(path, kin, tf, parameters=vals, provenance={g: "user" for g in vals})
+    model = U.build(path, kin, tf, parameters=vals, provenance={g: "estimate" for g in vals})
     import roadrunner
 
     return roadrunner.RoadRunner(str(model.write(tmp_path / "out_own_k")))

@@ -104,7 +104,7 @@ def test_the_model_without_data_compiles_and_reads_the_group(tmp_path):
     kin, tf = _example_edges()
     values = {**VALUES, "rho": 0.5}
     model = U.build(_file(tmp_path, _text() + EXPR), kin, tf, parameters=values,
-                    provenance={g: "user" for g in values})
+                    provenance={g: "estimate" for g in values})
     import roadrunner
 
     rr = roadrunner.RoadRunner(str(model.write(tmp_path / "out")))

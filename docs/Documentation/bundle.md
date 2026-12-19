@@ -2,7 +2,8 @@
 
 Schema 1.3 (PhosKinTime 0.7.2, mechanism format 2) adds the required manifest fields `fitted` and `observations`,
 the optional fields `model_inputs` (the mechanism file's prescribed inputs, role `input`, never observed) and
-`value_provenance` (per parameter: where its value comes from), and the file kind `petab`
+`value_provenance` (the counts per provenance label of the new table `parameter_provenance`, one row per parameter
+with the label's fields), and the file kind `petab`
 (the run's PEtab problem under `petab/v1/` and `petab/v2/`). A model built without data (`phoskintime build`) makes a
 bundle with `fitted: false` and `observations: 0`: its `trajectories` and `parameters` are scenario `prediction`,
 sample `given`, every `value_obs` null and every role `unobserved`, and the fit's tables (`metrics`, `multistart`,
@@ -96,7 +97,7 @@ KinOpt and TFOpt. This page is the reference for developers of readers.
 | `fitted` | since 1.3: `false` for a model without data (its values are given, not estimated) |
 | `observations` | since 1.3: the number of observed `trajectories` rows (`value_obs` not null, role not `prescribed`); 0 without data |
 | `model_inputs` | since 1.3: `[{id, per, kind, role: "input", observed: false, value, grid, knots, values, extrapolate, source, doc}]`, the mechanism file's `[[inputs]]`; absent when the kinase drive is the data's |
-| `value_provenance` | since 1.3: `[{group, parameter, provenance}]`, one row per parameter: `fitted` (estimated), `from_tool` (the KinOpt/TFOpt workbook), `user` (given: a `[[bounds]]` fix, the bounds table, a value of the mechanism file or of `phoskintime build`), `literature`, `prior_draw` (drawn from the prior by `phoskintime build --draw-from-prior`), `derived` (computed at t0, `initial = "..."`), `held` (not estimated, at its start value). A bundle of a run before the per-parameter record has one row per group (`fitted`) without `parameter` |
+| `value_provenance` | since 1.3: the number of parameters per provenance label of the table `parameter_provenance` (`fitted`, `from_tool`, `from_run`, `literature`, `estimate`, `placeholder`, `prior_draw`, `derived`; [labels](mechanisms.md#where-a-value-comes-from-provenance-labels)); absent without the table (a run before the per-parameter record, which lists the table in `missing`) |
 | `known_issues_open`, `known_issues_source` | the open entries of `KNOWN_ISSUES.md` at bundling time, and that file's commit and sha256 |
 
 ## Rules and versioning
@@ -371,6 +372,30 @@ Row/column labels for arrays/*.npy matrices.
 | `axis` | int64 | no |  |
 | `position` | int64 | no |  |
 | `label` | string | no |  |
+
+### `parameter_provenance`
+
+Since 1.3. Where each parameter's value comes from (owner decision Q7), one row per parameter of the model (θ's model parameters, then the mechanism file's held groups): the label and its fields. Labels and required fields: fitted; from_tool (tool, sha256, sheet); from_run (source_run, source_bundle_sha256, source_parameter); literature (reference: a DOI or PMID; note when converted); estimate (reason optional); placeholder; prior_draw (seed, prior, draw_index); derived (rule). There is no default label. Listed in missing for a run before the per-parameter record.
+
+| column | dtype | nullable | unit |
+|---|---|---|---|
+| `workflow` | string | no |  |
+| `parameter` | string | no |  |
+| `group` | string | yes |  |
+| `provenance` | string | no |  |
+| `reference` | string | yes |  |
+| `note` | string | yes |  |
+| `reason` | string | yes |  |
+| `rule` | string | yes |  |
+| `tool` | string | yes |  |
+| `sha256` | string | yes |  |
+| `sheet` | string | yes |  |
+| `source_run` | string | yes |  |
+| `source_bundle_sha256` | string | yes |  |
+| `source_parameter` | string | yes |  |
+| `seed` | int64 | yes |  |
+| `prior` | string | yes |  |
+| `draw_index` | int64 | yes |  |
 
 ### `perturbation_samples`
 

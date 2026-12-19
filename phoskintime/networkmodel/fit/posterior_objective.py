@@ -314,6 +314,14 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
 
     sys_obj = System(idx, W_global, tf_mat, kin_in, defaults, tf_deg)
     sys_obj.held_groups = dict(held)  # the mechanism file's held groups (model constants; exchange.sbml.make_plan)
+    # where a held kinopt_beta group's values come from (fit.problem.value_provenance: from_tool)
+    sys_obj.value_tools = {}
+    if any(d.get("source") == "kinopt_beta" for d in (getattr(mechanism, "declared", None) or {}).values()) \
+            and getattr(args, "kinopt", None) and Path(str(args.kinopt)).is_file():
+        import hashlib
+
+        sys_obj.value_tools["kinopt_beta"] = {"tool": "KinOpt", "sheet": "Beta Values",
+                                              "sha256": hashlib.sha256(Path(str(args.kinopt)).read_bytes()).hexdigest()}
     for gid, vals in held.items():
         setattr(sys_obj, gid, vals)
     attach_tf_drive(sys_obj, idx, tf_info)

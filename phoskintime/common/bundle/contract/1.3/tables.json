@@ -756,6 +756,106 @@
         }
       ]
     },
+    "parameter_provenance": {
+      "core": false,
+      "description": "Since 1.3. Where each parameter's value comes from (owner decision Q7), one row per parameter of the model (θ's model parameters, then the mechanism file's held groups): the label and its fields. Labels and required fields: fitted; from_tool (tool, sha256, sheet); from_run (source_run, source_bundle_sha256, source_parameter); literature (reference: a DOI or PMID; note when converted); estimate (reason optional); placeholder; prior_draw (seed, prior, draw_index); derived (rule). There is no default label. Listed in missing for a run before the per-parameter record.",
+      "columns": [
+        {
+          "name": "workflow",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "parameter",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "group",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "provenance",
+          "dtype": "string",
+          "nullable": false,
+          "description": "fitted | from_tool | from_run | literature | estimate | placeholder | prior_draw | derived"
+        },
+        {
+          "name": "reference",
+          "dtype": "string",
+          "nullable": true,
+          "description": "literature: doi:10.NNNN/... or a PMID"
+        },
+        {
+          "name": "note",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "reason",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "rule",
+          "dtype": "string",
+          "nullable": true,
+          "description": "derived: the rule text"
+        },
+        {
+          "name": "tool",
+          "dtype": "string",
+          "nullable": true,
+          "description": "from_tool: KinOpt or TFOpt"
+        },
+        {
+          "name": "sha256",
+          "dtype": "string",
+          "nullable": true,
+          "description": "from_tool: sha256 of the workbook"
+        },
+        {
+          "name": "sheet",
+          "dtype": "string",
+          "nullable": true,
+          "description": "from_tool: the workbook's sheet"
+        },
+        {
+          "name": "source_run",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "source_bundle_sha256",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "source_parameter",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "seed",
+          "dtype": "int64",
+          "nullable": true,
+          "description": "prior_draw: the seed of the draw"
+        },
+        {
+          "name": "prior",
+          "dtype": "string",
+          "nullable": true,
+          "description": "prior_draw: the prior drawn from"
+        },
+        {
+          "name": "draw_index",
+          "dtype": "int64",
+          "nullable": true,
+          "description": "prior_draw: the parameter's index in the draw"
+        }
+      ]
+    },
     "perturbation_samples": {
       "core": false,
       "description": "Parameter values of each sensitivity/perturbation sample and its RMSE (protwise `*_perturbations` sheets carry the same information).",

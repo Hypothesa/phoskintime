@@ -45,7 +45,8 @@ def test_a_fitted_run_writes_1_3_and_checks_as_1_2(tmp_path):
     assert BUNDLE_SCHEMA == "1.3" and m["bundle_schema"] == "1.3"
     assert check_bundle(out).ok, check_bundle(out).errors
     assert m["fitted"] is True and m["observations"] > 0
-    assert {v["provenance"] for v in m["value_provenance"]} == {"fitted"}
+    assert set(m["value_provenance"]) == {"fitted"}
+    assert m["value_provenance"]["fitted"] == len(_table(out, "parameter_provenance"))
     assert "model_inputs" not in m  # the data drive
     m["bundle_schema"] = "1.2"
     (out / "manifest.json").write_text(json.dumps(m))
@@ -74,7 +75,8 @@ def unfitted(tmp_path):
                         "kinase": ["K1", "K2", "K1", "K2"], "alpha": 1.0})
     tf = pd.DataFrame({"tf": ["T1", "A"], "target": ["A", "B"], "alpha": 1.0})
     given = {g: v for g, v in VALUES.items() if g not in ("A_i", "B_i")}  # A_i and B_i drawn from their prior
-    prov = {g: ("literature" if g in ("D_i", "E_i") else "user") for g in given}
+    prov = {g: ({"label": "literature", "reference": "pmid:12345"} if g in ("D_i", "E_i") else "estimate")
+            for g in given}
     model = U.build(mech, kin, tf, parameters=given, provenance=prov, kinase_source="uniform", draw=U.Draw(seed=1))
     model.write(tmp_path / "model")
     return tmp_path / "model", model
@@ -87,11 +89,14 @@ def test_a_model_without_data_makes_a_bundle(unfitted, tmp_path):
     assert check.ok, check.errors
     m = _manifest(out)
     assert m["fitted"] is False and m["observations"] == 0
-    assert {(v["group"], v["provenance"]) for v in m["value_provenance"]} == {
-        ("D_i", "literature"), ("E_i", "literature"), ("A_i", "prior_draw"), ("B_i", "prior_draw"),
-        *((g, "user") for g in VALUES if g not in ("A_i", "B_i", "D_i", "E_i"))}
+    pp = _table(out, "parameter_provenance")
     given = pd.read_csv(folder / "parameters.tsv", sep="\t")
-    assert sorted(v["parameter"] for v in m["value_provenance"]) == sorted(given["parameter"])
+    assert sorted(pp["parameter"]) == sorted(given["parameter"])
+    assert m["value_provenance"] == {k: int(v) for k, v in pp["provenance"].value_counts().items()}
+    grp = {(g, p) for g, p in zip(pp["group"], pp["provenance"])}
+    assert grp == {("D_i", "literature"), ("E_i", "literature"), ("A_i", "prior_draw"), ("B_i", "prior_draw"),
+                   *((g, "estimate") for g in VALUES if g not in ("A_i", "B_i", "D_i", "E_i"))}
+    assert set(pp.loc[pp["provenance"] == "literature", "reference"]) == {"pmid:12345"}
     assert m["model_inputs"][0]["role"] == "input" and m["model_inputs"][0]["observed"] is False
     assert m["model_inputs"][0]["value"] == "1 + 2 * exp(-0.1 * t)"
     assert m["initial_state"]["policy"] == "model_defaults"

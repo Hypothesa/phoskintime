@@ -93,7 +93,7 @@ def _model(tmp_path, text):
     path = tmp_path / "custom.toml"
     path.write_text(text + EXPR, encoding="utf-8")
     kin, tf = _example_edges()
-    model = U.build(path, kin, tf, parameters=VALUES, provenance={g: "user" for g in VALUES})
+    model = U.build(path, kin, tf, parameters=VALUES, provenance={g: "estimate" for g in VALUES})
     import roadrunner
 
     return roadrunner.RoadRunner(str(model.write(tmp_path / "out")))
