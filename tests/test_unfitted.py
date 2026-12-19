@@ -68,7 +68,9 @@ def test_table_and_pchip_inputs_per_kinase():
     ({"id": "kinase_drive", "kind": "expr", "value": "x * t", "grid": [0, 1]}, "may only read t"),
     ({"id": "kinase_drive", "kind": "expr", "value": "log(t - 5)", "grid": [0, 10]}, "#1.*expected a positive input"),
     ({"id": "kinase_drive", "kind": "spline", "knots": [0, 1], "values": [1, 1]}, "kind must be"),
-    ({"id": "tf_drive", "kind": "expr", "value": "1", "grid": [0, 1]}, "id must be"),
+    # another id is a global input (no-hardcoding run, phase 4): it needs per = "global"
+    ({"id": "tf_drive", "kind": "expr", "value": "1", "grid": [0, 1]}, "is a global input"),
+    ({"id": "1x", "kind": "expr", "value": "1", "grid": [0, 1]}, "id must be"),
     ({"id": "kinase_drive", "kind": "data", "grid": [0, 1]}, "takes no"),
 ])
 def test_bad_inputs_are_errors(entry, message):

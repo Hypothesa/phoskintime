@@ -19,6 +19,11 @@ The file lists its groups in θ order (``params.init_raw_params`` follows the ta
 ``lambda_kin`` and ``lambda_tf`` are not parameters of a mechanism (they are fitted only when the run asks for it,
 ``weight_smoothing_estimate``); the table appends them as global, dimensionless groups when asked (``with_aux``).
 
+An edge set with fitted weights (``[[edges]] weights = "dirichlet"``, λ option 4; ``model.edges``) adds two groups
+after the file's: ``v_<set>`` (``per = "edge"``, one positive parameter per edge of a row with two or more edges; the
+weights are v / sum(v) per row) and ``kappa_<set>`` (global: the Dirichlet concentration). The edges of a ``per =
+"edge"`` group are the run's (``idx.edge_entities[<set>]``: (row, source) pairs, set when the network is built).
+
 Entry points: ``ParameterTable`` (``of(mech)``, ``default()``), with ``names``, ``sbml_ids``, ``entity``, ``tagged``.
 """
 from __future__ import annotations
@@ -28,6 +33,8 @@ from dataclasses import dataclass
 from functools import lru_cache
 
 PER = ("protein", "kinase", "site", "global")
+#: the scope of the per-edge weight groups of λ option 4 (not declared in [[parameters]]; ``edge_groups``)
+EDGE = "edge"
 UNITS = ("per_min", "dimensionless")
 #: The smoothing strengths of the weight matrices (not mechanism parameters; params.AUX_SCALAR_GROUPS).
 AUX = ("lambda_kin", "lambda_tf")
@@ -67,7 +74,7 @@ class ParameterTable:
         """The table of a Mechanism (its own groups, or the built-in file of its family's)."""
         from phoskintime.networkmodel.model.mechanism import parameter_groups_of
 
-        return ParameterTable(groups=tuple(parameter_groups_of(mech)))
+        return ParameterTable(groups=tuple(parameter_groups_of(mech)) + edge_groups(mech))
 
     @staticmethod
     def default() -> "ParameterTable":
@@ -108,6 +115,8 @@ class ParameterTable:
     def entities(g: Group, idx) -> list:
         """The entities of one group, in θ order: proteins, kinases, (protein, site) pairs or [None]."""
         where = getattr(g, "where", "")
+        if g.per == "edge":  # λ option 4: the edges of the set ``where`` (row, source), set with the network
+            return list((getattr(idx, "edge_entities", None) or {}).get(where, []))
         keep = set(map(str, idx.kinases)) if where == "kinase" else set(getattr(idx, "tfs", None) or ()) \
             if where == "tf" else None
         if g.per == "protein":
@@ -125,6 +134,8 @@ class ParameterTable:
         for e in self.entities(g, idx):
             if e is None:
                 out.append(g.id)
+            elif g.per == "edge":
+                out.append(f"{g.id}[{e[0]}|{e[1]}]")
             elif isinstance(e, tuple):
                 out.append(f"{g.id}[{e[0]}_{e[1]}]")
             else:
@@ -184,6 +195,20 @@ class ParameterTable:
         elif g.per == "protein":
             out["protein"] = ent
         return out
+
+
+def edge_groups(mech) -> tuple:
+    """The θ groups of the edge sets with fitted weights (λ option 4): ``v_<set>`` per edge, ``kappa_<set>``."""
+    from phoskintime.networkmodel.model import edges as _edges
+
+    out = []
+    for e in _edges.estimated(mech):
+        out.append(Group(id=e.weight_group, per=EDGE, sbml=e.weight_group, unit="dimensionless",
+                         tags=("edge_weight", "nonnegative"), label=f"edge weight ({e.id}, before normalising)",
+                         where=e.id))
+        out.append(Group(id=e.kappa_group, per="global", sbml=e.kappa_group, unit="dimensionless",
+                         tags=("concentration", "nonnegative"), label=f"Dirichlet concentration ({e.id})"))
+    return tuple(out)
 
 
 @lru_cache(maxsize=1)

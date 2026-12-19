@@ -110,8 +110,10 @@ SHIPPED = {a.id: a for a in DEFAULT}
 REQUIRED = ("K", "S", "synth")
 
 
-def _scan(formula: str):
-    """Yield (start, end, op, set_name, filter_sign, term) of each top-level aggregation of ``formula``."""
+def _scan(formula: str, known=None):
+    """Yield (start, end, op, set_name, filter_sign, term) of each top-level aggregation of ``formula``; ``known``:
+    set name -> (scope, placeholders), default ``SETS`` (a file's own edge sets add theirs: model.edges)."""
+    known = SETS if known is None else known
     pos = 0
     while True:
         m = _AGG.search(formula, pos)
@@ -130,8 +132,8 @@ def _scan(formula: str):
         if depth or comma is None:
             raise AssignmentError(f"{formula!r}: {m.group(1)}( needs a set and a term: {m.group(1)}(<set>, <term>)")
         head = _FILTER.match(formula[m.end():comma])
-        if head is None or head.group(1) not in SETS:
-            raise AssignmentError(f"{formula!r}: {m.group(1)}( reads one of the sets {sorted(SETS)} with an optional "
+        if head is None or head.group(1) not in known:
+            raise AssignmentError(f"{formula!r}: {m.group(1)}( reads one of the sets {sorted(known)} with an optional "
                                   f"[w > 0] or [w < 0], got {formula[m.end():comma].strip()!r}")
         yield m.start(), i, m.group(1), head.group(1), head.group(2), formula[comma + 1: i - 1].strip()
         pos = i
@@ -179,15 +181,19 @@ def expand(formula: str, env: dict, sets: dict, *, num=str) -> str:
     if "if_protein(" in formula:
         formula = _if_protein(formula, bool(env.get("__protein__")))
     out, last = [], 0
-    for start, end, op, name, sign, term in _scan(formula):
+    known = {**SETS, **{k: ("", ()) for k in sets if k not in SETS}}
+    for start, end, op, name, sign, term in _scan(formula, known):
         if name not in sets:
-            raise AssignmentError(f"{formula!r}: the set {name!r} is read per {SETS[name][0]}, not here")
+            raise AssignmentError(f"{formula!r}: the set {name!r} is read per {known[name][0] or 'its target'}, "
+                                  "not here")
         items = [e for e in sets[name]
                  if sign is None or (sign == ">" and float(e.get("w", 0)) > 0) or (sign == "<" and float(e.get("w", 0)) < 0)]
         parts = []
         for e in items:
-            local = {k: v for k, v in e.items() if k not in _NUMBERS}
-            if "w" in e:
+            local = {k: v for k, v in e.items() if k not in _NUMBERS and k != "w_sym"}
+            if "w_sym" in e:  # a fitted weight (λ option 4, model.edges): its SBML symbol, not a number
+                local["w"], local["abs_w"] = e["w_sym"], f"abs({e['w_sym']})"
+            elif "w" in e:
                 local["w"], local["abs_w"] = num(float(e["w"])), num(abs(float(e["w"])))
             for k in ("w0", "w1"):  # the smoothing targets of a fitted λ (exchange.sbml.make_plan)
                 if k in e:
@@ -216,11 +222,30 @@ def _fill(text: str, env: dict, formula: str) -> str:
     return _PLACEHOLDER.sub(sub, text)
 
 
-def parse_assignments(entries, where: str, *, parameter_ids=(), functions=None) -> tuple:
-    """The assignments of a file: ``DEFAULT`` with the file's entries replacing those of the same id, then the file's
-    new ids in file order. Raises AssignmentError."""
-    if not entries:
+def defaults_for(gain: str | None = "ck") -> tuple:
+    """``DEFAULT`` for a kinase drive with the gain ``gain`` (the SBML name of its group; None: a drive without gain,
+    K = {drive}). ``"ck"`` gives ``DEFAULT`` itself."""
+    if gain == "ck":
         return DEFAULT
+    k = Assignment("K", "kinase", "{drive}" if gain is None else f"{{{gain}}} * {{drive}}",
+                   "the kinase's activity: its drive (the kinase_drive input)" if gain is None else
+                   "the kinase's activity: its gain times its drive (the kinase_drive input)",
+                   unit="per_min")  # Kt is per_min in the SBML model (exchange.sbml_model)
+    return (k,) + DEFAULT[1:]
+
+
+def parse_assignments(entries, where: str, *, parameter_ids=(), functions=None, edge_sets=(),
+                      gain: str | None = "ck") -> tuple:
+    """The assignments of a file: ``DEFAULT`` with the file's entries replacing those of the same id, then the file's
+    new ids in file order. Raises AssignmentError.
+
+    ``edge_sets``: the file's own edge sets (model.edges), readable as sets of their target's scope. ``gain``: the
+    SBML name of the kinase drive's gain (``[[inputs]] kinase_drive`` ``gain``; default ``ck``), which a file's K
+    must keep as a factor; None: the drive has no gain (K need not read one)."""
+    base = defaults_for(gain)
+    known = {**SETS, **{s.id: (s.target, s.placeholders()) for s in edge_sets if s.id not in SETS}}
+    if not entries:
+        return base
     if not isinstance(entries, list):
         raise AssignmentError(f"{where}: [[assignments]] must be an array of tables")
     declared: dict[str, Assignment] = {}
@@ -250,9 +275,10 @@ def parse_assignments(entries, where: str, *, parameter_ids=(), functions=None) 
             raise AssignmentError(str(err)) from None
         if aid == "K" and "{K}" in formula:
             raise AssignmentError(f"{what}: K cannot read {{K}} (itself)")
-        if aid == "K" and "{ck}" not in formula:
-            raise AssignmentError(f"{what}: K must contain the gain {{ck}} as a factor (inhibit and knockout "
-                                  "experiments scale it)")
+        if aid == "K" and gain is not None and "{" + gain + "}" not in formula:
+            raise AssignmentError(f"{what}: K must contain the gain {{{gain}}} as a factor (inhibit and knockout "
+                                  "experiments scale it); a drive without gain declares gain = \"none\" in its "
+                                  "[[inputs]] kinase_drive")
         where_ = e.get("where", "")
         if where_ and (where_ not in ("kinase", "tf") or per not in ("protein", "site") or aid in SHIPPED):
             raise AssignmentError(f"{what}: where = \"kinase\" or \"tf\" is for a file's own assignment per protein or "
@@ -261,15 +287,15 @@ def parse_assignments(entries, where: str, *, parameter_ids=(), functions=None) 
         if "if_protein(" in formula and per != "kinase":
             raise AssignmentError(f"{what}: if_protein(...) is for per = 'kinase' assignments")
         try:
-            for *_, name, _sign, _term in _scan(formula):
-                scope = SETS[name][0]
+            for *_, name, _sign, _term in _scan(formula, known):
+                scope = known[name][0]
                 if scope != per and not (scope == "protein" and per == "site"):
                     raise AssignmentError(f"{formula!r}: the set {name!r} is read per {scope}, not per {per}")
         except AssignmentError as err:
             raise AssignmentError(f"{what}: {err}") from None
         declared[aid] = Assignment(aid, per, formula, str(e.get("doc", "")), bool(e.get("export", False)),
                                    str(e.get("unit", "")), str(where_))
-    merged = [declared.pop(a.id, a) for a in DEFAULT]
+    merged = [declared.pop(a.id, a) for a in base]
     return tuple(merged + list(declared.values()))
 
 
