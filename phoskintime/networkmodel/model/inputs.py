@@ -16,6 +16,10 @@ Kinds:
   same cubic as ``data``). ``knots`` is the input's own grid; ``values`` is one list for every kinase or a table
   ``{kinase = [...]}``.
 
+``kinases`` (optional): the kinases the input drives; the other kinases read their protein data. Without it, a
+``table``/``pchip`` with a table of values drives the kinases of its table, any other input every kinase. A kinase
+without protein data must be driven by an input: otherwise the model is refused (owner decision V52).
+
 ``extrapolate``: after the last knot, ``hold`` (the last value; the default) or, for ``pchip``, ``baseline``. Before
 the first knot the first value.
 
@@ -34,7 +38,7 @@ import numpy as np
 
 KINDS = ("data", "expr", "table", "pchip")
 IDS = ("kinase_drive",)
-_KEYS = {"id", "per", "kind", "value", "grid", "knots", "values", "extrapolate", "doc", "source"}
+_KEYS = {"id", "per", "kind", "value", "grid", "knots", "values", "extrapolate", "doc", "source", "kinases"}
 
 
 class InputError(ValueError):
@@ -52,9 +56,20 @@ class Input:
     grid: tuple = ()                   # expr: recording grid; table/pchip: the knots
     values: object = None              # table/pchip: tuple (every kinase) or dict kinase -> tuple
     extrapolate: str = "hold"
+    kinases: tuple | None = None       # the kinases it drives (None: see covers)
     doc: str = ""
     source: str = ""
     raw: dict = field(default_factory=dict, compare=False)
+
+    def covers(self, kinase: str) -> bool:
+        """Whether this input drives ``kinase`` (``kinases``; else a table's keys; else every kinase)."""
+        if self.kind == "data":
+            return False
+        if self.kinases is not None:
+            return str(kinase) in self.kinases
+        if isinstance(self.values, dict):
+            return str(kinase) in self.values
+        return True
 
     def values_of(self, kinase: str) -> np.ndarray:
         """The knot values of one kinase (table/pchip)."""
@@ -108,7 +123,16 @@ def parse_inputs(entries, where: str) -> dict:
         ext = e.get("extrapolate", "hold")
         if ext not in ("hold", "baseline") or (ext == "baseline" and kind != "pchip"):
             raise InputError(f"{what}: extrapolate must be 'hold' (or 'baseline' for kind 'pchip'), got {ext!r}")
-        common = dict(id=iid, per=per, kind=kind, extrapolate=ext, doc=str(e.get("doc", "")),
+        kin = e.get("kinases")
+        if kin is not None and (not isinstance(kin, list) or not kin or not all(isinstance(k, str) for k in kin)):
+            raise InputError(f"{what}: kinases must be a non-empty list of kinase names, got {kin!r}")
+        if kin is not None and kind == "data":
+            raise InputError(f"{what}: kind 'data' takes no kinases")
+        if kin is not None and isinstance(e.get("values"), dict) and set(kin) - set(e["values"]):
+            raise InputError(f"{what}: kinases {sorted(set(kin) - set(e['values']))} have no values in the table "
+                             "(a missing value is an error, never 1)")
+        common = dict(id=iid, per=per, kind=kind, extrapolate=ext, kinases=tuple(kin) if kin else None,
+                      doc=str(e.get("doc", "")),
                       source=str(e.get("source", "")), raw=dict(e))
         if kind == "data":
             if set(e) & {"value", "grid", "knots", "values"}:
@@ -241,6 +265,7 @@ def sbml_formula(inp: Input, kinase: str) -> str:
 def record(inp: Input) -> dict:
     """What a model records about an input (manifest, bundle): it is prescribed, not observed."""
     rec = {"id": inp.id, "per": inp.per, "kind": inp.kind, "role": "input", "observed": False,
+           **({"kinases": list(inp.kinases)} if inp.kinases else {}),
            "extrapolate": inp.extrapolate, "source": inp.source, "doc": inp.doc}
     if inp.kind == "expr":
         rec.update(value=inp.expression.text, grid=list(inp.grid))

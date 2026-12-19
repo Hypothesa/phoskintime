@@ -223,7 +223,12 @@ source = "user"
 | `table` | linear between the knots, the end values held outside | `knots`, `values` |
 | `pchip` | the PCHIP cubic through the knots (as `data`) | `knots`, `values`, `extrapolate` (`hold`, `baseline`) |
 
-`values` is one list for every kinase or a table `{K1 = [...], K2 = [...]}`. A kinase without values, a missing or
+`values` is one list for every kinase or a table `{K1 = [...], K2 = [...]}`. `kinases = ["K2", ...]` limits the
+input to those kinases; the others read their protein data. Without `kinases`, a table input drives the kinases of
+its table and any other input drives every kinase.
+
+A kinase without protein data must be driven by an input: a run whose network has such a kinase is refused, with an
+error that names it (PhosKinTime 0.7.1 set its drive to 1 with a warning). A kinase without values, a missing or
 non-finite value, knots that do not increase, or an expression that is not finite on its grid is an error. An input
 is never filled with 1. The functions of an expression are those of the bound rules (`exp`, `log`, `sqrt`, `abs`,
 `min`, `max`, `clip`, `if_else`). It may read only `t`.

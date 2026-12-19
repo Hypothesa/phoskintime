@@ -5,6 +5,10 @@ All notable changes to this project are documented here.
 ## [Unreleased] - mechanism format 2 (target 0.7.2)
 
 ### Changed
+- **A kinase without protein data is an error** unless the mechanism file declares an input for it (owner decision,
+  KNOWN_ISSUES V52): `model.network.KinaseDataError` names the kinases. v0.7.1 set their drive to 1 with a warning.
+  `[[inputs]] kinase_drive` takes `kinases = [...]` (or a table input's rows) and then drives only those kinases;
+  the others read their data, in the run and in the SBML model.
 - `S_rates_picked.csv` reads the SBML model's site-drive assignment rules through roadrunner
   (`run.export.export_assignments`) for every family, instead of the numba time-bucket kernel (model 2) or the dense
   `W · (c_k · K)` product. At the knots the values agree with v0.7.1's file to at most 4.9e-15 relative on the

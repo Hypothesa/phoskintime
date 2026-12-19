@@ -467,7 +467,9 @@ def condition_system(net, condition: Condition, *, frames, times, log=None):
     idx = sys_obj.idx
     drive_rows = frames["prot_raw"]
     drive_rows = drive_rows[drive_rows["protein"].isin(idx.kinases)].copy()
-    sys_obj.kin = KinaseInput(idx.kinases, drive_rows, grid=np.asarray(times["protein"], float))
+    mech = getattr(sys_obj, "mechanism", None)
+    sys_obj.kin = KinaseInput(idx.kinases, drive_rows, grid=np.asarray(times["protein"], float),
+                              inputs=(mech.inputs.get("kinase_drive") if mech is not None else None))
     sys_obj.kin_grid = np.ascontiguousarray(sys_obj.kin.grid, dtype=np.float64)
     sys_obj.kin_Kmat = np.ascontiguousarray(sys_obj.kin.Kmat, dtype=np.float64)
     sys_obj._sbml_model = None

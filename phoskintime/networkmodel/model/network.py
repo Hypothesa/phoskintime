@@ -176,6 +176,10 @@ class Index:
         return slice(start, start + self.forms.block_size(int(self.n_sites[i])))
 
 
+class KinaseDataError(ValueError):
+    """A kinase of the network has neither protein data nor a declared input (KinaseInput)."""
+
+
 class KinaseInput:
     """Kinase drive knots (fold change per kinase and time) and their evaluation.
 
@@ -184,21 +188,45 @@ class KinaseInput:
         Kmat (np.ndarray): Values, shape (n_kinases, len(grid)).
     """
 
-    def __init__(self, kinases, df_fc, grid=None):
+    def __init__(self, kinases, df_fc, grid=None, inputs=None):
         """Build the kinase drive knots.
 
         One row per kinase, the kinase's protein fold change at each time of ``grid`` (the protein time grid of the run;
-        default the configured one), 1.0 where the kinase has no value (logged by the caller), values clamped at 1e-6.
+        default the configured one), 1.0 at a time where a kinase with data has no value, values clamped at 1e-6. A
+        kinase that the mechanism file's input drives (``inputs``: model.inputs.Input, ``covers``) gets the input's
+        values at the grid instead (its SBML drive is the input's formula: exchange.sbml.make_plan).
 
         Args:
             kinases (list): Kinase names, in row order.
             df_fc (pd.DataFrame): Protein data (``protein``, ``time``, ``fc``).
             grid (array-like | None): Knot times (default ``TIME_POINTS_PROTEIN``).
+            inputs (model.inputs.Input | None): The ``[[inputs]] kinase_drive`` of the mechanism file.
+
+        Raises:
+            KinaseDataError: A kinase has neither protein data nor a declared input (owner decision V52: an error,
+                not a drive of 1).
         """
         self.grid = TIME_POINTS_PROTEIN if grid is None else np.asarray(grid, dtype=float)
         self.Kmat = np.ones((len(kinases), len(self.grid)), float)
+        declared = inputs if inputs is not None and inputs.kind != "data" else None
+        self.prescribed = [str(k) for k in kinases if declared is not None and declared.covers(str(k))]
+        flat = [str(k) for k in kinases if str(k) not in self.prescribed
+                and (df_fc.empty or not (df_fc["protein"] == k).any())]
+        if flat:
+            raise KinaseDataError(
+                f"no protein data and no declared input for the kinases {flat}: their drive is undefined (a "
+                "missing value is an error, never 1). Add their protein data, or declare them in the mechanism "
+                "file's [[inputs]] kinase_drive (kinases = [...], or a row of a table input).")
+        if declared is not None:
+            from phoskintime.networkmodel.model.inputs import levels
+
+            for i, k in enumerate(kinases):
+                if str(k) in self.prescribed:
+                    self.Kmat[i] = levels(declared, str(k), self.grid)
         if not df_fc.empty:
             for i, k in enumerate(kinases):
+                if str(k) in self.prescribed:
+                    continue
                 sub = df_fc[df_fc["protein"] == k]
                 if not sub.empty:
                     mp_fc = dict(zip(sub["time"], sub["fc"]))
@@ -206,10 +234,6 @@ class KinaseInput:
                         if t in mp_fc:
                             # Clamp to small epsilon to prevent zeros
                             self.Kmat[i, j] = max(mp_fc[t], 1e-6)
-        flat = [str(k) for k in kinases if df_fc.empty or not (df_fc["protein"] == k).any()]
-        if flat:
-            logging.getLogger(__name__).warning("[Drive] no protein data for the kinases %s: their drive is 1 at "
-                                                "every time.", flat)
 
     def eval(self, t):
         """Evaluate the kinase inputs at a requested time.

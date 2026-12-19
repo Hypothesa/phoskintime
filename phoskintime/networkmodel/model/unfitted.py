@@ -176,7 +176,7 @@ def build(mechanism, kinase_edges, tf_edges=None, *, parameters: dict, provenanc
     from phoskintime.networkmodel.exchange.sbml import make_plan
     from phoskintime.networkmodel.model import mechanism as _m
     from phoskintime.networkmodel.model.build_matrix import build_tf_matrix, build_W_parallel
-    from phoskintime.networkmodel.model.inputs import levels, record
+    from phoskintime.networkmodel.model.inputs import record
     from phoskintime.networkmodel.model.network import Index, System
     from phoskintime.networkmodel.model.parameter_table import ParameterTable
 
@@ -193,10 +193,13 @@ def build(mechanism, kinase_edges, tf_edges=None, *, parameters: dict, provenanc
     if df_kin.empty:
         raise UnfittedError("kinase edges: no edges")
     idx = Index(df_kin, tf_interactions=df_tf, forms=mech.forms)
-    grid = np.asarray(drive.grid, dtype=float)
-    Kmat = np.vstack([levels(drive, str(k), grid) for k in idx.kinases]) if idx.kinases else np.zeros((0, grid.size))
-    kin = type("PrescribedKinaseInput", (), {})()
-    kin.grid, kin.Kmat = grid, Kmat
+    from phoskintime.networkmodel.model.network import KinaseDataError, KinaseInput
+
+    try:  # no data: every kinase must be driven by the input
+        kin = KinaseInput(idx.kinases, pd.DataFrame(columns=["protein", "time", "fc"]),
+                          grid=np.asarray(drive.grid, dtype=float), inputs=drive)
+    except KinaseDataError as e:
+        raise UnfittedError(str(e)) from None
     W = build_W_parallel(df_kin, idx, n_cores=1)
     tf_mat = build_tf_matrix(df_tf if df_tf is not None else pd.DataFrame(columns=["tf", "target", "alpha"]), idx)
     tf_deg = np.asarray(np.abs(tf_mat).sum(axis=1)).ravel().astype(np.float64)

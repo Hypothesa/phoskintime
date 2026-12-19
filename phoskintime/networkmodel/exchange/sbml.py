@@ -382,7 +382,7 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
         ckid = sid(gain.sbml, kinase)
         add_species(kid, None)
         add_param(ckid, float(fitted[gain.id][k]))
-        if prescribed is None:  # v0.7.1: PCHIP through the kinase's data
+        if prescribed is None or not prescribed.covers(str(kinase)):  # v0.7.1: PCHIP through the kinase's data
             u = piecewise_pchip(grid, Kmat[k], drive.slopes[k], drive.extrapolation, drive.tau)
         else:  # the mechanism file's [[inputs]] kinase_drive (model.inputs): its own formula and grid
             u = sbml_formula(prescribed, str(kinase))

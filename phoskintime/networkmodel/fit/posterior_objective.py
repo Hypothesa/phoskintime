@@ -226,7 +226,8 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
     # condition builds its own drive from its own rows (phoskintime.networkmodel.data.conditions.condition_system).
     df_prot_kin = _conditions.split(df_prot_raw, conditions[0].id)
     df_prot_kin = df_prot_kin[df_prot_kin["protein"].isin(idx.kinases)].copy()
-    kin_in = KinaseInput(idx.kinases, df_prot_kin, grid=args.time_points_protein)
+    kin_in = KinaseInput(idx.kinases, df_prot_kin, grid=args.time_points_protein,
+                         inputs=mechanism.inputs.get("kinase_drive"))
 
     weight_cfg = build_weight_functions(
         method_protein="uniform",  # the only time-point weighting (KNOWN_ISSUES N4)
