@@ -373,6 +373,7 @@ def series(model: Unfitted, times) -> pd.DataFrame:
     from phoskintime.networkmodel.sim.simulate_sbml import simulate
 
     idx, forms = model.sys.idx, model.mechanism.forms
+    idx.observables.require_plain("a model without data (its series are plain fold changes)")
     t = np.unique(np.asarray(times, dtype=float))
     Y = np.asarray(simulate(model.sys, t, rtol=ODE_REL_TOL, atol=ODE_ABS_TOL, max_steps=ODE_MAX_STEPS))
     if Y.shape[0] != t.size:  # (state, time) -> (time, state)
@@ -386,10 +387,13 @@ def series(model: Unfitted, times) -> pd.DataFrame:
 
     for p, gene in enumerate(idx.proteins):
         off, ns = int(idx.offset_y[p]), len(idx.sites[p])
-        add("RNA", gene, np.nan, Y[:, off])
-        obs = idx.observables  # model.observables: the states each layer sums
-        add("Protein", gene, np.nan, Y[:, [off + 1 + k for k in obs.form_positions("protein", forms, ns)]].sum(axis=1))
-        for s, site in enumerate(idx.sites[p]):
+        obs = idx.observables  # model.observables: the states each layer sums (a layer it lacks is not observed)
+        if obs.observed("mrna"):
+            add("RNA", gene, np.nan, Y[:, off])
+        if obs.observed("protein"):
+            add("Protein", gene, np.nan,
+                Y[:, [off + 1 + k for k in obs.form_positions("protein", forms, ns)]].sum(axis=1))
+        for s, site in enumerate(idx.sites[p] if obs.observed("phospho") else ()):
             ks = [off + 1 + k for k in obs.form_positions("phospho", forms, ns, s)]
             add("Phosphorylation", gene, site, Y[:, ks].sum(axis=1))
     return pd.DataFrame(rows)
@@ -445,7 +449,8 @@ def _petab(model: Unfitted, folder: Path, xml: Path, rows: pd.DataFrame) -> None
     idx, y0 = model.sys.idx, model.sys.data_y0()
     obs = []
     for p in range(idx.N):
-        for modality, s in [("mrna", 0), ("protein", 0)] + [("phospho", s) for s in range(len(idx.sites[p]))]:
+        series = [("mrna", 0), ("protein", 0)] + [("phospho", s) for s in range(len(idx.sites[p]))]
+        for modality, s in [(m, s) for m, s in series if idx.observables.observed(m)]:
             if modality == "mrna":  # over the initial value, as series() (the fitted export's R4 is an event)
                 gene, r0 = idx.proteins[p], float(y0[int(idx.offset_y[p])])
                 oid = sid("obs_mrna", gene)

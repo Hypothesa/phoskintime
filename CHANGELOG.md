@@ -55,6 +55,10 @@ All notable changes to this project are documented here.
   `predict_observables` and `measure_trajectory` take `params` for the scale and offset. The posterior ensemble and
   the experiment design refuse what they cannot compute. A group the observables read is not "unused".
   Example: `models/examples/observation_scale.toml`; tests: `tests/test_observation_normalise.py`.
+- **Each layer is optional (mRNA optional):** a file whose `[[observables]]` leaves a layer out does not observe
+  it; its data are not fitted, exported or written to the trajectories (before: an incomplete `[[observables]]` was
+  an error). Example: `models/examples/no_mrna_layer.toml`; `phoskintime mechanism explain` lists the layers not
+  observed.
 - New golden record `tests/golden/likelihood/` (`tests/test_golden_likelihood.py`): `log_fc_gaussian` of the four
   families, both `noise_sigma` modes, objective and PEtab export, captured before phase 2 and kept bit-identical.
 

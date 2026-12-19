@@ -149,11 +149,9 @@ def parse_observables(entries, where: str) -> tuple:
             raise ObservablesError(f"{what}: transformation must be one of {list(TRANSFORMATIONS)}, got {trans!r}")
         out[layer] = Observable(layer, value, norm, str(e.get("doc", "")), noise=noise, transformation=trans,
                                 baseline=baseline, reference=reference, scale=scale, offset=offset)
-    missing = sorted(set(LAYERS) - set(out))
-    if missing:
-        raise ObservablesError(f"{where}: [[observables]] has no entry for the layer(s) {missing}; declare every "
-                               f"layer ({list(LAYERS)}) or none (the defaults)")
-    return tuple(out[layer] for layer in LAYERS)
+    # a layer without an entry is not observed (no-hardcoding phase 2): its data are not fitted, not exported and
+    # not in the trajectories (mRNA, protein and phospho are each optional; a file without [[observables]] has all)
+    return tuple(out[layer] for layer in LAYERS if layer in out)
 
 
 class Observables:
@@ -177,6 +175,10 @@ class Observables:
 
     def __hash__(self):
         return hash(self.entries)
+
+    def observed(self, layer: str) -> bool:
+        """The model observes ``layer`` (its file declares it, or the file declares no [[observables]])."""
+        return layer in self.by_layer
 
     @property
     def plain_fold_changes(self) -> bool:

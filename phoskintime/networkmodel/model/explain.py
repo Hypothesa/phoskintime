@@ -161,6 +161,10 @@ def explain(path) -> str:
     out.append("")
 
     out += ["## Layers and observables", ""]
+    declared = {o.layer for o in mech.observables}
+    for layer in ("mrna", "protein", "phospho"):
+        if layer not in declared:
+            out.append(f"- {layer}: not observed (no [[observables]] entry: its data are not fitted)")
     for o in mech.observables:
         noise = ""
         if getattr(o, "noise", "") or getattr(o, "transformation", ""):  # observation model "likelihood" only

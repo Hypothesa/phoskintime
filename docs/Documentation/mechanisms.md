@@ -520,8 +520,8 @@ problem (`problem/petab_v1`, `problem/petab_v2`), whose `parameters.tsv` uses th
 
 ## Observables (`[[observables]]`)
 
-What each data layer measures, one entry per layer. The shipped files declare v0.7.1's three; a file without
-`[[observables]]` gets the same.
+What each data layer measures, one entry per layer it observes. The shipped files declare v0.7.1's three; a file
+without `[[observables]]` gets the same.
 
 ```toml
 [[observables]]
@@ -543,6 +543,15 @@ change); the run's observation model then compares it with the data. This is the
 the posterior ensemble, the experiment design, the PEtab observables and the models without data read the states to
 sum from it (`phoskintime.networkmodel.model.observables`), and so does `model_trajectories.csv`
 (`sim.trajectory.measure_trajectory`). The values are a closed set; each layer has the one shown.
+
+### Which layers a model observes
+
+Each layer is optional: a file whose `[[observables]]` has no entry for a layer does not observe it. Its data are
+then not fitted (the run's data mode leaves the layer out), not in the PEtab problem and not in
+`model_trajectories.csv`; the model itself (its states, parameters and SBML) is unchanged. A file without
+`[[observables]]` observes all three. Example: `models/examples/no_mrna_layer.toml` (proteomics only; its protein
+and phospho rows are the distributive preset's, bit for bit, `tests/test_optional_layers.py`). A model without the
+mRNA *states* is the state generator's (phase 3).
 
 ### Normalisation, scale and offset (`normalise`, `baseline`, `reference`, `scale`, `offset`)
 

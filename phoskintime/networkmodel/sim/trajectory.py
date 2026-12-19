@@ -210,20 +210,22 @@ def measure_trajectory(Y, idx, times, t_points_p, t_points_r, t_points_pho, base
         st = int(idx.offset_y[i])
         n_sites = int(idx.n_sites[i])
 
-        pos_r, _ = obs.positions("mrna", idx.forms, st, n_sites)
-        R = Y[:, int(pos_r[0])]
-        fc_r = _pred(("rna", gene), R, R[rna_b], _ref("mrna", st, n_sites))
-        rows_r.append(pd.DataFrame({"protein": gene, "time": times, "pred_fc": fc_r}))
+        if obs.observed("mrna"):  # a layer the model does not observe has no series
+            pos_r, _ = obs.positions("mrna", idx.forms, st, n_sites)
+            R = Y[:, int(pos_r[0])]
+            fc_r = _pred(("rna", gene), R, R[rna_b], _ref("mrna", st, n_sites))
+            rows_r.append(pd.DataFrame({"protein": gene, "time": times, "pred_fc": fc_r}))
 
-        pos_p, _ = obs.positions("protein", idx.forms, st, n_sites)
-        if idx.forms.by_mask:
-            tot = cols(pos_p).sum(axis=1)
-        else:  # v0.7.1: the first form plus the sum of the others
-            tot = Y[:, int(pos_p[0])] + (cols(pos_p[1:]).sum(axis=1) if len(pos_p) > 1 else np.zeros(len(times)))
-        fc_p = _pred(("protein", gene), tot, tot[prot_b], _ref("protein", st, n_sites))
-        rows_p.append(pd.DataFrame({"protein": gene, "time": times, "pred_fc": fc_p}))
+        if obs.observed("protein"):
+            pos_p, _ = obs.positions("protein", idx.forms, st, n_sites)
+            if idx.forms.by_mask:
+                tot = cols(pos_p).sum(axis=1)
+            else:  # v0.7.1: the first form plus the sum of the others
+                tot = Y[:, int(pos_p[0])] + (cols(pos_p[1:]).sum(axis=1) if len(pos_p) > 1 else np.zeros(len(times)))
+            fc_p = _pred(("protein", gene), tot, tot[prot_b], _ref("protein", st, n_sites))
+            rows_p.append(pd.DataFrame({"protein": gene, "time": times, "pred_fc": fc_p}))
 
-        for s_idx, psite in enumerate(idx.sites[i]):
+        for s_idx, psite in enumerate(idx.sites[i] if obs.observed("phospho") else ()):
             pos, mask = obs.positions("phospho", idx.forms, st, n_sites, s_idx)
             if pos is None:
                 continue

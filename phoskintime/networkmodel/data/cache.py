@@ -135,6 +135,14 @@ def prepare_fast_loss_data(idx, df_prot, df_rna, df_pho, time_grid):
                 np.asarray([], dtype=np.int32), np.asarray([], dtype=np.float64),
                 np.asarray([], dtype=np.float64))
 
+    # A layer the model does not observe ([[observables]] without its entry, model.observables) is left out like a
+    # layer without data
+    observables = getattr(idx, "observables", None)
+    if observables is not None:
+        df_prot = df_prot if observables.observed("protein") else None
+        df_rna = df_rna if observables.observed("mrna") else None
+        df_pho = df_pho if observables.observed("phospho") else None
+
     # Process only available data types. Empty/missing layers remain empty arrays
     # and are skipped by the objective (phoskintime.networkmodel.fit.objective_np) rather than padded with zeros.
     p_prot, t_prot, obs_prot, w_prot = _empty_basic() if df_prot is None or df_prot.empty else get_indices_basic(
