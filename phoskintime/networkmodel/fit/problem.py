@@ -722,10 +722,20 @@ def fit_prior(problem: Problem, args, *, output_dir, log) -> Any:
         pow_ = pseudo_observation_weight(nv_values, n_obs, lam)
         calib = {"noise_var_rule": nv["rule"], "noise_var": nv_values, "delta": nv["delta"],
                  "n_obs": n_obs, "lambdas": lam, "kappa_1": pow_}
+    graphs = scopes = None
+    if spec.get("laplacian"):  # λ option 3: the built-in graphs come from the model's network (fit.graph_prior)
+        from phoskintime.networkmodel.fit.graph_prior import network_graphs
+        from phoskintime.networkmodel.model.parameter_table import table_of
+
+        graphs = network_graphs(problem.sys)
+        scopes = {g.id: g.per for g in table_of(problem.sys).groups}
     prior = resolve(spec, problem.parameter_names, sp_np(problem.design_lower), sp_np(problem.design_upper),
                     fixed=problem.fixed_mask, kinopt_beta=problem.net.kin_beta_map,
                     regularization_lambda=float(lambdas["prior"]), pseudo_observation_weight=pow_,
-                    spec_path=prior_path, calibration=calib)
+                    spec_path=prior_path, calibration=calib, graphs=graphs, scopes=scopes)
+    for t in prior.laplacian:
+        log.warning("[Prior] graph-Laplacian term on %s (graph %s, lam %g, %d edges): a modelling assumption that "
+                    "neighbours are alike (%s)", t["group"], t["graph"], t["lam"], len(t["edges"]), t["source"])
     problem.finalize(prior)
     problem.prior_file = prior_path
     problem.prior_record = {"n_obs": n_obs, "pseudo_observation_weight": pow_,

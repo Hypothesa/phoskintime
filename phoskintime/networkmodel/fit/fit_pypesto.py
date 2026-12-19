@@ -72,6 +72,8 @@ def unsupported(problem_def, eff: dict) -> list[str]:
     prior = problem_def.prior
     if prior is not None and getattr(prior, "n_hyper", 0):
         why.append("pooling fixed_tau (a prior correlation; pyPESTO's priors are independent)")
+    if prior is not None and getattr(prior, "laplacian", None):
+        why.append("a [[laplacian]] prior term (a prior correlation; pyPESTO's priors are independent)")
     return why
 
 

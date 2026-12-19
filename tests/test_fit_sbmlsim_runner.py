@@ -257,3 +257,41 @@ def test_the_fit_levers_come_from_the_run_options():
     # differential evolution takes no least-squares tolerances
     assert lsq_options(asked) == {}
     assert set(lsq_options({})) == {"ftol", "xtol", "gtol"}
+
+
+def test_the_runner_fits_a_graph_laplacian_prior_with_sbmlsim(tmp_path):
+    """λ option 3 ([[laplacian]] on c_k over shared substrates): the members' multivariate normal on ln θ goes to
+    sbmlsim as normal marginals and a correlation (prior_correlation.json), so sbmlsim's cost and PhosKinTime's
+    objective (the Laplacian residuals) differ by one constant."""
+    from pathlib import Path
+
+    text = (Path(__file__).resolve().parents[1] / "configs" / "priors_lognormal.toml").read_text(encoding="utf-8")
+    priors = tmp_path / "priors_laplacian.toml"
+    priors.write_text(text + '\n[[laplacian]]\ngroup = "c_k"\ngraph = "shared_substrates"\nlam = 2.0\n'
+                             'source = "test: kinases with common substrates are alike"\n', encoding="utf-8")
+    out, _conf, rc = _run(tmp_path / "run", 3, flags=["--prior-file", str(priors)])
+    assert rc == 0, (tmp_path / "run" / "run.log").read_text()[-3000:]
+    lap = json.loads((out / "priors_laplacian.json").read_text())["laplacian"]
+    assert lap[0]["group"] == "c_k" and lap[0]["edges"]
+    corr = json.loads((out / "problem" / "petab_v2" / "prior_correlation.json").read_text())["prior_correlation"]
+    assert corr and all(-1.0 < rho < 1.0 for _a, _b, rho in corr)
+    meta = json.loads((out / "metadata.json").read_text())
+    assert any(t["group"] == "c_k" and t["n_edges"] == len(lap[0]["edges"]) for t in meta_laplacian(meta))
+    ok = pd.read_csv(out / "optimization" / "multistart_summary.csv").query("success")
+    assert len(ok) >= 1
+    offset = (ok["sbmlsim_cost"] - ok["final_objective"]).to_numpy()
+    assert np.ptp(offset) <= 1e-5 * max(1.0, float(np.abs(offset).max())), offset
+
+
+def meta_laplacian(meta):
+    """The [[laplacian]] record wherever metadata.json keeps the prior's record."""
+    def walk(x):
+        if isinstance(x, dict):
+            if "laplacian" in x and isinstance(x["laplacian"], list):
+                yield from x["laplacian"]
+            for v in x.values():
+                yield from walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                yield from walk(v)
+    return list(walk(meta))

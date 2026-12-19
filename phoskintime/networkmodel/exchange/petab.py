@@ -376,7 +376,7 @@ def export_problem(problem_def, theta, out: Path, *, eff: dict, label: str = "",
         par, obs_rows = _to_log_parameters(plan, par, obs_rows)
         renamed = dict(zip(before, par["parameterId"]))
     # pooling fixed_tau (PHASE_FINAL_ADD7 item 5): the members' correlation, applied by load_sbmlsim
-    corr = prior.petab_correlation() if prior is not None and prior.n_hyper else {}
+    corr = prior.petab_correlation() if prior is not None and (prior.n_hyper or prior.laplacian) else {}
     if corr:
         pairs = [[renamed.get(nmap[a], nmap[a]), renamed.get(nmap[b], nmap[b]), float(rho)]
                  for (a, b), rho in corr.items()]

@@ -38,6 +38,10 @@ Priors file schema (TOML):
 
     [entity."<group>:<entity>"]                        # overrides for one parameter (same keys)
 
+    [[laplacian]]                                      # opt-in graph-Laplacian (GMRF) term on one group (fit.graph_prior)
+    group = "<group>"; graph = "shared_substrates" | "same_protein" | "site_chain" | "<edges.csv>"
+    lam = <number > 0>; source = "..."                 # residuals sqrt(lam·w)·(ln θ_a − ln θ_b) per edge
+
 Per parameter the family gives a standardized residual r:
     normal:      r = (s(θ) − s(c)) / w,  s = identity (scale "linear") or ln (scale "log")
     lognormal:   r = (ln θ − ln c) / w
@@ -83,6 +87,8 @@ ENTRY_KEYS = {"family", "center", "center_floor", "center_fallback", "width", "s
               "tau", "mu_width", "group_by",
               "source", "waiver"}
 MIN_MASS = 0.95
+#: the [[laplacian]] terms of a resolved prior, next to priors_resolved.csv (fit.graph_prior)
+LAPLACIAN_FILE = "priors_laplacian.json"
 POOLING_NOTE = ("pooling fixed_tau (owner pooling decisions): ln {group} ~ N(mu, tau^2), mu fitted on the tail of "
                 "theta, tau fixed by the priors file; fixed {group} are not pooled")
 EB_NOTE = "empirical Bayes pooling: ln θ ~ N(mu, tau^2) with mu, tau from the Laplace outer loop"
@@ -156,7 +162,7 @@ def load_spec(path) -> dict:
         raise FileNotFoundError(f"Priors file {p} not found ([networkmodel] prior_file).")
     with p.open("rb") as fh:
         spec = tomllib.load(fh)
-    unknown = set(spec) - {"global", "initialization", "group", "entity"}
+    unknown = set(spec) - {"global", "initialization", "group", "entity", "laplacian"}
     if unknown:
         raise PriorSpecError(f"{p}: unknown top-level keys {sorted(unknown)}")
     g = spec.get("global") or {}
@@ -180,6 +186,12 @@ def load_spec(path) -> dict:
         if name != "tf_scale" and (":" not in name or name.split(":", 1)[0] not in GROUPS):
             raise PriorSpecError(f"{p}: entity key {name!r} must be '<group>:<entity>' (or 'tf_scale')")
         _check_entry(p, f"entity.{name}", entry)
+    from phoskintime.networkmodel.fit.graph_prior import LaplacianError, check_entries
+
+    try:
+        spec["laplacian"] = check_entries(spec.get("laplacian"), str(p))
+    except LaplacianError as err:
+        raise PriorSpecError(str(err)) from None
     return spec
 
 
@@ -211,7 +223,7 @@ def _mass_inside(family, scale, c, w, lo, hi):
 
 
 def resolve(spec: dict, parameter_names, lower, upper, *, fixed=None, kinopt_beta=None, regularization_lambda=None,
-            pseudo_observation_weight=None, spec_path=None, calibration=None) -> "Prior":
+            pseudo_observation_weight=None, spec_path=None, calibration=None, graphs=None, scopes=None) -> "Prior":
     """Resolve a validated spec into a per-parameter Prior. ``lower``/``upper``: physical design bounds per parameter
     (before any fixing); ``fixed``: boolean mask of parameters held fixed (not validated; left out of the term).
 
@@ -233,6 +245,8 @@ def resolve(spec: dict, parameter_names, lower, upper, *, fixed=None, kinopt_bet
             "pseudo_observation".
         spec_path (str | Path | None): The priors file (recorded; base folder of ``group_by`` files).
         calibration (dict | None): Calibration record kept on the Prior (noise_var, kappa_1, ...).
+        graphs (dict | None): ``fit.graph_prior.network_graphs`` of the model, for a ``[[laplacian]]`` built-in graph.
+        scopes (dict | None): group -> per (``kinase``, ``protein``, ``site``), for the built-in graphs.
 
     Returns:
         Prior: The resolved prior.
@@ -350,10 +364,37 @@ def resolve(spec: dict, parameter_names, lower, upper, *, fixed=None, kinopt_bet
                 rows[k]["independent"] = {key: rows[k][key] for key in ("center", "width", "source")}
                 rows[k].update(center=math.exp(mu0), width=1.0,
                                source=f"{EB_NOTE} (start values); {rows[k]['source']}")
+    lap = _resolve_laplacian(spec, rows, graphs, scopes, spec_path) if mode != "none" else []
     return Prior(rows=rows, mode=mode, strength=strength, aggregation=g.get("aggregation", "sum"),
                  source=str(g["source"]), initialization=dict(spec.get("initialization") or {}),
                  spec_path=None if spec_path is None else str(spec_path), hyper_rows=hyper,
-                 calibration=dict(calibration or {}))
+                 calibration=dict(calibration or {}), laplacian=lap)
+
+
+def _resolve_laplacian(spec, rows, graphs, scopes, spec_path) -> list:
+    """The ``[[laplacian]]`` entries with their edges (parameter names) and checks on the members' own priors."""
+    from phoskintime.networkmodel.fit.graph_prior import LaplacianError, edges
+
+    free = [r["parameter"] for r in rows if not _excluded(r)]
+    by_name = {r["parameter"]: r for r in rows}
+    out = []
+    for e in spec.get("laplacian") or []:
+        try:
+            ed = edges(e, free, per=(scopes or {}).get(e["group"]), graphs=graphs, spec_path=spec_path)
+        except LaplacianError as err:
+            raise PriorSpecError(str(err)) from None
+        for name in sorted({x for a, b, _ in ed for x in (a, b)}):
+            r = by_name[name]
+            if r["pooling"] not in ("none", ""):
+                raise PriorSpecError(f"[[laplacian]] {e['group']}: {name} is pooled ({r['pooling']}); a group takes "
+                                     "a graph-Laplacian term or pooling, not both")
+            if not (r["family"] == "lognormal" or (r["family"] == "normal" and r["scale"] == "log")):
+                raise PriorSpecError(f"[[laplacian]] {e['group']}: {name} has family {r['family']!r} on scale "
+                                     f"{r['scale']!r}; the Laplacian is singular, so every member needs its own "
+                                     "proper prior on ln θ (family 'lognormal', or 'normal' with scale 'log')")
+        out.append({"group": e["group"], "graph": e["graph"], "lam": float(e["lam"]), "source": e["source"],
+                    "edges": [list(x) for x in ed]})
+    return out
 
 
 def _read_subgroups(value, spec_path) -> dict:
@@ -597,6 +638,8 @@ class Prior:
     hyper_rows: list = field(default_factory=list)
     calibration: dict = field(default_factory=dict)  # noise_var rule/values, kappa_1, n_obs, lambdas (DECISIONS_S2 2)
     pool_rows: list = field(default_factory=list)  # empirical_bayes: the pools' mu and tau (not fitted coordinates)
+    #: [[laplacian]] terms: {group, graph, lam, source, edges: [[parameter a, parameter b, weight]]} (fit.graph_prior)
+    laplacian: list = field(default_factory=list)
 
     @property
     def n(self) -> int:
@@ -663,7 +706,7 @@ class Prior:
         """Same layout (incl. hyperparameters), no prior term: the data-only objective of a run with this prior."""
         return Prior(rows=self.rows, mode="none", strength=self.strength, aggregation=self.aggregation,
                      source=self.source, initialization=self.initialization, spec_path=self.spec_path,
-                     hyper_rows=self.hyper_rows, pool_rows=self.pool_rows)
+                     hyper_rows=self.hyper_rows, pool_rows=self.pool_rows, laplacian=self.laplacian)
 
     @property
     def n_free(self) -> int:
@@ -673,7 +716,54 @@ class Prior:
     @property
     def active(self) -> bool:
         """True when the prior contributes a term: mode not "none", strength not 0 and some family not flat."""
-        return self.mode != "none" and self.strength != 0.0 and any(r["family"] != "flat" for r in self.rows)
+        return self.mode != "none" and self.strength != 0.0 and (any(r["family"] != "flat" for r in self.rows)
+                                                                 or bool(self.laplacian))
+
+    def _laplacian_index(self):
+        """Per edge of every [[laplacian]] term: (row index a, row index b, sqrt(lam·w)), cached."""
+        key = id(self.laplacian), len(self.laplacian)
+        cache = self.__dict__.get("_lap_cache")
+        if cache is None or cache[0] != key:
+            pos = {r["parameter"]: k for k, r in enumerate(self.rows)}
+            ia, ib, sw = [], [], []
+            for t in self.laplacian:
+                for a, b, w in t["edges"]:
+                    ia.append(pos[a])
+                    ib.append(pos[b])
+                    sw.append(math.sqrt(float(t["lam"]) * float(w)))
+            cache = (key, (np.asarray(ia, dtype=int), np.asarray(ib, dtype=int), np.asarray(sw, dtype=float)))
+            self.__dict__["_lap_cache"] = cache
+        return cache[1]
+
+    def laplacian_blocks(self):
+        """Per [[laplacian]] term: (member row indices, μ = ln centres, D = diag(1/w²), λL) on ln θ."""
+        from phoskintime.networkmodel.fit.graph_prior import laplacian as _lap
+
+        pos = {r["parameter"]: k for k, r in enumerate(self.rows)}
+        out = []
+        for t in self.laplacian:
+            members = sorted({x for a, b, _ in t["edges"] for x in (a, b)}, key=pos.__getitem__)
+            ks = [pos[m] for m in members]
+            mu = np.log([self.rows[k]["center"] for k in ks])
+            D = np.diag([1.0 / float(self.rows[k]["width"]) ** 2 for k in ks])
+            out.append((ks, mu, D, _lap(members, t["edges"], t["lam"])))
+        return out
+
+    def _laplacian_gaussian(self):
+        """Per [[laplacian]] term: (member row indices, mean, covariance) of its multivariate normal on ln θ, at the
+        precision of this term (penalty: 2κ(D + λL), κ the strength per residual; likelihood: strength·(D + λL))."""
+        if self.mode == "penalty":
+            kappa = self.strength / self.n if self.aggregation == "mean" else self.strength
+            scale = 2.0 * kappa
+        else:
+            scale = self.strength
+        out = []
+        for ks, mu, D, L in self.laplacian_blocks():
+            Q = D + L
+            cov = np.linalg.inv(scale * Q)
+            mean = np.linalg.solve(Q, D @ mu)
+            out.append((ks, mean, cov))
+        return out
 
     def _groups(self):
         """Static index sets per (family, scale); hierarchical per parameter group."""
@@ -721,6 +811,9 @@ class Prior:
             else:  # lognormal, or normal on the log scale
                 d = np.log(x) - np.log(c)
             parts.append(d if np.all(w == 1.0) else d / w)
+        if self.laplacian and self.mode != "none":  # √(λw)(ln θ_a − ln θ_b) per edge (fit.graph_prior)
+            ia, ib, sw = self._laplacian_index()
+            parts.append(sw * (np.log(th[ia]) - np.log(th[ib])))
         if not parts:
             return np.zeros((0,), dtype=th.dtype)
         return parts[0] if len(parts) == 1 else np.concatenate(parts)
@@ -756,6 +849,11 @@ class Prior:
                     const -= math.log(2.0)
             if fam == "hierarchical_lognormal":
                 const += math.log(self.rows[ks[0]]["hyper_width"]) - ls + 0.5 * math.log(2.0 * math.pi)
+        for _ks, mu, D, L in self.laplacian_blocks():  # the members' density is N(m, (strength (D + λL))⁻¹)
+            Q = D + L
+            m = np.linalg.solve(Q, D @ mu)
+            const -= 0.5 * (np.linalg.slogdet(Q)[1] - np.linalg.slogdet(D)[1])
+            const -= 0.5 * float(strength) * float(mu @ D @ mu - m @ Q @ m)  # completing the square
         return total + const
 
     def _pooled(self, theta_physical, hyper_physical):
@@ -831,6 +929,13 @@ class Prior:
                 wr.writerow({**{k: _fmt(r[k]) for k in RESOLVED_COLUMNS}, "mode": self.mode,
                              "strength": repr(float(self.strength)), "aggregation": self.aggregation, **cal_cols,
                              **({"pool_id": r.get("pool", "")} if pooled else {})})
+        side = p.with_name(LAPLACIAN_FILE)
+        if self.laplacian:  # the graph terms do not fit the per-parameter rows: a sidecar next to the CSV
+            import json
+
+            side.write_text(json.dumps({"laplacian": self.laplacian}, indent=1) + "\n", encoding="utf-8")
+        else:
+            side.unlink(missing_ok=True)
         return hashlib.sha256(p.read_bytes()).hexdigest()
 
     @classmethod
@@ -863,9 +968,15 @@ class Prior:
         hyper = [r for r in rows if r["group"].endswith("_hyper")]
         pool_rows = [r for r in rows if r["group"].endswith("_pool")]
         rows = [r for r in rows if not r["group"].endswith(("_hyper", "_pool"))]
+        side = Path(path).with_name(LAPLACIAN_FILE)
+        lap = []
+        if side.is_file():
+            import json
+
+            lap = json.loads(side.read_text(encoding="utf-8"))["laplacian"]
         return cls(rows=rows, mode=raw[0]["mode"], strength=float(raw[0]["strength"]),
                    aggregation=raw[0]["aggregation"], source="priors_resolved.csv", initialization={},
-                   spec_path=str(path), hyper_rows=hyper, pool_rows=pool_rows)
+                   spec_path=str(path), hyper_rows=hyper, pool_rows=pool_rows, laplacian=lap)
 
     def metadata(self, csv_sha256=None) -> dict:
         """Provenance record for metadata.json: spec file and its SHA-256, resolved file and ``csv_sha256``, mode,
@@ -879,7 +990,10 @@ class Prior:
                 "aggregation": self.aggregation, "source": self.source, "initialization": self.initialization,
                 "n_parameters": self.n, "fallback_centres": self.fallback_entities(), "calibration": self.calibration,
                 "hyperparameters": [{k: h[k] for k in ("parameter", "family", "center", "width", "lower", "upper",
-                                                       "source")} for h in self.hyper_rows]}
+                                                       "source")} for h in self.hyper_rows],
+                **({"laplacian": [{"group": t["group"], "graph": t["graph"], "lam": t["lam"], "source": t["source"],
+                                   "n_edges": len(t["edges"]), "file": LAPLACIAN_FILE} for t in self.laplacian]}
+                   if self.laplacian else {})}
 
     # ---- adapters (no new dependencies) ----
     def _sigma_eff(self, w):
@@ -905,6 +1019,10 @@ class Prior:
         if self.n_hyper and self.mode != "penalty":
             raise ValueError("pooling fixed_tau (fitted hyperparameter mu) is defined in mode 'penalty' only")
         pooled = self.fixed_tau_marginals()
+        if self.mode != "none":  # [[laplacian]] members: the marginals of their multivariate normal on ln θ
+            for ks, mean, cov in self._laplacian_gaussian():
+                for j, k in enumerate(ks):
+                    pooled[self.rows[k]["parameter"]] = (float(mean[j]), float(math.sqrt(cov[j, j])))
         out = []
         for r in self.rows:
             fam, lo, hi = r["family"], r["lower"], r["upper"]
@@ -959,6 +1077,15 @@ class Prior:
             for i, a in enumerate(names):
                 for b in names[i + 1:]:
                     pairs[(a, b)] = rho
+        if self.mode != "none":  # [[laplacian]]: the correlation of the members' multivariate normal on ln θ
+            for ks, _mean, cov in self._laplacian_gaussian():
+                sd = np.sqrt(np.diag(cov))
+                corr = cov / np.outer(sd, sd)
+                names = [self.rows[k]["parameter"] for k in ks]
+                for i, a in enumerate(names):
+                    for j in range(i + 1, len(names)):
+                        if abs(corr[i, j]) > 1e-12:
+                            pairs[(a, names[j])] = float(corr[i, j])
         return pairs
 
     def conditional_mu(self, theta_physical) -> np.ndarray:

@@ -328,6 +328,33 @@ relative paths are resolved against the config file's folder). The objective add
   the identifiability labels). Empirical Bayes is the point-estimate approximation of the hierarchical model; full posterior sampling of
   that model is not implemented.
 
+- **Graph-Laplacian term** (`[[laplacian]]`, opt-in; a modelling assumption, never a default;
+  `phoskintime.networkmodel.fit.graph_prior`). It says that parameters of neighbouring entities are alike: per edge
+  (a, b) of weight w, ln θ_a − ln θ_b ~ N(0, 1/(λ·w)), as residuals √(λw)·(ln θ_a − ln θ_b) next to the other prior
+  residuals (same strength and aggregation). The penalty is λ·ln θᵀ L ln θ, L the weighted graph Laplacian
+  (`scipy.sparse.csgraph.laplacian`).
+
+  ```toml
+  [[laplacian]]
+  group = "c_k"                 # a per-kinase, per-protein or per-site group
+  graph = "shared_substrates"   # | "same_protein" | "site_chain" | "edges.csv" (columns a, b, weight)
+  lam = 2.0                     # > 0: the precision of one neighbour log-ratio
+  source = "..."                # required: why neighbours should be alike
+  ```
+
+  Graphs: `shared_substrates` joins two kinases that phosphorylate a common site of the model; `same_protein` joins
+  every two sites of a protein; `site_chain` joins consecutive sites of a protein (a first-order random walk); an
+  edges CSV names entities (`ABL2`, `TP53_S15`) or parameters (`c_k[ABL2]`). L is singular, because a common shift of
+  the group costs nothing. So every member needs its own proper prior on ln θ: family `lognormal`, or `normal` with
+  scale `log`. Together they form one multivariate normal on ln θ with precision D + λL. Fixed parameters are left
+  out of the graph, and a group cannot be both pooled and in a Laplacian term. The run logs the assumption as a
+  warning and writes the edges to `priors_laplacian.json` next to `priors_resolved.csv` (and into the bundle);
+  `metadata.json` `priors.laplacian` records group, graph, λ, source and the number of edges. The PEtab export and
+  sbmlsim get the members' exact normal marginals and their correlation (`prior_correlation.json`): the default fit,
+  profiles, Laplace and posterior sampling all use the same prior. pyPESTO refuses it (independent priors only), and
+  `phoskintime build --draw-from-prior` refuses it (it draws independently). The experiment-design report's prior
+  precision is the diagonal of the members' own priors.
+
 Three roles are kept apart: the objective prior (this file), the initialisation (log-uniform multistart starts inside
 the bounds, recorded in the file's `[initialization]` section) and the bounds (unchanged; the prior is validated
 against them).

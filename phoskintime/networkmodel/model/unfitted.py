@@ -231,6 +231,10 @@ def draw_from_prior(table, mech, idx, tf_mat, groups, draw: Draw) -> tuple[dict,
             lower += [float(lo)] * len(n)
             upper += [float(hi)] * len(n)
             owner += [g.id] * len(n)
+    if spec.get("laplacian"):
+        raise UnfittedError(f"{path}: --draw-from-prior draws every parameter independently; the priors file's "
+                            "[[laplacian]] term correlates them, so the draw would not be from this prior. Remove "
+                            "the [[laplacian]] entries for the draw (or give the values)")
     # the strength of the prior term is not part of a draw (only family, centre and width are): any weight will do
     prior = P.resolve(spec, names, np.asarray(lower), np.asarray(upper), spec_path=path, pseudo_observation_weight=1.0,
                       regularization_lambda=1.0)

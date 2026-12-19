@@ -35,6 +35,7 @@ LAYERS = {"RNA": "rna", "Protein": "protein", "Phosphorylation": "phospho"}
 LAYER_LABELS = {"rna": "mRNA", "protein": "Protein", "phospho": "Phosphosite"}
 #: Files of the run folder copied to provenance/ when present.
 PROVENANCE_FILES = ("metadata.json", "command.txt", "console.log", "config_resolved.yaml", "priors_resolved.csv",
+                    "priors_laplacian.json",
                     "mode_metadata.json", "fitted_params_picked.json", "parameter_status.csv",
                     "profiles/profile_reference.json", "profiles/profile_walk.json", "model/model.xml", "posterior/posterior_diagnostics.json",
                     "posterior/posterior_summary.csv", "model_inputs.csv")
