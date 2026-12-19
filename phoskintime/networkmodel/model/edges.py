@@ -37,6 +37,8 @@ target a kinase (the activities would read each other).
   settings); its edges stay the run's.
 
 Entry points: ``EdgeSet``, ``parse_edges`` (the loader), ``DEFAULT``, ``of`` (a mechanism's sets), ``record``.
+
+The Dirichlet prior of ``weights = "dirichlet"`` and its references are in ``fit.dirichlet``.
 """
 from __future__ import annotations
 
@@ -66,7 +68,13 @@ class EdgeError(ValueError):
 
 @dataclass(frozen=True)
 class Edge:
-    """One edge of a file's own set: ``target`` is a protein or kinase name, or ``(protein, site)``."""
+    """One edge of a file's own set: ``target`` is a protein or kinase name, or ``(protein, site)``.
+
+    Attributes:
+        source (str): The source entity (an input id, a kinase or a protein).
+        target (str | tuple[str, str]): The target protein or kinase, or ``(protein, site)``.
+        weight (float): The edge's weight.
+    """
 
     source: str
     target: object
@@ -76,7 +84,16 @@ class Edge:
 @dataclass(frozen=True)
 class Dirichlet:
     """λ option 4 on one edge set (``fit.dirichlet``): the concentration κ (start, bounds, its own prior), the bounds
-    of the per-edge parameters v and the floor of the centre."""
+    of the per-edge parameters v and the floor of the centre.
+
+    Attributes:
+        kappa_start (float): The start of κ.
+        kappa_lower (float): The lower bound of κ.
+        kappa_upper (float): The upper bound of κ.
+        kappa_prior (dict): κ's prior (a priors-file group entry: family, center, width, source).
+        weight_bounds (tuple): The bounds of the per-edge parameters v.
+        floor (float): The smallest centre share (``fit.dirichlet.centre``).
+    """
 
     kappa_start: float
     kappa_lower: float
@@ -86,6 +103,11 @@ class Dirichlet:
     floor: float
 
     def record(self) -> dict:
+        """The settings as recorded in the manifest and the model specification.
+
+        Returns:
+            dict: ``kappa`` (start, lower, upper, prior), ``weight_bounds``, ``floor``.
+        """
         return {"kappa": {"start": self.kappa_start, "lower": self.kappa_lower, "upper": self.kappa_upper,
                           "prior": dict(self.kappa_prior)},
                 "weight_bounds": list(self.weight_bounds), "floor": self.floor}
@@ -93,7 +115,19 @@ class Dirichlet:
 
 @dataclass(frozen=True)
 class EdgeSet:
-    """One edge set (see the module docstring)."""
+    """One edge set (see the module docstring).
+
+    Attributes:
+        id (str): The set's name in the formulas.
+        source (str): ``input``, ``kinase``, ``protein`` (a file's own set) or ``tf`` (the built-in regulators).
+        target (str): ``kinase``, ``protein`` or ``site``.
+        network (str): ``kinase`` / ``tf`` (the run's network: a built-in set) or ``file`` (the file's edges).
+        edges (tuple[Edge, ...]): The file's edges (empty for a built-in set).
+        weights (str): ``given`` or ``dirichlet`` (λ option 4).
+        dirichlet (Dirichlet | None): The settings of λ option 4.
+        doc (str): The entry's ``doc``.
+        provenance (str): Where the weights come from (the entry's ``provenance``).
+    """
 
     id: str
     source: str
@@ -108,31 +142,57 @@ class EdgeSet:
 
     @property
     def builtin(self) -> bool:
+        """Whether this is one of v0.7.x's two networks (``BUILTIN``).
+
+        Returns:
+            bool: True for ``site_kinases`` and ``regulators``.
+        """
         return self.id in BUILTIN
 
     @property
     def estimated(self) -> bool:
-        """Whether the weights are fitted (λ option 4)."""
+        """Whether the weights are fitted (λ option 4).
+
+        Returns:
+            bool: True for ``weights = "dirichlet"``.
+        """
         return self.weights == "dirichlet"
 
     @property
     def scope(self) -> str:
-        """The scope its formulas read it in (model.assignments): the target's."""
+        """The scope its formulas read it in (model.assignments): the target's.
+
+        Returns:
+            str: ``kinase``, ``protein`` or ``site``.
+        """
         return self.target
 
     def placeholders(self) -> tuple:
+        """The placeholders its formulas may use (a built-in set's from ``model.assignments.SETS``).
+
+        Returns:
+            tuple[str, ...]: e.g. ``("w", "abs_w", "source")`` for a file's own set.
+        """
         from phoskintime.networkmodel.model.assignments import SETS
 
         return SETS[self.id][1] if self.builtin else PLACEHOLDERS
 
     @property
     def weight_group(self) -> str:
-        """The θ group of the per-edge parameters v (λ option 4)."""
+        """The θ group of the per-edge parameters v (λ option 4).
+
+        Returns:
+            str: ``v_<id>``.
+        """
         return f"v_{self.id}"
 
     @property
     def kappa_group(self) -> str:
-        """The θ group of the concentration κ (λ option 4)."""
+        """The θ group of the concentration κ (λ option 4).
+
+        Returns:
+            str: ``kappa_<id>``.
+        """
         return f"kappa_{self.id}"
 
 
@@ -229,6 +289,13 @@ def parse_edges(entries, where: str, *, base=None, inputs=()) -> tuple:
         where (str): The file (messages).
         base (Path | None): The folder a ``file = "..."`` is relative to (the mechanism file's).
         inputs (iterable): The ids of the file's global inputs (a set with source "input" reads them).
+
+    Returns:
+        tuple[EdgeSet, ...]: ``DEFAULT`` (built-in sets, redeclared ones in their place) then the file's own sets.
+
+    Raises:
+        EdgeError: An unknown key, a bad id, source, target or weight, an edge listed twice, a kinase joined to
+            itself, an input that is not global, or a negative weight under ``weights = "dirichlet"``.
     """
     if not entries:
         return DEFAULT
@@ -297,27 +364,64 @@ def parse_edges(entries, where: str, *, base=None, inputs=()) -> tuple:
 
 
 def of(mech) -> tuple:
-    """The edge sets of a Mechanism (``DEFAULT`` for a mechanism without the attribute)."""
+    """The edge sets of a Mechanism (``DEFAULT`` for a mechanism without the attribute).
+
+    Args:
+        mech: A ``model.mechanism.Mechanism``.
+
+    Returns:
+        tuple[EdgeSet, ...]: Its edge sets.
+    """
     return tuple(getattr(mech, "edges", None) or DEFAULT)
 
 
 def own(mech) -> list:
-    """The file's own edge sets (not the built-in ones)."""
+    """The file's own edge sets (not the built-in ones).
+
+    Args:
+        mech: A ``model.mechanism.Mechanism``.
+
+    Returns:
+        list[EdgeSet]: The sets that are not ``BUILTIN``.
+    """
     return [s for s in of(mech) if not s.builtin]
 
 
 def estimated(mech) -> list:
-    """The edge sets whose weights are fitted (λ option 4)."""
+    """The edge sets whose weights are fitted (λ option 4).
+
+    Args:
+        mech: A ``model.mechanism.Mechanism``.
+
+    Returns:
+        list[EdgeSet]: The sets with ``weights = "dirichlet"``.
+    """
     return [s for s in of(mech) if s.estimated]
 
 
 def get(mech, eid: str):
-    """The edge set ``eid`` of a mechanism, or None."""
+    """The edge set ``eid`` of a mechanism, or None.
+
+    Args:
+        mech: A ``model.mechanism.Mechanism``.
+        eid (str): The set's id.
+
+    Returns:
+        EdgeSet | None: The set.
+    """
     return next((s for s in of(mech) if s.id == eid), None)
 
 
 def record(s: EdgeSet) -> dict:
-    """What a model records about an edge set (manifest, spec)."""
+    """What a model records about an edge set (manifest, spec).
+
+    Args:
+        s (EdgeSet): The set.
+
+    Returns:
+        dict: id, source, target, network, weights, doc, provenance; the edges of a file's own set and the
+            Dirichlet settings when it has them.
+    """
     rec = {"id": s.id, "source": s.source, "target": s.target, "network": s.network, "weights": s.weights,
            "doc": s.doc, "provenance": s.provenance}
     if s.edges:
