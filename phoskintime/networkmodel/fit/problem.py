@@ -352,6 +352,9 @@ class Problem:
     observation_model: str
     prior: Any = None
     noise: Any = None
+    #: the per-parameter coordinates of this problem (model.parameterisation.Coordinates; None: the run's mode),
+    #: set when θ is built; its objectives convert with them (objective_np.Objective)
+    coordinates: Any = None
     finalized: bool = False
     theta_hat: np.ndarray | None = None
     fit: dict | None = None
@@ -690,6 +693,8 @@ def build_problem(net, settings: dict, *, lambdas: dict, optimizer: str, max_ite
         raise ValueError("alpha/beta are fixed network weights and must not be optimized")
     mode = detect_data_mode(loss_data=loss_data, logger_obj=log)
     opts = settings.get("options") or {}
+    from phoskintime.networkmodel.model import parameterisation as _P  # θ's coordinates (init_raw_params)
+
     return Problem(net=net, settings=settings, loss_data=loss_data, solver_times=solver_times, data_mode=mode,
                    layout=slices, custom_bounds=custom_bounds, design_lower=design_lower, design_upper=design_upper,
                    lower=np.asarray(xl, dtype=float), upper=np.asarray(xu, dtype=float),
@@ -700,7 +705,8 @@ def build_problem(net, settings: dict, *, lambdas: dict, optimizer: str, max_ite
                    parameterisation=str(settings.get("parameterisation", "softplus")),
                    observation_model=str(opts.get("observation_model", getattr(sys_obj, "observation_model",
                                                                                  "linear_fc_mse"))),
-                   bound_record=bound_record, bound_rows=bound_rows)
+                   bound_record=bound_record, bound_rows=bound_rows,
+                   coordinates=_P.get_coordinates())
 
 
 # ----------------------------------------------------------------------------------------------------------------------

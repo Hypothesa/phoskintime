@@ -395,3 +395,25 @@ def test_a_logit_group_gives_the_same_model_at_the_same_values(tmp_path, _mode):
         assert np.allclose(lg[key], P.to_physical_np(raw), rtol=1e-12), key
     assert lg["data"] == pytest.approx(pp.terms(pp.theta_start)["data_term"], rel=1e-12)
     assert not np.allclose(lg["raw_rho"], np.asarray(pp.theta_start)[pp.layout["rho"]])
+
+
+def test_a_problem_built_later_does_not_change_an_earlier_objective(tmp_path, _mode):
+    """Per-group coordinates belong to their problem: building a logit problem after a plain one leaves the plain
+    objective's value at the same θ unchanged (bit for bit), and both stay right in either order of evaluation."""
+    from phoskintime.networkmodel.run import api
+
+    conf = api.write_example(tmp_path / "proj")
+    text = (EXAMPLES / "saturating_drive.toml").read_text(encoding="utf-8")
+    plain, logit = tmp_path / "plain.toml", tmp_path / "logit.toml"
+    plain.write_text(text, encoding="utf-8")
+    logit.write_text(text.replace('id = "rho"\n', 'id = "rho"\nparameterisation = "logit"\ninterval = [0.0, 200.0]\n'),
+                     encoding="utf-8")
+    pp = api.problem(conf, ["--mechanism", str(plain)], work_dir=tmp_path / "w1")
+    obj_plain = pp.numpy_objective()
+    before = obj_plain.terms(pp.theta_start)["objective"]
+    pl = api.problem(conf, ["--mechanism", str(logit)], work_dir=tmp_path / "w2")
+    obj_logit = pl.numpy_objective()
+    assert obj_plain.terms(pp.theta_start)["objective"] == before
+    assert obj_logit.terms(pl.theta_start)["data_term"] == pytest.approx(
+        obj_plain.terms(pp.theta_start)["data_term"], rel=1e-12)
+    assert obj_plain.terms(pp.theta_start)["objective"] == before
