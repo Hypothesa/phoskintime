@@ -124,7 +124,7 @@ tags = ["rate", "transport", "nonnegative"]
 label = "nuclear import rate"
 bounds = { lower = "1e-4", upper = "1.0" }
 value = 0.05
-prior = { family = "lognormal", center = 0.05, width = 2.0, source = "example: a broad prior; replace it with what you know" }
+prior = { family = "lognormal", center = 0.05, width = 1.0, source = "example: a prior within the bounds; replace it with what you know" }
 
 [[parameters]]
 id = "k_export"
@@ -135,4 +135,4 @@ tags = ["rate", "transport", "nonnegative"]
 label = "nuclear export rate"
 bounds = { lower = "1e-4", upper = "1.0" }
 value = 0.05
-prior = { family = "lognormal", center = 0.05, width = 2.0, source = "example: a broad prior; replace it with what you know" }
+prior = { family = "lognormal", center = 0.05, width = 1.0, source = "example: a prior within the bounds; replace it with what you know" }

@@ -64,6 +64,7 @@ def _token(text: str) -> str:
 
 
 GROUPS = {"R": "mrna", "P": "protein", "X": "site", "Xsite": "site", "M": "state", "F": "state", "Ptotal": "total",
+          "Kfree": "free_kinase", "Cx": "complex",
           "S": "site_drive",
           "K": "kinase_drive", "Kt": "kinase_activity", "TFinput": "tf_input", "synth": "synthesis"}
 QUANTITIES = ("value", "fold_change", "delta", "log2_ratio")
@@ -155,6 +156,43 @@ def form_names(sbml: str) -> dict:
         gene = next((g for g in genes if key.startswith(f"F_{g}_") and key[len(g) + 3:].isdigit()), None)
         if gene is not None:
             out[key] = f"{gene} {sp.getName() or 'form ' + key[len(gene) + 3:]}"
+    return out
+
+
+def _compartment_copies(m) -> dict:
+    """``{form id: [(copy id, compartment)]}`` of a model with ``[[compartments]]`` (model.templates): the species
+    ``<form>_in_<compartment>`` outside the first compartment; {} for a model with one compartment."""
+    comps = [c.getId() for c in m.getListOfCompartments()][1:]
+    ids = {sp.getId() for sp in m.getListOfSpecies()}
+    out: dict = {}
+    for sp in m.getListOfSpecies():
+        for comp in comps:
+            key, suffix = sp.getId(), f"_in_{comp}"
+            if sp.getCompartment() == comp and key.endswith(suffix) and key[:-len(suffix)] in ids:
+                out.setdefault(key[:-len(suffix)], []).append((key, comp))
+    return out
+
+
+def template_names(sbml: str) -> dict:
+    """``{species id: label}`` of the species templates' states (model.templates): a free kinase ``Kfree_<k>`` ("K1
+    free kinase"), a complex ``Cx_...`` (its SBML name, "K1:P_A complex at S_1") and a compartment copy
+    ``<form>_in_<compartment>`` (its form's label and the compartment, "A pS1 in nuc"); {} for other models."""
+    import libsbml
+
+    m = libsbml.readSBMLFromString(sbml).getModel()
+    if m is None:
+        return {}
+    names = form_names(sbml)
+    out = {}
+    for sp in m.getListOfSpecies():
+        key = sp.getId()
+        if key.startswith("Kfree_"):
+            out[key] = f"{key[len('Kfree_'):]} free kinase"
+        elif key.startswith("Cx_"):
+            out[key] = sp.getName() or key
+    for base, copies in _compartment_copies(m).items():
+        for key, comp in copies:
+            out[key] = f"{names.get(base, label(base))} in {comp}"
     return out
 
 
@@ -489,10 +527,11 @@ def site_carriers(sbml: str) -> dict:
     these states is the site occupancy the fit compares with the data (``exchange.petab.series_formula``)."""
     import libsbml
 
+    m = libsbml.readSBMLFromString(sbml).getModel()
+    copies = _compartment_copies(m) if m is not None else {}
     generated = generated_site_carriers(sbml)  # generated forms: the forms that name the site
     if generated:
-        return generated
-    m = libsbml.readSBMLFromString(sbml).getModel()
+        return _with_copies(generated, copies)
     genes = sorted((s.getId()[2:] for s in m.getListOfSpecies() if s.getId().startswith("R_")), key=len, reverse=True)
     onward: dict = {}  # state -> states one phosphorylation further
     direct: dict = {}  # (gene, site) -> products of its phosphorylation reactions
@@ -517,7 +556,15 @@ def site_carriers(sbml: str) -> dict:
                 seen.append(x)
                 stack.extend(sorted(onward.get(x, ())))
         out[key] = seen
-    return out
+    return _with_copies(out, copies)
+
+
+def _with_copies(carriers: dict, copies: dict) -> dict:
+    """The carriers with each carrier's compartment copies after it ([[compartments]]: a site's observable sums the
+    form over every compartment by default, model.templates); ``carriers`` unchanged without copies."""
+    if not copies:
+        return carriers
+    return {key: [*states, *(c for x in states for c, _comp in copies.get(x, ()))] for key, states in carriers.items()}
 
 
 def site_is_its_own_state(carriers) -> bool:
@@ -1123,6 +1170,7 @@ class Explorer:
             variable_set = set(variables)
             occupancy = any(v.startswith("Xsite_") for v in variables)
             forms = form_names(model.sbml)  # generated forms F_<gene>_<code> by their SBML names
+            forms.update(template_names(model.sbml))  # free kinases, complexes, compartment copies (model.templates)
             definitions = definitions_of(model)
             uses, used_by = references(definitions, list(variables) + list(model.parameters))
             params: dict = {}

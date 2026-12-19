@@ -494,3 +494,96 @@ rate = "{S} * {X}"
     path.write_text(text, encoding="utf-8")
     with pytest.raises(M.MechanismError, match=r"other reactions with modifiers 'site_kinases' \(\['other'\]\)"):
         M.load(path)
+
+
+# ---- step 4: the exports of a model with templates ------------------------------------------------------------------
+TEMPLATE_EXAMPLES = [("nuclear_transport", {"k_import": 0.05, "k_export": 0.02}), ("kinase_complex", CPLX)]
+
+
+@pytest.mark.parametrize("name, values", TEMPLATE_EXAMPLES)
+def test_the_sbml_of_a_template_model_is_valid(tmp_path, name, values):
+    import libsbml
+
+    from phoskintime.networkmodel.exchange import sbml_model as sm
+
+    model = _unfitted(tmp_path, name, values)
+    check = sm.write_sbml(model.plan, model.sys, tmp_path / "model.xml")
+    assert check["errors"] == 0, check["messages"]
+    doc = libsbml.readSBMLFromFile(str(tmp_path / "model.xml"))
+    assert doc.getNumErrors(libsbml.LIBSBML_SEV_ERROR) == 0
+    m = doc.getModel()
+    for key, e in model.plan.extras.items():  # every template state is a species, with its compartment
+        assert m.getSpecies(key).getCompartment() == e["compartment"]
+
+
+@pytest.mark.parametrize("name", ["nuclear_transport", "kinase_complex"])
+def test_the_petab_export_of_a_template_model_passes_its_self_check(tmp_path, name):
+    """The example project with the file: the PEtab observables read the copies or complexes, and the export's
+    self-checks (written SBML against the System's RHS, observable formulas against PhosKinTime) pass."""
+    from phoskintime.networkmodel.exchange import petab
+    from phoskintime.networkmodel.run import api
+
+    conf = api.write_example(tmp_path / "proj")
+    prob = api.problem(conf, ["--mechanism", str(EXAMPLES / f"{name}.toml")], work_dir=tmp_path / "work")
+    assert np.isfinite(prob.value(np.asarray(prob.theta_start, float)))
+    ref = petab.export_problem(prob, prob.theta_start, tmp_path / "petab", eff=prob.settings)
+    assert ref["observable_self_check_max_rel"] <= 1e-10
+    obs = (tmp_path / "petab" / "observables.tsv").read_text(encoding="utf-8")
+    assert ("_in_nuc" in obs) if name == "nuclear_transport" else ("Cx_K1_P_A_S_1" in obs)
+
+
+@pytest.mark.parametrize("name, values", TEMPLATE_EXAMPLES)
+def test_the_sbgn_maps_of_a_template_model_are_valid(tmp_path, name, values):
+    import libsbgnpy as L
+
+    from phoskintime.networkmodel.exchange import sbgn
+
+    model = _unfitted(tmp_path, name, values)
+    out = sbgn.write_sbgn(model.plan, tmp_path / "sbgn")
+    assert out["errors"] == []
+    pd_map = sbgn.pd_map(model.plan)
+    classes = {g.class_value for g in pd_map.glyph}
+    if name == "nuclear_transport":
+        comps = [g for g in pd_map.glyph if g.class_value == L.GlyphClass.COMPARTMENT]
+        assert [g.label.text for g in comps] == ["cyt", "nuc"]
+        assert all(g.compartment_ref for g in pd_map.glyph if g.class_value != L.GlyphClass.COMPARTMENT)
+    else:
+        assert L.GlyphClass.COMPLEX in classes and L.GlyphClass.COMPARTMENT not in classes
+
+
+@pytest.mark.parametrize("name, values", TEMPLATE_EXAMPLES)
+def test_the_explorer_labels_and_sites_of_a_template_model(tmp_path, name, values):
+    from phoskintime.networkmodel.app import explorer as X
+    from phoskintime.networkmodel.exchange import sbml_model as sm
+
+    model = _unfitted(tmp_path, name, values)
+    sm.write_sbml(model.plan, model.sys, tmp_path / "model.xml")
+    text = (tmp_path / "model.xml").read_text(encoding="utf-8")
+    names = X.template_names(text)
+    assert set(names) == set(model.plan.extras)
+    carriers = X.site_carriers(text)
+    if name == "nuclear_transport":  # a site's occupancy sums its form over both compartments, as the fit does
+        assert names["X_A_S_1_in_nuc"] == "A pS1 in nuc"
+        assert carriers[("A", "S_1")] == ["X_A_S_1", "X_A_S_1_in_nuc"] and not X.site_is_its_own_state(carriers)
+    else:
+        assert names["Kfree_K1"] == "K1 free kinase" and names["Cx_K1_P_A_S_1"] == "K1:P_A complex at S_1"
+        assert X.GROUPS["Kfree"] == "free_kinase" and X.GROUPS["Cx"] == "complex"
+
+
+@pytest.mark.parametrize("name, values", TEMPLATE_EXAMPLES)
+def test_a_bundle_with_a_template_model_is_contract_1_3(tmp_path, name, values):
+    """The bundle carries the model's observables (trajectories, state_index: the series, copies and complexes
+    folded into their forms), and model.xml as a file: contract 1.3, as before (no generated forms)."""
+    pytest.importorskip("pyarrow")
+    import json
+
+    from phoskintime.common.bundle import check_bundle, make_bundle
+    from phoskintime.common.bundle.synthetic import write_synthetic_run
+    from phoskintime.networkmodel.exchange import sbml_model as sm
+
+    run = write_synthetic_run(tmp_path / "run", git_commit="a" * 40)
+    (run / "model").mkdir(exist_ok=True)
+    model = _unfitted(tmp_path / "m", name, values)
+    sm.write_sbml(model.plan, model.sys, run / "model" / "model.xml")
+    out = make_bundle(run, out=tmp_path / "b.pkt")
+    assert json.loads((out / "manifest.json").read_text())["bundle_schema"] == "1.3" and check_bundle(out).ok
