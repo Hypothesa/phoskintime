@@ -213,6 +213,11 @@ TRANSPORT_FORMS = ("all", "unmodified", "modified")
 TRANSPORT_SYMBOLS = {"copy", "V", "V_home"}
 #: the reaction scopes whose reactions a transport may repeat on the copies (``reactions = [kinds]``)
 COPY_SCOPES = ("site", "state", "state_site", "form", "move")
+#: the rate-law symbols of a complex template (with the ``move`` scope's and the file's own symbols)
+COMPLEX_SYMBOLS = {"enzyme", "complex", "w", "K", "kinase"}
+#: the species symbols of a complex template's rates
+COMPLEX_SPECIES = {"enzyme", "complex", "from", "to", "K"}
+_COMPLEX = {"id", "edges", "bind", "unbind", "catalysis", "enzyme_initial", "sbo", "go", "doc"}
 _COMPARTMENT = {"id", "size", "doc"}
 _TRANSPORT = {"id", "to", "forms", "proteins", "import", "export", "reactions", "sbo", "go", "doc"}
 
@@ -250,6 +255,53 @@ class Transport:
         """The positions of the forms the transport copies."""
         n = int(table.n_forms)
         return {"all": list(range(n)), "unmodified": [0], "modified": list(range(1, n))}[self.forms]
+
+
+@dataclass(frozen=True)
+class Complexes:
+    """One ``[[complexes]]`` entry: the kinase-driven modification of every site with edges in the set ``edges``
+    replaced by mass action, per edge (kinase k -> site) and modification move (form ``from`` -> ``to``):
+
+        Kfree_k + from  -> C          bind (rate ``bind``)
+        C               -> Kfree_k + from   unbind (``unbind``)
+        C               -> Kfree_k + to     catalysis (``catalysis``)
+
+    with one free-kinase species per kinase (initial amount ``enzyme_initial``) and one complex per edge and move.
+    ``pairs`` are the edges of a file's own set ((kinase, protein, site, weight), ...); None for ``site_kinases``
+    (the run's kinase network)."""
+
+    id: str
+    edges: str
+    bind: str
+    unbind: str
+    catalysis: str
+    enzyme_initial: float
+    pairs: tuple | None = None
+    sbo: str = ""
+    go: str | None = None
+    doc: str = ""
+
+    def site_kinases(self, idx, interactions) -> dict:
+        """{(protein index, site index): [kinases, sorted]} of the set's edges in the index."""
+        out: dict = {}
+        if self.pairs is None:
+            rows = [] if interactions is None else zip(interactions["protein"], interactions["psite"],
+                                                       interactions["kinase"])
+            items = [(str(k), str(p), str(s)) for p, s, k in rows if isinstance(s, str) or s == s]
+        else:
+            items = [(k, p, s) for k, p, s, _w in self.pairs]
+        for k, p, s in items:
+            i = idx.p2i.get(p)
+            if i is None or s not in idx.sites[i]:
+                continue
+            out.setdefault((i, list(idx.sites[i]).index(s)), set()).add(k)
+        return {key: sorted(v) for key, v in out.items()}
+
+    def weight(self, kinase, gene, site):
+        """The weight of an edge of a file's own set (None: the run's W, ``site_kinases``)."""
+        if self.pairs is None:
+            return None
+        return next((w for k, p, s, w in self.pairs if (k, p, s) == (kinase, gene, site)), 0.0)
 
 
 @dataclass(frozen=True)
@@ -293,8 +345,23 @@ class Templates:
 
 
 def complex_extras(templates, idx, interactions) -> list:
-    """The free kinases and complexes of the ``[[complexes]]`` templates (none yet)."""
-    return []
+    """The free kinases and complexes of the ``[[complexes]]`` templates: per template its free kinases (the
+    kinases with an edge, sorted), then per protein, per modification move of its table (``FormTable.moves``
+    order) and per kinase of the move's site, one complex."""
+    out = []
+    for n, c in enumerate(templates.complexes):
+        edges = c.site_kinases(idx, interactions)
+        kinases = sorted({k for ks in edges.values() for k in ks})
+        out += [Extra("enzyme", kinase=k, compartment=templates.home, template=n) for k in kinases]
+        for i in range(int(idx.N)):
+            table = idx.table(i)
+            for mv in table.moves():
+                if mv.kind != "modify":
+                    continue
+                for k in edges.get((i, int(mv.site)), ()):
+                    out.append(Extra("complex", protein=i, form=int(mv.frm), compartment=templates.home, kinase=k,
+                                     site=int(mv.site), to=int(mv.to), template=n))
+    return out
 
 
 def _text(e: dict, key: str, what: str, *, required: bool = True) -> str:
@@ -326,8 +393,8 @@ def _check_rate(text: str, allowed: set, species: set, listed: set, what: str, c
 
 
 def parse_templates(doc: dict, where: str, *, own: dict, callable_: dict, reactions, scope_symbols: dict,
-                    species_symbols: set, ptm: dict | None = None, kinase_symbols: set = frozenset()) \
-        -> Templates | None:
+                    species_symbols: set, ptm: dict | None = None, kinase_symbols: set = frozenset(), edges=(),
+                    crosstalk=()) -> Templates | None:
     """The species templates of a file, or None when it declares none (``[[compartments]]``, ``[[transport]]``,
     ``[[complexes]]``). Raises TemplateError, naming the file and the entry."""
     comps_doc, trans_doc = doc.get("compartments") or [], doc.get("transport") or []
@@ -394,6 +461,64 @@ def parse_templates(doc: dict, where: str, *, own: dict, callable_: dict, reacti
                                     proteins=tuple(proteins) if proteins is not None else None,
                                     reactions=tuple(rx_kinds), sbo=str(e.get("sbo", "SBO:0000185")),
                                     go=e.get("go"), doc=str(e.get("doc", ""))))
-    if cplx_doc:
-        raise TemplateError(f"{where}: [[complexes]] is not read yet")
-    return Templates(tuple(comps), tuple(transports), ())
+    complexes = _parse_complexes(cplx_doc, where, own=own, callable_=callable_, reactions=reactions,
+                                 scope_symbols=scope_symbols, species_symbols=species_symbols, ptm=ptm or {},
+                                 kinase_symbols=kinase_symbols, edges=edges, crosstalk=crosstalk)
+    return Templates(tuple(comps), tuple(transports), tuple(complexes))
+
+
+def _parse_complexes(entries, where, *, own, callable_, reactions, scope_symbols, species_symbols, ptm,
+                     kinase_symbols, edges, crosstalk) -> list:
+    out = []
+    if len(entries) > 1:
+        raise TemplateError(f"{where}: [[complexes]]: one entry per file (the kinase-driven modification is replaced "
+                            "once)")
+    mod = ptm.get("modification")
+    for n, e in enumerate(entries, start=1):
+        what = f"{where}: [[complexes]] #{n} ({e.get('id', '?')})"
+        extra = sorted(set(e) - _COMPLEX)
+        if extra:
+            raise TemplateError(f"{what}: unknown key(s) {extra}; allowed {sorted(_COMPLEX)}")
+        cid = e.get("id")
+        if not isinstance(cid, str) or not cid.isidentifier():
+            raise TemplateError(f"{what}: id must be an identifier, got {cid!r}")
+        set_id = e.get("edges", "site_kinases")
+        pairs = None
+        if set_id != "site_kinases":
+            es = next((x for x in edges if x.id == set_id and not x.builtin), None)
+            if es is None or es.source != "kinase" or es.target != "site":
+                raise TemplateError(f"{what}: edges must be 'site_kinases' or a file's own [[edges]] set from kinases "
+                                    f"to sites, got {set_id!r}")
+            if es.estimated:
+                raise TemplateError(f"{what}: the edge set {set_id!r} fits its weights (weights = \"dirichlet\"); "
+                                    "complexes take given weights")
+            pairs = tuple((str(x.source), str(x.target[0]), str(x.target[1]), float(x.weight)) for x in es.edges)
+        elif any(x.id == "site_kinases" and x.estimated for x in edges):
+            raise TemplateError(f"{what}: site_kinases fits its weights (weights = \"dirichlet\"); complexes take given "
+                                "weights")
+        kinase_driven = [r for r in reactions if r.modifiers == "site_kinases"]
+        other = sorted({r.kind for r in kinase_driven if r.kind != mod})
+        if other:
+            raise TemplateError(f"{what}: the complexes replace the kinase-driven modification (kind {mod!r}); the "
+                                f"file has other reactions with modifiers 'site_kinases' ({other})")
+        filtered = [r.kind for r in kinase_driven if r.ptm or r.from_state or r.to_state or r.when == "bit_set"]
+        if filtered:
+            raise TemplateError(f"{what}: the modification reaction must cover every modification move (no ptm, "
+                                "from_state or to_state filter)")
+        if any(getattr(rule, "rate", "") and (getattr(rule, "kind", "") or mod) == mod
+               and getattr(rule, "move", "modify") == "modify" for rule in crosstalk):
+            raise TemplateError(f"{what}: a [[crosstalk]] rule gives a modification move its own rate; the complexes "
+                                "replace that rate (leave the rule's rate out)")
+        init = e.get("enzyme_initial")
+        if isinstance(init, bool) or not isinstance(init, (int, float)) or not float(init) > 0:
+            raise TemplateError(f"{what}: enzyme_initial must be a positive number (the free kinase's initial amount), "
+                                f"got {init!r}")
+        allowed = scope_symbols["move"] | own["protein"] | own["site"] | set(kinase_symbols) | COMPLEX_SYMBOLS
+        rates = {}
+        for key, listed in (("bind", {"enzyme", "from", "K"}), ("unbind", {"complex", "K"}),
+                            ("catalysis", {"complex", "K"})):
+            rates[key] = _text(e, key, what)
+            _check_rate(rates[key], allowed, species_symbols | COMPLEX_SPECIES, listed, f"{what}: {key}", callable_)
+        out.append(Complexes(cid, str(set_id), rates["bind"], rates["unbind"], rates["catalysis"], float(init),
+                             pairs=pairs, sbo=str(e.get("sbo", "")), go=e.get("go"), doc=str(e.get("doc", ""))))
+    return out

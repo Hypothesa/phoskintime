@@ -450,18 +450,6 @@ def _load(path) -> Mechanism:
                              "'site_kinases' (the kinases' inflow S must drive the modification)")
     if forms.is_generated:
         _check_crosstalk_rates(forms.spec, reactions, ptm, own, callable_, where)
-    from phoskintime.networkmodel.model.templates import TemplateError, parse_templates
-
-    try:  # species templates (model.templates): compartments with transport, kinase-substrate complexes
-        templates = parse_templates(doc, where, own=own, callable_=callable_, reactions=reactions,
-                                    scope_symbols=SYMBOLS, species_symbols=SPECIES, ptm=ptm,
-                                    kinase_symbols=_kinase_symbols(doc))
-    except TemplateError as err:
-        raise MechanismError(str(err)) from None
-    if templates is not None:
-        import dataclasses as _dc
-
-        forms = _dc.replace(forms, templates=templates)
     bounds = _bounds(doc.get("parameters") or [], where, unknown)
     groups = _groups(doc.get("parameters") or [], where)
     derived = _derived(doc.get("parameters") or [], where)
@@ -489,6 +477,19 @@ def _load(path) -> Mechanism:
         bound_entries = parse_entries(doc.get("bounds") or [], where)
     except (InputError, ValueError) as e:  # ObservablesError, EdgeError are ValueErrors
         raise MechanismError(str(e)) from None
+    from phoskintime.networkmodel.model.templates import TemplateError, parse_templates
+
+    try:  # species templates (model.templates): compartments with transport, kinase-substrate complexes
+        templates = parse_templates(doc, where, own=own, callable_=callable_, reactions=reactions,
+                                    scope_symbols=SYMBOLS, species_symbols=SPECIES, ptm=ptm,
+                                    kinase_symbols=_kinase_symbols(doc), edges=edges,
+                                    crosstalk=tuple(getattr(forms.spec, "crosstalk", ()) or ()))
+    except TemplateError as err:
+        raise MechanismError(str(err)) from None
+    if templates is not None:
+        import dataclasses as _dc
+
+        forms = _dc.replace(forms, templates=templates)
     if groups:
         _check_declared_reads(where, groups, reactions, assignments, derived)
     _check_observable_groups(where, observables, groups)

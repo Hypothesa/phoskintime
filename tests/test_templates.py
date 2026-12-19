@@ -308,3 +308,189 @@ def test_a_transport_needs_two_compartments(tmp_path):
     path.write_text(text, encoding="utf-8")
     with pytest.raises(M.MechanismError, match="needs two"):
         M.load(path)
+
+
+# ---- step 3: kinase–substrate complexes -----------------------------------------------------------------------------
+CPLX = {"kon": 2.0, "koff": 0.5, "kcat": 1.5}
+
+
+def test_the_complex_example_loads_and_replaces_the_modification(tmp_path):
+    mech = M.load(EXAMPLES / "kinase_complex.toml")
+    c = mech.forms.templates.complexes[0]
+    assert (c.id, c.edges, c.enzyme_initial) == ("ks", "site_kinases", 1.0)
+    assert M.unused_groups(mech) == []  # kon, koff, kcat are read by the complexes
+    model = _unfitted(tmp_path, "kinase_complex", CPLX)
+    ids = [r.id for r in model.plan.reactions]
+    assert not any(r.startswith("rx_phosphorylation_") for r in ids)
+    assert {"rx_ks_bind_K1_B_Y_4", "rx_ks_unbind_K2_B_Y_4", "rx_ks_catalysis_K1_A_S_1"} <= set(ids)
+    idx = model.sys.idx
+    kinds = [e.kind for e in idx.extras]
+    assert kinds[:2] == ["enzyme", "enzyme"] and set(kinds[2:]) == {"complex"}
+    np.testing.assert_array_equal(model.sys.data_y0()[idx.offset_c:idx.offset_c + 2], [1.0, 1.0])
+    assert model.plan.species_names["Kfree_K1"] == "free kinase K1"
+
+
+def test_complexes_equal_the_hand_written_rhs(tmp_path):
+    import sympy as sp
+
+    from phoskintime.networkmodel.model import symbolic as S
+
+    model = _unfitted(tmp_path, "kinase_complex", CPLX)
+    f = S.rhs(_unruled(model.plan))
+    sym = sp.Symbol
+    R, P, X = sym("R_B"), sym("P_B"), sym("X_B_Y_4")
+    C, D, E, Dp = (sym(x) for x in ("C_B", "D_B", "E_B", "Dp_B_Y_4"))
+    idx = model.sys.idx
+    row = int(idx.offset_s[idx.p2i["B"]])
+    W = model.sys.W_global.tocsr().getrow(row)
+    w = {idx.kinases[int(c)]: sp.Float(float(v)) for c, v in zip(W.indices, W.data)}
+    kon, koff, kcat, Kf = ({k: sym(f"{n}_{k}") for k in ("K1", "K2")} for n in ("kon", "koff", "kcat", "Kfree"))
+    Cx = {k: sym(f"Cx_{k}_P_B_Y_4") for k in ("K1", "K2")}
+    hand = {
+        P: C * R - D * P + E * X + sum(-kon[k] * w[k] * Kf[k] * P + koff[k] * Cx[k] for k in Cx),
+        X: sum(kcat[k] * Cx[k] for k in Cx) - E * X - (D + Dp) * X,
+        **{Cx[k]: kon[k] * w[k] * Kf[k] * P - koff[k] * Cx[k] - kcat[k] * Cx[k] for k in Cx},
+    }
+    for s, rhs in hand.items():
+        assert sp.expand(f[str(s)] - rhs) == 0, s
+    # a free kinase: every complex it is in
+    k1 = [x for x in model.plan.species if x.startswith("Cx_K1_")]
+    assert len(k1) == 3
+    subs = {x: sym(model.plan.extras[x]["form"]) for x in k1}
+    wk = {}
+    for x in k1:
+        e = model.plan.extras[x]
+        r = int(idx.offset_s[idx.p2i[e["protein"]]]) + list(idx.sites[idx.p2i[e["protein"]]]).index(e["site"])
+        W = model.sys.W_global.tocsr().getrow(r)
+        wk[x] = sp.Float(float(dict(zip(W.indices, W.data))[idx.kinases.index("K1")]))
+    hand_k = sum(-kon["K1"] * wk[x] * Kf["K1"] * subs[x] + (koff["K1"] + kcat["K1"]) * sym(x) for x in k1)
+    assert sp.expand(f["Kfree_K1"] - hand_k) == 0
+
+
+_CLOSED = ('[skeleton]\npreset = "mrna_protein"\nwithout = ["transcription", "mrna_decay", "translation", '
+           '"protein_decay"]')
+
+
+def _closed_text():
+    """The complex example without synthesis and decay: binding, catalysis and dephosphorylation only."""
+    text = (EXAMPLES / "kinase_complex.toml").read_text(encoding="utf-8")
+    text = text.replace('skeleton = "mrna_protein"', "").replace('format = "phoskintime-mechanism/2"',
+                                                                  'format = "phoskintime-mechanism/2"\n'
+                                                                  + _CLOSED)
+    start = text.index('[[reactions]]\nkind = "phospho_decay"')
+    stop = text.index("[[parameters]]", start)
+    return text[:start] + text[stop:]
+
+
+def test_complexes_conserve_kinase_and_substrate(tmp_path):
+    import sympy as sp
+
+    from phoskintime.networkmodel.sim.simulate_sbml import simulate
+
+    model = _unfitted(tmp_path, _closed_text(), CPLX)
+    plan, idx = model.plan, model.sys.idx
+    laws = plan.conservation_laws
+    species = [s for s in plan.species if s in plan.state_map]
+    L = sp.Matrix([[law.get(s, 0) for s in species] for law in laws])
+    expected = []
+    for k in ("K1", "K2"):  # total kinase: free + bound
+        expected.append({s: 1 for s in species if s == f"Kfree_{k}" or s.startswith(f"Cx_{k}_")})
+    for i, gene in enumerate(idx.proteins):  # total substrate: its forms and the complexes that hold them
+        forms = plan.state_map[int(idx.offset_y[i]) + 1: int(idx.block(i).stop)]
+        expected.append({s: 1 for s in species if s in forms or plan.extras.get(s, {}).get("protein") == gene})
+    for law in expected:
+        v = sp.Matrix([[law.get(s, 0) for s in species]])
+        assert L.col_join(v).rank() == L.rank(), law  # in the span of the laws found
+    t = np.linspace(0.0, 50.0, 6)
+    Y = simulate(model.sys, t, rtol=1e-10, atol=1e-12, max_steps=200000)
+    for law in expected:
+        cols = [plan.state_map.index(s) for s in law]
+        tot = Y[:, cols].sum(axis=1)
+        np.testing.assert_allclose(tot, tot[0], rtol=1e-8)
+
+
+def test_little_kinase_approaches_michaelis_menten(tmp_path):
+    """Quasi-steady state: with total kinase E_T small against Km + P, the phosphorylation of a site is
+    kcat·E_T·P/(Km + P), Km = (koff + kcat)/(kon·w). Tolerance: 1 % of the modified form over the run."""
+    from scipy.integrate import solve_ivp
+
+    from phoskintime.networkmodel.sim.simulate_sbml import simulate
+
+    E_T, kon, koff, kcat, E = 1e-3, 50.0, 1.0, 10.0, 0.01
+    text = _closed_text().replace("enzyme_initial = 1.0", f"enzyme_initial = {E_T}")
+    kin = pd.DataFrame({"protein": ["A"], "psite": ["S_1"], "kinase": ["K1"], "alpha": [1.0]})
+    model = _unfitted(tmp_path, text, {"kon": kon, "koff": koff, "kcat": kcat, "E_i": E}, kin=kin)
+    plan, idx = model.plan, model.sys.idx
+    w = float(model.sys.W_global.toarray()[0, 0])
+    Km = (koff + kcat) / (kon * w)
+    y0 = model.sys.data_y0()
+    P0, X0 = y0[plan.state_map.index("P_A")], y0[plan.state_map.index("X_A_S_1")]
+    assert E_T < 0.05 * (Km + P0)
+
+    def mm(_t, y):
+        v = kcat * E_T * y[0] / (Km + y[0])
+        return [-v + E * y[1], v - E * y[1]]
+
+    t = np.linspace(0.0, 600.0, 61)
+    ref = solve_ivp(mm, (t[0], t[-1]), [P0, X0], t_eval=t, rtol=1e-11, atol=1e-13).y
+    Y = simulate(model.sys, t, rtol=1e-10, atol=1e-13, max_steps=500000)
+    X = Y[:, plan.state_map.index("X_A_S_1")]
+    assert X[-1] > 2 * X0  # the site is phosphorylated
+    np.testing.assert_allclose(X, ref[1], rtol=1e-2)
+    # the complex is at its quasi-steady state E_T·P/(Km + P) (after the first minutes)
+    P = Y[:, plan.state_map.index("P_A")]
+    Cx = Y[:, plan.state_map.index("Cx_K1_P_A_S_1")]
+    late = t >= 30.0
+    np.testing.assert_allclose(Cx[late], E_T * P[late] / (Km + P[late]), rtol=1e-2)
+
+
+def test_complexes_on_a_files_own_edge_set(tmp_path):
+    text = (EXAMPLES / "kinase_complex.toml").read_text(encoding="utf-8").replace(
+        'edges = "site_kinases"', 'edges = "mine"') + '''
+[[edges]]
+id = "mine"
+source = "kinase"
+target = "site"
+edges = [ { source = "K2", protein = "A", site = "S_1", weight = 0.25 } ]
+'''
+    model = _unfitted(tmp_path, text, CPLX)
+    cx = [s for s in model.plan.species if s.startswith("Cx_")]
+    assert cx == ["Cx_K2_P_A_S_1"]
+    bind = next(r for r in model.plan.reactions if r.id == "rx_ks_bind_K2_A_S_1")
+    assert "0.25" in bind.formula
+    # the sites without an edge of the set keep their kinase-driven phosphorylation
+    assert any(r.id == "rx_phosphorylation_A_S_2" for r in model.plan.reactions)
+    assert not any(r.id == "rx_phosphorylation_A_S_1" for r in model.plan.reactions)
+
+
+@pytest.mark.parametrize("edit, match", [
+    (("enzyme_initial = 1.0", "enzyme_initial = 0"), "enzyme_initial must be a positive number"),
+    (('unbind = "{koff} * {complex}"', 'unbind = "{koff} * {complex} * {enzyme}"'), "reads the species"),
+    (('bind = "{kon} * {w} * {enzyme} * {from}"', 'bind = "{kon} * {w} * {enzyme}"\nedges = "nope"'),
+     "edges must be 'site_kinases' or a file's own"),
+    (('catalysis = "{kcat} * {complex}"', 'catalysis = "{kcat2} * {complex}"'), r"unknown symbol\(s\) \['kcat2'\]"),
+    (("enzyme_initial = 1.0", "enzyme_initial = 1.0\nkon = 3"), r"unknown key\(s\) \['kon'\]"),
+])
+def test_complex_loader_errors(tmp_path, edit, match):
+    text = (EXAMPLES / "kinase_complex.toml").read_text(encoding="utf-8")
+    if edit[1].count("edges =") and 'edges = "site_kinases"' in text:
+        text = text.replace('edges = "site_kinases"\n', "")
+    path = tmp_path / "m.toml"
+    path.write_text(text.replace(*edit), encoding="utf-8")
+    with pytest.raises(M.MechanismError, match=match):
+        M.load(path)
+
+
+def test_complexes_refuse_other_kinase_driven_reactions(tmp_path):
+    text = (EXAMPLES / "kinase_complex.toml").read_text(encoding="utf-8") + '''
+[[reactions]]
+kind = "other"
+per = "site"
+reactants = ["X"]
+modifiers = "site_kinases"
+rate = "{S} * {X}"
+'''
+    path = tmp_path / "m.toml"
+    path.write_text(text, encoding="utf-8")
+    with pytest.raises(M.MechanismError, match=r"other reactions with modifiers 'site_kinases' \(\['other'\]\)"):
+        M.load(path)
