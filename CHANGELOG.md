@@ -2,7 +2,25 @@
 
 All notable changes to this project are documented here.
 
-## [Unreleased]
+## [Unreleased] - mechanism format 2 (target 0.7.2)
+
+### Changed
+- `S_rates_picked.csv` reads the SBML model's site-drive assignment rules through roadrunner
+  (`run.export.export_assignments`) for every family, instead of the numba time-bucket kernel (model 2) or the dense
+  `W · (c_k · K)` product. At the knots the values agree with v0.7.1's file to at most 4.9e-15 relative on the
+  synthetic network (39 of 112 values not bit-identical: roadrunner evaluates the PCHIP formula and the W-row sum in
+  its own order). Between knots the same function is correct, which an interpolation of the knot values is not.
+- `export_S_rates` raises when a site of the index has no site drive in the model (it used to check the row count of
+  its own matrix, which can no longer disagree).
+
+### Removed
+- `model.time_bucket.kin_eval_step`: a step interpolation of the kinase drive that no code called and that
+  contradicted the PCHIP drive.
+
+### Tests
+- `tests/test_golden_mechanism.py` with `tests/golden/v0_7_1/`: v0.7.1's record of the four families on the
+  synthetic network (SBML math, dy/dt and Jacobian, objective, observables, bounds, S rates); text identical,
+  numbers within 1e-12 relative.
 
 ## [0.7.1] - 2026-12-16
 

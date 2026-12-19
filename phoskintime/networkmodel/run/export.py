@@ -6,7 +6,7 @@ Main entry points: `export_results` (model_trajectories.csv and the model_parame
 `annotate_parameter_tables`, `export_S_rates` / `plot_s_rates_report`, `export_kinase_activities`,
 `export_dense_diagnostics`, `export_residuals` and `plot_goodness_of_fit`. Depends on
 `phoskintime.networkmodel.run.config`,
-`phoskintime.networkmodel.model.params`, `phoskintime.networkmodel.sim.trajectory` and `phoskintime.networkmodel.model.time_bucket`.
+`phoskintime.networkmodel.model.params` and `phoskintime.networkmodel.sim.trajectory`.
 
 See Also:
     - [SciPy](https://github.com/scipy/scipy) ([Virtanen et al. 2020](https://doi.org/10.1038/s41592-019-0686-2)):
@@ -27,9 +27,9 @@ from matplotlib.backends.backend_pdf import PdfPages
 
 from scipy.stats import linregress
 
-from phoskintime.networkmodel.run.config import MODEL, RESULTS_DIR
+from phoskintime.networkmodel.exchange.sbml import sid
+from phoskintime.networkmodel.run.config import ODE_ABS_TOL, ODE_MAX_STEPS, ODE_REL_TOL, RESULTS_DIR
 from phoskintime.networkmodel.sim.trajectory import simulate_and_measure
-from phoskintime.networkmodel.model.time_bucket import build_S_cache_into
 from phoskintime.config.logconf import setup_logger
 
 logger = setup_logger(log_dir=RESULTS_DIR)
@@ -520,11 +520,47 @@ def export_results(
     logger.info(f"[Output] Exports saved to {output_dir}")
 
 
+def export_assignments(sys, ids, times) -> np.ndarray:
+    """Values of assignment rules of the System's SBML model at ``times``, as roadrunner computes them.
+
+    The rules are the model's own (a kinase drive ``K_<k>``, a site drive ``S_<gene>_<site>``, a TF input, a synthesis
+    rate): one solve from the System's initial state with the System's current parameters, reporting ``ids``. Correct
+    between knots and for any formula the model has, unlike an interpolation of precomputed values.
+
+    Args:
+        sys (System): The System (its current parameters are used).
+        ids (list[str]): Assignment-rule ids of the SBML model.
+        times (array-like): Increasing times; the first is the start of the solve.
+
+    Returns:
+        np.ndarray: (len(times), len(ids)) float64.
+    """
+    from phoskintime.networkmodel.sim.simulate_sbml import model_of
+
+    times = np.asarray(times, dtype=float)
+    if not ids:
+        return np.empty((times.size, 0))
+    m = model_of(sys)
+    rr = m.rr
+    rr.reset()
+    m.set_parameters(sys)
+    rr.integrator.relative_tolerance = float(ODE_REL_TOL)
+    rr.integrator.absolute_tolerance = float(ODE_ABS_TOL)
+    rr.integrator.maximum_num_steps = int(ODE_MAX_STEPS)
+    rr.model.setTime(float(times[0]))
+    m._set_state(np.asarray(sys.y0(), dtype=float))
+    rr.timeCourseSelections = ["time"] + list(ids)
+    if times.size == 1:
+        return np.array([[float(rr[i]) for i in ids]])
+    res = np.asarray(rr.simulate(times=[float(x) for x in times]), dtype=np.float64)
+    return res[:, 1:]
+
+
 def export_S_rates(sys, idx, output_dir, filename="S_rates_picked.csv", long=True):
     """Export the phosphorylation rates S per site at the kinase knot times.
 
-    S = W · (K · c_k) at every knot (for MODEL 2 built with `phoskintime.networkmodel.model.time_bucket.build_S_cache_into`), rows in
-    the site order of W.
+    S = W · (c_k · K) at every knot, as the run's SBML model computes it: the site-drive assignment rules ``S_<gene>_<site>``
+    read by roadrunner (`export_assignments`), rows in the site order of W.
 
     Args:
         sys (System): The model System.
@@ -537,26 +573,21 @@ def export_S_rates(sys, idx, output_dir, filename="S_rates_picked.csv", long=Tru
         pd.DataFrame: The written table.
 
     Raises:
-        RuntimeError: The site mapping does not match the rows of S.
+        RuntimeError: A site of ``idx`` has no site drive in the System's SBML model.
     """
     os.makedirs(output_dir, exist_ok=True)
 
-    # ---- compute S matrix: shape (total_sites, n_bins) ----
-    if MODEL == 2:
-        # The combinatorial RHS may use a 1-D current-rate work buffer for
-        # memory safety, but S_rates_picked.csv preserves the historical dense
-        # site-by-time export shape. Build that dense matrix only for export.
-        S_mat = np.empty((int(sys.n_W_rows), int(sys.kin_Kmat.shape[1])), dtype=np.float64)
-        build_S_cache_into(S_mat, sys.W_indptr, sys.W_indices, sys.W_data, sys.kin_Kmat, sys.c_k)
-        times = np.asarray(sys.kin_grid, dtype=float)
-    else:
-        # Dense kinase signal scaled by c_k
-        K_scaled = (np.asarray(sys.kin_Kmat, dtype=np.float64) *
-                    np.asarray(sys.c_k, dtype=np.float64)[:, None])  # (n_kin, n_bins)
-        # Sparse (total_sites x n_kin) dot dense (n_kin x n_bins) -> (total_sites x n_bins)
-        S_mat = sys.W_global.dot(K_scaled)
-        S_mat = np.asarray(S_mat, dtype=np.float64)
-        times = np.asarray(sys.kin_grid, dtype=float)
+    # ---- S per site at the kinase knots: the SBML model's own assignment rules, read by roadrunner ----
+    from phoskintime.networkmodel.sim.simulate_sbml import model_of
+
+    times = np.asarray(sys.kin_grid, dtype=float)
+    ids = [sid("S", p, str(site)) for i, p in enumerate(idx.proteins) for site in idx.sites[i]]
+    known = set(model_of(sys).rr.model.getGlobalParameterIds()) | set(model_of(sys).rr.model.getFloatingSpeciesIds())
+    missing = [i for i in ids if i not in known]
+    if missing:
+        raise RuntimeError(f"The SBML model has no site drive for {len(missing)} sites of the index ({missing[:5]}): "
+                           "the index does not belong to this System.")
+    S_mat = export_assignments(sys, ids, times).T  # (total_sites, n_knots)
 
     # ---- build (protein, psite) mapping in the exact row order of W / S_mat ----
     proteins = []
@@ -565,12 +596,6 @@ def export_S_rates(sys, idx, output_dir, filename="S_rates_picked.csv", long=Tru
         for s in idx.sites[i]:
             proteins.append(p)
             psites.append(s)
-
-    if len(proteins) != S_mat.shape[0]:
-        raise RuntimeError(
-            f"Row mapping mismatch: mapped {len(proteins)} sites but S_mat has {S_mat.shape[0]} rows. "
-            f"Check idx.sites ordering vs W construction."
-        )
 
     if long:
         # long format: repeat each site across all time bins

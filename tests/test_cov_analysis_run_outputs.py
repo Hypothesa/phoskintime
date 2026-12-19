@@ -167,23 +167,23 @@ def test_rate_report_of_single_time_rows_and_missing_columns(tmp_path):
         plot_s_rates_report(tmp_path / "bad.csv", tmp_path / "x.pdf")
 
 
-def test_combinatorial_rate_export_builds_the_same_matrix(tmp_path, fitted, monkeypatch):
+def test_rate_export_reads_the_models_site_drives(tmp_path, fitted):
+    """S_rates_picked.csv: the SBML model's site-drive rules at the knots equal W · (c_k · K) (every family; the
+    combinatorial family had its own numba path before mechanism v2, step 2)."""
     from phoskintime.networkmodel.run import export as E
 
     sys_, idx, _ = fitted
-    monkeypatch.setattr(E, "MODEL", 2)
-    monkeypatch.setattr(sys_, "kin_grid", sys_.kin.grid, raising=False)
     out = E.export_S_rates(sys_, idx, str(tmp_path))
-    assert np.allclose(out["S"], expected_S(sys_, idx).ravel())
+    assert np.allclose(out["S"], expected_S(sys_, idx).ravel(), rtol=1e-12, atol=1e-14)
 
 
-def test_rate_export_refuses_a_wrong_site_map(tmp_path, fitted):
+def test_rate_export_refuses_an_index_of_another_system(tmp_path, fitted):
     from phoskintime.networkmodel.run.export import export_S_rates
 
     sys_, idx, _ = fitted
-    short = type("I", (), {"proteins": idx.proteins[:1], "sites": idx.sites[:1]})()
-    with pytest.raises(RuntimeError, match="Row mapping mismatch"):
-        export_S_rates(sys_, short, str(tmp_path))
+    other = type("I", (), {"proteins": ["NOT_A_GENE"], "sites": [["S_1"]]})()
+    with pytest.raises(RuntimeError, match="no site drive"):
+        export_S_rates(sys_, other, str(tmp_path))
 
 
 def test_dense_diagnostics_and_kinase_activities(tmp_path, fitted):
