@@ -60,8 +60,8 @@ All notable changes to this project are documented here.
   an error). Example: `models/examples/no_mrna_layer.toml`; `phoskintime mechanism explain` lists the layers not
   observed.
 - **MS input: an optional `State` column** (KNOWN_ISSUES V51): empty is the site's marginal and reads bit-identical
-  to a file without it; a row with a state (a pattern such as `S15:p+T18:p`) is refused, naming its lines, until
-  the state generator brings observation patterns (phase 3).
+  to a file without it; a row with a state (a pattern such as `S15:p+T18:p`) was refused here, until the state
+  generator (phase 3a, below) fitted it.
 - New golden record `tests/golden/likelihood/` (`tests/test_golden_likelihood.py`): `log_fc_gaussian` of the four
   families, both `noise_sigma` modes, objective and PEtab export, captured before phase 2 and kept bit-identical.
 
@@ -107,6 +107,35 @@ All notable changes to this project are documented here.
   and the rows of all conditions form one Fisher information. Without the table, scores are unchanged.
   `sensitivity_matrix.solve` and `experiment_design.design_rows_function` take an optional `hook` (default none).
 - Examples: `tests/fixtures/conditions_example/` (an input conditions table and a three-condition design).
+
+### The state generator (no-hardcoding run, phase 3a; KNOWN_ISSUES V51 steps 1-7)
+- **A form table behind `Forms`** (`model.form_table`): a protein's forms, their codes (mixed radix, the first site
+  the lowest digit) and the moves between them. The shipped sets are tables of this kind with v0.7.1's ids
+  (`P_`, `X_`, `M_`), positions and moves; reactions and the initial state are built from the table. The four
+  families' SBML, θ, objective, exports and `state_order_sha256` are bit-identical (golden tests).
+- **Generated forms** (`[[site_groups]]` in place of `[forms] sets`): PTM types with several states
+  (`[ptm.<type>] states = [...]`, `moves = "star"` or `"chain"`), site groups by `sites` or `residues` with
+  `order = exclusive | sequential | combinatorial | independent` (several groups per protein) and an initial
+  rule `single_site | chain | independent_product` (default by order). Generated forms are the species
+  `F_<gene>_<code>`, named by their modified sites. Size caps `[forms] max_forms_per_protein` (default 4096)
+  and `max_states` (default 100000); the error names the protein, the group and an order that would shrink it.
+- **Reactions per form and per move**: scopes `form` (`{form}`, `{code}`, `{D_form}`) and `move` (`move =
+  "modify" | "demodify"`, optional `ptm`, `from_state`, `to_state`; `{from}`, `{to}`, the site's `{S}`, `{Dp}`),
+  for generated tables and the shipped sets alike. Written with them, each shipped family gives its own right-hand
+  side (symbolic check).
+- **Crosstalk** (`[[crosstalk]]`): `requires` (priming) and `forbid` conditions on other sites' states, and a
+  move's own `rate`; the forms are the ones reachable from the unmodified form (breadth first).
+- **Observing a state**: the phospho value `sum(forms where site == <state>)` (the state checked at load);
+  `sum(forms_with_site)` stays, bit-identical, as `sum(forms where site == modified)`.
+- **MS input `State` rows are fitted** (replaces phase 2's refusal): a row with a State (`me2`, `K_4:me2`,
+  `S_15:modified+T_18:modified`) is its own series, fitted to the forms of its pattern (objective, residual
+  table, PEtab observable `obs_state_*`). An empty State is the site's marginal, bit-identical. The State rows do
+  not set the initial state; the trajectory, residual, Fréchet and goodness-of-fit outputs cover the marginal
+  rows only.
+- `phoskintime bundle create` refuses a run with generated forms and names bundle contract 1.4 (not written yet).
+- Examples: `models/examples/methylation_chain.toml`, `primed_site.toml`, `two_site_groups.toml`; docs: Mechanism
+  files, "Generated forms". Tests: `tests/test_form_table.py`, `tests/test_form_generator.py`,
+  `tests/test_state_column.py`.
 
 ### Changed
 - **A kinase without protein data is an error** unless the mechanism file declares an input for it (owner decision,

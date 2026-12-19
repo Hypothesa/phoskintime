@@ -201,7 +201,8 @@ go = "GO:0006468"
 | key | meaning |
 |---|---|
 | `kind` | an identifier; the SBML reaction id is `rx_<kind>_<label>` and its name `<kind> <label>` |
-| `per` | the scope the reaction is repeated over: `protein`, `site` (forms `singletons` and `prefixes`), or `state` and `state_site` (forms `subsets`) |
+| `per` | the scope the reaction is repeated over: `protein`, `site` (forms `singletons` and `prefixes`), or `state` and `state_site` (forms `subsets`); `form` and `move` for every table (generated forms: `protein`, `form`, `move` only; below) |
+| `move`, `ptm`, `from_state`, `to_state` | `per = "move"` only: which moves (`modify` or `demodify`, required), of which PTM type and between which states |
 | `when` | `state_site` only, and required there: `bit_clear` (the site is unmodified in the pattern) or `bit_set` |
 | `reactants`, `products` | lists of species symbols of the scope |
 | `modifiers` | `"regulators"` (the protein's TF regulators), `"site_kinases"` (the site's kinases) or a list of species symbols |
@@ -282,6 +283,140 @@ inverse and that libsbml reads the printed text as the intended grouping.
 The Jacobian is opt-in because SymPy slows down beyond about 10⁴ rate-law terms: above `max_terms` it is refused. The
 positivity report gives each reaction "proved", "negative" or "cannot prove" (`piecewise`, `abs`, signed weights)
 for positive species and parameters. It is a report, not an error.
+
+## Generated forms (`[[site_groups]]`)
+
+Instead of `[forms] sets`, a file may let PhosKinTime **generate** a protein's forms from its PTM types and site
+groups (`phoskintime.networkmodel.model.form_table`). The shipped files keep `sets`; their forms, ids, state order
+(`state_order_sha256`), SBML and objective are unchanged. `sets` and `[[site_groups]]` exclude each other.
+
+### PTM types (`[ptm.<type>]`)
+
+A PTM type lists the states of a site, the first one unmodified:
+
+```toml
+[ptm.methyl]
+states = ["me0", "me1", "me2", "me3"]
+moves = "chain"     # me0 <-> me1 <-> me2 <-> me3; default "star": the unmodified state <-> each other state
+```
+
+A file without PTM types has binary sites (states `unmodified`, `modified`). `[ptm] name`, `modification` and
+`demodification` keep their meaning: the reaction kinds of the up and down moves.
+
+### Site groups and their orders
+
+```toml
+[[site_groups]]
+id = "lysines"
+ptm = "methyl"          # a PTM type of the file; default: binary
+residues = ["K"]        # or sites = ["K_4", "K_9"]; neither: the sites no other group takes
+order = "independent"   # exclusive | sequential | combinatorial | independent
+initial = "single_site" # single_site | chain | independent_product; default by order (below)
+```
+
+Every site of a protein belongs to exactly one group (`proteins = [...]` limits a group to some proteins). The
+order says which forms of the group's sites exist:
+
+| order | forms of the group | shipped equivalent | default `initial` |
+|---|---|---|---|
+| `exclusive` | at most one site modified | `singletons` (distributive, saturation) | `single_site` |
+| `sequential` | a site moves only when the sites before it are at their last state and the ones after it unmodified | `prefixes` (sequential) | `chain` |
+| `combinatorial` | every combination; crosstalk may link the sites | `subsets` (combinatorial) | `single_site` |
+| `independent` | every combination; no crosstalk rule reads two sites of the group (checked) | – | `single_site` |
+
+A protein's forms are the product of its groups' forms. Each form is a digit per site (the index of its state), and
+its **code** is the mixed-radix number of the digits, the first site the least significant digit; for binary sites
+the code is the bit mask of the modified sites. A protein's forms are in the order of their codes, after its mRNA.
+
+**Ids.** A generated form is the species `F_<gene>_<code>` (`F_H3_9`: K_4 in me1 and K_9 in me2 for two four-state
+lysines, 9 = 1 + 4·2). Its SBML name lists the modified sites (`K_4:me1 K_9:me2`; `unmodified` for code 0); `ExportPlan.form_states` holds
+them. The shipped sets keep `P_<gene>`, `X_<gene>_<site>` and `M_<gene>_<mask>`. A run with generated forms cannot
+be written as a run bundle yet: `phoskintime bundle create` refuses it and names bundle contract 1.4, which is not
+written yet (contract 1.3 and the Explorer know the shipped forms only).
+
+**Initial state.** The data give each site's modified fraction at t0 (the site's marginal). `single_site` puts a
+site's mass on the form with that site alone in its first modified state (v0.7.1's rule of the singletons and
+subsets families); `chain` is the sequential
+family's rule (binary sites only); `independent_product` multiplies the sites' fractions (`combinatorial` and
+`independent` only). Several groups on one protein: the product of the groups' fractions.
+
+**Size.** At most `[forms] max_forms_per_protein` forms per protein (default 4096) and `max_states` states per model
+(default 100000). The error names the protein, the group and an order that would shrink it.
+
+### Reactions per form and per move
+
+Two scopes repeat a reaction over a generated table (the shipped sets have them too, with the same reactions):
+
+| scope | symbols |
+|---|---|
+| `form` | the protein symbols, `form` (the form), `code`, `D_form` (D plus the Dp of the form's modified sites) |
+| `move` | the form symbols, `site`, `S`, `Dp` (the moving site's), `from`, `to` (the forms before and after the move) |
+
+A `per = "move"` reaction needs `move = "modify"` or `"demodify"` and may select moves by `ptm`, `from_state` and
+`to_state`:
+
+```toml
+[[reactions]]
+kind = "methylation"
+per = "move"
+move = "modify"
+ptm = "methyl"          # optional
+reactants = ["from"]
+products = ["to"]
+modifiers = "site_kinases"
+rate = "{S} * {from}"
+```
+
+The protein scope's `P` (and `M0`) is the first form, the unmodified one. A file written with `form` and `move` in
+place of `site`, `state` and `state_site` gives the shipped families' right-hand sides (checked symbolically for
+all four in `tests/test_form_generator.py`).
+
+### Crosstalk (`[[crosstalk]]`)
+
+A rule selects the moves of one site and changes them:
+
+```toml
+[[crosstalk]]
+site = "S_2"
+move = "modify"                  # modify | demodify; to_state = "..." narrows it
+requires = { S_1 = "modified" }  # the move exists only in forms with S_1 modified
+rate = "{k_prime} * {S} * {from}"  # optional: the move's own rate (the move scope's symbols)
+
+[[crosstalk]]
+site = "S_1"
+move = "demodify"
+forbid = { S_2 = "modified" }    # no move while S_2 is modified
+```
+
+A condition is a state name, `modified`, `unmodified`, or a list of them. A rule applies to the proteins with all
+the sites it names (`proteins = [...]` narrows it). `rate` replaces the rate of the reaction of `kind` (default the
+`[ptm]` modification or demodification kind) for the moves the rule selects. The forms are the ones reachable from
+the unmodified form (breadth first): with the rules above, protein A with S_1 and S_2 has the forms unmodified, S_1
+and S_1+S_2, not S_2 alone.
+
+### Observing a state
+
+The phospho layer's value `sum(forms where site == <state>)` is a site's signal in one state (`me3`: the forms with
+the site trimethylated); `sum(forms_with_site)` is `sum(forms where site == modified)`, every modified state. The
+state must be a state of the file's PTM types (checked when the file is loaded).
+
+A row of the MS input may name a **State** (column `State`, next to `Psite`): `me2` (the row's site in me2), `K_4:me2`
+(another site) or `S_15:modified+T_18:modified` (several sites at once). That row is fitted to the sum of the forms of
+its pattern (its own series: scaled by its own first value and baseline, as every row); an empty State is the site's marginal, as before. The State rows are
+in the objective and its residual table (series `<series>|<n>`, n the number of the row's pattern); `model_trajectories.csv`, the
+residual figure, the Fréchet distances and the goodness of fit cover the marginal rows only, and the State rows do
+not set the initial state.
+
+### Examples
+
+| file | what it shows |
+|---|---|
+| `models/examples/methylation_chain.toml` | `[ptm.methyl]` me0..me3 with `moves = "chain"`, one `independent` group: 4^n forms per protein |
+| `models/examples/primed_site.toml` | binary `combinatorial` sites, S_2 primed by S_1 (`requires`, its own rate `k_prime`) and S_1 protected while S_2 is modified (`forbid`) |
+| `models/examples/two_site_groups.toml` | two PTM types on one protein: lysines (`residues = ["K"]`, me0..me2, `independent`) and phosphosites (`sequential`, `initial = "chain"`) |
+
+Each loads, builds, writes SBML and simulates in `tests/test_form_generator.py`; the methylation chain's right-hand
+side is checked there against one written by hand.
 
 ## Parameter bounds (`[[parameters]]`)
 
