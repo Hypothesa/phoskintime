@@ -108,10 +108,10 @@ def measure_trajectory(Y, idx, times, t_points_p, t_points_r, t_points_pho, base
     """Extract protein, RNA, and phospho measurement tables from a solved trajectory.
 
     Fold changes are taken against the trajectory at the baseline time of each modality
-    (``baselines.baseline_index``). Per protein, RNA is the state at ``idx.offset_y``; protein is the sum of the
-    protein states. The phospho signal of a site depends on the mechanism file's forms (``idx.forms``): subsets sum the
-    states with the site's bit set; prefixes sum the states from that site's position on (N20); singletons take the
-    site's own state.
+    (``baselines.baseline_index``). The states of each series are the model's observables (``idx.observables``,
+    model.observables; the mechanism file's ``[[observables]]``): RNA the mRNA state, protein the sum of its forms,
+    a site the forms that carry it (subsets: weighted by the site's bit; prefixes: the forms from its position on,
+    N20; singletons: its own form), with v0.7.1's reductions.
 
     Args:
         Y (array-like): Solved trajectory, one row per entry of ``times``.
@@ -147,73 +147,46 @@ def measure_trajectory(Y, idx, times, t_points_p, t_points_r, t_points_pho, base
 
     rows_p, rows_r, rows_pho = [], [], []
 
+    from phoskintime.networkmodel.model.observables import Observables
+
+    obs = getattr(idx, "observables", None) or Observables.default()  # [[observables]] (model.observables)
+
+    def cols(pos):
+        """The columns of Y at ``pos``: a view when they are contiguous (v0.7.1's slices, the same reductions)."""
+        pos = np.asarray(pos, dtype=int)
+        if pos.size and np.array_equal(pos, np.arange(pos[0], pos[0] + pos.size)):
+            return Y[:, int(pos[0]): int(pos[0]) + pos.size]
+        return Y[:, pos]
+
     for i, gene in enumerate(idx.proteins):
         st = int(idx.offset_y[i])
+        n_sites = int(idx.n_sites[i])
 
-        R = Y[:, st]
+        pos_r, _ = obs.positions("mrna", idx.forms, st, n_sites)
+        R = Y[:, int(pos_r[0])]
         fc_r = _pred(("rna", gene), R, R[rna_b])
         rows_r.append(pd.DataFrame({"protein": gene, "time": times, "pred_fc": fc_r}))
 
+        pos_p, _ = obs.positions("protein", idx.forms, st, n_sites)
         if idx.forms.by_mask:
-            ns = int(idx.n_states[i])
-            n_sites = int(idx.n_sites[i])
-            p0 = st + 1
+            tot = cols(pos_p).sum(axis=1)
+        else:  # v0.7.1: the first form plus the sum of the others
+            tot = Y[:, int(pos_p[0])] + (cols(pos_p[1:]).sum(axis=1) if len(pos_p) > 1 else np.zeros(len(times)))
+        fc_p = _pred(("protein", gene), tot, tot[prot_b])
+        rows_p.append(pd.DataFrame({"protein": gene, "time": times, "pred_fc": fc_p}))
 
-            states = Y[:, p0:p0 + ns]
-            tot = states.sum(axis=1)
-            fc_p = _pred(("protein", gene), tot, tot[prot_b])
-            rows_p.append(pd.DataFrame({"protein": gene, "time": times, "pred_fc": fc_p}))
-
-            if n_sites > 0:
-                masks = np.arange(ns, dtype=np.uint64)
-                for s_idx, psite in enumerate(idx.sites[i]):
-                    weights = ((masks >> np.uint64(s_idx)) & np.uint64(1)).astype(np.float64, copy=False)
-                    sig = states @ weights
-                    fc = _pred(("phospho", gene, psite), sig, sig[pho_b])
-                    rows_pho.append(
-                        pd.DataFrame(
-                            {
-                                "protein": gene,
-                                "psite": psite,
-                                "time": times,
-                                "pred_fc": fc,
-                            }
-                        )
-                    )
-                    del weights, sig
-                del masks
-            del states
-
-        else:
-            ns = int(idx.n_sites[i])
-
-            P0 = Y[:, st + 1]
-            if ns > 0:
-                P_sites = Y[:, st + 2: st + 2 + ns]
-                pho_total = P_sites.sum(axis=1)
-            else:
-                P_sites = None
-                pho_total = np.zeros_like(P0)
-
-            tot = P0 + pho_total
-            fc_p = _pred(("protein", gene), tot, tot[prot_b])
-            rows_p.append(pd.DataFrame({"protein": gene, "time": times, "pred_fc": fc_p}))
-
-            if P_sites is not None:
-                for s_idx, psite in enumerate(idx.sites[i]):
-                    # N20: sequential state k holds k+1 sites (in site order) -> site occupancy = sum of states s..n-1
-                    sig = P_sites[:, s_idx:].sum(axis=1) if idx.forms.sets == "prefixes" else P_sites[:, s_idx]
-                    fc = _pred(("phospho", gene, psite), sig, sig[pho_b])
-                    rows_pho.append(
-                        pd.DataFrame(
-                            {
-                                "protein": gene,
-                                "psite": psite,
-                                "time": times,
-                                "pred_fc": fc,
-                            }
-                        )
-                    )
+        for s_idx, psite in enumerate(idx.sites[i]):
+            pos, mask = obs.positions("phospho", idx.forms, st, n_sites, s_idx)
+            if pos is None:
+                continue
+            if mask is not None:  # subsets: the patterns weighted by the site's bit
+                sig = cols(pos) @ mask
+            elif len(pos) == 1:  # singletons: the site's own form
+                sig = Y[:, int(pos[0])]
+            else:  # prefixes (N20): the forms from the site's position on
+                sig = cols(pos).sum(axis=1)
+            fc = _pred(("phospho", gene, psite), sig, sig[pho_b])
+            rows_pho.append(pd.DataFrame({"protein": gene, "psite": psite, "time": times, "pred_fc": fc}))
 
     df_p = pd.concat(rows_p, ignore_index=True) if rows_p else pd.DataFrame(columns=["protein", "time", "pred_fc"])
     df_r = pd.concat(rows_r, ignore_index=True) if rows_r else pd.DataFrame(columns=["protein", "time", "pred_fc"])

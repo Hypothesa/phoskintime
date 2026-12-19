@@ -74,8 +74,8 @@ All notable changes to this project are documented here.
 - **Observables in the mechanism file** (`[[observables]]`, `model.observables`): what each data layer measures
   (mRNA `R`, protein `sum(forms)`, phospho `sum(forms_with_site)`, fold changes), declared in the four shipped files
   and the default for files without the section. The objective, the posterior ensemble, the experiment design, the
-  PEtab observables and the models without data read the states to sum from it instead of their own position
-  arithmetic; bit-identical to v0.7.1 (golden record, `tests/test_observables.py`).
+  PEtab observables, the models without data and `model_trajectories.csv` read the states to sum from it instead
+  of their own position arithmetic; bit-identical to v0.7.1 (golden record, `tests/test_observables.py`).
 - **A model without data** (`model.unfitted`, `phoskintime build`): mechanism file + network with weights and edge
   source + parameter values with provenance (`prior_draw`, `literature`, `user`) -> validated SBML, `parameters.tsv`
   and `manifest.json` (`fitted: false`, `observations: 0`). It compiles and simulates from an empty folder, with no

@@ -310,9 +310,8 @@ value = "sum(forms_with_site)"
 `normalise = "fold_change"` divides by the value at the layer's baseline time (floored as PhosKinTime's fold
 change); the run's observation model then compares it with the data. This is the one definition: the objective,
 the posterior ensemble, the experiment design, the PEtab observables and the models without data read the states to
-sum from it (`phoskintime.networkmodel.model.observables`). The values are a closed set; each layer has the one shown.
-`model_trajectories.csv` (`sim.trajectory.measure_trajectory`) sums the same states with its own vectorised
-arithmetic.
+sum from it (`phoskintime.networkmodel.model.observables`), and so does `model_trajectories.csv`
+(`sim.trajectory.measure_trajectory`). The values are a closed set; each layer has the one shown.
 
 ## Inputs (`[[inputs]]`)
 
