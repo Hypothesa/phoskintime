@@ -63,6 +63,7 @@ nav = [
   { "Roadmap" = "repository/roadmap.md" },
   { "License" = "license.md" },
   { "Documentation" = [
+    { "A–Z index" = "Documentation/a_to_z.md" },
     { "Architecture & Data Flow" = "Documentation/architecture.md" },
     { "Configuration Reference" = "Documentation/configuration.md" },
     { "Mechanism files" = "Documentation/mechanisms.md" },
@@ -108,6 +109,8 @@ watch = ["docs", "phoskintime", "configs", "models"]
 
 [project.theme]
 variant = "modern"
+# navigation.tabs: every top-level entry of the nav is a tab of the header (the tutorials have their own tab)
+features = ["navigation.tabs"]
 language = "en"
 logo = "assets/brand/logo.svg"
 favicon = "assets/brand/favicon.svg"

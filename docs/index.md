@@ -177,6 +177,7 @@ Standards, methods and the full reference list: [Cite](Documentation/cite.md).
 |---|---|
 | start from zero | [Learn: the beginner path](Learn/index.md) |
 | learn the model step by step | [Tutorials](tutorials/index.md) |
+| look up a term, key or command | [A–Z index](Documentation/a_to_z.md) |
 | configure a run | [Configuration reference](Documentation/configuration.md) · [Network model options](Documentation/global/options_v0_7.md) |
 | understand the biology and the equations | [Global network model](Documentation/global/README.md) · [Model equations](Documentation/equations/index.md) |
 | write a mechanism | [Mechanism files](Documentation/mechanisms.md) |
