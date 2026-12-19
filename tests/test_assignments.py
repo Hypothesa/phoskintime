@@ -124,5 +124,5 @@ def test_the_smoothing_lambda_needs_the_shipped_assignment():
 
     custom = tuple(Assignment("S", "site", "prod(site_kinases, {K})") if a.id == "S" else a for a in DEFAULT)
     sys_obj = SimpleNamespace(smoothing_targets={"W1": object()}, mechanism=SimpleNamespace(assignments=custom))
-    with pytest.raises(ValueError, match="lambda_kin is fitted.*S is not v0.7.1's"):
+    with pytest.raises(ValueError, match=r"lambda_kin is fitted.*S does not read \{lambda_kin\}"):
         smoothing_expressions(SimpleNamespace(), sys_obj, {"lambda_kin": 0.5})

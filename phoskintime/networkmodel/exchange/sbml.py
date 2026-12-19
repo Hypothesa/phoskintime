@@ -493,11 +493,36 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
         if a.per == "global":
             add_param(a.id, None)
 
+    # a fitted weight-smoothing λ (weight_smoothing_estimate): the edge sets run over the edges of both targets
+    # (W0/W1, TF0/TF1) with their weights {w0}, {w1}, and {lambda_kin} / {lambda_tf} are the λ (smoothing_expressions
+    # rewrites v0.7.1's S and TFinput; a file's own formula writes the blend itself)
+    targets = getattr(sys_obj, "smoothing_targets", None) or {}
+    blend_kin = "lambda_kin" in fitted and targets.get("W1") is not None
+    blend_tf = "lambda_tf" in fitted and targets.get("TF1") is not None
+
+    def blended_row(m0, m1, row, lam):
+        """(column, w(λ), w0, w1) over the edges of both targets' row."""
+        r0, r1 = m0.getrow(row).toarray().ravel(), m1.getrow(row).toarray().ravel()
+        return [(int(c), float(r0[c] + lam * (r1[c] - r0[c])), float(r0[c]), float(r1[c]))
+                for c in np.flatnonzero((r0 != 0) | (r1 != 0))]
+
+    def tf_degree(i):
+        """{deg}: the gene's TF degree; with lambda_tf fitted, the λ-dependent degree of TF(λ) (as the shipped
+        rewrite: Σ |t0 + lambda_tf (t1 − t0)|, 1 below 1e-12)."""
+        if not blend_tf:
+            return num(float(tf_deg[i]))
+        rows = blended_row(targets["TF0"].tocsr(), targets["TF1"].tocsr(), i, float(fitted["lambda_tf"]))
+        if not rows:
+            return num(float(tf_deg[i]))
+        d = " + ".join(f"abs(({num(w0)} + lambda_tf * ({num(w1 - w0)})))" for _, _, w0, w1 in rows)
+        return f"piecewise(1, lt({d}, 1e-12), {d})"
+
     def protein_env(i, gene):
         """The placeholders of a protein's scope (model.assignments; the rate laws read the same names)."""
         off = int(idx.offset_y[i])
-        env = {"gene": gene, "R": sid("R", gene), "deg": num(float(tf_deg[i])), "R0": num(float(y0[off])),
+        env = {"gene": gene, "R": sid("R", gene), "deg": tf_degree(i), "R0": num(float(y0[off])),
                "P0": num(float(y0[off + 1]))}
+        env.update({lam: lam for lam, on in (("lambda_kin", blend_kin), ("lambda_tf", blend_tf)) if on})
         env.update({g.sbml: g.sbml for g in ptable.groups if g.per == "global"})
         env.update({a.id: a.id for a in assigns if a.per == "global"})
         env.update({g.sbml: sid(g.sbml, gene) for g in ptable.groups if g.per == "protein"})
@@ -530,15 +555,23 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
             w_row = W.getrow(row)
             edges = []
             mods = []
-            for k_idx, w in zip(w_row.indices, w_row.data):
+            pairs = list(zip(w_row.indices, w_row.data))
+            in_w = set(int(c) for c in w_row.indices)
+            blend = {}
+            if blend_kin:  # the edges of W0 and W1, with their weights (λ fitted)
+                rows = blended_row(targets["W0"].tocsr(), targets["W1"].tocsr(), row, float(fitted["lambda_kin"]))
+                pairs = [(c, w) for c, w, _, _ in rows]
+                blend = {c: {"w0": w0, "w1": w1} for c, _, w0, w1 in rows}
+            for k_idx, w in pairs:
                 if not np.isfinite(w):
                     raise ValueError("Non-finite W entry")
                 kid = sid("K", kinase_by_index[int(k_idx)])
                 kname = kinase_by_index[int(k_idx)]
                 own = {f"kinase.{a.id}": (sid(a.id, kname) if kname in gene_set else "1")
                        for a in assigns if a.per == "protein"}  # the kinase's own protein (1: not a protein here)
-                edges.append({"w": float(w), "K": kid, "kinase": kname, **own})
-                mods.append(kid)
+                edges.append({"w": float(w), "K": kid, "kinase": kname, **own, **blend.get(int(k_idx), {})})
+                if int(k_idx) in in_w:  # an edge of W1 only: in the set, not a modifier (v0.7.1's graph)
+                    mods.append(kid)
             off = int(idx.offset_y[i])
             carry = [protein_states[gene][k] for k in forms.forms_with_site(len(sites[gene]), j)]
             sets = {"site_kinases": edges, "site_forms": [{"state": s} for s in carry],
@@ -558,8 +591,21 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
     for i, gene in enumerate(genes):
         reg_edges = []
         regulators = []
-        for pidx, w in zip(TF.getrow(i).indices, TF.getrow(i).data):
+        tf_pairs = list(zip(TF.getrow(i).indices, TF.getrow(i).data))
+        tf_blend = {}
+        if blend_tf:  # the edges of TF0 and TF1, with their weights (λ fitted)
+            rows = blended_row(targets["TF0"].tocsr(), targets["TF1"].tocsr(), i, float(fitted["lambda_tf"]))
+            tf_pairs = [(c, w) for c, w, _, _ in rows]
+            tf_blend = {c: {"w0": w0, "w1": w1} for c, _, w0, w1 in rows}
+        in_tf = set(int(c) for c in TF.getrow(i).indices)
+        for pidx, w in tf_pairs:
             source = genes[int(pidx)]
+            if int(pidx) not in in_tf:  # an edge of TF1 only: in the sets, not a modifier (v0.7.1's graph)
+                reg_edges.append({"w": float(w), "source": source, **tf_blend.get(int(pidx), {}),
+                                  "driver": driven.get(source) if source in driven else (
+                                      kinase_tf_driver(plan, sys_obj, source) if source in kinase_set
+                                      else sid("Ptotal", source))})
+                continue
             kinase_tf = source if source in kinase_set else None  # a TF that is itself a kinase
             if source in driven:  # data_drive overrides the kinase and the protein activity (backend order)
                 driver_expr = driven[source]
@@ -570,7 +616,7 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
             else:
                 driver_expr = sid("Ptotal", source)
                 regulators.extend(protein_states[source])
-            reg_edges.append({"w": float(w), "driver": driver_expr, "source": source})
+            reg_edges.append({"w": float(w), "driver": driver_expr, "source": source, **tf_blend.get(int(pidx), {})})
         # the per-protein assignments of the mechanism file (model.assignments; the defaults are v0.7.1's
         # TFinput, q, Ptotal and synth: backend.py::_synth)
         env = protein_env(i, gene)
@@ -656,7 +702,7 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
                   "States and time are dimensionless in this SBML representation (fit uses normalized fold changes).",
                   "Do not reinterpret experimental kinase abundance proxies as measured catalytic activities."]
     if getattr(sys_obj, "smoothing_targets", None) is not None and ("lambda_kin" in fitted or "lambda_tf" in fitted):
-        smoothing_expressions(plan, sys_obj, fitted)
+        smoothing_expressions(plan, sys_obj, fitted, assignments=assigns)
     return plan
 
 
@@ -1048,7 +1094,7 @@ if __name__ == "__main__":
     raise SystemExit(main())
 
 
-def smoothing_expressions(plan, sys_obj, fitted: dict) -> None:
+def smoothing_expressions(plan, sys_obj, fitted: dict, assignments=None) -> None:
     """weight_smoothing_estimate (LK-1; PHASE_FINAL_ADD7 item 4): the fitted λ as SBML parameters in the rate laws.
 
     With ``lambda_kin`` fitted, every site drive is S = Σ_k (w0 + lambda_kin (w1 − w0)) K_k over the edges of W0 and W1;
@@ -1060,22 +1106,28 @@ def smoothing_expressions(plan, sys_obj, fitted: dict) -> None:
         plan (ExportPlan): The plan of ``make_plan`` (changed in place).
         sys_obj: The System (``smoothing_targets`` W0, W1, TF0, TF1).
         fitted (dict): Physical parameters with ``lambda_kin`` and/or ``lambda_tf``.
+        assignments: The plan's ``[[assignments]]`` (``make_plan``'s mechanism); default the System's mechanism's.
     """
     T = sys_obj.smoothing_targets
     from phoskintime.networkmodel.model.assignments import DEFAULT, is_shipped
 
-    assigns = {a.id: a for a in (getattr(getattr(sys_obj, "mechanism", None), "assignments", None) or DEFAULT)}
+    assigns = {a.id: a for a in (assignments or getattr(getattr(sys_obj, "mechanism", None), "assignments", None)
+                                 or DEFAULT)}
+    own = set()  # the file's own S / TFinput: they write the blend with {w0}, {w1} and the λ (make_plan)
     for lam, aid in (("lambda_kin", "S"), ("lambda_tf", "TFinput")):
         if lam in fitted and aid in assigns and not is_shipped(assigns[aid]):
-            raise ValueError(f"{lam} is fitted (weight_smoothing_estimate), but the mechanism file's {aid} is not "
-                             f"v0.7.1's; the smoothing rewrites only the shipped {aid}")
+            if "{" + lam + "}" not in assigns[aid].formula:
+                raise ValueError(f"{lam} is fitted (weight_smoothing_estimate), but the mechanism file's {aid} does "
+                                 f"not read {{{lam}}}: write the smoothed weight with {{w0}}, {{w1}} and {{{lam}}}, "
+                                 f"e.g. ({{w0}} + {{{lam}}} * ({{w1}} - {{w0}}))")
+            own.add(aid)
     idx = sys_obj.idx
     genes = list(map(str, idx.proteins))
     kinases = list(map(str, idx.kinases))
     if "lambda_kin" in fitted and T.get("W1") is not None:
         plan.parameters["lambda_kin"] = float(fitted["lambda_kin"])
         W0, W1 = T["W0"].tocsr(), T["W1"].tocsr()
-        for i, gene in enumerate(genes):
+        for i, gene in enumerate(genes if "S" not in own else []):
             for j, site in enumerate(idx.sites[i]):
                 row = int(idx.offset_s[i]) + j
                 r0, r1 = W0.getrow(row).toarray().ravel(), W1.getrow(row).toarray().ravel()
@@ -1088,7 +1140,7 @@ def smoothing_expressions(plan, sys_obj, fitted: dict) -> None:
         TF0, TF1 = T["TF0"].tocsr(), T["TF1"].tocsr()
         kinase_set = set(kinases)
         driven = {str(n): sid("TFD", n) for n in (getattr(getattr(sys_obj, "tf_drive", None), "names", None) or [])}
-        for i, gene in enumerate(genes):
+        for i, gene in enumerate(genes if "TFinput" not in own else []):
             r0, r1 = TF0.getrow(i).toarray().ravel(), TF1.getrow(i).toarray().ravel()
             cols = np.flatnonzero((r0 != 0) | (r1 != 0))
             if not cols.size:

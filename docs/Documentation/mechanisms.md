@@ -116,9 +116,19 @@ the drive is the species `K_<kinase>` and the activity the rule `Kt_<kinase>`. T
 drive (the reversibility check of a signed drive, `var(kinase_drive)` in the bound rules, the zero-influence test)
 still read `c_k` times the drive.
 
-A file that declares one of the six ids replaces it; other ids add assignments. K, S and synth must exist. The
-weight-smoothing λ (`weight_smoothing_estimate`) rewrites only v0.7.1's S and TFinput: a run that fits λ with
-another S or TFinput stops with an error. The post-run tables read S and K from the SBML model, so they follow
+A file that declares one of the six ids replaces it; other ids add assignments. K, S and synth must exist. With the
+weight-smoothing λ fitted (`weight_smoothing_estimate`), v0.7.1's S and TFinput are rewritten to the blend
+`W(λ) = W0 + λ (W1 − W0)`; a file's own S or TFinput writes it itself. The edge sets then run over the edges of both
+targets, each with `{w0}` and `{w1}` (`{w}` is the weight at the fitted λ), `{lambda_kin}` and `{lambda_tf}` are the
+λ, and `{deg}` is TF(λ)'s degree (Σ |w0 + λ (w1 − w0)|, 1 below 1e-12). A file's own S or TFinput that does not read
+its λ stops with an error (the λ would have no effect):
+
+```toml
+[[assignments]]
+id = "S"
+per = "site"
+formula = "sum(site_kinases, ({w0} + {lambda_kin} * ({w1} - {w0})) * {K})"
+``` The post-run tables read S and K from the SBML model, so they follow
 the file's formulas: `S_rates_picked.csv` (S at the kinase knots) and the steady-state summary (`steady_state_S_all.csv`,
 the `Kt` column of `steady_state_kinase_drive.csv`). The per-edge columns of the steady-state summary
 (`phospho_drive_sum`, the dominant kinase per site) are W times the model's Kt, which is a site's inflow only for

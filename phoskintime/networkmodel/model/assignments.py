@@ -26,6 +26,8 @@ edges with a positive or negative weight: ``sum(regulators[w > 0], ...)``, ``sum
 - ``site_kinases`` (per site): the kinases of the site (W): ``{w}`` (the weight), ``{abs_w}``, ``{K}`` (the
   kinase's drive), ``{kinase}``, and ``{kinase.<id>}``: the per-protein assignment ``<id>`` of the kinase's own
   protein when the kinase is a protein of the model, else ``1``.
+- With the weight-smoothing λ fitted, ``site_kinases`` and ``regulators`` run over the edges of both targets and
+  add ``{w0}`` and ``{w1}`` (``{w}``: the weight at the fitted λ); ``{lambda_kin}`` / ``{lambda_tf}`` are the λ.
 - ``regulators`` (per protein): the TFs of the gene (the TF matrix): ``{w}``, ``{abs_w}``, ``{driver}`` (the TF's
   activity: its protein total, its kinase drive for a TF that is a kinase, or its data drive), ``{source}``.
 - ``forms`` (per protein): the protein's forms: ``{state}``.
@@ -182,9 +184,12 @@ def expand(formula: str, env: dict, sets: dict, *, num=str) -> str:
                  if sign is None or (sign == ">" and float(e.get("w", 0)) > 0) or (sign == "<" and float(e.get("w", 0)) < 0)]
         parts = []
         for e in items:
-            local = {k: v for k, v in e.items() if k != "w"}
+            local = {k: v for k, v in e.items() if k not in _NUMBERS}
             if "w" in e:
                 local["w"], local["abs_w"] = num(float(e["w"])), num(abs(float(e["w"])))
+            for k in ("w0", "w1"):  # the smoothing targets of a fitted λ (exchange.sbml.make_plan)
+                if k in e:
+                    local[k] = num(float(e[k]))
             parts.append(_fill(term, {**env, **local}, formula))
         out.append(formula[last:start])
         text = (" + " if op == "sum" else " * ").join(parts) if parts else ("0" if op == "sum" else "1")
@@ -194,6 +199,9 @@ def expand(formula: str, env: dict, sets: dict, *, num=str) -> str:
         last = end
     out.append(formula[last:])
     return _fill("".join(out), env, formula)
+
+
+_NUMBERS = ("w", "w0", "w1")
 
 
 def _fill(text: str, env: dict, formula: str) -> str:
