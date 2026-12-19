@@ -21,13 +21,13 @@ Priors file schema (TOML):
     [initialization]                                   # recorded only
     family = "log_uniform"; within = "bounds"; source = "..."
 
-    [group.<group>]                                    # group: c_k, A_i, B_i, C_i, D_i, Dp_i, E_i, tf_scale
+    [group.<group>]                                    # group: c_k, A_i, ..., tf_scale, or a file's own group
     family = "normal" | "lognormal" | "halfnormal" | "flat" | "hierarchical_lognormal"
     center = <number> | "design_geomean" | "kinopt_beta"
     center_floor = <number>; center_fallback = <number>   # kinopt_beta only (floor, value when a kinase has none)
     width = <number> | "design_range/4"                # sd on the family's scale (sd_log for log scale)
     scale = "linear" | "log"
-    pooling = "none" | "fixed_tau" | "empirical_bayes" # any group but tf_scale; ln θ ~ N(mu, tau²) over the group
+    pooling = "none" | "fixed_tau" | "empirical_bayes" # any group but a global one; ln θ ~ N(mu, tau²) over it
                                                        # fixed_tau: mu fitted on the tail of θ, tau fixed (key tau)
                                                        # empirical_bayes: mu, tau from an outer loop (empirical_bayes.py)
     group_by = "<file.csv>"                            # pooled groups: columns entity, subgroup (relative to the
@@ -69,13 +69,17 @@ from __future__ import annotations
 import csv
 import hashlib
 import math
+import re
 import tomllib
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
 
+#: the groups of the presets and the fitted λ (named parameters: a priors file may also name a mechanism file's own
+#: groups, any identifier; an entry for a group the model does not have covers no parameter and is ignored)
 GROUPS = ("c_k", "A_i", "B_i", "C_i", "D_i", "Dp_i", "E_i", "tf_scale", "lambda_kin", "lambda_tf")
+_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 # Groups a priors file need not name: without an entry they get a flat prior (the weight-smoothing λ when fitted).
 IMPLICIT_FLAT = {"lambda_kin": "weight smoothing λ_kin (fitted, LK-1): flat in its box [1e-6, 1]",
                  "lambda_tf": "weight smoothing λ_tf (fitted, LK-1): flat in its box [1e-6, 1]"}
@@ -179,12 +183,15 @@ def load_spec(path) -> dict:
     if bad:
         raise PriorSpecError(f"{p} [initialization]: unknown keys {sorted(bad)}")
     for name, entry in (spec.get("group") or {}).items():
-        if name not in GROUPS:
-            raise PriorSpecError(f"{p}: unknown group {name!r} (groups: {GROUPS})")
+        if not _IDENT.match(str(name)):
+            raise PriorSpecError(f"{p}: group {name!r} is not a parameter group id (a letter or _, then letters, "
+                                 f"digits or _; the presets' groups: {GROUPS})")
         _check_entry(p, f"group.{name}", entry)
     for name, entry in (spec.get("entity") or {}).items():
-        if name != "tf_scale" and (":" not in name or name.split(":", 1)[0] not in GROUPS):
-            raise PriorSpecError(f"{p}: entity key {name!r} must be '<group>:<entity>' (or 'tf_scale')")
+        grp, _, ent = str(name).partition(":")
+        if not _IDENT.match(grp) or (":" in str(name) and not ent):
+            raise PriorSpecError(f"{p}: entity key {name!r} must be '<group>:<entity>', or a global group's id "
+                                 "(such as 'tf_scale')")
         _check_entry(p, f"entity.{name}", entry)
     from phoskintime.networkmodel.fit.graph_prior import LaplacianError, check_entries
 
@@ -277,10 +284,15 @@ def resolve(spec: dict, parameter_names, lower, upper, *, fixed=None, kinopt_bet
     rows = []
     lower, upper = np.asarray(lower, dtype=float), np.asarray(upper, dtype=float)
     fixed_mask = np.zeros(len(parameter_names), dtype=bool) if fixed is None else np.asarray(fixed, dtype=bool)
+    present = {parse_parameter_name(str(n))[0] for n in parameter_names}
+    unknown = sorted(set(groups) - present - set(GROUPS))  # a preset group the model lacks: covers nothing, ignored
+    if unknown:
+        raise PriorSpecError(f"Priors file names unknown group(s) {unknown}: the model's groups are "
+                             f"{sorted(present)} (an entry for a preset group the model does not have is ignored)")
     for k, name in enumerate(parameter_names):
         grp, ent = parse_parameter_name(str(name))
-        if grp not in GROUPS and grp not in groups:  # a mechanism file's own group carries its prior (with_declared)
-            raise PriorSpecError(f"Parameter {name!r} belongs to no known group")
+        if not _IDENT.match(grp):  # a mechanism file's own group carries its prior (with_declared) or the file's
+            raise PriorSpecError(f"Parameter {name!r} belongs to no parameter group")
         key = f"{grp}:{ent}" if ent else grp
         entry = dict(groups.get(grp, {}))
         if not entry and grp in IMPLICIT_FLAT:
@@ -321,8 +333,8 @@ def resolve(spec: dict, parameter_names, lower, upper, *, fixed=None, kinopt_bet
         if pooling not in POOLING_MODES + ("group_mean",):
             raise PriorSpecError(f"Parameter {name!r}: pooling must be one of {POOLING_MODES}, got {pooling!r}")
         partial = pooling in ("fixed_tau", "empirical_bayes")
-        if partial and grp == "tf_scale":
-            raise PriorSpecError(f"Parameter {name!r}: tf_scale is a single parameter and cannot be pooled")
+        if partial and not ent:
+            raise PriorSpecError(f"Parameter {name!r}: {grp} is a single (global) parameter and cannot be pooled")
         if partial and fam != "lognormal":
             raise PriorSpecError(f"Parameter {name!r}: pooling = {pooling!r} needs family 'lognormal'")
         if partial and fixed:
