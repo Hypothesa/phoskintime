@@ -22,6 +22,14 @@ Kinds:
   kinases that are not proteins of the model; the others read their protein data. A covered kinase without site β
   in the workbook reads its protein data (logged); one without a usable series is an error. It needs the KinOpt
   workbook.
+- ``smoothing_spline`` (λ option 2, opt-in; owner decision 2026-12-19): built from the data like ``data``, but the knot
+  values of a kinase it covers are a cubic smoothing spline through the kinase's protein fold changes
+  (``scipy.interpolate.make_smoothing_spline``) evaluated at the run's protein time points, instead of the
+  measured points themselves; the SBML drive stays the PCHIP through those knots. λ (the weight of ∫f''² against the
+  squared residuals) is chosen per kinase by generalised cross-validation, or fixed by ``lam``; the chosen λ, the
+  effective degrees of freedom and the number of points are logged and recorded (``smoothing``). It needs at least
+  5 time points per kinase; below 10 it warns that GCV is unreliable with few time points. Without ``kinases`` it
+  covers every kinase with protein data.
 
 ``kinases`` (optional): the kinases the input drives; the other kinases read their protein data. Without it, a
 ``table``/``pchip`` with a table of values drives the kinases of its table, any other input every kinase. A kinase
@@ -43,11 +51,13 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-KINDS = ("data", "expr", "table", "pchip", "kinopt_activity")
+KINDS = ("data", "expr", "table", "pchip", "kinopt_activity", "smoothing_spline")
 #: kinds whose knots are built from the run's data (the SBML drive is make_plan's PCHIP through KinaseInput.Kmat)
-FROM_DATA = ("data", "kinopt_activity")
+FROM_DATA = ("data", "kinopt_activity", "smoothing_spline")
+#: smoothing_spline: fewer points than this and GCV is reported as unreliable (warning); scipy needs 5
+GCV_FEW_POINTS = 10
 IDS = ("kinase_drive",)
-_KEYS = {"id", "per", "kind", "value", "grid", "knots", "values", "extrapolate", "doc", "source", "kinases"}
+_KEYS = {"id", "per", "kind", "value", "grid", "knots", "values", "extrapolate", "doc", "source", "kinases", "lam"}
 
 
 class InputError(ValueError):
@@ -68,6 +78,7 @@ class Input:
     kinases: tuple | None = None       # the kinases it drives (None: see covers)
     doc: str = ""
     source: str = ""
+    lam: float | None = None           # smoothing_spline: a fixed λ (None: chosen by GCV)
     raw: dict = field(default_factory=dict, compare=False)
 
     def covers(self, kinase: str) -> bool:
@@ -143,10 +154,16 @@ def parse_inputs(entries, where: str) -> dict:
         common = dict(id=iid, per=per, kind=kind, extrapolate=ext, kinases=tuple(kin) if kin else None,
                       doc=str(e.get("doc", "")),
                       source=str(e.get("source", "")), raw=dict(e))
+        lam = e.get("lam")
+        if lam is not None and kind != "smoothing_spline":
+            raise InputError(f"{what}: lam is for kind 'smoothing_spline' only")
+        if lam is not None and (isinstance(lam, bool) or not isinstance(lam, (int, float)) or not lam >= 0
+                                or not math.isfinite(float(lam))):
+            raise InputError(f"{what}: lam must be a finite number >= 0 (omit it to choose λ by GCV), got {lam!r}")
         if kind in FROM_DATA:
             if set(e) & {"value", "grid", "knots", "values"}:
                 raise InputError(f"{what}: kind {kind!r} takes no value, grid, knots or values (it reads the data)")
-            out[iid] = Input(**common)
+            out[iid] = Input(lam=None if lam is None else float(lam), **common)
         elif kind == "expr":
             if not isinstance(e.get("value"), str):
                 raise InputError(f"{what}: kind 'expr' needs value = \"<expression in t>\"")
@@ -181,6 +198,42 @@ def parse_inputs(entries, where: str) -> dict:
                     raise InputError(f"{what}: {len(values)} values for {len(knots)} knots")
             out[iid] = Input(grid=knots, values=values, **common)
     return out
+
+
+def smoothing_spline(t, y, lam=None) -> tuple:
+    """A cubic smoothing spline through (t, y) and its λ (``scipy.interpolate.make_smoothing_spline``).
+
+    With ``lam`` None, λ minimises the generalised cross-validation score n·RSS(λ) / (n − tr H(λ))² over ln λ, H(λ)
+    being the smoother's hat matrix (its columns: the splines through the unit vectors), the criterion scipy uses for
+    ``lam=None``; computing it here makes λ known, which scipy does not return.
+
+    Returns:
+        tuple: (spline, λ, effective degrees of freedom tr H).
+    """
+    from scipy.interpolate import make_smoothing_spline
+    from scipy.optimize import minimize_scalar
+
+    t, y = np.asarray(t, dtype=float), np.asarray(y, dtype=float)
+    n = t.size
+    eye = np.eye(n)
+
+    def trace(lam):
+        return float(np.trace(make_smoothing_spline(t, eye, lam=lam)(t)))
+
+    if lam is None:
+        def gcv(log_lam):
+            lam_ = float(np.exp(log_lam))
+            rss = float(np.sum((make_smoothing_spline(t, y, lam=lam_)(t) - y) ** 2))
+            return n * rss / max(n - trace(lam_), 1e-12) ** 2
+
+        span = float(t[-1] - t[0])
+        lo, hi = np.log(1e-12 * span ** 3), np.log(1e6 * span ** 3)  # λ has units time³: the range scales with T³
+        grid = np.linspace(lo, hi, 61)
+        k = int(np.argmin([gcv(g) for g in grid]))
+        res = minimize_scalar(gcv, bounds=(grid[max(k - 1, 0)], grid[min(k + 1, grid.size - 1)]), method="bounded",
+                              options={"xatol": 1e-6})
+        lam = float(np.exp(res.x))
+    return make_smoothing_spline(t, y, lam=float(lam)), float(lam), trace(float(lam))
 
 
 def levels(inp: Input, kinase: str, times) -> np.ndarray:
@@ -275,6 +328,7 @@ def record(inp: Input) -> dict:
     """What a model records about an input (manifest, bundle): it is prescribed, not observed."""
     rec = {"id": inp.id, "per": inp.per, "kind": inp.kind, "role": "input", "observed": False,
            **({"kinases": list(inp.kinases)} if inp.kinases else {}),
+           **({"lam": inp.lam} if inp.lam is not None else {}),
            "extrapolate": inp.extrapolate, "source": inp.source, "doc": inp.doc}
     if inp.kind == "expr":
         rec.update(value=inp.expression.text, grid=list(inp.grid))

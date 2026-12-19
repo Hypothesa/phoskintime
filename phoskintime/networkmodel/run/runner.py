@@ -1209,6 +1209,9 @@ def main():
     _prov_rows = _value_provenance(problem_def)
     _prov.frame(_prov_rows).to_csv(Path(args.output_dir) / _prov.FILE, index=False)
     _upd_meta(args.output_dir, {"value_provenance": _prov.counts(_prov_rows)})
+    _smooth = getattr(getattr(problem_def.sys, "kin", None), "smoothing", None)
+    if _smooth:  # λ option 2: the λ chosen per kinase (GCV or fixed), its edf and number of points
+        _upd_meta(args.output_dir, {"kinase_drive_smoothing": _smooth})
     # [[bounds]] / bounds_table (model.bound_select): what each entry matched, and the parameters it changed
     _ov = (problem_def.bound_record or {}).get("overrides")
     if _ov is not None:

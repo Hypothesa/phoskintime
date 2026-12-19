@@ -398,14 +398,17 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
     if _input is not None and _input.kind == "kinopt_activity":
         plan.notes.append("Kinase drive: PCHIP through the measured points; for the kinases of the kinopt_activity "
                           "input the knots are KinOpt's β-weighted mean of protein and own-site fold changes.")
+    if _input is not None and _input.kind == "smoothing_spline":
+        plan.notes.append("Kinase drive: PCHIP through knots that, for the kinases of the smoothing_spline input, are "
+                          "a cubic smoothing spline through the measured points (λ by GCV or fixed; run log).")
     if _input is None or _input.kind == "data":
         plan.notes.append(f"Kinase drive: PCHIP through the measured points; after the last knot: {drive.extrapolation}"
                           + (f" (tau = {drive.tau:g} min)" if drive.extrapolation == "baseline" else "") + ".")
     gain = ptable.one("kinase_gain")  # c_k: the gain of the kinase drive K = c_k * PCHIP(...)
-    from phoskintime.networkmodel.model.inputs import sbml_formula
+    from phoskintime.networkmodel.model.inputs import FROM_DATA, sbml_formula
 
     prescribed = mech.inputs.get("kinase_drive")
-    if prescribed is not None and prescribed.kind in ("data", "kinopt_activity"):  # knots from the data
+    if prescribed is not None and prescribed.kind in FROM_DATA:  # knots from the data
         prescribed = None
     if prescribed is not None:
         plan.notes.append(f"Kinase drive: the mechanism file's input ({prescribed.kind}"

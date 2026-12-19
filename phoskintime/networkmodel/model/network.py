@@ -249,6 +249,44 @@ def _kinopt_activity(kinases, df_fc, sites, grid, inp, kinase_beta, site_beta, p
     return out
 
 
+def _smoothed(kinases, df_fc, grid, inp, log) -> dict:
+    """The knots of the kinases a ``smoothing_spline`` input covers (model.inputs): kinase -> {"values", "record"}."""
+    from phoskintime.networkmodel.model.inputs import GCV_FEW_POINTS, smoothing_spline
+
+    covered = [str(k) for k in kinases if inp.kinases is None or str(k) in inp.kinases]
+    out, few = {}, []
+    for k in covered:
+        sub = df_fc[df_fc["protein"] == k] if not df_fc.empty else df_fc
+        if sub.empty:
+            if inp.kinases is not None:
+                raise KinaseDataError(f"smoothing_spline: kinase {k} has no protein data to smooth")
+            continue
+        sub = sub.groupby("time", as_index=False)["fc"].mean().sort_values("time")
+        t, y = sub["time"].to_numpy(float), sub["fc"].to_numpy(float)
+        if t.size < 5:
+            raise KinaseDataError(f"smoothing_spline: kinase {k} has {t.size} time points; a smoothing spline needs "
+                                  "at least 5 (use kind 'data', or leave it out of kinases)")
+        spline, lam, edf = smoothing_spline(t, y, inp.lam)
+        vals = np.asarray(spline(np.clip(np.asarray(grid, float), t[0], t[-1])), dtype=float)
+        low = int((vals < 1e-6).sum())
+        if low and log is not None:
+            log.warning(f"[Input] smoothing_spline {k}: {low} of {vals.size} knots below 1e-6; clamped at 1e-6 like "
+                        "the data drive")
+        if t.size < GCV_FEW_POINTS and inp.lam is None:
+            few.append(k)
+        out[k] = {"values": np.maximum(vals, 1e-6),
+                  "record": {"lam": lam, "lam_by": "gcv" if inp.lam is None else "fixed", "edf": edf,
+                             "n_points": int(t.size)}}
+    if log is not None and out:
+        log.info("[Input] smoothing_spline: " + ", ".join(
+            f"{k} λ = {v['record']['lam']:.4g} ({v['record']['lam_by']}, edf {v['record']['edf']:.2f}, "
+            f"{v['record']['n_points']} points)" for k, v in sorted(out.items())))
+        if few:
+            log.warning(f"[Input] smoothing_spline: GCV is unreliable with few time points (< {GCV_FEW_POINTS}) for "
+                        f"{sorted(few)}; consider a fixed lam")
+    return out
+
+
 class KinaseInput:
     """Kinase drive knots (fold change per kinase and time) and their evaluation.
 
@@ -284,7 +322,9 @@ class KinaseInput:
         """
         self.grid = TIME_POINTS_PROTEIN if grid is None else np.asarray(grid, dtype=float)
         self.Kmat = np.ones((len(kinases), len(self.grid)), float)
-        declared = inputs if inputs is not None and inputs.kind not in ("data", "kinopt_activity") else None
+        from phoskintime.networkmodel.model.inputs import FROM_DATA
+
+        declared = inputs if inputs is not None and inputs.kind not in FROM_DATA else None
         self.prescribed = [str(k) for k in kinases if declared is not None and declared.covers(str(k))]
         #: kinopt_activity: kinase -> {"protein": β0 or None, "sites": {psite: β}} of the kinases it weights
         self.kinopt_activity: dict = {}
@@ -293,6 +333,11 @@ class KinaseInput:
             weighted = _kinopt_activity(kinases, df_fc, sites, self.grid, inputs, kinase_beta, site_beta,
                                         set(map(str, proteins)), log)
             self.kinopt_activity = {k: v["weights"] for k, v in weighted.items()}
+        #: smoothing_spline: kinase -> {"lam", "lam_by", "edf", "n_points"} of the kinases it smooths
+        self.smoothing: dict = {}
+        if inputs is not None and inputs.kind == "smoothing_spline":
+            weighted = _smoothed(kinases, df_fc, self.grid, inputs, log)
+            self.smoothing = {k: v["record"] for k, v in weighted.items()}
         flat = [str(k) for k in kinases if str(k) not in self.prescribed and str(k) not in weighted
                 and (df_fc.empty or not (df_fc["protein"] == k).any())]
         if flat:

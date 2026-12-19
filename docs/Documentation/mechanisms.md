@@ -516,7 +516,7 @@ grid. The one input is the kinase drive: K_k(t) = c_k · u_k(t), which enters th
 ```toml
 [[inputs]]
 id = "kinase_drive"
-kind = "expr"                       # data | expr | table | pchip | kinopt_activity
+kind = "expr"                       # data | expr | table | pchip | kinopt_activity | smoothing_spline
 value = "1 + 2 * exp(-0.1 * t)"     # expr: an expression in t (minutes)
 grid = [0, 5, 10, 30, 60]           # expr: the times at which it is recorded
 source = "user"
@@ -529,6 +529,7 @@ source = "user"
 | `table` | linear between the knots, the end values held outside | `knots`, `values` |
 | `pchip` | the PCHIP cubic through the knots (as `data`) | `knots`, `values`, `extrapolate` (`hold`, `baseline`) |
 | `kinopt_activity` | PCHIP as `data`, the knots being KinOpt's β-weighted mean (β0·P(t) + Σ_s β_s·x_s(t)) / (β0 + Σ_s β_s) of the kinase's protein and own-site fold changes | `kinases` (optional) |
+| `smoothing_spline` | PCHIP as `data`, the knots being a cubic smoothing spline through the kinase's protein fold changes, evaluated at the protein time points | `kinases`, `lam` (both optional) |
 
 `kinopt_activity` is the input of T1's root kinases. It reads the KinOpt workbook (kinase-level and own-site rows of
 "Beta Values") and the run's phospho data before the site filters; a site series is PCHIP-interpolated onto the
@@ -537,6 +538,14 @@ its own states through K = c_k·act). The sums run over the series that have dat
 reads its protein data (with a warning); one with β but no usable series, or with β that sum to 0 over its series,
 is an error; a run without a KinOpt workbook is refused. Knots below 1e-6 (signed β) are clamped at 1e-6 like the data
 drive, with a warning. Each condition builds the knots from its own rows.
+
+`smoothing_spline` (opt-in) smooths the noisy drive instead of passing the PCHIP through every measured point. The
+spline minimises Σ (y_i − f(t_i))² + λ ∫ f''(t)² dt (`scipy.interpolate.make_smoothing_spline`, scipy 1.18). λ is
+chosen per kinase by generalised cross-validation, the criterion scipy uses, or fixed by `lam` (units time³, minutes³).
+The run log and `metadata.json` (`kinase_drive_smoothing`) give each kinase's λ, how it was chosen, the effective
+degrees of freedom and the number of points. A kinase needs at least 5 time points; below 10, GCV is unreliable and
+the run warns (give `lam`). Without `kinases` it covers every kinase with protein data. Repeated times are averaged
+first.
 
 `values` is one list for every kinase or a table `{K1 = [...], K2 = [...]}`. `kinases = ["K2", ...]` limits the
 input to those kinases; the others read their protein data. Without `kinases`, a table input drives the kinases of
