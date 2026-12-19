@@ -127,7 +127,7 @@ class LogPosterior:
         if not np.all(np.isfinite(ell)) or np.any(ell < lay.lower[self.index]) or np.any(ell > lay.upper[self.index]):
             return -np.inf
         raw = lay.raw_hat.copy()
-        raw[self.index] = np.asarray(P.to_raw_np(np.exp(ell)), dtype=float)
+        raw[self.index] = np.asarray(P.to_raw_np(np.exp(ell), index=self.index), dtype=float)
         try:
             f = float(problem.value(raw))
         except Exception:  # noqa: BLE001  (a failed simulation is a point of zero density)
@@ -157,10 +157,16 @@ def job_index(lay: Layout, idx, job: str, scope: str) -> list[int]:
     sites = {g: set(map(str, idx.sites[i])) for i, g in enumerate(idx.proteins)}
     if job not in sites:
         raise ValueError(f"protein {job!r} is not in the run's network")
-    own = {f"{g}[{job}]" for g in ("A_i", "B_i", "C_i", "D_i", "E_i")} | {f"Dp_i[{job}_{s}]" for s in sites[job]}
-    if job in set(map(str, idx.kinases)):
-        own.add(f"c_k[{job}]")
-    return [i for i in free if lay.names[i] in own]
+    # a protein's own parameters: every group's entry for it, its sites' and, for a kinase, its gain (named
+    # parameters: any group of the model, by the entity in the name, not the fixed eight)
+    own_entities = {job} | {f"{job}_{s}" for s in sites[job]}
+    return [i for i in free if _entity(lay.names[i]) in own_entities and not str(lay.names[i]).startswith("sigma[")]
+
+
+def _entity(name: str):
+    """The entity of a parameter name ``group[entity]`` (None for a global one)."""
+    name = str(name)
+    return name[:-1].split("[", 1)[1] if "[" in name and name.endswith("]") else None
 
 
 def jobs(problem, lay: Layout, settings: dict) -> dict[str, list[int]]:

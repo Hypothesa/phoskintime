@@ -185,10 +185,13 @@ class Objective:
                         "phospho": lam.get("phospho", 1.0)}
         self.rows = likelihood_rows(problem.loss_data, problem.data_mode, self.weights) \
             if self.obs_model == "log_fc_gaussian" else None
-        self.n_model = max(int(sl.stop) for sl in problem.slices.values())
+        # θ's layout: a Problem's ``layout``; an object of an older caller may still name it ``slices``
+        layout = problem.layout if hasattr(problem, "layout") else problem.slices
+        self.n_model = max(int(sl.stop) for sl in layout.values())
         # the interface of the JAX objective object (GlobalODEScalarObjective) that the PEtab export and the profiles
         # read
-        self.slices, self.loss_data, self.data_mode = problem.slices, problem.loss_data, problem.data_mode
+        self.layout, self.loss_data, self.data_mode = layout, problem.loss_data, problem.data_mode
+        self.slices = self.layout  # the former name (internal readers of an Objective)
         self.time_grid = np.asarray(problem.solver_times, float)
         self.lambdas = dict(problem.lambdas)
         self.tol = {"rtol": float(ODE_REL_TOL), "atol": float(ODE_ABS_TOL), "max_steps": int(ODE_MAX_STEPS)}
@@ -206,7 +209,7 @@ class Objective:
         # the System in place, so a second thread updating between here and `simulate` would have this one
         # integrate its parameters instead, with nothing raised (`System.hold`)
         with self.sys.hold():
-            self.sys.update(**unpack_params(theta[: self.n_model], self.p.slices))
+            self.sys.update(**unpack_params(theta[: self.n_model], self.layout))
             if self.param_hook is not None:  # issue #82: this condition's known parameter changes
                 self.param_hook()
             y0 = None
@@ -231,7 +234,7 @@ class Objective:
         else:
             noise = self.p.noise
             if str(getattr(self.sys, "noise_sigma", "estimated")) == "estimated":
-                sig = np.asarray(self.P.to_physical_np(theta[np.asarray(noise.index)]), float)
+                sig = np.asarray(self.P.to_physical_np(theta[np.asarray(noise.index)], index=noise.index), float)
                 sigma = {m: sig[k] for k, m in enumerate(noise.modalities)}
             else:
                 sigma = dict(getattr(self.sys, "noise_delta", {}) or {})
@@ -261,7 +264,8 @@ class Objective:
         br = {} if br is None else br
         if sig is None and self.rows is not None and \
                 str(getattr(self.sys, "noise_sigma", "estimated")) == "estimated":
-            sig = np.asarray(self.P.to_physical_np(theta[np.asarray(self.p.noise.index)]), float)
+            sig = np.asarray(self.P.to_physical_np(theta[np.asarray(self.p.noise.index)], index=self.p.noise.index),
+                             float)
         prior_term = 0.0
         if self.prior is not None:
             rates = np.asarray(self.P.to_physical_np(theta[: self.n_model]), float)
@@ -269,8 +273,8 @@ class Objective:
                 r = np.asarray(self.prior.residuals(rates), float)
                 ss = float(np.sum(r * r))
                 if self.prior.n_hyper:  # pooling fixed_tau: the pooled term at the fitted exp(mu) (tail of θ)
-                    hyper = np.asarray(self.P.to_physical_np(theta[self.n_model:self.n_model + self.prior.n_hyper]),
-                                       float)
+                    hyper = np.asarray(self.P.to_physical_np(theta[self.n_model:self.n_model + self.prior.n_hyper],
+                                                             index=slice(self.n_model, None)), float)
                     ss += float(self.prior._pooled(rates, hyper))
                 n = self.prior.n
                 prior_term = self.prior.strength * (ss / n if self.prior.aggregation == "mean" else ss)

@@ -239,7 +239,7 @@ def _profiles(problem_def, reference: dict, indices, *, out: Path, eff: dict, rt
             v = float(prof.values[k])
             rows.append({"parameter_name": name, "parameter_index": idx, "sbmlsim_id": pid,
                          "side": "reference" if k == prof.index_optimum else ("below" if v < centre else "above"),
-                         "grid_value_physical": v, "grid_value": float(P.to_raw_np(np.asarray([v]))[0]),
+                         "grid_value_physical": v, "grid_value": float(P.to_raw_np(np.asarray([v]), index=[idx])[0]),
                          "objective_value": f, "delta_objective": f - f_ref,
                          "convergence_status": "converged" if bool(prof.converged[k]) and math.isfinite(cost)
                          else "failed", "success": bool(prof.converged[k]) and math.isfinite(cost),
@@ -293,7 +293,7 @@ def _walk_profiles(problem_def, reference: dict, indices, *, out: Path, eff: dic
                 v = float(physical[k])
                 f = f_ref + pt.delta if pt.ok else float("nan")
                 rows.append({"parameter_name": name, "parameter_index": idx, "sbmlsim_id": pid, "side": pt.side,
-                             "grid_value_physical": v, "grid_value": float(P.to_raw_np(np.asarray([v]))[0]),
+                             "grid_value_physical": v, "grid_value": float(P.to_raw_np(np.asarray([v]), index=[idx])[0]),
                              "objective_value": f, "delta_objective": f - f_ref,
                              "convergence_status": "converged" if pt.ok else "failed", "success": pt.ok,
                              "sbmlsim_cost": pt.cost, "optimized_free_parameters": json.dumps(raw.tolist()),

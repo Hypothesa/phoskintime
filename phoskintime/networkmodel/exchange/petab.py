@@ -237,7 +237,7 @@ def export_problem(problem_def, theta, out: Path, *, eff: dict, label: str = "",
     _refuse(eff, opts, prior, conditions=getattr(problem_def, "conditions", ()))
     # the reference the problem is checked against: the objective on the SBML model
     problem = problem_def.numpy_objective()
-    sys_obj, idx, slices = problem.sys, problem.sys.idx, problem.slices
+    sys_obj, idx, slices = problem.sys, problem.sys.idx, problem.layout
     theta = np.asarray(theta, dtype=float)
     n_model = max(sl.stop for sl in slices.values())
     fitted = unpack_params(theta[:n_model], slices)
@@ -361,7 +361,7 @@ def export_problem(problem_def, theta, out: Path, *, eff: dict, label: str = "",
     nz = problem_def.noise
     if nz.n:  # the estimated σ_m: the problem's bounds, θ̂'s value and its prior (phoskintime.networkmodel.fit.noise)
         lo_s, hi_s = nz.bounds_physical()
-        sig_hat = np.asarray(P.to_physical_np(theta[np.asarray(nz.index)]), dtype=float)
+        sig_hat = np.asarray(P.to_physical_np(theta[np.asarray(nz.index)], index=nz.index), dtype=float)
         extra = [{"parameterId": f"sigma_{m}", "parameterName": f"sigma[{m}]", "parameterScale": "log",
                   "lowerBound": lo_s[k], "upperBound": hi_s[k], "nominalValue": float(sig_hat[k]), "estimate": 1,
                   "initializationPriorType": "parameterScaleUniform",
@@ -500,7 +500,9 @@ def _to_log_parameters(plan, par, obs_rows):
         if pid in plan.parameters:                           # model parameter: θ = exp(ℓ) by an assignment rule
             plan.parameters[pid] = None
             plan.parameters[lid] = nom
-            unit = "" if pid in ("tf_scale", "lambda_kin", "lambda_tf") else " * 1 per_min"
+            dimensionless = getattr(plan, "dimensionless", None)
+            dimensionless = ("tf_scale", "lambda_kin", "lambda_tf") if dimensionless is None else dimensionless
+            unit = "" if pid in dimensionless else " * 1 per_min"
             plan.assignments[pid] = f"exp({lid}){unit}"
         else:                                                # a noise parameter σ_m of the observables
             for o in obs_rows.values():

@@ -415,20 +415,20 @@ class System:
         # Parameters (force dtype/contiguity ONCE)
         # Numba is faster with C-contiguous float64 arrays
         # ------------------------------------------------------------
-        self.c_k = np.ascontiguousarray(defaults["c_k"], dtype=np.float64)
-        self.A_i = np.ascontiguousarray(defaults["A_i"], dtype=np.float64)
-        self.B_i = np.ascontiguousarray(defaults["B_i"], dtype=np.float64)
-        self.C_i = np.ascontiguousarray(defaults["C_i"], dtype=np.float64)
-        self.D_i = np.ascontiguousarray(defaults["D_i"], dtype=np.float64)
-        self.Dp_i = np.ascontiguousarray(defaults["Dp_i"], dtype=np.float64)
-        self.E_i = np.ascontiguousarray(defaults["E_i"], dtype=np.float64)
-        self.tf_scale = float(defaults["tf_scale"])
-        from phoskintime.networkmodel.model.params import declared_groups
+        from phoskintime.networkmodel.model.params import AUX_SCALAR_GROUPS, PRESET_GROUPS
 
-        #: the mechanism file's own parameter groups (model.mechanism declared), as attributes like the eight
-        self.declared_groups = tuple(declared_groups(defaults))
-        for k in self.declared_groups:
-            setattr(self, k, np.ascontiguousarray(np.atleast_1d(defaults[k]), dtype=np.float64))
+        #: the parameter groups of the model, as attributes: a scalar start value (a global group: tf_scale) is held
+        #: as a float, anything else as a C-contiguous float64 array (Numba is faster with those). Only the groups
+        #: the model has exist (named parameters: no placeholder groups).
+        self.parameter_groups = tuple(k for k in defaults if k not in AUX_SCALAR_GROUPS)
+        self.scalar_groups = frozenset(k for k in self.parameter_groups if np.ndim(defaults[k]) == 0)
+        for k in self.parameter_groups:
+            if k in self.scalar_groups:
+                setattr(self, k, float(defaults[k]))
+            else:
+                setattr(self, k, np.ascontiguousarray(np.atleast_1d(defaults[k]), dtype=np.float64))
+        #: the mechanism file's own parameter groups (model.mechanism declared): the groups not named like v0.7.x's
+        self.declared_groups = tuple(k for k in self.parameter_groups if k not in PRESET_GROUPS)
 
         # ------------------------------------------------------------
         # Offsets / sizes (force int32 ONCE)
@@ -515,7 +515,8 @@ class System:
         import copy
 
         twin = copy.copy(self)
-        for name in ("c_k", "A_i", "B_i", "C_i", "D_i", "Dp_i", "E_i", "tf_deg"):
+        # every array ``update`` writes in place: all parameter groups (a file's own ones too) and tf_deg
+        for name in (*getattr(twin, "parameter_groups", ()), *getattr(twin, "held_groups", {}), "tf_deg"):
             value = getattr(twin, name, None)
             if value is not None and hasattr(value, "copy"):
                 setattr(twin, name, value.copy())
@@ -527,38 +528,35 @@ class System:
         twin._sbml_model = None
         return twin
 
-    def update(self, c_k, A_i, B_i, C_i, D_i, Dp_i, E_i, tf_scale, lambda_kin=None, lambda_tf=None, **declared):
+    def update(self, lambda_kin=None, lambda_tf=None, **values):
         """Update the fitted system parameters in place.
+
+        Every group of ``values`` must be a parameter group of the System (``parameter_groups``); groups not given
+        keep their values. A scalar group is set to a float, an array group is written in place (``self.A_i[:] = ...``).
 
         When the System has ``smoothing_targets`` (weight_smoothing_estimate, LK-1) and a λ is given, ``W_global`` (and
         ``tf_mat`` with its ``tf_deg``) are rebuilt as W0 + λ (W1 − W0) and the cached export RHS is cleared.
 
         Args:
-            c_k (array-like): Kinase activity scales.
-            A_i (array-like): Per-protein ``A_i``.
-            B_i (array-like): Per-protein ``B_i``.
-            C_i (array-like): Per-protein ``C_i``.
-            D_i (array-like): Per-protein ``D_i``.
-            Dp_i (array-like): Per-site ``Dp_i``.
-            E_i (array-like): Per-protein ``E_i``.
-            tf_scale (float): TF scale.
             lambda_kin (float | None): Fitted kinase-weight smoothing λ.
             lambda_tf (float | None): Fitted TF-weight smoothing λ.
-            **declared: The mechanism file's own groups (``declared_groups``).
+            **values: group -> physical values (``model.params.unpack_params``).
+
+        Raises:
+            TypeError: A group the System does not have.
         """
-        unknown = sorted(set(declared) - set(getattr(self, "declared_groups", ())))
+        groups = getattr(self, "parameter_groups", None)
+        if groups is None:  # a System pickled before named parameters (v0.7.x's eight and its own groups)
+            groups = (*("c_k", "A_i", "B_i", "C_i", "D_i", "Dp_i", "E_i", "tf_scale"), *getattr(self, "declared_groups", ()))
+        scalars = getattr(self, "scalar_groups", frozenset({"tf_scale"}))
+        unknown = sorted(set(values) - set(groups))
         if unknown:
-            raise TypeError(f"System.update: unknown parameter group(s) {unknown}")
-        for k, v in declared.items():
-            getattr(self, k)[:] = np.atleast_1d(v)
-        self.c_k[:] = c_k
-        self.A_i[:] = A_i
-        self.B_i[:] = B_i
-        self.C_i[:] = C_i
-        self.D_i[:] = D_i
-        self.Dp_i[:] = Dp_i
-        self.E_i[:] = E_i
-        self.tf_scale = float(tf_scale)
+            raise TypeError(f"System.update: unknown parameter group(s) {unknown}; the System has {list(groups)}")
+        for k, v in values.items():
+            if k in scalars:
+                setattr(self, k, float(v))
+            else:
+                getattr(self, k)[:] = np.atleast_1d(v) if np.ndim(v) == 0 else v
         targets = getattr(self, "smoothing_targets", None)
         if targets is not None and (lambda_kin is not None or lambda_tf is not None):
             # weight_smoothing_estimate (LK-1): the network at the fitted λ, for every consumer that reads the

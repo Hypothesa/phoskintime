@@ -109,3 +109,40 @@ Head of `nh/phase0`, load average 2.0–2.6:
 - **Phase-0 gate, full suite at c7a1977:** 1693 passed, 66 skipped, 1 xfailed, 0 failed (21 min 44 s). This
   includes the golden gate: `test_golden_mechanism` and `test_golden_exports`, bit-identical.
 - Merged into `feat/no-hardcoding` with `--no-ff`.
+
+## Phase 1: named parameters and per-parameter parameterisations
+
+Branch `nh/phase1`, from `nh/phase0` at 2125020; `feat/no-hardcoding` merged in after phase 0 (fast-forward to
+cd89f09).
+
+### Commits
+
+| commit | what |
+|---|---|
+| 8433308 | `params.Layout`, θ order from the table, generic `unpack_params`, `System.update`/`private` |
+| 34b5aeb | `Problem.layout`; `Problem.slices` deprecated (warns, same object) |
+| 570f8ec | a file declares any groups; formulas may not read undeclared preset groups (file:line + fix) |
+| 44e414d | `model.theta_v07`: v0.7.x layout and `remap` by name |
+| 9260cc5 | T3 examples without the placeholder `tf_scale`; named-parameter tests |
+| a7ca055 | priors files: own groups, global ids; preset groups the model lacks ignored, other unknown groups refused |
+| db6031f | SBML units from the table; c_k by its `kinase_gain` tag |
+| 1b710b6 | consumers (bundle, insights, result tables, posterior jobs, sampling gains, Explorer, run log) |
+| (next) | `load_problem` by name; per-parameter parameterisations; changelog and docs |
+
+### What differed
+
+- **T3 data term without `tf_scale`:** bit-identical at θ mapped by name (`test_t3_without_tf_scale_has_the_same_data_term`).
+  `tf_scale` was read by no formula. Its prior term was a constant of the fit and goes with it, so T3's total
+  objective changes by that constant. T3 is an example, not a shipped family.
+- **SBML units:** the examples' own dimensionless groups (`rho_tx`, `Ktf`, `Kd`, `beta0`, `beta_site`, `rho`,
+  `sigma_e`) are now `dimensionless`; they were `per_min`. The four families are unchanged (golden).
+- **Insights:** the fitted λ is named `lambda_kin` (was `lambda_kin[0]`) in `raw_theta_bound_flags.csv`, and its
+  entity type is `global` (was `index`).
+- **Old tests updated to the intended behaviour:** `test_the_loader_wants_every_group_or_none` became
+  `..._takes_any_groups_but_every_group_the_rates_read`; `test_loader_refuses_another_order` became
+  `..._takes_another_order`; the unread-group tests use a T3 copy with `tf_scale` put back
+  (`tests/mechanism_files.py`); the reversed-names `load_problem` test now changes a name, and a new test loads a run
+  recorded in reversed order.
+- **Left for phase 4 (inputs and edges):** the kinase drive's gain stays structural (`Kt = ck · K` in the SBML).
+  The SBML export refuses a model without exactly one `kinase_gain` group, and says so.
+- **KinOpt β centre:** `center = "kinopt_beta"` applies to `c_k` only. That is the KinOpt adapter of phase 4.

@@ -205,7 +205,7 @@ def build_experiments(model, spec: dict, times: tuple) -> list:
             raise SpecError(f"{title}: 'from' must be >= 0 min")
         if window["t_off"] is not None and not window["t_off"] > (window["t_on"] or 0.0):
             raise SpecError(f"{title}: 'to' must be later than 'from' (and > 0 min)")
-        targets = ["tf_scale"] if kind == "none" else [prefix + sbml_id(t) for t in c.get("targets") or []]
+        targets = [prefix] if kind == "none" else [prefix + sbml_id(t) for t in c.get("targets") or []]
         for pid in targets:
             if pid not in model.parameters:
                 raise SpecError(f"{title}: the model has no parameter {pid}")

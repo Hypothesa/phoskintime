@@ -404,8 +404,21 @@ instead of listing groups itself:
 | `unit` | `per_min` or `dimensionless` |
 | `tags` | what the group is, e.g. `rate`, `decay`, `synthesis`, `kinase_gain`, `nonnegative` |
 | `label` | a short name for tables and the app |
+| `parameterisation` | optional: the group's own optimiser coordinate, `log`, `softplus` or `logit` (see below) |
+| `interval` | with `parameterisation = "logit"`: `[a, b]`, 0 ≤ a < b |
 
-The entries must come in θ order (`A_i`, `B_i`, `C_i`, `D_i`, `E_i`, `c_k`, `tf_scale`, `Dp_i`). These code paths read
+The file's order is θ's order, and θ holds only the groups the file declares. The shipped files keep v0.7.x's order
+(`A_i`, `B_i`, `C_i`, `D_i`, `E_i`, `c_k`, `tf_scale`, `Dp_i`), so their θ is v0.7.x's. A file may leave a preset
+group out, as long as no rate, assignment or initial formula reads it. Otherwise the loader refuses the file and
+names the line:
+
+```text
+my_model.toml:45: [[reactions]] #3 (translation): rate reads {C} (C_i), a parameter group the file does not
+declare; add its [[parameters]] entry (copy it from models/distributive.toml) or change the rate
+```
+
+Parameters are named `<group>[<entity>]` (`A_i[EGFR]`, `Dp_i[EGFR_Y_1068]`), or by the group's id for a global
+group. Old runs are read by these names (`model.theta_v07` has v0.7.x's layout and `remap`). These code paths read
 the tags:
 
 - an `inhibit` or `knockout` perturbation scales the group tagged `kinase_gain`;
@@ -415,6 +428,29 @@ the tags:
 
 The weight-smoothing strengths `lambda_kin` and `lambda_tf` are not mechanism parameters. The table adds them when a
 run fits them.
+
+### A group's own parameterisation
+
+The optimiser works in a raw coordinate θ, and the model reads the physical value k. By default every group uses
+the run's `[networkmodel] parameterisation`: `softplus` (k = ln(1 + e^θ)) or `log` (k = e^θ). A group can choose its
+own:
+
+```toml
+[[parameters]]
+id = "rho"
+per = "protein"
+sbml = "rho"
+unit = "dimensionless"
+parameterisation = "logit"      # k = a + (b - a) / (1 + exp(-θ))
+interval = [0.0, 200.0]         # its bounds must lie strictly inside, so the raw bounds are finite
+bounds = { lower = "1e-8", upper = "1e2" }
+```
+
+The coordinate changes only how the optimiser moves. The model, the bounds and the priors are in physical values,
+so the objective at the same physical values is the same (`tests/test_named_parameters.py` checks this on the T2
+example). Model parameters are positive, so a logit interval starts at 0 or above. The run records the coordinates
+in `model_spec/spec.json` (`coordinates`), and profiles, posterior samples and plots read them from there. PEtab has
+no logit scale: the PEtab export keeps each parameter's prior scale (log).
 
 ### A file's own parameter groups
 

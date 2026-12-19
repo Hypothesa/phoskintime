@@ -171,20 +171,25 @@ def test_t3_inputs_are_degree_normalised(tmp_path):
             assert min(drivers) * (1 - 1e-12) <= act * ktf <= max(drivers) * (1 + 1e-12)
 
 
-def test_only_t3_leaves_a_group_unread():
+def test_no_shipped_file_leaves_a_group_unread(tmp_path):
+    from tests.mechanism_files import t3_with_unread_group
+
     for name in ("distributive", "sequential", "combinatorial", "saturation"):
         assert M.unused_groups(M.load(M.MODELS_DIR / f"{name}.toml")) == []
-    for name in ("site_weighted_activity", "saturating_drive"):
+    for name in ("site_weighted_activity", "saturating_drive", "activator_repressor"):
         assert M.unused_groups(M.load(EXAMPLES / f"{name}.toml")) == []
-    assert M.unused_groups(M.load(EXAMPLES / "activator_repressor.toml")) == ["tf_scale"]
+    # T3 up to phase 1 of the no-hardcoding run carried the placeholder tf_scale
+    assert M.unused_groups(M.load(t3_with_unread_group(tmp_path))) == ["tf_scale"]
 
 
 def test_the_fit_holds_an_unread_group_at_its_start(tmp_path):
     from phoskintime.networkmodel.run import api
 
+    from tests.mechanism_files import t3_with_unread_group
+
     conf = api.write_example(tmp_path / "proj")
-    prob = api.problem(conf, ["--mechanism", str(EXAMPLES / "activator_repressor.toml")], work_dir=tmp_path / "w")
-    sl = prob.slices["tf_scale"]
+    prob = api.problem(conf, ["--mechanism", str(t3_with_unread_group(tmp_path))], work_dir=tmp_path / "w")
+    sl = prob.layout["tf_scale"]
     assert prob.fixed_mask[sl].all()
     assert np.array_equal(prob.lower[sl], prob.upper[sl]) and np.array_equal(prob.lower[sl], prob.theta_start[sl])
     assert prob.zero_influence["unused_by_mechanism"] == ["tf_scale"] and "tf_scale" in prob.zero_influence["names"]
@@ -228,7 +233,7 @@ def test_t3_the_fit_does_not_estimate_a(tmp_path, name):
     conf = api.write_example(tmp_path / "proj")
     prob = api.problem(conf, ["--mechanism", str(EXAMPLES / f"{name}.toml")], work_dir=tmp_path / "w")
     assert prob.zero_influence["derived_by_mechanism"] == ["A_i"]
-    sl = prob.slices["A_i"]
+    sl = prob.layout["A_i"]
     assert prob.fixed_mask[sl].all() and np.array_equal(prob.lower[sl], prob.upper[sl])
     # the objective reads the model's A (the initial assignment), not θ's: moving θ's A changes nothing
     th = np.array(prob.theta_start, dtype=float)
@@ -245,7 +250,9 @@ def test_the_value_provenance_of_a_fit(tmp_path):
     from phoskintime.networkmodel.run import api
 
     conf = api.write_example(tmp_path / "proj")
-    t3 = api.problem(conf, ["--mechanism", str(EXAMPLES / "activator_repressor.toml")], work_dir=tmp_path / "w3")
+    from tests.mechanism_files import t3_with_unread_group
+
+    t3 = api.problem(conf, ["--mechanism", str(t3_with_unread_group(tmp_path))], work_dir=tmp_path / "w3")
     rows = value_provenance(t3)
     assert {r["provenance"] for r in rows} <= set(VALUE_PROVENANCE)
     label = {r["parameter"]: r["provenance"] for r in rows}

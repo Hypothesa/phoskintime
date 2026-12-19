@@ -274,27 +274,29 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
     tf_deg = np.asarray(np.abs(tf_mat).sum(axis=1)).ravel().astype(np.float64)
     tf_deg[tf_deg < 1e-12] = 1.0
 
-    defaults = {
-        "c_k": np.array([max(0.01, float(kin_beta_map.get(k, 1.0))) for k in idx.kinases]),
-        "A_i": np.ones(idx.N),
-        "B_i": np.full(idx.N, 0.05),
-        "C_i": np.full(idx.N, 0.5),
-        "D_i": np.full(idx.N, 0.05),
-        "Dp_i": np.full(idx.total_sites, 0.1),
-        "E_i": np.ones(idx.N),
-        "tf_scale": 1.0,
+    from phoskintime.networkmodel.model.parameter_table import ParameterTable
+
+    _table = ParameterTable.of(mechanism)
+    # the start values of v0.7.x's groups (the run gives them, not the file), for the groups the model has
+    preset_start = {
+        "c_k": lambda: np.array([max(0.01, float(kin_beta_map.get(k, 1.0))) for k in idx.kinases]),
+        "A_i": lambda: np.ones(idx.N),
+        "B_i": lambda: np.full(idx.N, 0.05),
+        "C_i": lambda: np.full(idx.N, 0.5),
+        "D_i": lambda: np.full(idx.N, 0.05),
+        "Dp_i": lambda: np.full(idx.total_sites, 0.1),
+        "E_i": lambda: np.ones(idx.N),
+        "tf_scale": lambda: 1.0,
     }
+    defaults = {g.id: preset_start[g.id]() for g in _table.groups if g.id in preset_start}
     # the run's mechanism (loaded before the network, whose state layout is the file's [forms])
-    if opts["ck_prior_centre"] == "design" and len(idx.kinases):
+    if opts["ck_prior_centre"] == "design" and len(idx.kinases) and "c_k" in defaults:
         # c_k starts at the geometric middle of its design box (N38: KinOpt's β is a share, not a scale).
         bounds, _ = mechanism_bounds(mechanism, idx, df_prot, df_rna, tf_mat, kin_in, time_points={
             "protein": args.time_points_protein, "rna": args.time_points_rna, "phospho": args.time_points_phospho},
             log=log, check=False)
         lo, hi = bounds["c_k"]
         defaults["c_k"] = np.full(len(idx.kinases), float(np.sqrt(lo * hi)))
-    from phoskintime.networkmodel.model.parameter_table import ParameterTable
-
-    _table = ParameterTable.of(mechanism)
     held = {}  # estimate = false: model constants, not in θ (signed values allowed: KinOpt's β)
     for gid, d in (getattr(mechanism, "declared", None) or {}).items():  # the file's own groups: its start value
         g = next(x for x in _table.groups if x.id == gid)
@@ -413,7 +415,9 @@ def load_run_system(run_dir, *, params_file: str = "fitted_params_picked.json", 
         cfg["preprocessed_kinase_net"] = str(pruned)
     net = build_run_system(args, cfg, run_eff)
     fitted = _json.loads((run_dir / params_file).read_text(encoding="utf-8"))
-    scalars = ("tf_scale", "lambda_kin", "lambda_tf")
+    # by group name: a group of the old run the model no longer has (a placeholder of v0.7.x, T3's tf_scale) is
+    # dropped; the scalar groups are those of the System (tf_scale) and the fitted λ
+    scalars = set(getattr(net.sys, "scalar_groups", ())) | {"lambda_kin", "lambda_tf"}
     net.sys.update(**{k: (np.asarray(v, dtype=np.float64) if k not in scalars else float(np.ravel(v)[0]))
                       for k, v in fitted.items() if k in net.defaults})
     net.run_settings = run_eff

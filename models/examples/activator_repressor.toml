@@ -8,9 +8,9 @@
 # target gene by its degree, as v0.7.1's TF input); x is the TF's activity (its protein total, or its kinase drive
 # for a TF that is a kinase). This removes the abs()/piecewise kink of the distributive synthesis. Written with
 # n = 1, where one Ktf per target gene is a scale of its input; rho_tx and Ktf are fitted per target gene
-# (lognormal priors centred at 1). tf_scale is read by no formula here, so the fit holds it at its start value
-# (model.mechanism.unused_groups); A's bound rule still uses tf_scale.upper as the shipped file does. TFinput and q
-# (v0.7.1's) are still computed but unused.
+# (lognormal priors centred at 1). The file has no tf_scale: no formula reads it, and a group exists only if the file
+# declares it (named parameters). A's bound rule writes the value the shipped file's tf_scale.upper takes,
+# if_else(tf_density < 2, 5.0, 2.5). TFinput and q (v0.7.1's) are still computed but unused.
 #
 # A is computed at t0, not fitted (owner decision T3, 2026-12-19): initial = "..." on A_i makes it an SBML initial
 # assignment, A = B R0 (1 + ACT + REP) / (1 + rho_tx ACT) at t0, so dR/dt = 0 at t0 (the mRNA at rest at its
@@ -119,8 +119,8 @@ tags = ["rate", "synthesis", "transcription", "nonnegative"]
 label = "transcription rate"
 doc = "mRNA synthesis, computed at t0 so that the mRNA is at rest there: A = B R0 / f(t0), f = synth / A"
 initial = "{B} * {R0} * (1 + {ACT} + {REP}) / (1 + {rho_tx} * {ACT})"
-bounds = { lower = "B_i.lower * R_lo / if_else(tf_edges > 0, 1.0 + tf_scale.upper / 2.0, 1.0)", upper = "B_i.upper * R_hi / if_else(tf_edges > 0, 1.0 / (1.0 + tf_scale.upper), 1.0)" }
-bounds_without_data = { lower = "B_i.lower * 0.2 / if_else(tf_edges > 0, 1.0 + tf_scale.upper / 2.0, 1.0)", upper = "B_i.upper * 5.0 / if_else(tf_edges > 0, 1.0 / (1.0 + tf_scale.upper), 1.0)" }
+bounds = { lower = "B_i.lower * R_lo / if_else(tf_edges > 0, 1.0 + if_else(tf_density < 2, 5.0, 2.5) / 2.0, 1.0)", upper = "B_i.upper * R_hi / if_else(tf_edges > 0, 1.0 / (1.0 + if_else(tf_density < 2, 5.0, 2.5)), 1.0)" }
+bounds_without_data = { lower = "B_i.lower * 0.2 / if_else(tf_edges > 0, 1.0 + if_else(tf_density < 2, 5.0, 2.5) / 2.0, 1.0)", upper = "B_i.upper * 5.0 / if_else(tf_edges > 0, 1.0 / (1.0 + if_else(tf_density < 2, 5.0, 2.5)), 1.0)" }
 
 [[parameters]]
 id = "B_i"
@@ -173,16 +173,6 @@ label = "kinase gain"
 doc = "kinase gain: design lower bound; upper clip(0.1 / var(K), 5, 15), 15 for a constant drive (N25)"
 bounds = { lower = "k_min_phospho", upper = "if_else(var(kinase_drive) <= 0, 15, clip(0.1 / var(kinase_drive), 5, 15))" }
 bounds_without_data = { lower = "k_min_phospho", upper = "15" }
-
-[[parameters]]
-id = "tf_scale"
-per = "global"
-sbml = "tf_scale"
-unit = "dimensionless"
-tags = ["gain", "tf_gain", "nonnegative"]
-label = "TF gain"
-doc = "TF gain: [0.5, 5] for a sparse TF network (fewer than 2 edges per protein), else [0.1, 2.5]"
-bounds = { lower = "if_else(tf_density < 2, 0.5, 0.1)", upper = "if_else(tf_density < 2, 5.0, 2.5)" }
 
 [[parameters]]
 id = "Dp_i"

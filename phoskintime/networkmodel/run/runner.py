@@ -665,7 +665,12 @@ def _sensitivity_by_observable(args, sys, idx) -> None:
         model = _load_model(xml)
         perturbation = float(_nmc.SENSITIVITY_PERTURBATION)
         names, dropped = [], []
-        for pid in [f"ck_{k}" for k in map(str, idx.kinases)] + ["tf_scale"]:
+        from phoskintime.networkmodel.model.parameter_table import table_of
+
+        # the gains: per kinase (tag kinase_gain, ck_ in the presets) and global (tag tf_gain, tf_scale)
+        _gains = table_of(sys).tagged("kinase_gain") + [g for g in table_of(sys).tagged("tf_gain") if g.per == "global"]
+        for pid in [x for g in _gains for x in ([f"{g.sbml}_{k}" for k in map(str, idx.kinases)]
+                                                    if g.per == "kinase" else [g.sbml])]:
             value = float(model.parameters.get(pid, 0.0)) if pid in model.parameters else None
             if value is None:
                 continue
@@ -1163,7 +1168,7 @@ def main():
     problem_def = _pm.build_problem(net, live_settings(args), lambdas=lambdas,
                                     optimizer="sbmlsim least_squares", max_iter=0, tol=1e-6, seed=args.seed, log=logger)
     loss_data, mode = problem_def.loss_data, problem_def.data_mode
-    slices, custom_bounds = problem_def.slices, problem_def.custom_bounds
+    slices, custom_bounds = problem_def.layout, problem_def.custom_bounds
     args.baseline_times = dict(sys.baseline_times)  # recorded in effective_settings (rebuilds read the run's own)
     logger.info(
         "[GlobalObjective] Loss data mapped with %s state layout; phospho rows=%d; lambda_phospho=%g",
@@ -1468,7 +1473,8 @@ def main():
     theta_best = theta_kept
     if nm_prior.n_hyper:
         _upd_meta(args.output_dir, {"priors_fitted_hyperparameters": {
-            h["parameter"]: float(_param.to_physical_np(theta_best[problem_def.n_model + j], "logaddexp"))
+            h["parameter"]: float(_param.to_physical_np(theta_best[problem_def.n_model + j], "logaddexp",
+                                                        index=problem_def.n_model + j))
             for j, h in enumerate(nm_prior.hyper_rows)}})
     params = unpack_params(theta_best[: max(sl.stop for sl in slices.values())], slices)
 
@@ -1741,6 +1747,20 @@ def main():
         logger.info("-" * 80)
         val = float(params['tf_scale'])
         logger.info(f"  {'TF Saturation Scale':<40} = {val:>12.6g}")
+
+    # 5. The mechanism file's own groups (named parameters), by the names of the parameter table
+    from phoskintime.networkmodel.model.parameter_table import table_of
+
+    _table = table_of(sys)
+    for g in _table.groups:
+        if g.id in params and g.id not in ("c_k", "A_i", "B_i", "C_i", "D_i", "E_i", "Dp_i", "tf_scale"):
+            logger.info(f"{g.label or g.id} ({g.id}, per {g.per}):")
+            logger.info("-" * 80)
+            values = np.atleast_1d(np.asarray(params[g.id], dtype=float))
+            labels = [g.id] if g.per == "global" else ["_".join(map(str, e)) if isinstance(e, tuple) else str(e)
+                                                      for e in _table.entities(g, sys.idx)]
+            for label, val in zip(labels, values):
+                logger.info(f"  {str(label):<40} = {float(val):>12.6g}")
 
     # The Fréchet distances of the fit by layer (weighted by the lambdas into the total) and its objective; the
     # columns are the bundle's (phoskintime/common/bundle/build.py reads the row with selected = True).

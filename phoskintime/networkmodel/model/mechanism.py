@@ -88,15 +88,19 @@ _TOP = {"format", "mechanism", "forms", "ptm", "reactions", "parameters", "input
         "bounds", "functions"}
 _FORMS = {"sets", "doc"}
 _PARAMETER = {"id", "per", "sbml", "unit", "tags", "label", "bounds", "bounds_without_data", "doc", "value", "prior",
-              "where", "estimate", "initial", "value_source"}
+              "where", "estimate", "initial", "value_source", "parameterisation", "interval"}
 #: the values a file's own group can take from an external tool (``value = "<source>"``; fit.posterior_objective)
 VALUE_SOURCES = ("kinopt_beta",)
 #: a value from a tool below this is written as it (θ is log / softplus; KinOpt's simplex β can be exactly 0, N32)
 VALUE_FLOOR = 1e-12
 #: names a declared parameter group cannot take (the weight-smoothing λ and the prior's hyperparameters)
 _RESERVED_GROUPS = ("lambda_kin", "lambda_tf", "sigma", "alpha", "beta")  # alpha/beta: the network's weights
-#: The parameter groups whose bounds a mechanism file gives (the groups of model.params).
+#: The eight parameter groups of v0.7.x (model.params.PRESET_GROUPS): the groups of the shipped families, whose start
+#: values come from the run (not the file). A file declares any of them, or none, in any order (named parameters).
 PARAMETER_GROUPS = ("A_i", "B_i", "C_i", "D_i", "E_i", "c_k", "tf_scale", "Dp_i")
+#: their SBML names (the rate-law symbols): a file with [[parameters]] that reads one must declare its group
+PRESET_SBML = {"A_i": "A", "B_i": "B", "C_i": "C", "D_i": "D", "E_i": "E", "c_k": "ck", "tf_scale": "tf_scale",
+               "Dp_i": "Dp"}
 _MECH = {"name", "family", "doc"}
 _PTM = {"name", "modification", "demodification"}
 _REACTION = {"kind", "per", "when", "reactants", "products", "modifiers", "rate", "reversible_if_signed_drive", "sbo",
@@ -348,12 +352,54 @@ def _load(path) -> Mechanism:
         bound_entries = parse_entries(doc.get("bounds") or [], where)
     except (InputError, ValueError) as e:  # model.observables.ObservablesError is a ValueError
         raise MechanismError(str(e)) from None
+    if groups:
+        _check_declared_reads(where, groups, reactions, assignments, derived)
     return Mechanism(name=str(mech.get("name") or path.stem), family=family, model_code=MODEL_CODES.get(family),
                      ptm=dict(ptm), reactions=tuple(reactions), path=str(path), sha256=hashlib.sha256(raw).hexdigest(),
                      doc=str(mech.get("doc", "")), bounds=bounds,
                      groups=groups, forms=forms, inputs=inputs, observables=observables,
                      assignments=assignments, declared=declared, bound_entries=bound_entries,
                      functions=functions, derived=derived)
+
+
+def _reads(text: str) -> set:
+    import re
+
+    out = set(re.findall(r"\{([A-Za-z_][A-Za-z0-9_]*)\}", text))
+    if "D_state" in out:  # a pattern's decay: D + the Dp of its modified sites (exchange.sbml.make_plan)
+        out |= {"D", "Dp"}
+    return out
+
+
+def _check_declared_reads(where: str, groups, reactions, assignments, derived) -> None:
+    """A file with [[parameters]] declares every v0.7.x group its formulas read (named parameters: no group exists
+    unless the file declares it)."""
+    have = {g.sbml for g in groups}
+    missing_of = {sb: gid for gid, sb in PRESET_SBML.items() if sb not in have}
+    if not missing_of:
+        return
+    from phoskintime.networkmodel.model.assignments import is_shipped as is_default
+
+    def fail(what, used, fix):
+        names = ", ".join(f"{{{sb}}} ({missing_of[sb]})" for sb in sorted(used))
+        raise MechanismError(f"{where}: {what} reads {names}, a parameter group the file does not declare; {fix}")
+
+    for n, r in enumerate(reactions, start=1):
+        used = _reads(r.rate) & set(missing_of)
+        if used:
+            fail(f"[[reactions]] #{n} ({r.kind}): rate", used,
+                 "add its [[parameters]] entry (copy it from models/distributive.toml) or change the rate")
+    for a in assignments:
+        used = _reads(a.formula) & set(missing_of)
+        if used and is_default(a):
+            fail(f"the built-in assignment {a.id!r} ({a.formula})", used,
+                 f"add the group's [[parameters]] entry, or give your own [[assignments]] entry with id = {a.id!r}")
+        if used:
+            fail(f"[[assignments]] {a.id!r}: formula", used, "add the group's [[parameters]] entry or change the formula")
+    for gid, text in derived.items():
+        used = _reads(text) & set(missing_of)
+        if used:
+            fail(f"[[parameters]] {gid!r}: initial", used, "add the group's [[parameters]] entry or change the formula")
 
 
 def _bounds(entries, where: str, unknown) -> dict:
@@ -386,9 +432,6 @@ def _bounds(entries, where: str, unknown) -> dict:
                                  doc=str(e.get("doc", "")))
         except br.BoundRuleError as err:
             raise MechanismError(f"{where}: {what}: {err}") from None
-    if rules and not set(PARAMETER_GROUPS) <= set(rules):
-        raise MechanismError(f"{where}: [[parameters]] gives {sorted(rules)}; it must give every group "
-                             f"{list(PARAMETER_GROUPS)} (or none, to take the built-in rules of the family)")
     if rules:
         try:
             br._order(rules, with_data=True)
@@ -427,7 +470,7 @@ def _derived(entries, where: str) -> dict:
 
 
 def _groups(entries, where: str) -> tuple:
-    """The [[parameters]] entries as parameter_table.Group, in file order (which must be θ order)."""
+    """The [[parameters]] entries as parameter_table.Group, in file order (θ order: model.params.theta_order)."""
     from phoskintime.networkmodel.model.parameter_table import PER, UNITS, Group
 
     out = []
@@ -449,12 +492,24 @@ def _groups(entries, where: str) -> tuple:
             raise MechanismError(f"{where}: {what}: where = \"kinase\" or \"tf\" is for a file's own group per protein "
                                  f"or site (only the proteins that are kinases, or TFs, of the network, and their sites), "
                                  f"got where = {where_!r} per {per!r}")
+        from phoskintime.networkmodel.model.parameterisation import KINDS
+
+        kind, interval = e.get("parameterisation", ""), e.get("interval")
+        if kind not in ("", *KINDS):
+            raise MechanismError(f"{where}: {what}: parameterisation must be one of {list(KINDS)}, got {kind!r}")
+        if kind == "logit":
+            ok = (isinstance(interval, list) and len(interval) == 2
+                  and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in interval)
+                  and 0.0 <= float(interval[0]) < float(interval[1]))
+            if not ok:
+                raise MechanismError(f"{where}: {what}: parameterisation = \"logit\" needs interval = [a, b] with "
+                                     f"0 <= a < b (k = a + (b - a) / (1 + exp(-θ)); model parameters are positive: "
+                                     f"priors, designs and the PEtab export work on ln θ), got {interval!r}")
+        elif interval is not None:
+            raise MechanismError(f"{where}: {what}: interval is for parameterisation = \"logit\"")
         out.append(Group(id=e["id"], per=per, sbml=sbml, unit=unit, tags=tuple(tags), label=str(label),
-                         where=str(where_)))
-    n = len(PARAMETER_GROUPS)
-    if out and [g.id for g in out[:n]] != list(PARAMETER_GROUPS):
-        raise MechanismError(f"{where}: [[parameters]] must list the groups in θ order {list(PARAMETER_GROUPS)} (then "
-                             f"the file's own groups), got {[g.id for g in out]}")
+                         where=str(where_), parameterisation=str(kind),
+                         interval=tuple(float(v) for v in interval) if kind == "logit" else ()))
     sbml = [g.sbml for g in out]
     if len(set(sbml)) != len(sbml):
         raise MechanismError(f"{where}: [[parameters]]: two groups share an sbml name ({sbml})")

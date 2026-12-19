@@ -169,7 +169,11 @@ def draws_to_raw(df: pd.DataFrame, rows, names: list, theta_hat_raw, to_raw) -> 
     phys = df.iloc[np.asarray(rows, dtype=int)][cols].to_numpy(dtype=float)
     raw = np.tile(np.asarray(theta_hat_raw, dtype=float), (phys.shape[0], 1))
     if cols:
-        raw[:, index] = np.asarray(to_raw(phys), dtype=float).reshape(phys.shape)
+        try:  # the columns' θ positions (per-parameter coordinates, model.parameterisation)
+            conv = to_raw(phys, index=index)
+        except TypeError:  # a converter without positions
+            conv = to_raw(phys)
+        raw[:, index] = np.asarray(conv, dtype=float).reshape(phys.shape)
     return raw, cols
 
 
@@ -315,7 +319,7 @@ class Run:
     def params(self, raw):
         from phoskintime.networkmodel.model.params import unpack_params
 
-        return unpack_params(np.asarray(raw, dtype=float)[: self.problem.n_model], self.problem.slices)
+        return unpack_params(np.asarray(raw, dtype=float)[: self.problem.n_model], self.problem.layout)
 
     def simulate(self, times, y0, extra: list[str]) -> np.ndarray:
         """The SBML model with the System's current parameters from ``y0`` at ``times`` (first = start): states in

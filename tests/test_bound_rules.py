@@ -92,15 +92,17 @@ def test_a_non_finite_or_inverted_bound_is_an_error():
         br.evaluate({"A": br.rule("A", "1", "exp(1000.0 * R_hi)")}, _q())
 
 
-def test_the_loader_wants_every_group_or_none(tmp_path):
+def test_the_loader_takes_any_groups_but_every_group_the_rates_read(tmp_path):
+    # named parameters (phase 1): a file declares the groups it has, any subset, but every group its formulas read
     text = (mech.MODELS_DIR / "distributive.toml").read_text()
     head = text.split("\n# ---- parameter bounds")[0]
     (tmp_path / "none.toml").write_text(head)
     m = mech.load(tmp_path / "none.toml")
     assert m.bounds == {} and set(mech.bound_rules_of(m)) == set(mech.PARAMETER_GROUPS)
-    one = head + '\n[[parameters]]\nid = "B_i"\nbounds = { lower = "k_min_rna", upper = "k_max_rna" }\n'
+    one = head + ('\n[[parameters]]\nid = "B_i"\nper = "protein"\nsbml = "B"\n'
+                  'bounds = { lower = "k_min_rna", upper = "k_max_rna" }\n')
     (tmp_path / "one.toml").write_text(one)
-    with pytest.raises(mech.MechanismError, match="must give every group"):
+    with pytest.raises(mech.MechanismError, match=r"rate reads \{C\} \(C_i\), a parameter group the file does not declare; add its \[\[parameters\]\]"):
         mech.load(tmp_path / "one.toml")
     (tmp_path / "bad.toml").write_text(head + '\n[[parameters]]\nid = "B_i"\nbounds = { lower = "R_mid", upper = "1" }\n')
     with pytest.raises(mech.MechanismError, match="unknown name 'R_mid'"):

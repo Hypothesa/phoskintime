@@ -161,7 +161,7 @@ def test_loader_refuses_a_malformed_entry(tmp_path, edit, match):
         M.load(_file_with(tmp_path, edit))
 
 
-def test_loader_refuses_another_order(tmp_path):
+def test_loader_takes_another_order(tmp_path):
     def swap(text):
         head, rest = text.split("\n[[parameters]]\n", 1)
         blocks = ("[[parameters]]\n" + rest).split("\n[[parameters]]\n")
@@ -169,8 +169,9 @@ def test_loader_refuses_another_order(tmp_path):
         blocks[0] = "[[parameters]]\n" + blocks[0].replace("[[parameters]]\n", "", 1)
         return head + "\n" + "\n[[parameters]]\n".join(blocks)
 
-    with pytest.raises(M.MechanismError, match="θ order"):
-        M.load(_file_with(tmp_path, swap))
+    # named parameters (phase 1): the file's order is θ's order, whatever it is
+    m = M.load(_file_with(tmp_path, swap))
+    assert [g.id for g in m.groups][:2] == ["B_i", "A_i"]
 
 
 def test_model_spec_has_the_parameter_table(tmp_path, monkeypatch):

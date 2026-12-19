@@ -597,26 +597,35 @@ def apply_zero_influence_mask(zero_influence, idx, slices, theta0, xl, xu):
     xl, xu = np.array(xl, dtype=float, copy=True), np.array(xu, dtype=float, copy=True)
     mask = np.zeros(np.asarray(theta0).shape[0], dtype=bool)
     names = []
+    # the groups by tag (model.params.Layout): a protein's own rates (A..E of the presets), the kinase gain (c_k),
+    # the dephosphorylation rate (E_i); a plain dict (an older caller) by v0.7.x's names. A group θ lacks is skipped.
+    if getattr(slices, "groups", None):
+        own_rates = [g for g in slices.tagged("rate") if slices.groups[g].per == "protein"]
+        gain, dephos = slices.one("kinase_gain"), slices.one("dephosphorylation")
+    else:
+        own_rates = [g for g in ("A_i", "B_i", "C_i", "D_i", "E_i") if g in slices]
+        gain = "c_k" if "c_k" in slices else None
+        dephos = "E_i" if "E_i" in slices else None
     for p_name in zero_influence.get("data_driven", []):  # N31: a data-driven TF's own states influence nothing
         i = list(idx.proteins).index(p_name)
-        for group in ("A_i", "B_i", "C_i", "D_i", "E_i"):
-            if group in slices:
-                j = slices[group].start + i
-                if not mask[j]:
-                    mask[j] = True
-                    names.append(f"{group}[{p_name}]")
+        for group in own_rates:
+            j = slices[group].start + i
+            if not mask[j]:
+                mask[j] = True
+                names.append(f"{group}[{p_name}]")
     zero_influence = {**zero_influence,
                       "E_i": [p for p in zero_influence.get("E_i", []) if p not in zero_influence.get("data_driven", [])]}
-    sl = slices["c_k"]
-    for k_name in zero_influence["c_k"]:
-        j = sl.start + idx.k2i[k_name]
-        mask[j] = True
-        names.append(f"c_k[{k_name}]")
-    if "E_i" in slices:
-        for p_name in zero_influence.get("E_i", []):
-            j = slices["E_i"].start + list(idx.proteins).index(p_name)
+    if gain is not None:
+        sl = slices[gain]
+        for k_name in zero_influence["c_k"]:
+            j = sl.start + idx.k2i[k_name]
             mask[j] = True
-            names.append(f"E_i[{p_name}]")
+            names.append(f"{gain}[{k_name}]")
+    if dephos is not None:
+        for p_name in zero_influence.get("E_i", []):
+            j = slices[dephos].start + list(idx.proteins).index(p_name)
+            mask[j] = True
+            names.append(f"{dephos}[{p_name}]")
     xl[mask] = np.asarray(theta0, dtype=float)[mask]
     xu[mask] = np.asarray(theta0, dtype=float)[mask]
     return xl, xu, mask, names
@@ -1036,7 +1045,7 @@ def identifiability_report(summary, reference, refinement, parameter_names, thet
         out["table"] = pd.DataFrame(columns=cols)
         return out
 
-    sp = lambda x: _P.to_physical_np(x, "logaddexp")  # noqa: E731  raw -> physical (T1.1-aware)
+    sp = lambda x, j: _P.to_physical_np(x, "logaddexp", index=j)  # noqa: E731  raw θ_j -> physical (T1.1-aware)
     f_ref, thr = float(reference["f_ref"]), float(reference["threshold"])
     ref_status = str(reference.get("status", ""))
     usable = bool(reference.get("usable", reference.get("converged", False)))
@@ -1044,12 +1053,12 @@ def identifiability_report(summary, reference, refinement, parameter_names, thet
     th_ref = np.asarray(reference.get("theta_ref", th_fit), dtype=float)
     ident, details, better, n_better, profile_info = {}, {}, [], {}, {}
     if usable:
-        profile_info = {n: {"value_data_only": float(sp(th_ref[k]))} for k, n in enumerate(names)}
+        profile_info = {n: {"value_data_only": float(sp(th_ref[k], k))} for k, n in enumerate(names)}
     for pname, pdf in summary.groupby("parameter_name"):
         j = names.index(pname)
         r = identifiability_from_profile(pdf, f_ref=f_ref, threshold=thr, reference_status=ref_status,
-                                         center_physical=float(sp(th_ref[j])),
-                                         bounds_physical=(float(sp(xl[j])), float(sp(xu[j]))))
+                                         center_physical=float(sp(th_ref[j], j)),
+                                         bounds_physical=(float(sp(xl[j], j)), float(sp(xu[j], j))))
         ident[pname] = r["label"]
         details[pname] = {"sides": r["sides"], "n_usable": r["n_usable"], "n_converged": r["n_converged"],
                           "approximate": r["approximate"], "interval": list(r["interval"])}
@@ -1094,7 +1103,7 @@ def identifiability_report(summary, reference, refinement, parameter_names, thet
         meta["n_obs_incl_baseline"] = int(n_obs_incl_baseline)
     meta.update({"rule": PROFILE_LABEL_RULE, "labels": ident, "sides": details, "better_than_reference": better})
     nan = float("nan")
-    rows = [{"parameter": p, "label": ident[p], "value_fit": float(sp(th_fit[names.index(p)])),
+    rows = [{"parameter": p, "label": ident[p], "value_fit": float(sp(th_fit[names.index(p)], names.index(p))),
              "value_data_only": profile_info.get(p, {}).get("value_data_only", nan),
              "lower": profile_info.get(p, {}).get("lower", nan), "upper": profile_info.get(p, {}).get("upper", nan),
              "n_usable_below": details[p]["n_usable"]["below"], "n_usable_above": details[p]["n_usable"]["above"],
