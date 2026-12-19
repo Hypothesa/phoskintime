@@ -79,8 +79,10 @@ def test_every_shipped_and_example_file_checks_and_explains(path):
         assert f"\n{g.id} | " in text
 
 
-def test_check_warns_about_a_group_no_rate_law_reads():
-    path = ROOT / "models" / "examples" / "activator_repressor.toml"
+def test_check_warns_about_a_group_no_rate_law_reads(tmp_path):
+    from tests.mechanism_files import t3_with_unread_group
+
+    path = t3_with_unread_group(tmp_path)
     _, found = check(path)
     warn = [f for f in found if f.level == "warning"]
     assert len(warn) == 1 and "'tf_scale'" in warn[0].message
@@ -92,8 +94,9 @@ def test_check_warns_about_a_group_no_rate_law_reads():
 def test_cli_check_and_explain(tmp_path):
     r = CliRunner().invoke(app, ["mechanism", "check", str(SHIPPED)])
     assert r.exit_code == 0 and "ok (7 reactions, 0 warning(s))" in r.output
-    r = CliRunner().invoke(app, ["mechanism", "check", "--strict",
-                                 str(ROOT / "models" / "examples" / "activator_repressor.toml")])
+    from tests.mechanism_files import t3_with_unread_group
+
+    r = CliRunner().invoke(app, ["mechanism", "check", "--strict", str(t3_with_unread_group(tmp_path))])
     assert r.exit_code == 1 and "tf_scale" in r.output
     bad = _edit(tmp_path, _line_of(r"^modification\s*="), "modification = 3")
     r = CliRunner().invoke(app, ["mechanism", "check", str(bad)])
