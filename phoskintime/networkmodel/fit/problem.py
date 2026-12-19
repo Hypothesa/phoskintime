@@ -476,12 +476,22 @@ class Problem:
         return {k: (float(v) if k != "breakdown" else v) for k, v in r.items()}
 
     # ---- likelihood pieces (LK-2, PEtab) ------------------------------------------------------------------------
+    def layer_noise(self):
+        """{modality: fit.noise.LayerNoise} under observation model "likelihood" (the layers' own noise models, else
+        the run's noise_distribution / noise_transformation); None under the other models."""
+        from phoskintime.networkmodel.fit.noise import layer_noise
+
+        if self.observation_model != "likelihood":
+            return None
+        return layer_noise(getattr(self.idx, "observables", None), self.settings.get("options") or {})
+
     def likelihood_rows(self) -> dict:
-        """The rows of the log_fc_gaussian likelihood per modality (``backend.likelihood_rows``)."""
+        """The rows of the likelihood per modality (``backend.likelihood_rows``)."""
         from phoskintime.networkmodel.model.backend import likelihood_rows
 
         return likelihood_rows(self.loss_data, self.data_mode, {k: self.lambdas[k] for k in ("protein", "rna",
-                                                                                              "phospho")})
+                                                                                              "phospho")},
+                               noise=self.layer_noise())
 
     def finalize(self, prior) -> "Problem":
         """Fix the prior and with it the θ layout: fitted prior hyperparameters (pooling fixed_tau, exp(mu)) and then
@@ -513,8 +523,11 @@ class Problem:
             self.fixed_mask = np.concatenate([np.asarray(self.fixed_mask, bool), np.zeros(n_hyper, bool)])
             self.parameter_names = list(self.parameter_names) + [h["parameter"] for h in prior.hyper_rows]
         opts = self.settings.get("options") or {}
-        self.noise = NoiseModel.from_options(opts, self.likelihood_rows() if self.observation_model ==
-                                             "log_fc_gaussian" else (), offset=len(self.lower))
+        from phoskintime.networkmodel.fit.noise import is_likelihood
+
+        self.noise = NoiseModel.from_options(opts, self.likelihood_rows() if is_likelihood(self.observation_model)
+                                             else (), offset=len(self.lower),
+                                             observables=getattr(self.idx, "observables", None))
         if self.noise.n:
             lo, hi = self.noise.bounds_physical()
             at = slice(len(self.lower), None)

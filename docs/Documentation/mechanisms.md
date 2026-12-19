@@ -520,8 +520,8 @@ problem (`problem/petab_v1`, `problem/petab_v2`), whose `parameters.tsv` uses th
 
 ## Observables (`[[observables]]`)
 
-What each data layer measures, one entry per layer. The shipped files declare v0.7.1's three; a file without
-`[[observables]]` gets the same.
+What each data layer measures, one entry per layer it observes. The shipped files declare v0.7.1's three; a file
+without `[[observables]]` gets the same.
 
 ```toml
 [[observables]]
@@ -543,6 +543,98 @@ change); the run's observation model then compares it with the data. This is the
 the posterior ensemble, the experiment design, the PEtab observables and the models without data read the states to
 sum from it (`phoskintime.networkmodel.model.observables`), and so does `model_trajectories.csv`
 (`sim.trajectory.measure_trajectory`). The values are a closed set; each layer has the one shown.
+
+### Which layers a model observes
+
+Each layer is optional: a file whose `[[observables]]` has no entry for a layer does not observe it. Its data are
+then not fitted (the run's data mode leaves the layer out), not in the PEtab problem and not in
+`model_trajectories.csv`; the model itself (its states, parameters and SBML) is unchanged. A file without
+`[[observables]]` observes all three. Example: `models/examples/no_mrna_layer.toml` (proteomics only; its protein
+and phospho rows are the distributive preset's, bit for bit, `tests/test_optional_layers.py`). A model without the
+mRNA *states* is the state generator's (phase 3).
+
+### Normalisation, scale and offset (`normalise`, `baseline`, `reference`, `scale`, `offset`)
+
+`normalise` says what the model value h of a layer is compared with:
+
+| `normalise` | the observable | needs |
+|---|---|---|
+| `fold_change` (default) | h(t) / h(t_b), both floored at `fc_floor` | `baseline = <time>` (optional): the layer's t_b in place of the run's |
+| `relative` | h(t) / r(t), both floored, r the `reference` value at the same time | `reference`: `sum(forms)` (mRNA, phospho), `R` (protein, phospho) |
+| `absolute` | h(t), for data in the model's units | the data unscaled: `scaling_method = "none"` (checked) |
+| `none` | h(t), unchecked | |
+
+A site's occupancy fraction is `value = "sum(forms_with_site)"`, `normalise = "relative"`, `reference =
+"sum(forms)"`. A `baseline` must be a time of the observation grids, and the first time of the layer's grid with
+`scaling_method = "fc_start"` (the data are scaled to it); it becomes the layer's baseline time of the run
+(`baseline_times` in the run's settings), so the PEtab export, the trajectories and a rebuild read it. A protein or
+phospho baseline other than the first time does not export to PEtab (the export's existing rule); an mRNA one does
+(the `R4_<gene>` event).
+
+`scale` and `offset` name parameter groups of the file, per `global` or per the layer's entity (`protein`, and
+`site` for phospho), declared in `[[parameters]]` with their bounds, start value and prior like any group of the
+file; the observable is then `scale · h + offset`. They are fitted parameters: θ, the parameter table, the priors
+and the PEtab parameter table have them, and the PEtab formula reads their SBML parameters
+(`occ_scale_<gene>_<site> * (...) + occ_offset`). Example: `models/examples/observation_scale.toml` (a per-site
+response factor and a global background on the occupancy fraction).
+
+```toml
+[[observables]]
+layer = "phospho"
+value = "sum(forms_with_site)"
+normalise = "relative"
+reference = "sum(forms)"
+scale = "occ_scale"        # [[parameters]] id = "occ_scale", per = "site"
+offset = "occ_offset"      # [[parameters]] id = "occ_offset", per = "global"
+```
+
+Only a plain fold change has its baseline rows (observed 1 at t_b) left out of the likelihood; every other
+observable keeps them. The objective, the PEtab export (with its self-check), the residual table and
+`model_trajectories.csv` follow the declaration. The posterior ensemble and the experiment design compute plain
+fold changes and stop for a layer that declares anything else (the experiment design accepts the other
+normalisations, not a scale or offset); `initial_condition_policy = "steady_state_all"` exports plain fold changes
+only.
+
+### Noise models (`noise`, `transformation`)
+
+Under `[networkmodel] observation_model = "likelihood"` each layer's data have a PEtab noise model: `noise` is
+the distribution (`normal` or `laplace`) and `transformation` the scale it is on (`lin`, `log` or `log10`). A
+layer that sets neither takes the run's `noise_distribution` and `noise_transformation` (defaults `normal`,
+`log`), so `likelihood` with the defaults is `log_fc_gaussian` bit for bit (`tests/test_noise_models.py`).
+
+```toml
+[[observables]]
+layer = "mrna"
+value = "R"
+noise = "laplace"          # sigma_mrna is the Laplace scale b of ln FC
+transformation = "log"
+
+[[observables]]
+layer = "phospho"
+value = "sum(forms_with_site)"
+transformation = "log10"   # normal (the run's), sd sigma_phospho of log10 FC
+```
+
+The data term per layer, with z = T(obs), ẑ = T(max(pred, `fc_floor`)) (lin: ẑ = pred) and a row's scale
+σ_m / √w:
+
+| `noise` | term |
+|---|---|
+| `normal` | Σ_r ln σ_r + ½ ln 2π + (z_r − ẑ_r)² / (2σ_r²) |
+| `laplace` | Σ_r ln σ_r + ln 2 + \|z_r − ẑ_r\| / σ_r |
+
+σ_m is estimated with its prior (`noise_sigma = "estimated"`) or fixed at δ_m, as under `log_fc_gaussian`. The
+PEtab export writes the layer's `observableTransformation` and `noiseDistribution`; PEtab's −log likelihood is
+this term plus the transformation's Jacobian, Σ ln obs (log) or Σ ln(obs ln 10) (log10), which
+`phoskintime_reference.json` records as `constant_offset`. PEtab v2 and sbmlsim have `normal`, `log-normal`,
+`laplace` and `log-laplace`; a log10 layer is `log-<distribution>` with σ·ln 10, exactly. Each model is tested
+against petab's `calculate_single_llh` and sbmlsim's `log_density`, and the export's sbmlsim cost against the
+objective (relative 5e-9 on the synthetic network, the two solvers' difference).
+
+A noise model other than normal on log needs `observation_model = "likelihood"`; under the other two the file
+is refused. The experiment design, the sensitivity matrix, the design report and the posterior ensemble's
+predictive bands assume normal noise on ln FC and stop (or leave the band out) for another one. Example:
+`models/examples/observation_noise.toml`.
 
 ## Inputs (`[[inputs]]`)
 

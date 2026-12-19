@@ -694,7 +694,9 @@ def profile_threshold(f_ref, n_eff, *, observation_model: str = "linear_fc_mse",
     f_ref = float(f_ref)
     if not np.isfinite(f_ref):
         return float("nan")
-    if observation_model == "log_fc_gaussian":
+    from phoskintime.networkmodel.fit.noise import is_likelihood
+
+    if is_likelihood(observation_model):  # log_fc_gaussian or likelihood: a −log likelihood in nats
         return 0.5 * PROFILE_CHI2_95 * float(inflation)
     return PROFILE_CHI2_95 * max(f_ref, 0.0) / max(float(n_eff), 1.0)
 

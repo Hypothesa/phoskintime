@@ -362,6 +362,7 @@ def _load(path) -> Mechanism:
         raise MechanismError(str(e)) from None
     if groups:
         _check_declared_reads(where, groups, reactions, assignments, derived)
+    _check_observable_groups(where, observables, groups)
     return Mechanism(name=str(mech.get("name") or path.stem), family=family, model_code=MODEL_CODES.get(family),
                      ptm=dict(ptm), reactions=tuple(reactions), path=str(path), sha256=hashlib.sha256(raw).hexdigest(),
                      doc=str(mech.get("doc", "")), bounds=bounds,
@@ -403,6 +404,27 @@ def _check_edge_groups(where: str, edges, groups, inputs) -> None:
             if clash:
                 raise MechanismError(f"{where}: [[edges]] {e.id}: weights = \"dirichlet\" adds the groups "
                                      f"{e.weight_group} and {e.kappa_group}; {clash} is already a parameter group")
+
+
+def _check_observable_groups(where: str, observables, groups) -> None:
+    """The scale and offset of an observable name a [[parameters]] group of the file, per global or per the layer's
+    entity (``model.observables.SCALE_PER``), without ``where``."""
+    from phoskintime.networkmodel.model.observables import SCALE_PER
+
+    by_id = {g.id: g for g in groups}
+    for o in observables:
+        for key in ("scale", "offset"):
+            gid = getattr(o, key, "")
+            if not gid:
+                continue
+            g = by_id.get(gid)
+            what = f"{where}: [[observables]] {o.layer!r}: {key} = {gid!r}"
+            if g is None:
+                raise MechanismError(f"{what} is no [[parameters]] group of the file; declare it (with its bounds and "
+                                     "prior) in [[parameters]]")
+            if g.per not in SCALE_PER[o.layer] or getattr(g, "where", ""):
+                raise MechanismError(f"{what}: the group is per {g.per!r}{' where ' + g.where if g.where else ''}; "
+                                     f"a {key} of layer {o.layer!r} is per one of {list(SCALE_PER[o.layer])}")
 
 
 def _reads(text: str) -> set:
@@ -653,7 +675,8 @@ def unused_groups(mech: Mechanism) -> list[str]:
         read.update(m.group(1) for m in re.finditer(r"\{([A-Za-z_][A-Za-z0-9_]*)\}", text))
     if "D_state" in read:  # a pattern's decay: D + the Dp of its modified sites (exchange.sbml.make_plan)
         read.update(("D", "Dp"))
-    return [g.id for g in parameter_groups_of(mech) if g.sbml not in read]
+    observed = {g for o in (mech.observables or ()) for g in (getattr(o, "scale", ""), getattr(o, "offset", "")) if g}
+    return [g.id for g in parameter_groups_of(mech) if g.sbml not in read and g.id not in observed]
 
 
 def _shipped_of(mech: Mechanism) -> Mechanism:

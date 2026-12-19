@@ -735,6 +735,30 @@ def _check_time_columns(df, grid, path, what):
     return xcols
 
 
+def _state_column(raw: pd.DataFrame, path) -> pd.DataFrame:
+    """The MS table without its optional ``State`` column (no-hardcoding phase 2; KNOWN_ISSUES V51).
+
+    A ``State`` column names the state a row measures (a pattern such as ``K4:me2`` or ``S15:p+T18:p``); empty is the
+    site's marginal, the only meaning before. An empty column is dropped, so the rows are v0.7.1's bit for bit. A row
+    with a state needs the model's observation patterns, which come with the state generator (V51, phase 3); until
+    then it is refused, naming the rows.
+
+    Raises:
+        InputError: A row has a non-empty State.
+    """
+    cols = [c for c in raw.columns if str(c).strip().lower() == "state"]
+    if not cols:
+        return raw
+    col = cols[0]
+    filled = raw[col].fillna("").astype(str).str.strip().replace({"nan": "", "NaN": ""}).ne("")
+    if filled.any():
+        rows = [int(i) + 2 for i in raw.index[filled][:5]]  # file lines (header = 1)
+        raise InputError(f"MS file {path}: {int(filled.sum())} row(s) with a State (lines {rows}, e.g. "
+                         f"{raw.loc[filled, col].iloc[0]!r}); per-state data need the model's observation patterns "
+                         "(the state generator, V51), not yet available: leave State empty (the site's marginal)")
+    return raw.drop(columns=[col])
+
+
 def read_ms(path, *, time_points, scaling_method, report: dict | None = None):
     """(protein observations ``[protein, time, fc]``, phospho observations ``[protein, psite, time, fc]``) from the MS
     file, scaled by ``scaling_method`` (phoskintime.networkmodel.utils.process_and_scale_raw_data; fc_start = each series divided
@@ -744,7 +768,7 @@ def read_ms(path, *, time_points, scaling_method, report: dict | None = None):
     ``SCALING_REPORT["ms"]``.
 
     Args:
-        path (str | Path): The MS CSV (GeneID, Psite, x1..xn).
+        path (str | Path): The MS CSV (GeneID, Psite, optional State, x1..xn; ``_state_column``).
         time_points (array-like): The protein time grid (one point per time column).
         scaling_method (str): Scaling method passed to ``process_and_scale_raw_data``.
         report (dict | None): Filled with the counts.
@@ -756,7 +780,7 @@ def read_ms(path, *, time_points, scaling_method, report: dict | None = None):
         InputError: If there are more time columns than time points, or there is no GeneID column.
     """
     report = {} if report is None else report
-    raw = pd.read_csv(path)
+    raw = _state_column(pd.read_csv(path), path)
     xcols = _check_time_columns(raw, time_points, path, "MS")
     cond_raw = condition_column(raw)  # issue #82: one row per (entity, site, condition) when the file declares one
     SCALING_REPORT["ms"] = {}

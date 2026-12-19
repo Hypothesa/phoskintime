@@ -104,7 +104,7 @@ def rhs_value(sys, t, y):
     return simulate_sbml.rates(sys, float(t), y)
 
 
-def measure_trajectory(Y, idx, times, t_points_p, t_points_r, t_points_pho, baseline_times=None):
+def measure_trajectory(Y, idx, times, t_points_p, t_points_r, t_points_pho, baseline_times=None, params=None):
     """Extract protein, RNA, and phospho measurement tables from a solved trajectory.
 
     Fold changes are taken against the trajectory at the baseline time of each modality
@@ -122,6 +122,9 @@ def measure_trajectory(Y, idx, times, t_points_p, t_points_r, t_points_pho, base
         t_points_pho (array-like): Phospho observation times kept in the output.
         baseline_times (dict | None): The run's baseline times (``sys.baseline_times``); None uses the configured
             ones.
+        params (dict | None): group -> physical values of the observables' scale / offset groups (``[[observables]]
+            scale / offset``; ``simulate_and_measure`` reads them from the System). A layer that declares another
+            normalisation (relative, absolute, none) gets it, as the objective computes it.
 
     Returns:
         tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]: Protein (columns protein, time, pred_fc), RNA (protein,
@@ -136,9 +139,54 @@ def measure_trajectory(Y, idx, times, t_points_p, t_points_r, t_points_pho, base
 
     from phoskintime.networkmodel.data.baselines import baseline_index, model_fold_change  # baseline times defined once (N7)
 
-    def _pred(key, h, base):
-        """Prediction of series ``key``: the fold change of h against base."""
-        return model_fold_change(h, base)
+    from phoskintime.networkmodel.data.baselines import fc_floor_of
+
+    floor = fc_floor_of(idx)  # the run's fc_floor (idx.fc_floor; default FC_FLOOR)
+
+    from phoskintime.networkmodel.model.observables import Observables as _Obs
+
+    _declared = getattr(idx, "observables", None) or _Obs.default()
+    _per = getattr(idx, "observable_groups", None) or {}
+    _layer = {"rna": "mrna", "protein": "protein", "phospho": "phospho"}
+
+    def _pred(key, h, base, ref=None):
+        """Prediction of series ``key``: the fold change of h against base (v0.7.1), or the layer's declared
+        normalisation (``ref``: its reference series) with its scale and offset."""
+        o = _declared.by_layer[_layer[key[0]]]
+        if o.normalise == "fold_change":
+            out = model_fold_change(h, base, floor)
+        elif o.normalise == "relative":
+            out = model_fold_change(h, ref, floor)
+        else:  # absolute, none
+            out = np.asarray(h, dtype=float)
+        if not o.has_scale_offset:
+            return out
+        if params is None:
+            raise ValueError(f"the {o.layer} observable has scale / offset parameters; measure_trajectory needs them "
+                             "(params)")
+        i = idx.proteins.index(key[1])
+
+        def value(gid):
+            v = np.atleast_1d(np.asarray(params[gid], dtype=float))
+            if _per.get(gid) == "protein":
+                return float(v[i])
+            if _per.get(gid) == "site":
+                return float(v[int(idx.offset_s[i]) + list(idx.sites[i]).index(key[2])])
+            return float(v[0])
+
+        if o.scale:
+            out = value(o.scale) * out
+        if o.offset:
+            out = out + value(o.offset)
+        return out
+
+    def _ref(layer, st, n_sites, s_idx=0):
+        """The reference series of a relative layer (None otherwise)."""
+        o = _declared.by_layer[layer]
+        if o.normalise != "relative":
+            return None
+        pos, mask = _declared.value_positions(o.reference, idx.forms, st, n_sites, s_idx)
+        return Y[:, pos].sum(axis=1) if mask is None else Y[:, pos] @ mask
 
     # The run's baseline times (sys.baseline_times; observable_reference), default the configured ones.
     prot_b = baseline_index(times, "protein", baseline_times)
@@ -162,20 +210,22 @@ def measure_trajectory(Y, idx, times, t_points_p, t_points_r, t_points_pho, base
         st = int(idx.offset_y[i])
         n_sites = int(idx.n_sites[i])
 
-        pos_r, _ = obs.positions("mrna", idx.forms, st, n_sites)
-        R = Y[:, int(pos_r[0])]
-        fc_r = _pred(("rna", gene), R, R[rna_b])
-        rows_r.append(pd.DataFrame({"protein": gene, "time": times, "pred_fc": fc_r}))
+        if obs.observed("mrna"):  # a layer the model does not observe has no series
+            pos_r, _ = obs.positions("mrna", idx.forms, st, n_sites)
+            R = Y[:, int(pos_r[0])]
+            fc_r = _pred(("rna", gene), R, R[rna_b], _ref("mrna", st, n_sites))
+            rows_r.append(pd.DataFrame({"protein": gene, "time": times, "pred_fc": fc_r}))
 
-        pos_p, _ = obs.positions("protein", idx.forms, st, n_sites)
-        if idx.forms.by_mask:
-            tot = cols(pos_p).sum(axis=1)
-        else:  # v0.7.1: the first form plus the sum of the others
-            tot = Y[:, int(pos_p[0])] + (cols(pos_p[1:]).sum(axis=1) if len(pos_p) > 1 else np.zeros(len(times)))
-        fc_p = _pred(("protein", gene), tot, tot[prot_b])
-        rows_p.append(pd.DataFrame({"protein": gene, "time": times, "pred_fc": fc_p}))
+        if obs.observed("protein"):
+            pos_p, _ = obs.positions("protein", idx.forms, st, n_sites)
+            if idx.forms.by_mask:
+                tot = cols(pos_p).sum(axis=1)
+            else:  # v0.7.1: the first form plus the sum of the others
+                tot = Y[:, int(pos_p[0])] + (cols(pos_p[1:]).sum(axis=1) if len(pos_p) > 1 else np.zeros(len(times)))
+            fc_p = _pred(("protein", gene), tot, tot[prot_b], _ref("protein", st, n_sites))
+            rows_p.append(pd.DataFrame({"protein": gene, "time": times, "pred_fc": fc_p}))
 
-        for s_idx, psite in enumerate(idx.sites[i]):
+        for s_idx, psite in enumerate(idx.sites[i] if obs.observed("phospho") else ()):
             pos, mask = obs.positions("phospho", idx.forms, st, n_sites, s_idx)
             if pos is None:
                 continue
@@ -185,7 +235,7 @@ def measure_trajectory(Y, idx, times, t_points_p, t_points_r, t_points_pho, base
                 sig = Y[:, int(pos[0])]
             else:  # prefixes (N20): the forms from the site's position on
                 sig = cols(pos).sum(axis=1)
-            fc = _pred(("phospho", gene, psite), sig, sig[pho_b])
+            fc = _pred(("phospho", gene, psite), sig, sig[pho_b], _ref("phospho", st, n_sites, s_idx))
             rows_pho.append(pd.DataFrame({"protein": gene, "psite": psite, "time": times, "pred_fc": fc}))
 
     df_p = pd.concat(rows_p, ignore_index=True) if rows_p else pd.DataFrame(columns=["protein", "time", "pred_fc"])
@@ -227,5 +277,7 @@ def simulate_and_measure(sys, idx, t_points_p, t_points_r, t_points_pho):
     times = np.unique(np.concatenate([t_points_p, t_points_r, t_points_pho]).astype(np.float64))
     Y = simulate_trajectory(sys, times, rtol=EXPORT_SOLVER_SETTINGS["rtol"], atol=EXPORT_SOLVER_SETTINGS["atol"],
                             max_steps=EXPORT_SOLVER_SETTINGS["max_steps"])
+    groups = getattr(getattr(idx, "observables", None), "scale_offset_groups", None) or ()
     return measure_trajectory(Y, idx, times, t_points_p, t_points_r, t_points_pho,
-                              baseline_times=getattr(sys, "baseline_times", None))
+                              baseline_times=getattr(sys, "baseline_times", None),
+                              params={g: getattr(sys, g) for g in groups} if groups else None)

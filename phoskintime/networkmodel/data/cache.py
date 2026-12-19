@@ -33,6 +33,8 @@ def prepare_fast_loss_data(idx, df_prot, df_rna, df_pho, time_grid):
             ``idx.p2i``.
     """
 
+    from phoskintime.networkmodel.data.baselines import fc_floor_of
+
     # Pre-compute time index map: Time Value (float) -> Grid Index (int)
     t_map = {float(t): i for i, t in enumerate(np.asarray(time_grid, dtype=float))}
 
@@ -133,6 +135,14 @@ def prepare_fast_loss_data(idx, df_prot, df_rna, df_pho, time_grid):
                 np.asarray([], dtype=np.int32), np.asarray([], dtype=np.float64),
                 np.asarray([], dtype=np.float64))
 
+    # A layer the model does not observe ([[observables]] without its entry, model.observables) is left out like a
+    # layer without data
+    observables = getattr(idx, "observables", None)
+    if observables is not None:
+        df_prot = df_prot if observables.observed("protein") else None
+        df_rna = df_rna if observables.observed("mrna") else None
+        df_pho = df_pho if observables.observed("phospho") else None
+
     # Process only available data types. Empty/missing layers remain empty arrays
     # and are skipped by the objective (phoskintime.networkmodel.fit.objective_np) rather than padded with zeros.
     p_prot, t_prot, obs_prot, w_prot = _empty_basic() if df_prot is None or df_prot.empty else get_indices_basic(
@@ -165,6 +175,10 @@ def prepare_fast_loss_data(idx, df_prot, df_rna, df_pho, time_grid):
         "state_layout": idx.forms.layout,  # the mechanism file's [forms] (model.forms.LAYOUT)
         "forms": idx.forms,  # model.forms.Forms
         "observables": getattr(idx, "observables", None),  # model.observables.Observables ([[observables]])
+        "fc_floor": fc_floor_of(idx),  # the run setting fc_floor (data.baselines; default FC_FLOOR)
+        # [[observables]] scale / offset: their groups' per, and each protein's first site in the global site order
+        "observable_groups": dict(getattr(idx, "observable_groups", None) or {}),
+        "site_offset": np.ascontiguousarray(getattr(idx, "offset_s", np.zeros(idx.N)), dtype=np.int64),
         "backend_mode": "networkmodel",
         "n_p": len(obs_prot),
         "n_r": len(obs_rna),

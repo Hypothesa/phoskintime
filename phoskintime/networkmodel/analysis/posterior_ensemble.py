@@ -195,11 +195,12 @@ def state_value(Y, off: int, count: int, n_sites_p: int, layer: str, site: int, 
     return (Y[:, pos] * mask).sum(axis=1)
 
 
-def fold(value, base):
-    """The model fold change of the fit (``baselines.model_fold_change``)."""
-    from phoskintime.networkmodel.data.baselines import model_fold_change
+def fold(value, base, floor=None):
+    """The model fold change of the fit (``baselines.model_fold_change``; ``floor``: the run's fc_floor)."""
+    from phoskintime.networkmodel.data.baselines import FC_FLOOR, model_fold_change
 
-    return model_fold_change(np.asarray(value, dtype=float), np.asarray(base, dtype=float))
+    return model_fold_change(np.asarray(value, dtype=float), np.asarray(base, dtype=float),
+                             FC_FLOOR if floor is None else floor)
 
 
 def pca_basis(states, components: int = PCA_COMPONENTS):
@@ -301,6 +302,9 @@ class Run:
         self.names = list(self.problem.parameter_names)
         self.theta_hat = np.asarray(self.problem.theta_hat, dtype=float)
         self.ld = self.problem.loss_data
+        obs = getattr(self.idx, "observables", None)
+        if obs is not None:  # the ensemble's series are plain fold changes (state_value / fold)
+            obs.require_plain("the posterior ensemble")
         self.times = np.asarray(self.obj.time_grid, dtype=float)
         self.tol = {"rtol": float(ODE_REL_TOL), "atol": float(ODE_ABS_TOL), "max_steps": int(ODE_MAX_STEPS)}
         self.drive_extrapolation = str(DRIVE_EXTRAPOLATION)
@@ -414,23 +418,27 @@ class Series:
         Y, E = out[:, : run.n_state], out[:, run.n_state:]
         res = np.empty((out.shape[0], len(self.items)))
         lay = run.layout
+        from phoskintime.networkmodel.data.baselines import fc_floor_of
+
+        fl = fc_floor_of(run.ld)  # the run's fc_floor
         for c, it in enumerate(self.items):
             kind = it["kind"]
             if kind == "fc":
                 b = bases[it["layer"]][None, :]
                 kw = {"forms": run.forms, "observables": run.observables}
                 res[:, c] = fold(state_value(Y, it["off"], it["cnt"], it["nsp"], it["layer"], it["site"], lay, **kw),
-                                 state_value(b, it["off"], it["cnt"], it["nsp"], it["layer"], it["site"], lay, **kw))
+                                 state_value(b, it["off"], it["cnt"], it["nsp"], it["layer"], it["site"], lay, **kw),
+                                 fl)
             elif kind in ("p0", "pool"):
                 b = bases["protein"][None, :]
                 p0, p0b = Y[:, it["off"] + 1], b[:, it["off"] + 1]
                 if kind == "p0":
-                    res[:, c] = fold(p0, p0b)
+                    res[:, c] = fold(p0, p0b, fl)
                 else:
                     kw = {"forms": run.forms, "observables": run.observables}
                     tot = state_value(Y, it["off"], it["cnt"], it["nsp"], "protein", 0, lay, **kw)
                     totb = state_value(b, it["off"], it["cnt"], it["nsp"], "protein", 0, lay, **kw)
-                    res[:, c] = fold(tot - p0, totb - p0b)
+                    res[:, c] = fold(tot - p0, totb - p0b, fl)
             elif kind == "extra":
                 res[:, c] = E[:, it["col"]]
             elif kind == "sum":
@@ -705,8 +713,9 @@ def _observed(run: Run, protein: str) -> dict:
 
 def _smoothing_rows(run: Run, protein: str, preds_best: dict, preds: list, sigmas: list, quantiles, rng):
     """smoothing.csv rows of a protein: the observations and the model at the observed times over the draws."""
-    from phoskintime.networkmodel.data.baselines import FC_FLOOR
+    from phoskintime.networkmodel.data.baselines import fc_floor_of
 
+    FC_FLOOR = fc_floor_of(run.ld)  # noqa: N806 (the run's fc_floor)
     i = run.idx.proteins.index(protein)
     rows = []
     for m, (key, _) in LAYER_KEYS.items():
@@ -745,7 +754,11 @@ def _smoothing_rows(run: Run, protein: str, preds_best: dict, preds: list, sigma
 
 
 def _sigmas(run: Run, raw) -> dict | None:
-    """{modality: σ_m} from θ (estimated σ only), else None."""
+    """{modality: σ_m} from θ (estimated σ only), else None; None also when a layer's noise is not normal on log
+    (observation model "likelihood": the predictive band below draws ln-normal noise)."""
+    nz = getattr(run.problem, "noise", None)
+    if nz is not None and not getattr(nz, "gaussian_log", True):
+        return None
     phys = np.asarray(run.P.to_physical_np(np.asarray(raw, dtype=float)), dtype=float)
     out = {}
     for m in LAYER_KEYS:

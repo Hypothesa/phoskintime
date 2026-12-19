@@ -72,13 +72,21 @@ def test_a_file_without_observables_gets_the_defaults():
     assert parse_observables([], "x") == DEFAULT
 
 
+def test_a_layer_without_an_entry_is_not_observed():
+    """No-hardcoding phase 2: each layer is optional (it used to be an error to leave one out)."""
+    obs = Observables(parse_observables([{"layer": "phospho", "value": "sum(forms_with_site)"},
+                                         {"layer": "protein", "value": "sum(forms)"}], "x"))
+    assert [o.layer for o in obs.entries] == ["protein", "phospho"]  # LAYERS order
+    assert not obs.observed("mrna") and obs.observed("protein")
+    assert all(Observables.default().observed(m) for m in ("mrna", "protein", "phospho"))
+
+
 @pytest.mark.parametrize("entries, message", [
     ([{"layer": "lipid", "value": "R"}], "layer must be one of"),
     ([{"layer": "mrna", "value": "sum(forms)"}], r"value must be one of \['R'\]"),
     ([{"layer": "mrna", "value": "R", "normalise": "log"}], "normalise must be one of"),
     ([{"layer": "mrna", "value": "R", "colour": "red"}], "unknown key"),
     ([{"layer": "phospho", "per": "protein", "value": "sum(forms_with_site)"}], "per must be 'site'"),
-    ([{"layer": "mrna", "value": "R"}], r"no entry for the layer\(s\) \['phospho', 'protein'\]"),
     ([{"layer": "mrna", "value": "R"}, {"layer": "mrna", "value": "R"}], "declared twice"),
 ])
 def test_bad_observables_are_refused(entries, message):

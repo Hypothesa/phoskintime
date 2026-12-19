@@ -67,6 +67,7 @@ SUB,S_10,1.0,2.4,3.0,2.5,1.7,1.2
 |---|---|
 | `GeneID` | the protein |
 | `Psite` | empty: this row is the **protein** level. A site name: this row is that **phosphosite** |
+| `State` (optional) | empty: the site's marginal (every form that carries it). A state pattern (`K4:me2`, `S15:p+T18:p`) is reserved for per-state data; it needs the state generator and is refused for now, naming the rows |
 | `x1` ... `xn` | the values at the 1st ... n-th time of `[networkmodel.timepoints]` |
 
 Rules for the values:

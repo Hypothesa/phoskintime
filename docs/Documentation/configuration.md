@@ -102,11 +102,15 @@ successful ones is kept. Profiles, the posterior and empirical Bayes run in sbml
 
 | key | default | meaning |
 |---|---|---|
-| `observation_model` | `linear_fc_mse` | `linear_fc_mse`: Σ_m λ_m·MSE_m of the fold changes \| `log_fc_gaussian`: −log likelihood of ln fold changes, z ~ N(ẑ, σ_m²) |
-| `noise_sigma` | `estimated` | `log_fc_gaussian` only: σ_m is fitted with the prior ln σ_m ~ N(ln δ_m, `sigma_prior_sd`) \| `fixed` at δ_m |
+| `observation_model` | `linear_fc_mse` | `linear_fc_mse`: Σ_m λ_m·MSE_m of the fold changes \| `log_fc_gaussian`: −log likelihood of ln fold changes, z ~ N(ẑ, σ_m²) \| `likelihood`: each layer's PEtab noise model (Mechanism files, Observables: noise models) |
+| `noise_distribution` | `normal` | `likelihood` only: the distribution of a layer whose `[[observables]]` entry names none: `normal` \| `laplace`. Not in `config.toml` |
+| `noise_transformation` | `log` | `likelihood` only: the scale of that noise: `log` \| `log10` \| `lin`. Not in `config.toml` |
+| `noise_sigma` | `estimated` | `log_fc_gaussian` and `likelihood`: σ_m is fitted with the prior ln σ_m ~ N(ln δ_m, `sigma_prior_sd`) \| `fixed` at δ_m |
 | `noise_delta_protein`, `noise_delta_mrna`, `noise_delta_phospho` | `0.1` | δ_m: the fixed σ_m and the centre of the σ_m prior |
 | `sigma_prior_sd` | `1.0` | sd of the σ_m prior |
 | `observable_reference` | `baseline_time` | `baseline_time` \| `control` |
+| `fc_floor` | `1e-12` | floor of every model fold change, `max(x, fc_floor) / max(x_ref, fc_floor)`, and of a prediction under a log transformation. Not in `config.toml`; the default is the value in use since N7 |
+| `rna_reference_time` | `""` | time (min) the model's mRNA fold change is taken against. Empty: the first RNA time (the first protein time under `observable_reference = "control"`). A number must be a time of the observation grids, and with `scaling_method = "fc_start"` the first RNA time (the data are scaled to it). The PEtab export's `R4_<gene>` event fires at this time. Not in `config.toml` |
 | `lambda_protein`, `lambda_rna`, `lambda_phospho` | `1.0` | weight of each modality; `0` leaves it out (under `log_fc_gaussian` they only select modalities) |
 | `lambda_prior` | `0.1` | strength of the prior when the priors file says `strength = "regularization_lambda"` |
 | `prior_file` | `priors_lognormal.toml` | priors file (schema in `phoskintime/networkmodel/fit/priors.py`); `log_fc_gaussian` needs one in mode `likelihood` (`priors_likelihood.toml`) or `none` |

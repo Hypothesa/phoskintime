@@ -105,7 +105,7 @@ def _refuse(eff: dict, opts: dict, prior, *, conditions=()) -> None:
         raise SystemExit("PEtab export refused: " + "; ".join(why))
 
 
-def series_formula(plan, idx, y0, modality: str, p: int, s: int) -> tuple[str, str]:
+def series_formula(plan, idx, y0, modality: str, p: int, s: int, floor: float | None = None) -> tuple[str, str]:
     """(observable id, formula) of one measured series.
 
     mRNA: ``R_<gene> / R4_<gene>``. Protein: sum of the gene's protein states divided by its initial value. Phospho:
@@ -121,12 +121,14 @@ def series_formula(plan, idx, y0, modality: str, p: int, s: int) -> tuple[str, s
         modality (str): ``"mrna"``, ``"protein"`` or ``"phospho"``.
         p (int): Protein index.
         s (int): Site index within the protein (phospho only).
+        floor (float | None): The run's fold-change floor (``fc_floor``; None: ``FC_FLOOR``).
 
     Returns:
         tuple[str, str]: Observable id and observable formula.
     """
     from phoskintime.networkmodel.data.baselines import FC_FLOOR
 
+    FC_FLOOR = FC_FLOOR if floor is None else float(floor)  # noqa: N806 (the run's fc_floor)
     floor = num(FC_FLOOR)
 
     def fc(numerator: str, base: float) -> str:
@@ -134,15 +136,18 @@ def series_formula(plan, idx, y0, modality: str, p: int, s: int) -> tuple[str, s
 
     gene = idx.proteins[p]
     off = int(idx.offset_y[p])
+    from phoskintime.networkmodel.model.observables import Observables
+
+    observables = getattr(idx, "observables", None) or Observables.default()  # [[observables]] (model.observables)
+    o = observables.by_layer[modality]
+    if o.normalise != "fold_change" or o.has_scale_offset:  # phase 2: the other normalisations, scale and offset
+        return declared_formula(plan, idx, y0, o, p, s, FC_FLOOR)
     if modality == "mrna":
         return sid("obs_mrna", gene), f"max({sid('R', gene)}, {floor}) / max({sid('R4', gene)}, {floor})"
     from phoskintime.networkmodel.model.forms import Forms
 
-    from phoskintime.networkmodel.model.observables import Observables
-
     states = plan.state_map
     forms = Forms.of(plan.mechanism["forms"])  # the mechanism file's [forms] (model.forms)
-    observables = getattr(idx, "observables", None) or Observables.default()  # [[observables]] (model.observables)
     n_sites = len(idx.sites[p])
     if modality == "protein":
         ks = [off + 1 + k for k in observables.form_positions("protein", forms, n_sites)]
@@ -152,6 +157,86 @@ def series_formula(plan, idx, y0, modality: str, p: int, s: int) -> tuple[str, s
     ks = [off + 1 + k for k in observables.form_positions("phospho", forms, n_sites, s)]  # the forms with the site
     base = float(np.sum(y0[ks]))
     return sid("obs_phospho", gene, site), fc(f"({' + '.join(states[k] for k in ks)})", base)
+
+
+def declared_layer(idx, modality: str) -> bool:
+    """The layer's observable is not v0.7.1's plain fold change (``declared_formula`` writes it)."""
+    obs = getattr(idx, "observables", None)
+    o = getattr(obs, "by_layer", {}).get(modality) if obs is not None else None
+    return o is not None and (o.normalise != "fold_change" or o.has_scale_offset)
+
+
+def _value_sum(plan, idx, observables, value: str, p: int, s: int) -> str:
+    """The SBML expression of a value (``model.observables.VALUES``) of protein ``p`` (site ``s``)."""
+    from phoskintime.networkmodel.model.forms import Forms
+
+    gene = idx.proteins[p]
+    if value == "R":
+        return sid("R", gene)
+    off, n_sites = int(idx.offset_y[p]), len(idx.sites[p])
+    forms = Forms.of(plan.mechanism["forms"])
+    layer = "protein" if value == "sum(forms)" else "phospho"
+    ks = [off + 1 + k for k in observables.form_positions(layer, forms, n_sites, s)] if layer == "protein" else \
+        [off + 1 + k for k in forms.forms_with_site(n_sites, s)]
+    return f"({' + '.join(plan.state_map[k] for k in ks)})"
+
+
+def declared_formula(plan, idx, y0, o, p: int, s: int, floor: float) -> tuple[str, str]:
+    """(observable id, formula) of a series whose observable is not v0.7.1's plain fold change (no-hardcoding phase
+    2): ``normalise`` relative (the value over its reference, both floored), absolute or none (the value), or a
+    fold change with ``scale`` / ``offset`` (``scale · h + offset``, the groups' SBML parameters).
+
+    Args:
+        plan: Export plan from ``make_plan``.
+        idx: Model index (``observables``, ``observable_groups``, ``observable_sbml``).
+        y0 (np.ndarray): Initial state vector (the fold change's reference values).
+        o: The layer's ``model.observables.Observable``.
+        p (int): Protein index.
+        s (int): Site index within the protein (phospho only).
+        floor (float): The run's fc_floor.
+
+    Returns:
+        tuple[str, str]: Observable id and formula.
+    """
+    from phoskintime.networkmodel.model.observables import Observables
+
+    observables = getattr(idx, "observables", None) or Observables.default()
+    gene = idx.proteins[p]
+    oid = sid("obs_phospho", gene, idx.sites[p][s]) if o.layer == "phospho" else sid(f"obs_{o.layer}", gene)
+    fl = num(floor)
+    value = _value_sum(plan, idx, observables, o.value, p, s)
+    if o.normalise == "relative":
+        h = f"max({value}, {fl}) / max({_value_sum(plan, idx, observables, o.reference, p, s)}, {fl})"
+    elif o.normalise == "fold_change":
+        if o.layer == "mrna":
+            h = f"max({value}, {fl}) / max({sid('R4', gene)}, {fl})"
+        else:
+            pos, mask = observables.positions(o.layer, _forms_of_plan(plan), int(idx.offset_y[p]), len(idx.sites[p]), s)
+            base = float(np.sum(y0[pos] if mask is None else y0[pos] * mask))
+            h = f"max({value}, {fl}) / {num(max(base, floor))}"
+    else:  # absolute, none
+        h = value
+    per = getattr(idx, "observable_groups", None) or {}
+    sbml = getattr(idx, "observable_sbml", None) or {}
+
+    def ident(gid):
+        if per.get(gid) == "protein":
+            return sid(sbml[gid], gene)
+        if per.get(gid) == "site":
+            return sid(sbml[gid], gene, idx.sites[p][s])
+        return sbml.get(gid, gid)
+
+    if o.scale:
+        h = f"{ident(o.scale)} * ({h})"
+    if o.offset:
+        h = f"{h} + {ident(o.offset)}"
+    return oid, h
+
+
+def _forms_of_plan(plan):
+    from phoskintime.networkmodel.model.forms import Forms
+
+    return Forms.of(plan.mechanism["forms"])
 
 
 def export(run: Path, out: Path, *, overwrite: bool = False) -> dict:
@@ -231,7 +316,7 @@ def export_problem(problem_def, theta, out: Path, *, eff: dict, label: str = "",
     from phoskintime.networkmodel.run.options import from_run
     from phoskintime.networkmodel.model.params import unpack_params
 
-    from phoskintime.networkmodel.data.baselines import FC_FLOOR
+    from phoskintime.networkmodel.data.baselines import fc_floor_of
 
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
@@ -247,6 +332,7 @@ def export_problem(problem_def, theta, out: Path, *, eff: dict, label: str = "",
     # the reference the problem is checked against: the objective on the SBML model
     problem = problem_def.numpy_objective()
     sys_obj, idx, slices = problem.sys, problem.sys.idx, problem.layout
+    FC_FLOOR = fc_floor_of(problem.loss_data)  # noqa: N806 (the run's fc_floor, default data.baselines.FC_FLOOR)
     theta = np.asarray(theta, dtype=float)
     n_model = max(sl.stop for sl in slices.values())
     fitted = unpack_params(theta[:n_model], slices)
@@ -283,7 +369,10 @@ def export_problem(problem_def, theta, out: Path, *, eff: dict, label: str = "",
     plan.events.append(("ev_rna_reference", trigger, [(sid("R4", g), sid("R", g)) for g in idx.proteins]))
     ref_exprs = {}
 
-    log_model = str(getattr(sys_obj, "observation_model", "linear_fc_mse")) == "log_fc_gaussian"
+    from phoskintime.networkmodel.fit.noise import is_likelihood
+
+    obs_model = str(getattr(sys_obj, "observation_model", "linear_fc_mse"))
+    log_model = is_likelihood(obs_model)  # a likelihood: σ_m and the layers' noise models (noise_columns)
     tab = problem.residual_table(theta)
     ld = problem.loss_data
     lam = {"protein": problem.lambdas.get("protein", 1.0), "mrna": problem.lambdas.get("rna", 1.0),
@@ -298,7 +387,11 @@ def export_problem(problem_def, theta, out: Path, *, eff: dict, label: str = "",
         for r in df[df["in_likelihood"]].itertuples():
             p = int(ld[f"p_{key}"][r.Index])
             s = int(ld["s_pho"][r.Index]) if m == "phospho" else -1
-            oid, formula = series_formula(plan, idx, y0, m, p, s)
+            oid, formula = series_formula(plan, idx, y0, m, p, s, FC_FLOOR)
+            if steady and declared_layer(idx, m):
+                raise SystemExit(f"PEtab export: the {m} observable is not a plain fold change (normalise "
+                                 "relative / absolute / none, or scale / offset); initial_condition_policy "
+                                 "steady_state_all exports fold changes only")
             if steady and m != "mrna":  # the fold-change denominator: the sum at the rest point (a reference value)
                 numerator = formula.rsplit(" / ", 1)[0]  # max((sum), FC_FLOOR): the floored observable numerator
                 raw_sum = numerator[len("max("):numerator.rindex(", ")]  # (sum): SBML L3V1 (PEtab v1) has no max
@@ -310,15 +403,9 @@ def export_problem(problem_def, theta, out: Path, *, eff: dict, label: str = "",
                     ref_exprs[ref] = raw_sum
                 formula = f"({numerator}) / max({ref}, {num(FC_FLOOR)})"
             if oid not in obs_rows:
-                if not log_model:
-                    noise = num(math.sqrt(float(noise_variance) * n_m / float(lam[m])))
-                elif m in problem_def.noise.modalities:
-                    noise = f"sigma_{m}"
-                else:  # noise_sigma "fixed"
-                    noise = num(float(problem_def.noise.delta[m]))
                 obs_rows[oid] = {"observableId": oid, "observableFormula": formula,
-                                 "observableTransformation": "log" if log_model else "lin",
-                                 "noiseFormula": noise, "noiseDistribution": "normal"}
+                                 **noise_columns(problem_def.noise, m, likelihood=log_model,
+                                                 linear_sigma=math.sqrt(float(noise_variance) * n_m / float(lam[m])))}
                 formulas[oid] = formula
             t = float(times[int(r.time_index)])
             meas_rows.append({"observableId": oid, "simulationConditionId": "c0", "time": t,
@@ -328,6 +415,7 @@ def export_problem(problem_def, theta, out: Path, *, eff: dict, label: str = "",
                              "prediction": float(r.pred), "modality": m})
 
     # Self-check: the observable formulas on the fit's trajectory equal PhosKinTime's predictions.
+    scaled = bool(getattr(getattr(idx, "observables", None), "scale_offset_groups", None))
     _, Y = problem.trajectory(theta)
     rna_idx = int(np.argmin(np.abs(times - t_rna)))
     worst = 0.0
@@ -336,6 +424,8 @@ def export_problem(problem_def, theta, out: Path, *, eff: dict, label: str = "",
     for row in ref_rows:
         k = int(np.argmin(np.abs(times - row["time"])))
         env = {name: float(Y[k, j]) for j, name in enumerate(plan.state_map)}
+        if scaled:  # [[observables]] scale / offset: the groups' SBML parameters at θ
+            env.update({pid: float(v) for pid, v in plan.parameters.items() if isinstance(v, (int, float))})
         env.update({sid("R4", g): float(Y[rna_idx, int(idx.offset_y[i])]) for i, g in enumerate(idx.proteins)})
         if ref_exprs:  # the reference values: the sums at the rest point (the trajectory's first row)
             env0 = {name: float(Y[0, j]) for j, name in enumerate(plan.state_map)}
@@ -409,7 +499,7 @@ def export_problem(problem_def, theta, out: Path, *, eff: dict, label: str = "",
     pd.DataFrame(ref_rows).to_csv(out / "phoskintime_reference.tsv", sep="\t", index=False)
     total, br = problem._objective_raw(theta)
     br = {k: float(v) for k, v in br.items()}
-    ref = {"run": str(run), "model_code": model_code, "observation_model": "log_fc_gaussian" if log_model
+    ref = {"run": str(run), "model_code": model_code, "observation_model": obs_model if log_model
            else "linear_fc_mse", "objective_at_theta_hat": float(total), "breakdown": br,
            "data_term": float(total) - br.get("prior", 0.0), "prior_term": br.get("prior", 0.0),
            "n_measurements": len(meas_rows), "rhs_check": verified, "observable_self_check_max_rel": worst,
@@ -417,19 +507,54 @@ def export_problem(problem_def, theta, out: Path, *, eff: dict, label: str = "",
            "constant_offset_note": ("PEtab −llh = data_term_factor × data term + Σ_rows [ln σ_m + ½ ln 2π] (linear model; "
                                     "data_term_factor = 1/(2 noise_variance), 1 at the default ½)" if not
                                     log_model else "PEtab −llh (log transformation) = PhosKinTime NLL at the same σ "
-                                    "+ Σ_rows ln(measurement) (the log-normal Jacobian)"),
+                                    "+ Σ_rows ln(measurement) (the log-normal Jacobian)" if obs_model ==
+                                    "log_fc_gaussian" else "PEtab −llh = PhosKinTime NLL at the same σ + the "
+                                    "transformations' Jacobians: Σ_rows ln(measurement) (log), ln(measurement ln 10) "
+                                    "(log10), 0 (lin) (fit.noise)"),
            "noise_variance": float(noise_variance) if not log_model else None,
            "data_term_factor": 1.0 / (2.0 * float(noise_variance)) if not log_model else 1.0,
            "constant_offset": (sum(math.log(math.sqrt(float(noise_variance) *
                                                       sum(np.asarray(ld[f'w_{OBS_KEYS[m]}'], float)) /
                                                       float(lam[m]))) + 0.5 * math.log(2 * math.pi)
                                    for m in (r["modality"] for r in ref_rows))
-                               if not log_model else float(sum(math.log(r["measurement"]) for r in ref_rows)))}
+                               if not log_model else float(sum(math.log(r["measurement"]) for r in ref_rows))
+                               if obs_model == "log_fc_gaussian" else likelihood_offset(problem_def.noise, ref_rows))}
     (out / "phoskintime_reference.json").write_text(json.dumps(ref, indent=2, default=float) + "\n", encoding="utf-8")
     return ref
 
 
 CORRELATION_FILE = "prior_correlation.json"
+
+
+def noise_columns(noise, modality: str, *, likelihood: bool, linear_sigma: float) -> dict:
+    """The noise columns of one observable (``observableTransformation``, ``noiseFormula``, ``noiseDistribution``).
+
+    linear_fc_mse: normal on lin with the fixed σ_m ``linear_sigma``. A likelihood: the layer's noise model
+    (``fit.noise.LayerNoise``; log_fc_gaussian: normal on log) with σ_m = ``sigma_<m>`` when estimated, else δ_m.
+
+    Args:
+        noise: The problem's ``fit.noise.NoiseModel``.
+        modality (str): "protein", "mrna" or "phospho".
+        likelihood (bool): The observation model is a likelihood (``fit.noise.is_likelihood``).
+        linear_sigma (float): linear_fc_mse's σ_m = sqrt(s N_m / λ_m).
+
+    Returns:
+        dict: The three columns.
+    """
+    if not likelihood:
+        return {"observableTransformation": "lin", "noiseFormula": num(linear_sigma), "noiseDistribution": "normal"}
+    trans, dist = noise.layer(modality).petab_v1()
+    sigma = f"sigma_{modality}" if modality in noise.modalities else num(float(noise.delta[modality]))
+    return {"observableTransformation": trans, "noiseFormula": sigma, "noiseDistribution": dist}
+
+
+def likelihood_offset(noise, ref_rows) -> float:
+    """PEtab v1's −llh minus PhosKinTime's data term under observation model "likelihood": the Jacobians of the layers'
+    transformations over the measurement rows (``fit.noise.LayerNoise.jacobian``)."""
+    total = 0.0
+    for m in sorted({r["modality"] for r in ref_rows}):
+        total += noise.layer(m).jacobian([r["measurement"] for r in ref_rows if r["modality"] == m])
+    return float(total)
 
 
 def write_conditions_table(out, rows) -> Path:

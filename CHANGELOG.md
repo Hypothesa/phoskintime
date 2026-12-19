@@ -27,6 +27,44 @@ All notable changes to this project are documented here.
   `model.parameterisation.to_physical_np` / `to_raw_np` take the θ positions (`index=`).
 - Insights name the fitted λ `lambda_kin`, not `lambda_kin[0]`.
 
+### Layers and observation (no-hardcoding run, phase 2)
+- **The fold-change floor and the mRNA reference are run settings**, defaulting to today's values:
+  `[networkmodel] fc_floor` (1e-12, `data.baselines.FC_FLOOR`) and `rna_reference_time` (empty: the first RNA time,
+  or the first protein time under `observable_reference = "control"`). The objective, the PEtab export (its
+  formulas and the `R4_<gene>` event), the posterior ensemble, the experiment design, the sensitivity matrix and
+  `model_trajectories.csv` read the run's values. A reference time that is not on the grids, or that contradicts
+  `scaling_method = "fc_start"`, is refused. Models without data keep `FC_FLOOR`.
+- **PEtab noise models: observation model `likelihood`.** Each layer's data have a noise distribution (`normal`,
+  `laplace`) on a transformation (`lin`, `log`, `log10`), from its `[[observables]]` entry's `noise` /
+  `transformation` or the run's `noise_distribution` / `noise_transformation` (defaults normal, log: then it is
+  `log_fc_gaussian` bit for bit). σ_m is estimated or fixed as before. The PEtab export writes each layer's
+  `observableTransformation` and `noiseDistribution` (`exchange.petab.noise_columns`) and the Jacobian constant
+  (`likelihood_offset`); sbmlsim's −log likelihood of the export equals the objective plus it (relative ~5e-9 on
+  the synthetic network). Parity tests against petab's `calculate_single_llh` and sbmlsim's `log_density`
+  (`tests/test_noise_models.py`). Profiles, AIC/BIC (`compare`), the posterior and MCMC accept `likelihood`; the
+  Fisher-information analyses (experiment design, sensitivity matrix, design report) accept it with normal-on-log
+  noise only and stop otherwise; a design file still names `log_fc_gaussian` or `linear_fc_mse`. A noise model
+  other than normal on log under `log_fc_gaussian` or `linear_fc_mse` is refused. Example:
+  `models/examples/observation_noise.toml`. `phoskintime mechanism explain` shows a layer's noise model.
+- **Normalisation, scale and offset of an observable** (`[[observables]]`): `normalise = "fold_change"`
+  (default; `baseline = <time>` chooses the layer's time), `"relative"` (over `reference`, e.g. a site's occupancy
+  fraction), `"absolute"` (needs unscaled data) or `"none"`; `scale` / `offset` name the file's own parameter
+  groups (per global, protein or site), fitted like any group, so the observable is `scale · h + offset`. The
+  objective, the likelihood rows (only a plain fold change drops its baseline rows), the PEtab export
+  (`exchange.petab.declared_formula`, self-checked), the residual table and `model_trajectories.csv` follow it;
+  `predict_observables` and `measure_trajectory` take `params` for the scale and offset. The posterior ensemble and
+  the experiment design refuse what they cannot compute. A group the observables read is not "unused".
+  Example: `models/examples/observation_scale.toml`; tests: `tests/test_observation_normalise.py`.
+- **Each layer is optional (mRNA optional):** a file whose `[[observables]]` leaves a layer out does not observe
+  it; its data are not fitted, exported or written to the trajectories (before: an incomplete `[[observables]]` was
+  an error). Example: `models/examples/no_mrna_layer.toml`; `phoskintime mechanism explain` lists the layers not
+  observed.
+- **MS input: an optional `State` column** (KNOWN_ISSUES V51): empty is the site's marginal and reads bit-identical
+  to a file without it; a row with a state (a pattern such as `S15:p+T18:p`) is refused, naming its lines, until
+  the state generator brings observation patterns (phase 3).
+- New golden record `tests/golden/likelihood/` (`tests/test_golden_likelihood.py`): `log_fc_gaussian` of the four
+  families, both `noise_sigma` modes, objective and PEtab export, captured before phase 2 and kept bit-identical.
+
 ### Inputs and edges (no-hardcoding run, phase 4)
 - **Edge sets in the mechanism file (`[[edges]]`).** A file declares named, weighted edge sets (source `input`,
   `kinase` or `protein`; target `kinase`, `protein` or `site`; inline or a CSV). Formulas of the target's scope read

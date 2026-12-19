@@ -497,6 +497,11 @@ def _record_effective_settings(args, custom_bounds, slices, xl, xu, weight_cfg) 
         "loss_function": ("weighted mean squared error per modality (protein, RNA, phospho) + lambda_prior * prior "
                           "penalty (phoskintime.networkmodel.fit.objective_np on the run's SBML model)"
                           if getattr(args, "observation_model", "linear_fc_mse") == "linear_fc_mse" else
+                          "-log likelihood of each layer's PEtab noise model (observation_model likelihood, "
+                          "phoskintime.networkmodel.fit.noise.LayerNoise), sigma_m "
+                          f"{getattr(args, 'noise_sigma', 'estimated')} + the priors file's -log density (mode "
+                          "'likelihood') + the sigma_m prior when estimated"
+                          if getattr(args, "observation_model", "linear_fc_mse") == "likelihood" else
                           "-log likelihood of ln fold changes, z ~ N(z_hat, sigma_m^2) per modality, sigma_m "
                           f"{getattr(args, 'noise_sigma', 'estimated')} (phoskintime.networkmodel.fit.noise; "
                           "phoskintime.networkmodel.fit.objective_np.log_fc_gaussian) + the priors file's -log density (mode "
@@ -556,8 +561,10 @@ def check_posterior_disabled(args: argparse.Namespace) -> None:
     Raises:
         ValueError: If posterior sampling is requested with an observation model other than "log_fc_gaussian".
     """
+    from phoskintime.networkmodel.fit.noise import is_likelihood
+
     if str(getattr(args, "posterior_method", "none")) != "none" and \
-            str(getattr(args, "observation_model", "linear_fc_mse")) != "log_fc_gaussian":
+            not is_likelihood(getattr(args, "observation_model", "linear_fc_mse")):
         raise ValueError(POSTERIOR_DISABLED_MESSAGE)
 
 

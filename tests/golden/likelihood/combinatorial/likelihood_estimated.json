@@ -1,0 +1,2818 @@
+{
+ "at_theta_2": {
+  "breakdown": {
+   "mrna": 35.72087649423278,
+   "mse_mrna": 8.496847596384304,
+   "mse_phospho": 206134.5091630835,
+   "mse_protein": 1203432.7579946218,
+   "n_mrna": 24.0,
+   "n_phospho": 52.0,
+   "n_protein": 52.0,
+   "noise_prior": 12.232511440091141,
+   "phospho": 395.83523325306595,
+   "prior": 79.4820238682292,
+   "protein": 614.4066769634787,
+   "rss_mrna": 26.24135400025749,
+   "rss_phospho": 1027.7252954608414,
+   "rss_protein": 1694.11219609706,
+   "sigma_mrna": 1.2346717673104763,
+   "sigma_phospho": 1.2346717673104763,
+   "sigma_protein": 1.2346717673104763
+  },
+  "data_term": 1045.9627867107774,
+  "objective": 1125.4448105790066,
+  "prior_term": 79.4820238682292
+ },
+ "at_theta_start": {
+  "breakdown": {
+   "mrna": 1780.162570757116,
+   "mse_mrna": 7.36261527514491,
+   "mse_phospho": 5668.7498897327005,
+   "mse_protein": 13363.857039019058,
+   "n_mrna": 24.0,
+   "n_phospho": 52.0,
+   "n_protein": 52.0,
+   "noise_prior": 2.756815599614018,
+   "phospho": 20121.35308507493,
+   "prior": 70.3875416937711,
+   "protein": 33586.31335530636,
+   "rss_mrna": 36.267401763841235,
+   "rss_phospho": 403.8660541236797,
+   "rss_protein": 673.1652595283083,
+   "sigma_mrna": 0.10000000000000002,
+   "sigma_phospho": 0.10000000000000002,
+   "sigma_protein": 0.10000000000000002
+  },
+  "data_term": 55487.829011138405,
+  "objective": 55558.21655283218,
+  "prior_term": 70.3875416937711
+ },
+ "parameter_names": [
+  "A_i[A]",
+  "A_i[B]",
+  "A_i[K1]",
+  "A_i[T1]",
+  "A_i[T2]",
+  "A_i[T3]",
+  "B_i[A]",
+  "B_i[B]",
+  "B_i[K1]",
+  "B_i[T1]",
+  "B_i[T2]",
+  "B_i[T3]",
+  "C_i[A]",
+  "C_i[B]",
+  "C_i[K1]",
+  "C_i[T1]",
+  "C_i[T2]",
+  "C_i[T3]",
+  "D_i[A]",
+  "D_i[B]",
+  "D_i[K1]",
+  "D_i[T1]",
+  "D_i[T2]",
+  "D_i[T3]",
+  "E_i[A]",
+  "E_i[B]",
+  "E_i[K1]",
+  "E_i[T1]",
+  "E_i[T2]",
+  "E_i[T3]",
+  "c_k[K1]",
+  "c_k[K2]",
+  "tf_scale",
+  "Dp_i[A_S_1]",
+  "Dp_i[A_S_2]",
+  "Dp_i[B_Y_4]",
+  "Dp_i[K1_T_3]",
+  "sigma[protein]",
+  "sigma[mrna]",
+  "sigma[phospho]"
+ ],
+ "petab": {
+  "linear": {
+   "conditions.tsv": "conditionId\nc0\n",
+   "measurements.tsv": "observableId\tsimulationConditionId\ttime\tmeasurement\nobs_protein_A\tc0\t0.5\t1.0133667629086576\nobs_protein_B\tc0\t0.5\t0.9955071273282673\nobs_protein_K1\tc0\t0.5\t1.0797996705644666\nobs_protein_T3\tc0\t0.5\t1.0045116320293863\nobs_protein_A\tc0\t0.75\t1.0198837540823695\nobs_protein_B\tc0\t0.75\t0.9932887130268199\nobs_protein_K1\tc0\t0.75\t1.1160167392170168\nobs_protein_T3\tc0\t0.75\t1.0067533638700965\nobs_protein_A\tc0\t1.0\t1.0262916595013325\nobs_protein_B\tc0\t1.0\t0.9910888247275617\nobs_protein_K1\tc0\t1.0\t1.1499297058729436\nobs_protein_T3\tc0\t1.0\t1.0089857453434654\nobs_protein_A\tc0\t2.0\t1.0508594327561591\nobs_protein_B\tc0\t2.0\t0.9824722269991116\nobs_protein_K1\tc0\t2.0\t1.2646250020765843\nobs_protein_T3\tc0\t2.0\t1.0178223505448767\nobs_protein_A\tc0\t4.0\t1.0951587091962653\nobs_protein_B\tc0\t4.0\t0.966093711495894\nobs_protein_K1\tc0\t4.0\t1.412180317675032\nobs_protein_T3\tc0\t4.0\t1.0350555460017767\nobs_protein_A\tc0\t8.0\t1.1665607267262765\nobs_protein_B\tc0\t8.0\t0.9365608605358231\nobs_protein_K1\tc0\t8.0\t1.5\nobs_protein_T3\tc0\t8.0\t1.067812577008212\nobs_protein_A\tc0\t16.0\t1.2551471613165304\nobs_protein_B\tc0\t16.0\t0.8889595155158156\nobs_protein_K1\tc0\t16.0\t1.3678794411714423\nobs_protein_T3\tc0\t16.0\t1.1268782789283538\nobs_protein_A\tc0\t30.0\t1.3\nobs_protein_B\tc0\t30.0\t0.8351278729299871\nobs_protein_K1\tc0\t30.0\t1.1198647397625767\nobs_protein_T3\tc0\t30.0\t1.2117000016612676\nobs_protein_A\tc0\t60.0\t1.2207276647028653\nobs_protein_B\tc0\t60.0\t0.8\nobs_protein_K1\tc0\t60.0\t1.005637896973666\nobs_protein_T3\tc0\t60.0\t1.3297442541400257\nobs_protein_A\tc0\t120.0\t1.0597444820414368\nobs_protein_B\tc0\t120.0\t0.8528482235314231\nobs_protein_K1\tc0\t120.0\t1.0000062364653932\nobs_protein_T3\tc0\t120.0\t1.4\nobs_protein_A\tc0\t240.0\t1.0021885167173308\nobs_protein_B\tc0\t240.0\t0.9601703453057089\nobs_protein_K1\tc0\t240.0\t1.0000000000038154\nobs_protein_T3\tc0\t240.0\t1.2943035529371538\nobs_protein_A\tc0\t480.0\t1.0000014683311385\nobs_protein_B\tc0\t480.0\t0.9985409888551128\nobs_protein_K1\tc0\t480.0\t1.0\nobs_protein_T3\tc0\t480.0\t1.0796593093885822\nobs_protein_A\tc0\t960.0\t1.0000000000003304\nobs_protein_B\tc0\t960.0\t0.9999990211125744\nobs_protein_K1\tc0\t960.0\t1.0\nobs_protein_T3\tc0\t960.0\t1.0029180222897744\nobs_mrna_A\tc0\t8.0\t1.080418476667378\nobs_mrna_B\tc0\t8.0\t1.0316476068680271\nobs_mrna_K1\tc0\t8.0\t0.9210889044789419\nobs_mrna_A\tc0\t15.0\t1.1959040039486095\nobs_mrna_B\tc0\t15.0\t1.0820132011508807\nobs_mrna_K1\tc0\t15.0\t0.8318495376425566\nobs_mrna_A\tc0\t30.0\t1.3566222999322208\nobs_mrna_B\tc0\t30.0\t1.170661812635887\nobs_mrna_K1\tc0\t30.0\t0.7736163315206556\nobs_mrna_A\tc0\t60.0\t1.4522761206017587\nobs_mrna_B\tc0\t60.0\t1.2847081098947546\nobs_mrna_K1\tc0\t60.0\t0.8612254361258622\nobs_mrna_A\tc0\t120.0\t1.308369471131303\nobs_mrna_B\tc0\t120.0\t1.352584414824822\nobs_mrna_K1\tc0\t120.0\t1.039138606421654\nobs_mrna_A\tc0\t240.0\t1.016129431134223\nobs_mrna_B\tc0\t240.0\t1.2504677241108488\nobs_mrna_K1\tc0\t240.0\t1.1027475132090323\nobs_mrna_A\tc0\t480.0\t0.9116454885862457\nobs_mrna_B\tc0\t480.0\t1.0430931108568051\nobs_mrna_K1\tc0\t480.0\t1.1051645651367241\nobs_mrna_A\tc0\t960.0\t0.9076752409039109\nobs_mrna_B\tc0\t960.0\t0.9689509187829161\nobs_mrna_K1\tc0\t960.0\t1.1051661878862857\nobs_phospho_A_S_1\tc0\t0.5\t1.3598312940950648\nobs_phospho_A_S_2\tc0\t0.5\t1.057632948817842\nobs_phospho_B_Y_4\tc0\t0.5\t1.1436394070160396\nobs_phospho_K1_T_3\tc0\t0.5\t1.793875006229753\nobs_phospho_A_S_1\tc0\t0.75\t1.507045327122972\nobs_phospho_A_S_2\tc0\t0.75\t1.0851091491479206\nobs_phospho_B_Y_4\tc0\t0.75\t1.2088301305906302\nobs_phospho_K1_T_3\tc0\t0.75\t2.050888351055625\nobs_phospho_A_S_1\tc0\t1.0\t1.6351000049838023\nobs_phospho_A_S_2\tc0\t1.0\t1.111719538790253\nobs_phospho_B_Y_4\tc0\t1.0\t1.2698734705712986\nobs_phospho_K1_T_3\tc0\t1.0\t2.236540953025096\nobs_phospho_A_S_1\tc0\t2.0\t1.9892327624200767\nobs_phospho_A_S_2\tc0\t2.0\t1.2099015882221211\nobs_phospho_B_Y_4\tc0\t2.0\t1.476325003737852\nobs_phospho_K1_T_3\tc0\t2.0\t2.5\nobs_phospho_A_S_1\tc0\t4.0\t2.2\nobs_phospho_A_S_2\tc0\t4.0\t1.3704750029072181\nobs_phospho_B_Y_4\tc0\t4.0\t1.7419245718150576\nobs_phospho_K1_T_3\tc0\t4.0\t2.103638323514327\nobs_phospho_A_S_1\tc0\t8.0\t1.8829106588114617\nobs_phospho_A_S_2\tc0\t8.0\t1.577052444745045\nobs_phospho_B_Y_4\tc0\t8.0\t1.9\nobs_phospho_K1_T_3\tc0\t8.0\t1.2987224102071837\nobs_phospho_A_S_1\tc0\t16.0\t1.238977928165747\nobs_phospho_A_S_2\tc0\t16.0\t1.7\nobs_phospho_B_Y_4\tc0\t16.0\t1.6621829941085964\nobs_phospho_K1_T_3\tc0\t16.0\t1.0109425835866541\nobs_phospho_A_S_1\tc0\t30.0\t1.0135309527367982\nobs_phospho_A_S_2\tc0\t30.0\t1.5471314008280421\nobs_phospho_B_Y_4\tc0\t30.0\t1.215756531572638\nobs_phospho_K1_T_3\tc0\t30.0\t1.0000187093961799\nobs_phospho_A_S_1\tc0\t60.0\t1.0000149675169439\nobs_phospho_A_S_2\tc0\t60.0\t1.1678106356676075\nobs_phospho_B_Y_4\tc0\t60.0\t1.0101482145525986\nobs_phospho_K1_T_3\tc0\t60.0\t1.0000000000114464\nobs_phospho_A_S_1\tc0\t120.0\t1.0000000000091571\nobs_phospho_A_S_2\tc0\t120.0\t1.0078930557631323\nobs_phospho_B_Y_4\tc0\t120.0\t1.0000112256377078\nobs_phospho_K1_T_3\tc0\t120.0\t1.0\nobs_phospho_A_S_1\tc0\t240.0\t1.0\nobs_phospho_A_S_2\tc0\t240.0\t1.0000087310515506\nobs_phospho_B_Y_4\tc0\t240.0\t1.0000000000068678\nobs_phospho_K1_T_3\tc0\t240.0\t1.0\nobs_phospho_A_S_1\tc0\t480.0\t1.0\nobs_phospho_A_S_2\tc0\t480.0\t1.0000000000053417\nobs_phospho_B_Y_4\tc0\t480.0\t1.0\nobs_phospho_K1_T_3\tc0\t480.0\t1.0\nobs_phospho_A_S_1\tc0\t960.0\t1.0\nobs_phospho_A_S_2\tc0\t960.0\t1.0\nobs_phospho_B_Y_4\tc0\t960.0\t1.0\nobs_phospho_K1_T_3\tc0\t960.0\t1.0\n",
+   "model.xml": {
+    "compartments": {
+     "cell": 1.0
+    },
+    "events": 1,
+    "functions": {},
+    "initial_assignments": {},
+    "parameters": {
+     "A_A": {
+      "constant": true,
+      "value": 1.0
+     },
+     "A_B": {
+      "constant": true,
+      "value": 1.0
+     },
+     "A_K1": {
+      "constant": true,
+      "value": 1.0
+     },
+     "A_T1": {
+      "constant": true,
+      "value": 1.0
+     },
+     "A_T2": {
+      "constant": true,
+      "value": 1.0
+     },
+     "A_T3": {
+      "constant": true,
+      "value": 1.0
+     },
+     "B_A": {
+      "constant": true,
+      "value": 0.05
+     },
+     "B_B": {
+      "constant": true,
+      "value": 0.05
+     },
+     "B_K1": {
+      "constant": true,
+      "value": 0.05
+     },
+     "B_T1": {
+      "constant": true,
+      "value": 0.05
+     },
+     "B_T2": {
+      "constant": true,
+      "value": 0.05
+     },
+     "B_T3": {
+      "constant": true,
+      "value": 0.05
+     },
+     "C_A": {
+      "constant": true,
+      "value": 0.5
+     },
+     "C_B": {
+      "constant": true,
+      "value": 0.5
+     },
+     "C_K1": {
+      "constant": true,
+      "value": 0.5
+     },
+     "C_T1": {
+      "constant": true,
+      "value": 0.5
+     },
+     "C_T2": {
+      "constant": true,
+      "value": 0.5
+     },
+     "C_T3": {
+      "constant": true,
+      "value": 0.5
+     },
+     "D_A": {
+      "constant": true,
+      "value": 0.05
+     },
+     "D_B": {
+      "constant": true,
+      "value": 0.05
+     },
+     "D_K1": {
+      "constant": true,
+      "value": 0.05
+     },
+     "D_T1": {
+      "constant": true,
+      "value": 0.05
+     },
+     "D_T2": {
+      "constant": true,
+      "value": 0.05
+     },
+     "D_T3": {
+      "constant": true,
+      "value": 0.05
+     },
+     "Dp_A_S_1": {
+      "constant": true,
+      "value": 0.1
+     },
+     "Dp_A_S_2": {
+      "constant": true,
+      "value": 0.1
+     },
+     "Dp_B_Y_4": {
+      "constant": true,
+      "value": 0.1
+     },
+     "Dp_K1_T_3": {
+      "constant": true,
+      "value": 0.1
+     },
+     "E_A": {
+      "constant": true,
+      "value": 1.0
+     },
+     "E_B": {
+      "constant": true,
+      "value": 1.0
+     },
+     "E_K1": {
+      "constant": true,
+      "value": 1.0
+     },
+     "E_T1": {
+      "constant": true,
+      "value": 1.0
+     },
+     "E_T2": {
+      "constant": true,
+      "value": 1.0
+     },
+     "E_T3": {
+      "constant": true,
+      "value": 1.0
+     },
+     "Kt_K1": {
+      "constant": false,
+      "value": null
+     },
+     "Kt_K2": {
+      "constant": false,
+      "value": null
+     },
+     "Ptotal_A": {
+      "constant": false,
+      "value": null
+     },
+     "Ptotal_B": {
+      "constant": false,
+      "value": null
+     },
+     "Ptotal_K1": {
+      "constant": false,
+      "value": null
+     },
+     "Ptotal_T1": {
+      "constant": false,
+      "value": null
+     },
+     "Ptotal_T2": {
+      "constant": false,
+      "value": null
+     },
+     "Ptotal_T3": {
+      "constant": false,
+      "value": null
+     },
+     "R4_A": {
+      "constant": false,
+      "value": 1.0
+     },
+     "R4_B": {
+      "constant": false,
+      "value": 1.0
+     },
+     "R4_K1": {
+      "constant": false,
+      "value": 1.0
+     },
+     "R4_T1": {
+      "constant": false,
+      "value": 1.0
+     },
+     "R4_T2": {
+      "constant": false,
+      "value": 1.0
+     },
+     "R4_T3": {
+      "constant": false,
+      "value": 1.0
+     },
+     "S_A_S_1": {
+      "constant": false,
+      "value": null
+     },
+     "S_A_S_2": {
+      "constant": false,
+      "value": null
+     },
+     "S_B_Y_4": {
+      "constant": false,
+      "value": null
+     },
+     "S_K1_T_3": {
+      "constant": false,
+      "value": null
+     },
+     "TFinput_A": {
+      "constant": false,
+      "value": null
+     },
+     "TFinput_B": {
+      "constant": false,
+      "value": null
+     },
+     "TFinput_K1": {
+      "constant": false,
+      "value": null
+     },
+     "TFinput_T1": {
+      "constant": false,
+      "value": null
+     },
+     "TFinput_T2": {
+      "constant": false,
+      "value": null
+     },
+     "TFinput_T3": {
+      "constant": false,
+      "value": null
+     },
+     "ck_K1": {
+      "constant": true,
+      "value": 0.01
+     },
+     "ck_K2": {
+      "constant": true,
+      "value": 1.0
+     },
+     "q_A": {
+      "constant": false,
+      "value": null
+     },
+     "q_B": {
+      "constant": false,
+      "value": null
+     },
+     "q_K1": {
+      "constant": false,
+      "value": null
+     },
+     "q_T1": {
+      "constant": false,
+      "value": null
+     },
+     "q_T2": {
+      "constant": false,
+      "value": null
+     },
+     "q_T3": {
+      "constant": false,
+      "value": null
+     },
+     "synth_A": {
+      "constant": false,
+      "value": null
+     },
+     "synth_B": {
+      "constant": false,
+      "value": null
+     },
+     "synth_K1": {
+      "constant": false,
+      "value": null
+     },
+     "synth_T1": {
+      "constant": false,
+      "value": null
+     },
+     "synth_T2": {
+      "constant": false,
+      "value": null
+     },
+     "synth_T3": {
+      "constant": false,
+      "value": null
+     },
+     "tf_scale": {
+      "constant": true,
+      "value": 1.0
+     }
+    },
+    "reactions": {
+     "rx_decay_A_m0": {
+      "law": "D_A * M_A_0",
+      "local": {},
+      "modifiers": [],
+      "products": [],
+      "reactants": [
+       [
+        "M_A_0",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_decay_A_m1": {
+      "law": "(D_A + Dp_A_S_1) * M_A_1",
+      "local": {},
+      "modifiers": [],
+      "products": [],
+      "reactants": [
+       [
+        "M_A_1",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_decay_A_m2": {
+      "law": "(D_A + Dp_A_S_2) * M_A_2",
+      "local": {},
+      "modifiers": [],
+      "products": [],
+      "reactants": [
+       [
+        "M_A_2",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_decay_A_m3": {
+      "law": "(D_A + Dp_A_S_1 + Dp_A_S_2) * M_A_3",
+      "local": {},
+      "modifiers": [],
+      "products": [],
+      "reactants": [
+       [
+        "M_A_3",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_decay_B_m0": {
+      "law": "D_B * M_B_0",
+      "local": {},
+      "modifiers": [],
+      "products": [],
+      "reactants": [
+       [
+        "M_B_0",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_decay_B_m1": {
+      "law": "(D_B + Dp_B_Y_4) * M_B_1",
+      "local": {},
+      "modifiers": [],
+      "products": [],
+      "reactants": [
+       [
+        "M_B_1",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_decay_K1_m0": {
+      "law": "D_K1 * M_K1_0",
+      "local": {},
+      "modifiers": [],
+      "products": [],
+      "reactants": [
+       [
+        "M_K1_0",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_decay_K1_m1": {
+      "law": "(D_K1 + Dp_K1_T_3) * M_K1_1",
+      "local": {},
+      "modifiers": [],
+      "products": [],
+      "reactants": [
+       [
+        "M_K1_1",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_decay_T1_m0": {
+      "law": "D_T1 * M_T1_0",
+      "local": {},
+      "modifiers": [],
+      "products": [],
+      "reactants": [
+       [
+        "M_T1_0",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_decay_T2_m0": {
+      "law": "D_T2 * M_T2_0",
+      "local": {},
+      "modifiers": [],
+      "products": [],
+      "reactants": [
+       [
+        "M_T2_0",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_decay_T3_m0": {
+      "law": "D_T3 * M_T3_0",
+      "local": {},
+      "modifiers": [],
+      "products": [],
+      "reactants": [
+       [
+        "M_T3_0",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_dephosphorylation_A_S_1_m1": {
+      "law": "E_A * M_A_1",
+      "local": {},
+      "modifiers": [],
+      "products": [
+       [
+        "M_A_0",
+        1.0
+       ]
+      ],
+      "reactants": [
+       [
+        "M_A_1",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_dephosphorylation_A_S_1_m3": {
+      "law": "E_A * M_A_3",
+      "local": {},
+      "modifiers": [],
+      "products": [
+       [
+        "M_A_2",
+        1.0
+       ]
+      ],
+      "reactants": [
+       [
+        "M_A_3",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_dephosphorylation_A_S_2_m2": {
+      "law": "E_A * M_A_2",
+      "local": {},
+      "modifiers": [],
+      "products": [
+       [
+        "M_A_0",
+        1.0
+       ]
+      ],
+      "reactants": [
+       [
+        "M_A_2",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_dephosphorylation_A_S_2_m3": {
+      "law": "E_A * M_A_3",
+      "local": {},
+      "modifiers": [],
+      "products": [
+       [
+        "M_A_1",
+        1.0
+       ]
+      ],
+      "reactants": [
+       [
+        "M_A_3",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_dephosphorylation_B_Y_4_m1": {
+      "law": "E_B * M_B_1",
+      "local": {},
+      "modifiers": [],
+      "products": [
+       [
+        "M_B_0",
+        1.0
+       ]
+      ],
+      "reactants": [
+       [
+        "M_B_1",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_dephosphorylation_K1_T_3_m1": {
+      "law": "E_K1 * M_K1_1",
+      "local": {},
+      "modifiers": [],
+      "products": [
+       [
+        "M_K1_0",
+        1.0
+       ]
+      ],
+      "reactants": [
+       [
+        "M_K1_1",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_mrna_decay_A": {
+      "law": "B_A * R_A",
+      "local": {},
+      "modifiers": [],
+      "products": [],
+      "reactants": [
+       [
+        "R_A",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_mrna_decay_B": {
+      "law": "B_B * R_B",
+      "local": {},
+      "modifiers": [],
+      "products": [],
+      "reactants": [
+       [
+        "R_B",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_mrna_decay_K1": {
+      "law": "B_K1 * R_K1",
+      "local": {},
+      "modifiers": [],
+      "products": [],
+      "reactants": [
+       [
+        "R_K1",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_mrna_decay_T1": {
+      "law": "B_T1 * R_T1",
+      "local": {},
+      "modifiers": [],
+      "products": [],
+      "reactants": [
+       [
+        "R_T1",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_mrna_decay_T2": {
+      "law": "B_T2 * R_T2",
+      "local": {},
+      "modifiers": [],
+      "products": [],
+      "reactants": [
+       [
+        "R_T2",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_mrna_decay_T3": {
+      "law": "B_T3 * R_T3",
+      "local": {},
+      "modifiers": [],
+      "products": [],
+      "reactants": [
+       [
+        "R_T3",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_phosphorylation_A_S_1_m0": {
+      "law": "S_A_S_1 * M_A_0",
+      "local": {},
+      "modifiers": [
+       "K_K1"
+      ],
+      "products": [
+       [
+        "M_A_1",
+        1.0
+       ]
+      ],
+      "reactants": [
+       [
+        "M_A_0",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_phosphorylation_A_S_1_m2": {
+      "law": "S_A_S_1 * M_A_2",
+      "local": {},
+      "modifiers": [
+       "K_K1"
+      ],
+      "products": [
+       [
+        "M_A_3",
+        1.0
+       ]
+      ],
+      "reactants": [
+       [
+        "M_A_2",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_phosphorylation_A_S_2_m0": {
+      "law": "S_A_S_2 * M_A_0",
+      "local": {},
+      "modifiers": [
+       "K_K1",
+       "K_K2"
+      ],
+      "products": [
+       [
+        "M_A_2",
+        1.0
+       ]
+      ],
+      "reactants": [
+       [
+        "M_A_0",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_phosphorylation_A_S_2_m1": {
+      "law": "S_A_S_2 * M_A_1",
+      "local": {},
+      "modifiers": [
+       "K_K1",
+       "K_K2"
+      ],
+      "products": [
+       [
+        "M_A_3",
+        1.0
+       ]
+      ],
+      "reactants": [
+       [
+        "M_A_1",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_phosphorylation_B_Y_4_m0": {
+      "law": "S_B_Y_4 * M_B_0",
+      "local": {},
+      "modifiers": [
+       "K_K1",
+       "K_K2"
+      ],
+      "products": [
+       [
+        "M_B_1",
+        1.0
+       ]
+      ],
+      "reactants": [
+       [
+        "M_B_0",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_phosphorylation_K1_T_3_m0": {
+      "law": "S_K1_T_3 * M_K1_0",
+      "local": {},
+      "modifiers": [
+       "K_K2"
+      ],
+      "products": [
+       [
+        "M_K1_1",
+        1.0
+       ]
+      ],
+      "reactants": [
+       [
+        "M_K1_0",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_transcription_A": {
+      "law": "synth_A",
+      "local": {},
+      "modifiers": [
+       "M_T2_0",
+       "TFD_T1"
+      ],
+      "products": [
+       [
+        "R_A",
+        1.0
+       ]
+      ],
+      "reactants": [],
+      "reversible": false
+     },
+     "rx_transcription_B": {
+      "law": "synth_B",
+      "local": {},
+      "modifiers": [
+       "M_A_0",
+       "M_A_1",
+       "M_A_2",
+       "M_A_3",
+       "TFD_T1"
+      ],
+      "products": [
+       [
+        "R_B",
+        1.0
+       ]
+      ],
+      "reactants": [],
+      "reversible": false
+     },
+     "rx_transcription_K1": {
+      "law": "synth_K1",
+      "local": {},
+      "modifiers": [
+       "M_T3_0"
+      ],
+      "products": [
+       [
+        "R_K1",
+        1.0
+       ]
+      ],
+      "reactants": [],
+      "reversible": false
+     },
+     "rx_transcription_T1": {
+      "law": "synth_T1",
+      "local": {},
+      "modifiers": [],
+      "products": [
+       [
+        "R_T1",
+        1.0
+       ]
+      ],
+      "reactants": [],
+      "reversible": false
+     },
+     "rx_transcription_T2": {
+      "law": "synth_T2",
+      "local": {},
+      "modifiers": [],
+      "products": [
+       [
+        "R_T2",
+        1.0
+       ]
+      ],
+      "reactants": [],
+      "reversible": false
+     },
+     "rx_transcription_T3": {
+      "law": "synth_T3",
+      "local": {},
+      "modifiers": [],
+      "products": [
+       [
+        "R_T3",
+        1.0
+       ]
+      ],
+      "reactants": [],
+      "reversible": false
+     },
+     "rx_translation_A": {
+      "law": "C_A * R_A",
+      "local": {},
+      "modifiers": [
+       "R_A"
+      ],
+      "products": [
+       [
+        "M_A_0",
+        1.0
+       ]
+      ],
+      "reactants": [],
+      "reversible": false
+     },
+     "rx_translation_B": {
+      "law": "C_B * R_B",
+      "local": {},
+      "modifiers": [
+       "R_B"
+      ],
+      "products": [
+       [
+        "M_B_0",
+        1.0
+       ]
+      ],
+      "reactants": [],
+      "reversible": false
+     },
+     "rx_translation_K1": {
+      "law": "C_K1 * R_K1",
+      "local": {},
+      "modifiers": [
+       "R_K1"
+      ],
+      "products": [
+       [
+        "M_K1_0",
+        1.0
+       ]
+      ],
+      "reactants": [],
+      "reversible": false
+     },
+     "rx_translation_T1": {
+      "law": "C_T1 * R_T1",
+      "local": {},
+      "modifiers": [
+       "R_T1"
+      ],
+      "products": [
+       [
+        "M_T1_0",
+        1.0
+       ]
+      ],
+      "reactants": [],
+      "reversible": false
+     },
+     "rx_translation_T2": {
+      "law": "C_T2 * R_T2",
+      "local": {},
+      "modifiers": [
+       "R_T2"
+      ],
+      "products": [
+       [
+        "M_T2_0",
+        1.0
+       ]
+      ],
+      "reactants": [],
+      "reversible": false
+     },
+     "rx_translation_T3": {
+      "law": "C_T3 * R_T3",
+      "local": {},
+      "modifiers": [
+       "R_T3"
+      ],
+      "products": [
+       [
+        "M_T3_0",
+        1.0
+       ]
+      ],
+      "reactants": [],
+      "reversible": false
+     }
+    },
+    "rules": {
+     "K_K1": {
+      "math": "piecewise(1 dimensionless, time < 0 min, 1 dimensionless + 0.0847100260707106 dimensionless * ((time - 0 min) / 0.5 min) + -0.00555370547896741 dimensionless * ((time - 0 min) / 0.5 min)^2 + 0.000643349972723362 dimensionless * ((time - 0 min) / 0.5 min)^3, time < 0.5 min, 1.07979967056447 dimensionless + 0.037766332515473 dimensionless * ((time - 0.5 min) / 0.25 min) + -0.00190862642568018 dimensionless * ((time - 0.5 min) / 0.25 min)^2 + 0.000359362562757481 dimensionless * ((time - 0.5 min) / 0.25 min)^3, time < 0.75 min, 1.11601673921702 dimensionless + 0.035027167352385 dimensionless * ((time - 0.75 min) / 0.25 min) + 8.13531061345449e-5 dimensionless * ((time - 0.75 min) / 0.25 min)^2 + -0.00119555380259279 dimensionless * ((time - 0.75 min) / 0.25 min)^3, time < 1 min, 1.14992970587294 dimensionless + 0.126412848627503 dimensionless * ((time - 1 min) / 1 min) + -0.000754260354858968 dimensionless * ((time - 1 min) / 1 min)^2 + -0.0109632920690035 dimensionless * ((time - 1 min) / 1 min)^3, time < 2 min, 1.26462500207658 dimensionless + 0.18402890342155 dimensionless * ((time - 2 min) / 2 min) + 0.00259739551914 dimensionless * ((time - 2 min) / 2 min)^2 + -0.0390709833422419 dimensionless * ((time - 2 min) / 2 min)^3, time < 4 min, 1.41218031767503 dimensionless + 0.144021488866208 dimensionless * ((time - 4 min) / 4 min) + -0.0245839307575116 dimensionless * ((time - 4 min) / 4 min)^2 + -0.0316178757837282 dimensionless * ((time - 4 min) / 4 min)^3, time < 8 min, 1.5 dimensionless + 0 dimensionless * ((time - 8 min) / 8 min) + -0.260042938414665 dimensionless * ((time - 8 min) / 8 min)^2 + 0.127922379586107 dimensionless * ((time - 8 min) / 8 min)^3, time < 16 min, 1.36787944117144 dimensionless + -0.238557791624265 dimensionless * ((time - 16 min) / 14 min) + -0.171719956694486 dimensionless * ((time - 16 min) / 14 min)^2 + 0.162263046909885 dimensionless * ((time - 16 min) / 14 min)^3, time < 30 min, 1.11986473976258 dimensionless + -0.204018352036246 dimensionless * ((time - 30 min) / 30 min) + 0.0715024038035893 dimensionless * ((time - 30 min) / 30 min)^2 + 0.0182891054437463 dimensionless * ((time - 30 min) / 30 min)^3, time < 60 min, 1.00563789697367 dimensionless + -0.0122924561956579 dimensionless * ((time - 60 min) / 60 min) + 0.00769694203319955 dimensionless * ((time - 60 min) / 60 min)^2 + -0.00103614634581436 dimensionless * ((time - 60 min) / 60 min)^3, time < 120 min, 1.00000623646539 dimensionless + -1.40223334037079e-5 dimensionless * ((time - 120 min) / 120 min) + 9.33528636625776e-6 dimensionless * ((time - 120 min) / 120 min)^2 + -1.54941454037415e-6 dimensionless * ((time - 120 min) / 120 min)^3, time < 240 min, 1.00000000000382 dimensionless + -8.58462972197685e-12 dimensionless * ((time - 240 min) / 240 min) + 5.72308210467325e-12 dimensionless * ((time - 240 min) / 240 min)^2 + -9.5384482912322e-13 dimensionless * ((time - 240 min) / 240 min)^3, time < 480 min, 1 dimensionless + 0 dimensionless * ((time - 480 min) / 480 min) + 0 dimensionless * ((time - 480 min) / 480 min)^2 + 0 dimensionless * ((time - 480 min) / 480 min)^3, time <= 960 min, 1 dimensionless)",
+      "type": "assignmentRule"
+     },
+     "K_K2": {
+      "math": "piecewise(1 dimensionless, time < 0 min, 1 dimensionless + 0.268955630747487 dimensionless * ((time - 0 min) / 0.5 min) + -0.0317839846711996 dimensionless * ((time - 0 min) / 0.5 min)^2 + 0.00271588332042194 dimensionless * ((time - 0 min) / 0.5 min)^3, time < 0.5 min, 1.23988752939671 dimensionless + 0.106767655683177 dimensionless * ((time - 0.5 min) / 0.25 min) + -0.0104189700860294 dimensionless * ((time - 0.5 min) / 0.25 min)^2 + 0.001794003088124 dimensionless * ((time - 0.5 min) / 0.25 min)^3, time < 0.75 min, 1.33803021808198 dimensionless + 0.0913117247754903 dimensionless * ((time - 0.75 min) / 0.25 min) + 0.0010503102141232 dimensionless * ((time - 0.75 min) / 0.25 min)^2 + -0.00699224974905999 dimensionless * ((time - 0.75 min) / 0.25 min)^3, time < 1 min, 1.42340000332253 dimensionless + 0.289742383826227 dimensionless * ((time - 1 min) / 1 min) + 0.0135635561271294 dimensionless * ((time - 1 min) / 1 min)^2 + -0.0672174349958399 dimensionless * ((time - 1 min) / 1 min)^3, time < 2 min, 1.65948850828005 dimensionless + 0.230434382185932 dimensionless * ((time - 2 min) / 2 min) + -0.0393342892120188 dimensionless * ((time - 2 min) / 2 min)^2 + -0.0505886012539649 dimensionless * ((time - 2 min) / 2 min)^3, time < 4 min, 1.8 dimensionless + 0 dimensionless * ((time - 4 min) / 4 min) + -0.421352987030998 dimensionless * ((time - 4 min) / 4 min)^2 + 0.209960092905305 dimensionless * ((time - 4 min) / 4 min)^3, time < 8 min, 1.58860710587431 dimensionless + -0.425651390692159 dimensionless * ((time - 8 min) / 8 min) + -0.284196071420915 dimensionless * ((time - 8 min) / 8 min)^2 + 0.280558975015931 dimensionless * ((time - 8 min) / 8 min)^3, time < 16 min, 1.15931861877716 dimensionless + -0.266641564850842 dimensionless * ((time - 16 min) / 14 min) + 0.0916292872615639 dimensionless * ((time - 16 min) / 14 min)^2 + 0.0247142939699788 dimensionless * ((time - 16 min) / 14 min)^3, time < 30 min, 1.00902063515787 dimensionless + -0.0198002323238095 dimensionless * ((time - 30 min) / 30 min) + 0.0125797120746332 dimensionless * ((time - 30 min) / 30 min)^2 + -0.00179013656405987 dimensionless * ((time - 30 min) / 30 min)^3, time < 60 min, 1.00000997834463 dimensionless + -2.24357334455335e-5 dimensionless * ((time - 60 min) / 60 min) + 1.49364581860468e-5 dimensionless * ((time - 60 min) / 60 min)^2 + -2.47906326485455e-6 dimensionless * ((time - 60 min) / 60 min)^3, time < 120 min, 1.0000000000061 dimensionless + -1.37360070751378e-11 dimensionless * ((time - 120 min) / 120 min) + 9.1573310468491e-12 dimensionless * ((time - 120 min) / 120 min)^2 + -1.52621833952014e-12 dimensionless * ((time - 120 min) / 120 min)^3, time < 240 min, 1 dimensionless + 0 dimensionless * ((time - 240 min) / 240 min) + 0 dimensionless * ((time - 240 min) / 240 min)^2 + 0 dimensionless * ((time - 240 min) / 240 min)^3, time < 480 min, 1 dimensionless + 0 dimensionless * ((time - 480 min) / 480 min) + 0 dimensionless * ((time - 480 min) / 480 min)^2 + 0 dimensionless * ((time - 480 min) / 480 min)^3, time <= 960 min, 1 dimensionless)",
+      "type": "assignmentRule"
+     },
+     "Kt_K1": {
+      "math": "ck_K1 * K_K1",
+      "type": "assignmentRule"
+     },
+     "Kt_K2": {
+      "math": "ck_K2 * K_K2",
+      "type": "assignmentRule"
+     },
+     "Ptotal_A": {
+      "math": "M_A_0 + M_A_1 + M_A_2 + M_A_3",
+      "type": "assignmentRule"
+     },
+     "Ptotal_B": {
+      "math": "M_B_0 + M_B_1",
+      "type": "assignmentRule"
+     },
+     "Ptotal_K1": {
+      "math": "M_K1_0 + M_K1_1",
+      "type": "assignmentRule"
+     },
+     "Ptotal_T1": {
+      "math": "M_T1_0",
+      "type": "assignmentRule"
+     },
+     "Ptotal_T2": {
+      "math": "M_T2_0",
+      "type": "assignmentRule"
+     },
+     "Ptotal_T3": {
+      "math": "M_T3_0",
+      "type": "assignmentRule"
+     },
+     "S_A_S_1": {
+      "math": "1 dimensionless * Kt_K1",
+      "type": "assignmentRule"
+     },
+     "S_A_S_2": {
+      "math": "1 dimensionless * Kt_K1 + 0 dimensionless * Kt_K2",
+      "type": "assignmentRule"
+     },
+     "S_B_Y_4": {
+      "math": "0.7 dimensionless * Kt_K1 + 0.3 dimensionless * Kt_K2",
+      "type": "assignmentRule"
+     },
+     "S_K1_T_3": {
+      "math": "1 dimensionless * Kt_K2",
+      "type": "assignmentRule"
+     },
+     "TFD_T1": {
+      "math": "piecewise(1 dimensionless, time < 4 min, 1 dimensionless + 0.203937536671912 dimensionless * ((time - 4 min) / 4 min) + -0.0104862721949429 dimensionless * ((time - 4 min) / 4 min)^2 + -0.0127592643557023 dimensionless * ((time - 4 min) / 4 min)^3, time < 8 min, 1.18069200012127 dimensionless + 0.253202598626108 dimensionless * ((time - 8 min) / 7 min) + 0.00462770024189136 dimensionless * ((time - 8 min) / 7 min)^2 + -0.0534884433057634 dimensionless * ((time - 8 min) / 7 min)^3, time < 15 min, 1.3850338556835 dimensionless + 0.21855571969843 dimensionless * ((time - 15 min) / 15 min) + -0.0370812122851742 dimensionless * ((time - 15 min) / 15 min)^2 + -0.0481310983760271 dimensionless * ((time - 15 min) / 15 min)^3, time < 30 min, 1.51837726472073 dimensionless + 0 dimensionless * ((time - 30 min) / 30 min) + -0.399857997456272 dimensionless * ((time - 30 min) / 30 min)^2 + 0.199249144728792 dimensionless * ((time - 30 min) / 30 min)^3, time < 60 min, 1.31776841199325 dimensionless + -0.403937121452335 dimensionless * ((time - 60 min) / 60 min) + -0.280360090233777 dimensionless * ((time - 60 min) / 60 min)^2 + 0.276908537426949 dimensionless * ((time - 60 min) / 60 min)^3, time < 120 min, 0.910379737734088 dimensionless + -0.267863379278086 dimensionless * ((time - 120 min) / 120 min) + 0.104850403970127 dimensionless * ((time - 120 min) / 120 min)^2 + 0.0173601933126639 dimensionless * ((time - 120 min) / 120 min)^3, time < 240 min, 0.764726955738793 dimensionless + -0.0121639827996816 dimensionless * ((time - 240 min) / 240 min) + 0.00772832138903797 dimensionless * ((time - 240 min) / 240 min)^2 + -0.00109894616675435 dimensionless * ((time - 240 min) / 240 min)^3, time < 480 min, 0.759192348161395 dimensionless + -8.35704373745135e-6 dimensionless * ((time - 480 min) / 480 min) + 5.56668689595466e-6 dimensionless * ((time - 480 min) / 480 min)^2 + -9.25443351485993e-7 dimensionless * ((time - 480 min) / 480 min)^3, time <= 960 min, 0.759188632361202 dimensionless)",
+      "type": "assignmentRule"
+     },
+     "TFinput_A": {
+      "math": "(0.36 dimensionless * TFD_T1 + 0.4 dimensionless * Ptotal_T2) / 0.76 dimensionless",
+      "type": "assignmentRule"
+     },
+     "TFinput_B": {
+      "math": "(-0.35 dimensionless * Ptotal_A + 0.3 dimensionless * TFD_T1) / 0.65 dimensionless",
+      "type": "assignmentRule"
+     },
+     "TFinput_K1": {
+      "math": "1 dimensionless * Ptotal_T3 / 1 dimensionless",
+      "type": "assignmentRule"
+     },
+     "TFinput_T1": {
+      "math": "0 dimensionless / 1 dimensionless",
+      "type": "assignmentRule"
+     },
+     "TFinput_T2": {
+      "math": "0 dimensionless / 1 dimensionless",
+      "type": "assignmentRule"
+     },
+     "TFinput_T3": {
+      "math": "0 dimensionless / 1 dimensionless",
+      "type": "assignmentRule"
+     },
+     "q_A": {
+      "math": "TFinput_A / (1 dimensionless + abs(TFinput_A))",
+      "type": "assignmentRule"
+     },
+     "q_B": {
+      "math": "TFinput_B / (1 dimensionless + abs(TFinput_B))",
+      "type": "assignmentRule"
+     },
+     "q_K1": {
+      "math": "TFinput_K1 / (1 dimensionless + abs(TFinput_K1))",
+      "type": "assignmentRule"
+     },
+     "q_T1": {
+      "math": "TFinput_T1 / (1 dimensionless + abs(TFinput_T1))",
+      "type": "assignmentRule"
+     },
+     "q_T2": {
+      "math": "TFinput_T2 / (1 dimensionless + abs(TFinput_T2))",
+      "type": "assignmentRule"
+     },
+     "q_T3": {
+      "math": "TFinput_T3 / (1 dimensionless + abs(TFinput_T3))",
+      "type": "assignmentRule"
+     },
+     "synth_A": {
+      "math": "piecewise(A_A * (1 dimensionless + tf_scale * q_A / (1 dimensionless + q_A + 1e-6 dimensionless)), q_A >= 0 dimensionless, A_A / (1 dimensionless + tf_scale * abs(q_A)))",
+      "type": "assignmentRule"
+     },
+     "synth_B": {
+      "math": "piecewise(A_B * (1 dimensionless + tf_scale * q_B / (1 dimensionless + q_B + 1e-6 dimensionless)), q_B >= 0 dimensionless, A_B / (1 dimensionless + tf_scale * abs(q_B)))",
+      "type": "assignmentRule"
+     },
+     "synth_K1": {
+      "math": "piecewise(A_K1 * (1 dimensionless + tf_scale * q_K1 / (1 dimensionless + q_K1 + 1e-6 dimensionless)), q_K1 >= 0 dimensionless, A_K1 / (1 dimensionless + tf_scale * abs(q_K1)))",
+      "type": "assignmentRule"
+     },
+     "synth_T1": {
+      "math": "piecewise(A_T1 * (1 dimensionless + tf_scale * q_T1 / (1 dimensionless + q_T1 + 1e-6 dimensionless)), q_T1 >= 0 dimensionless, A_T1 / (1 dimensionless + tf_scale * abs(q_T1)))",
+      "type": "assignmentRule"
+     },
+     "synth_T2": {
+      "math": "piecewise(A_T2 * (1 dimensionless + tf_scale * q_T2 / (1 dimensionless + q_T2 + 1e-6 dimensionless)), q_T2 >= 0 dimensionless, A_T2 / (1 dimensionless + tf_scale * abs(q_T2)))",
+      "type": "assignmentRule"
+     },
+     "synth_T3": {
+      "math": "piecewise(A_T3 * (1 dimensionless + tf_scale * q_T3 / (1 dimensionless + q_T3 + 1e-6 dimensionless)), q_T3 >= 0 dimensionless, A_T3 / (1 dimensionless + tf_scale * abs(q_T3)))",
+      "type": "assignmentRule"
+     }
+    },
+    "species": {
+     "K_K1": {
+      "boundary": true,
+      "constant": false,
+      "initial_amount": null,
+      "initial_concentration": null
+     },
+     "K_K2": {
+      "boundary": true,
+      "constant": false,
+      "initial_amount": null,
+      "initial_concentration": null
+     },
+     "M_A_0": {
+      "boundary": false,
+      "constant": false,
+      "initial_amount": 0.7,
+      "initial_concentration": null
+     },
+     "M_A_1": {
+      "boundary": false,
+      "constant": false,
+      "initial_amount": 0.15,
+      "initial_concentration": null
+     },
+     "M_A_2": {
+      "boundary": false,
+      "constant": false,
+      "initial_amount": 0.15,
+      "initial_concentration": null
+     },
+     "M_A_3": {
+      "boundary": false,
+      "constant": false,
+      "initial_amount": 0.0,
+      "initial_concentration": null
+     },
+     "M_B_0": {
+      "boundary": false,
+      "constant": false,
+      "initial_amount": 0.7,
+      "initial_concentration": null
+     },
+     "M_B_1": {
+      "boundary": false,
+      "constant": false,
+      "initial_amount": 0.3,
+      "initial_concentration": null
+     },
+     "M_K1_0": {
+      "boundary": false,
+      "constant": false,
+      "initial_amount": 0.7,
+      "initial_concentration": null
+     },
+     "M_K1_1": {
+      "boundary": false,
+      "constant": false,
+      "initial_amount": 0.3,
+      "initial_concentration": null
+     },
+     "M_T1_0": {
+      "boundary": false,
+      "constant": false,
+      "initial_amount": 1.0,
+      "initial_concentration": null
+     },
+     "M_T2_0": {
+      "boundary": false,
+      "constant": false,
+      "initial_amount": 1.0,
+      "initial_concentration": null
+     },
+     "M_T3_0": {
+      "boundary": false,
+      "constant": false,
+      "initial_amount": 1.0,
+      "initial_concentration": null
+     },
+     "R_A": {
+      "boundary": false,
+      "constant": false,
+      "initial_amount": 1.0,
+      "initial_concentration": null
+     },
+     "R_B": {
+      "boundary": false,
+      "constant": false,
+      "initial_amount": 1.0,
+      "initial_concentration": null
+     },
+     "R_K1": {
+      "boundary": false,
+      "constant": false,
+      "initial_amount": 1.0,
+      "initial_concentration": null
+     },
+     "R_T1": {
+      "boundary": false,
+      "constant": false,
+      "initial_amount": 1.0,
+      "initial_concentration": null
+     },
+     "R_T2": {
+      "boundary": false,
+      "constant": false,
+      "initial_amount": 1.0,
+      "initial_concentration": null
+     },
+     "R_T3": {
+      "boundary": false,
+      "constant": false,
+      "initial_amount": 1.0,
+      "initial_concentration": null
+     },
+     "TFD_T1": {
+      "boundary": true,
+      "constant": false,
+      "initial_amount": null,
+      "initial_concentration": null
+     }
+    }
+   },
+   "observables.tsv": "observableId\tobservableFormula\tobservableTransformation\tnoiseFormula\tnoiseDistribution\nobs_protein_A\tmax((M_A_0 + M_A_1 + M_A_2 + M_A_3), 9.9999999999999998e-13) / 1\tlog\tsigma_protein\tnormal\nobs_protein_B\tmax((M_B_0 + M_B_1), 9.9999999999999998e-13) / 1\tlog\tsigma_protein\tnormal\nobs_protein_K1\tmax((M_K1_0 + M_K1_1), 9.9999999999999998e-13) / 1\tlog\tsigma_protein\tnormal\nobs_protein_T3\tmax((M_T3_0), 9.9999999999999998e-13) / 1\tlog\tsigma_protein\tnormal\nobs_mrna_A\tmax(R_A, 9.9999999999999998e-13) / max(R4_A, 9.9999999999999998e-13)\tlog\tsigma_mrna\tnormal\nobs_mrna_B\tmax(R_B, 9.9999999999999998e-13) / max(R4_B, 9.9999999999999998e-13)\tlog\tsigma_mrna\tnormal\nobs_mrna_K1\tmax(R_K1, 9.9999999999999998e-13) / max(R4_K1, 9.9999999999999998e-13)\tlog\tsigma_mrna\tnormal\nobs_phospho_A_S_1\tmax((M_A_1 + M_A_3), 9.9999999999999998e-13) / 0.14999999999999999\tlog\tsigma_phospho\tnormal\nobs_phospho_A_S_2\tmax((M_A_2 + M_A_3), 9.9999999999999998e-13) / 0.14999999999999999\tlog\tsigma_phospho\tnormal\nobs_phospho_B_Y_4\tmax((M_B_1), 9.9999999999999998e-13) / 0.29999999999999999\tlog\tsigma_phospho\tnormal\nobs_phospho_K1_T_3\tmax((M_K1_1), 9.9999999999999998e-13) / 0.29999999999999999\tlog\tsigma_phospho\tnormal\n",
+   "parameters.tsv": "parameterId\tparameterName\tparameterScale\tlowerBound\tupperBound\testimate\tinitializationPriorType\tinitializationPriorParameters\tobjectivePriorType\tobjectivePriorParameters\tnominalValue\nA_A\tA_i[A]\tlog\t1.6240011079962564e-05\t7.523976028969871\t1\tparameterScaleUniform\t-11.02803254096727;2.0180947254913737\tparameterScaleNormal\t-4.504968907737949;3.261531816614661\t1.0\nA_B\tA_i[B]\tlog\t1.6240011079962564e-05\t7.523976028969871\t1\tparameterScaleUniform\t-11.02803254096727;2.0180947254913737\tparameterScaleNormal\t-4.504968907737949;3.261531816614661\t1.0\nA_K1\tA_i[K1]\tlog\t1.6240011079962564e-05\t7.523976028969871\t1\tparameterScaleUniform\t-11.02803254096727;2.0180947254913737\tparameterScaleNormal\t-4.504968907737949;3.261531816614661\t1.0\nA_T1\tA_i[T1]\tlog\t1.0\t1.0\t0\t\t\t\t\t1.0\nA_T2\tA_i[T2]\tlog\t1.6240011079962564e-05\t7.523976028969871\t1\tparameterScaleUniform\t-11.02803254096727;2.0180947254913737\tparameterScaleNormal\t-4.504968907737949;3.261531816614661\t1.0\nA_T3\tA_i[T3]\tlog\t1.6240011079962564e-05\t7.523976028969871\t1\tparameterScaleUniform\t-11.02803254096727;2.0180947254913737\tparameterScaleNormal\t-4.504968907737949;3.261531816614661\t1.0\nB_A\tB_i[A]\tlog\t0.0001102097444119523\t0.5756462732485114\t1\tparameterScaleUniform\t-9.113125240363846;-0.552261915871935\tparameterScaleNormal\t-4.83269357811789;2.140215831122978\t0.05000000000000001\nB_B\tB_i[B]\tlog\t0.0001102097444119523\t0.5756462732485114\t1\tparameterScaleUniform\t-9.113125240363846;-0.552261915871935\tparameterScaleNormal\t-4.83269357811789;2.140215831122978\t0.05000000000000001\nB_K1\tB_i[K1]\tlog\t0.0001102097444119523\t0.5756462732485114\t1\tparameterScaleUniform\t-9.113125240363846;-0.552261915871935\tparameterScaleNormal\t-4.83269357811789;2.140215831122978\t0.05000000000000001\nB_T1\tB_i[T1]\tlog\t0.05000000000000001\t0.05000000000000001\t0\t\t\t\t\t0.05000000000000001\nB_T2\tB_i[T2]\tlog\t0.0001102097444119523\t0.5756462732485114\t1\tparameterScaleUniform\t-9.113125240363846;-0.552261915871935\tparameterScaleNormal\t-4.83269357811789;2.140215831122978\t0.05000000000000001\nB_T3\tB_i[T3]\tlog\t0.0001102097444119523\t0.5756462732485114\t1\tparameterScaleUniform\t-9.113125240363846;-0.552261915871935\tparameterScaleNormal\t-4.83269357811789;2.140215831122978\t0.05000000000000001\nC_A\tC_i[A]\tlog\t2.6869830504706787e-05\t120.54385677581698\t1\tparameterScaleUniform\t-10.524506443331955;4.79201364336034\tparameterScaleNormal\t-2.8662463999858074;3.8291300216730737\t0.5\nC_B\tC_i[B]\tlog\t2.6869830504706787e-05\t120.54385677581698\t1\tparameterScaleUniform\t-10.524506443331955;4.79201364336034\tparameterScaleNormal\t-2.8662463999858074;3.8291300216730737\t0.5\nC_K1\tC_i[K1]\tlog\t2.6869830504706787e-05\t120.54385677581698\t1\tparameterScaleUniform\t-10.524506443331955;4.79201364336034\tparameterScaleNormal\t-2.8662463999858074;3.8291300216730737\t0.5\nC_T1\tC_i[T1]\tlog\t0.5\t0.5\t0\t\t\t\t\t0.5\nC_T2\tC_i[T2]\tlog\t2.6869830504706787e-05\t120.54385677581698\t1\tparameterScaleUniform\t-10.524506443331955;4.79201364336034\tparameterScaleNormal\t-2.8662463999858074;3.8291300216730737\t0.5\nC_T3\tC_i[T3]\tlog\t2.6869830504706787e-05\t120.54385677581698\t1\tparameterScaleUniform\t-10.524506443331955;4.79201364336034\tparameterScaleNormal\t-2.8662463999858074;3.8291300216730737\t0.5\nD_A\tD_i[A]\tlog\t0.000109750537143569\t9.210340371976182\t1\tparameterScaleUniform\t-9.117300611774327;2.2203268063678463\tparameterScaleNormal\t-3.4484869027032405;2.834406854535543\t0.05000000000000001\nD_B\tD_i[B]\tlog\t0.000109750537143569\t9.210340371976182\t1\tparameterScaleUniform\t-9.117300611774327;2.2203268063678463\tparameterScaleNormal\t-3.4484869027032405;2.834406854535543\t0.05000000000000001\nD_K1\tD_i[K1]\tlog\t0.000109750537143569\t9.210340371976182\t1\tparameterScaleUniform\t-9.117300611774327;2.2203268063678463\tparameterScaleNormal\t-3.4484869027032405;2.834406854535543\t0.05000000000000001\nD_T1\tD_i[T1]\tlog\t0.05000000000000001\t0.05000000000000001\t0\t\t\t\t\t0.05000000000000001\nD_T2\tD_i[T2]\tlog\t0.000109750537143569\t9.210340371976182\t1\tparameterScaleUniform\t-9.117300611774327;2.2203268063678463\tparameterScaleNormal\t-3.4484869027032405;2.834406854535543\t0.05000000000000001\nD_T3\tD_i[T3]\tlog\t0.000109750537143569\t9.210340371976182\t1\tparameterScaleUniform\t-9.117300611774327;2.2203268063678463\tparameterScaleNormal\t-3.4484869027032405;2.834406854535543\t0.05000000000000001\nE_A\tE_i[A]\tlog\t0.000109750537143569\t9.210340371976182\t1\tparameterScaleUniform\t-9.117300611774327;2.2203268063678463\tparameterScaleNormal\t-3.4484869027032405;2.834406854535543\t1.0\nE_B\tE_i[B]\tlog\t0.000109750537143569\t9.210340371976182\t1\tparameterScaleUniform\t-9.117300611774327;2.2203268063678463\tparameterScaleNormal\t-3.4484869027032405;2.834406854535543\t1.0\nE_K1\tE_i[K1]\tlog\t0.000109750537143569\t9.210340371976182\t1\tparameterScaleUniform\t-9.117300611774327;2.2203268063678463\tparameterScaleNormal\t-3.4484869027032405;2.834406854535543\t1.0\nE_T1\tE_i[T1]\tlog\t1.0\t1.0\t0\t\t\t\t\t1.0\nE_T2\tE_i[T2]\tlog\t1.0\t1.0\t0\t\t\t\t\t1.0\nE_T3\tE_i[T3]\tlog\t1.0\t1.0\t0\t\t\t\t\t1.0\nck_K1\tc_k[K1]\tlog\t0.000109750537143569\t4.999999999999999\t1\tparameterScaleUniform\t-9.117300611774327;1.6094379124341003\tparameterScaleNormal\t-3.753931349670114;2.6816846310521067\t0.009999999999999998\nck_K2\tc_k[K2]\tlog\t0.000109750537143569\t4.999999999999999\t1\tparameterScaleUniform\t-9.117300611774327;1.6094379124341003\tparameterScaleNormal\t0.0;2.6816846310521067\t1.0\ntf_scale\ttf_scale\tlog\t0.5\t4.999999999999999\t1\tparameterScaleUniform\t-0.6931471805599453;1.6094379124341003\tuniform\t0.5;4.999999999999999\t1.0\nDp_A_S_1\tDp_i[A_S_1]\tlog\t0.000109750537143569\t9.210340371976182\t1\tparameterScaleUniform\t-9.117300611774327;2.2203268063678463\tparameterScaleNormal\t-3.4484869027032405;2.834406854535543\t0.10000000000000002\nDp_A_S_2\tDp_i[A_S_2]\tlog\t0.000109750537143569\t9.210340371976182\t1\tparameterScaleUniform\t-9.117300611774327;2.2203268063678463\tparameterScaleNormal\t-3.4484869027032405;2.834406854535543\t0.10000000000000002\nDp_B_Y_4\tDp_i[B_Y_4]\tlog\t0.000109750537143569\t9.210340371976182\t1\tparameterScaleUniform\t-9.117300611774327;2.2203268063678463\tparameterScaleNormal\t-3.4484869027032405;2.834406854535543\t0.10000000000000002\nDp_K1_T_3\tDp_i[K1_T_3]\tlog\t0.000109750537143569\t9.210340371976182\t1\tparameterScaleUniform\t-9.117300611774327;2.2203268063678463\tparameterScaleNormal\t-3.4484869027032405;2.834406854535543\t0.10000000000000002\nsigma_protein\tsigma[protein]\tlog\t0.0006737946999085467\t14.841315910257661\t1\tparameterScaleUniform\t-7.302585092994046;2.6974149070059545\tparameterScaleNormal\t-2.3025850929940455;1.0\t0.10000000000000002\nsigma_mrna\tsigma[mrna]\tlog\t0.0006737946999085467\t14.841315910257661\t1\tparameterScaleUniform\t-7.302585092994046;2.6974149070059545\tparameterScaleNormal\t-2.3025850929940455;1.0\t0.10000000000000002\nsigma_phospho\tsigma[phospho]\tlog\t0.0006737946999085467\t14.841315910257661\t1\tparameterScaleUniform\t-7.302585092994046;2.6974149070059545\tparameterScaleNormal\t-2.3025850929940455;1.0\t0.10000000000000002\n",
+   "phoskintime_reference.json": "{\n  \"run\": \"golden\",\n  \"model_code\": 2,\n  \"observation_model\": \"log_fc_gaussian\",\n  \"objective_at_theta_hat\": 55558.21655283218,\n  \"breakdown\": {\n    \"protein\": 33586.31335530636,\n    \"sigma_protein\": 0.10000000000000002,\n    \"rss_protein\": 673.1652595283083,\n    \"n_protein\": 52.0,\n    \"mrna\": 1780.162570757116,\n    \"sigma_mrna\": 0.10000000000000002,\n    \"rss_mrna\": 36.267401763841235,\n    \"n_mrna\": 24.0,\n    \"phospho\": 20121.35308507493,\n    \"sigma_phospho\": 0.10000000000000002,\n    \"rss_phospho\": 403.8660541236797,\n    \"n_phospho\": 52.0,\n    \"mse_protein\": 13363.857039019058,\n    \"mse_mrna\": 7.36261527514491,\n    \"mse_phospho\": 5668.7498897327005,\n    \"prior\": 70.3875416937711,\n    \"noise_prior\": 2.756815599614018\n  },\n  \"data_term\": 55487.829011138405,\n  \"prior_term\": 70.3875416937711,\n  \"n_measurements\": 128,\n  \"rhs_check\": {\n    \"tested_times\": [\n      0.0,\n      0.25,\n      0.5\n    ],\n    \"max_abs_rhs_error\": 2.220446049250313e-16,\n    \"reference\": \"roadrunner on the written SBML\"\n  },\n  \"observable_self_check_max_rel\": 0.0,\n  \"rna_reference_time\": 4.0,\n  \"parameterisation\": \"softplus\",\n  \"constant_offset_note\": \"PEtab \\u2212llh (log transformation) = PhosKinTime NLL at the same \\u03c3 + \\u03a3_rows ln(measurement) (the log-normal Jacobian)\",\n  \"noise_variance\": null,\n  \"data_term_factor\": 1.0,\n  \"constant_offset\": 17.926024912865756\n}\n",
+   "phoskintime_reference.tsv": "observableId\ttime\tmeasurement\tprediction\tmodality\nobs_protein_A\t0.5\t1.0133667629086576\t1.2899289620380874\tprotein\nobs_protein_B\t0.5\t0.9955071273282673\t1.2606409268187673\tprotein\nobs_protein_K1\t0.5\t1.0797996705644666\t1.2822408988796103\tprotein\nobs_protein_T3\t0.5\t1.0045116320293863\t1.2806054367332111\tprotein\nobs_protein_A\t0.75\t1.0198837540823695\t1.4930595489980885\tprotein\nobs_protein_B\t0.75\t0.9932887130268199\t1.4250546978965901\tprotein\nobs_protein_K1\t0.75\t1.1160167392170168\t1.4763905147795366\tprotein\nobs_protein_T3\t0.75\t1.0067533638700965\t1.4615506827846343\tprotein\nobs_protein_A\t1.0\t1.0262916595013325\t1.7335656114722748\tprotein\nobs_protein_B\t1.0\t0.9910888247275617\t1.609009211592902\tprotein\nobs_protein_K1\t1.0\t1.1499297058729436\t1.7047310513978569\tprotein\nobs_protein_T3\t1.0\t1.0089857453434654\t1.6686650543954855\tprotein\nobs_protein_A\t2.0\t1.0508594327561591\t3.05167539686987\tprotein\nobs_protein_B\t2.0\t0.9824722269991116\t2.502566626393044\tprotein\nobs_protein_K1\t2.0\t1.2646250020765843\t2.9398198463974348\tprotein\nobs_protein_T3\t2.0\t1.0178223505448767\t2.7454429546073937\tprotein\nobs_protein_A\t4.0\t1.0951587091962653\t7.236716909170902\tprotein\nobs_protein_B\t4.0\t0.966093711495894\t4.798046154593384\tprotein\nobs_protein_K1\t4.0\t1.412180317675032\t6.735278255812721\tprotein\nobs_protein_T3\t4.0\t1.0350555460017767\t5.960811636443263\tprotein\nobs_protein_A\t8.0\t1.1665607267262765\t20.540418897092515\tprotein\nobs_protein_B\t8.0\t0.9365608605358231\t10.42388536908572\tprotein\nobs_protein_K1\t8.0\t1.5\t17.97903262731218\tprotein\nobs_protein_T3\t8.0\t1.067812577008212\t15.661987282219647\tprotein\nobs_protein_A\t16.0\t1.2551471613165304\t58.504822878609104\tprotein\nobs_protein_B\t16.0\t0.8889595155158156\t22.95227920327234\tprotein\nobs_protein_K1\t16.0\t1.3678794411714423\t46.70279379409253\tprotein\nobs_protein_T3\t16.0\t1.1268782789283538\t42.285534029728446\tprotein\nobs_protein_A\t30.0\t1.3\t131.10395640532496\tprotein\nobs_protein_B\t30.0\t0.8351278729299871\t42.31298633067071\tprotein\nobs_protein_K1\t30.0\t1.1198647397625767\t93.0680972921746\tprotein\nobs_protein_T3\t30.0\t1.2117000016612676\t92.00500166037662\tprotein\nobs_protein_A\t60.0\t1.2207276647028653\t233.92052664618754\tprotein\nobs_protein_B\t60.0\t0.8\t63.090373427406696\tprotein\nobs_protein_K1\t60.0\t1.005637896973666\t140.07147145455372\tprotein\nobs_protein_T3\t60.0\t1.3297442541400257\t161.71374438318583\tprotein\nobs_protein_A\t120.0\t1.0597444820414368\t284.8917104623251\tprotein\nobs_protein_B\t120.0\t0.8528482235314231\t70.17845919162886\tprotein\nobs_protein_K1\t120.0\t1.0000062364653932\t154.50899393275216\tprotein\nobs_protein_T3\t120.0\t1.4\t196.68094703073822\tprotein\nobs_protein_A\t240.0\t1.0021885167173308\t289.53182703385664\tprotein\nobs_protein_B\t240.0\t0.9601703453057089\t70.5770679131414\tprotein\nobs_protein_K1\t240.0\t1.0000000000038154\t155.29043775617225\tprotein\nobs_protein_T3\t240.0\t1.2943035529371538\t199.9847661943068\tprotein\nobs_protein_A\t480.0\t1.0000014683311385\t289.55183078530763\tprotein\nobs_protein_B\t480.0\t0.9985409888551128\t70.57788581479211\tprotein\nobs_protein_K1\t480.0\t1.0\t155.29246582876436\tprotein\nobs_protein_T3\t480.0\t1.0796593093885822\t200.00000063064192\tprotein\nobs_protein_A\t960.0\t1.0000000000003304\t289.55182957918726\tprotein\nobs_protein_B\t960.0\t0.9999990211125744\t70.57788569342577\tprotein\nobs_protein_K1\t960.0\t1.0\t155.29246575906535\tprotein\nobs_protein_T3\t960.0\t1.0029180222897744\t200.00000000098896\tprotein\nobs_mrna_A\t8.0\t1.080418476667378\t1.7199699636755734\tmrna\nobs_mrna_B\t8.0\t1.0316476068680271\t1.4131055244248425\tmrna\nobs_mrna_K1\t8.0\t0.9210889044789419\t1.7178265113975633\tmrna\nobs_mrna_A\t15.0\t1.1959040039486095\t2.703200415509371\tmrna\nobs_mrna_B\t15.0\t1.0820132011508807\t1.9214967960998344\tmrna\nobs_mrna_K1\t15.0\t0.8318495376425566\t2.6896118490501113\tmrna\nobs_mrna_A\t30.0\t1.3566222999322208\t3.9591045450372486\tmrna\nobs_mrna_B\t30.0\t1.170661812635887\t2.5345214400040676\tmrna\nobs_mrna_K1\t30.0\t0.7736163315206556\t3.9233187284648308\tmrna\nobs_mrna_A\t60.0\t1.4522761206017587\t4.842117453559175\tmrna\nobs_mrna_B\t60.0\t1.2847081098947546\t2.9479780488917133\tmrna\nobs_mrna_K1\t60.0\t0.8612254361258622\t4.786524507414395\tmrna\nobs_mrna_A\t120.0\t1.308369471131303\t5.08619157451534\tmrna\nobs_mrna_B\t120.0\t1.352584414824822\t3.056856409066458\tmrna\nobs_mrna_K1\t120.0\t1.039138606421654\t5.023755136424153\tmrna\nobs_mrna_A\t240.0\t1.016129431134223\t5.099287695066899\tmrna\nobs_mrna_B\t240.0\t1.2504677241108488\t3.062117811393914\tmrna\nobs_mrna_K1\t240.0\t1.1027475132090323\t5.036337417389035\tmrna\nobs_mrna_A\t480.0\t0.9116454885862457\t5.099322550402564\tmrna\nobs_mrna_B\t480.0\t1.0430931108568051\t3.0621272494662057\tmrna\nobs_mrna_K1\t480.0\t1.1051645651367241\t5.03637017140132\tmrna\nobs_mrna_A\t960.0\t0.9076752409039109\t5.099322546718479\tmrna\nobs_mrna_B\t960.0\t0.9689509187829161\t3.0621272472390744\tmrna\nobs_mrna_K1\t960.0\t1.1051661878862857\t5.03637017027337\tmrna\nobs_phospho_A_S_1\t0.5\t1.3598312940950648\t0.5899771094542756\tphospho\nobs_phospho_A_S_2\t0.5\t1.057632948817842\t0.5899771094542754\tphospho\nobs_phospho_B_Y_4\t0.5\t1.1436394070160396\t0.9405787384187225\tphospho\nobs_phospho_K1_T_3\t0.5\t1.793875006229753\t1.6326504562137865\tphospho\nobs_phospho_A_S_1\t0.75\t1.507045327122972\t0.46340584919406275\tphospho\nobs_phospho_A_S_2\t0.75\t1.0851091491479206\t0.46340584919406247\tphospho\nobs_phospho_B_Y_4\t0.75\t1.2088301305906302\t1.007615856435543\tphospho\nobs_phospho_K1_T_3\t0.75\t2.050888351055625\t2.0058092167001913\tphospho\nobs_phospho_A_S_1\t1.0\t1.6351000049838023\t0.3730541356090483\tphospho\nobs_phospho_A_S_2\t1.0\t1.111719538790253\t0.37305413560904804\tphospho\nobs_phospho_B_Y_4\t1.0\t1.2698734705712986\t1.1240506245570558\tphospho\nobs_phospho_K1_T_3\t1.0\t2.236540953025096\t2.4333031671052328\tphospho\nobs_phospho_A_S_1\t2.0\t1.9892327624200767\t0.2359546071491303\tphospho\nobs_phospho_A_S_2\t2.0\t1.2099015882221211\t0.2359546071491303\tphospho\nobs_phospho_B_Y_4\t2.0\t1.476325003737852\t1.9389094976823877\tphospho\nobs_phospho_K1_T_3\t2.0\t2.5\t4.777906764538816\tphospho\nobs_phospho_A_S_1\t4.0\t2.2\t0.4327453433914052\tphospho\nobs_phospho_A_S_2\t4.0\t1.3704750029072181\t0.4327453433914052\tphospho\nobs_phospho_B_Y_4\t4.0\t1.7419245718150576\t4.378063527158933\tphospho\nobs_phospho_K1_T_3\t4.0\t2.103638323514327\t12.189927141043741\tphospho\nobs_phospho_A_S_1\t8.0\t1.8829106588114617\t1.4818601378422647\tphospho\nobs_phospho_A_S_2\t8.0\t1.577052444745045\t1.4818601378422647\tphospho\nobs_phospho_B_Y_4\t8.0\t1.9\t9.583223906972469\tphospho\nobs_phospho_K1_T_3\t8.0\t1.2987224102071837\t32.71456760042449\tphospho\nobs_phospho_A_S_1\t16.0\t1.238977928165747\t4.27970336911672\tphospho\nobs_phospho_A_S_2\t16.0\t1.7\t4.27970336911672\tphospho\nobs_phospho_B_Y_4\t16.0\t1.6621829941085964\t17.51700616495438\tphospho\nobs_phospho_K1_T_3\t16.0\t1.0109425835866541\t75.79917554147083\tphospho\nobs_phospho_A_S_1\t30.0\t1.0135309527367982\t8.206814163324747\tphospho\nobs_phospho_A_S_2\t30.0\t1.5471314008280421\t8.206814163324747\tphospho\nobs_phospho_B_Y_4\t30.0\t1.215756531572638\t29.447260084338936\tphospho\nobs_phospho_K1_T_3\t30.0\t1.0000187093961799\t143.03151565557752\tphospho\nobs_phospho_A_S_1\t60.0\t1.0000149675169439\t13.40478682849111\tphospho\nobs_phospho_A_S_2\t60.0\t1.1678106356676075\t13.40478682849111\tphospho\nobs_phospho_B_Y_4\t60.0\t1.0101482145525986\t44.143120771075445\tphospho\nobs_phospho_K1_T_3\t60.0\t1.0000000000114464\t216.61959821008153\tphospho\nobs_phospho_A_S_1\t120.0\t1.0000000000091571\t16.35038639446568\tphospho\nobs_phospho_A_S_2\t120.0\t1.0078930557631323\t16.35038639446568\tphospho\nobs_phospho_B_Y_4\t120.0\t1.0000112256377078\t49.28029198915092\tphospho\nobs_phospho_K1_T_3\t120.0\t1.0\t239.5200868921836\tphospho\nobs_phospho_A_S_1\t240.0\t1.0\t16.627083249272015\tphospho\nobs_phospho_A_S_2\t240.0\t1.0000087310515506\t16.62708324927202\tphospho\nobs_phospho_B_Y_4\t240.0\t1.0000000000068678\t49.57023651873918\tphospho\nobs_phospho_K1_T_3\t240.0\t1.0\t240.7602944444278\tphospho\nobs_phospho_A_S_1\t480.0\t1.0\t16.6282801049272\tphospho\nobs_phospho_A_S_2\t480.0\t1.0000000000053417\t16.628280104927203\tphospho\nobs_phospho_B_Y_4\t480.0\t1.0\t49.570832638377745\tphospho\nobs_phospho_K1_T_3\t480.0\t1.0\t240.76351291536028\tphospho\nobs_phospho_A_S_1\t960.0\t1.0\t16.628280033014043\tphospho\nobs_phospho_A_S_2\t960.0\t1.0\t16.628280033014043\tphospho\nobs_phospho_B_Y_4\t960.0\t1.0\t49.57083255063916\tphospho\nobs_phospho_K1_T_3\t960.0\t1.0\t240.76351280475592\tphospho\n",
+   "problem.yaml": "format_version: 1\nparameter_file: parameters.tsv\nproblems:\n- condition_files: [conditions.tsv]\n  measurement_files: [measurements.tsv]\n  observable_files: [observables.tsv]\n  sbml_files: [model.xml]\n"
+  },
+  "log": {
+   "conditions.tsv": "conditionId\nc0\n",
+   "measurements.tsv": "observableId\tsimulationConditionId\ttime\tmeasurement\nobs_protein_A\tc0\t0.5\t1.0133667629086576\nobs_protein_B\tc0\t0.5\t0.9955071273282673\nobs_protein_K1\tc0\t0.5\t1.0797996705644666\nobs_protein_T3\tc0\t0.5\t1.0045116320293863\nobs_protein_A\tc0\t0.75\t1.0198837540823695\nobs_protein_B\tc0\t0.75\t0.9932887130268199\nobs_protein_K1\tc0\t0.75\t1.1160167392170168\nobs_protein_T3\tc0\t0.75\t1.0067533638700965\nobs_protein_A\tc0\t1.0\t1.0262916595013325\nobs_protein_B\tc0\t1.0\t0.9910888247275617\nobs_protein_K1\tc0\t1.0\t1.1499297058729436\nobs_protein_T3\tc0\t1.0\t1.0089857453434654\nobs_protein_A\tc0\t2.0\t1.0508594327561591\nobs_protein_B\tc0\t2.0\t0.9824722269991116\nobs_protein_K1\tc0\t2.0\t1.2646250020765843\nobs_protein_T3\tc0\t2.0\t1.0178223505448767\nobs_protein_A\tc0\t4.0\t1.0951587091962653\nobs_protein_B\tc0\t4.0\t0.966093711495894\nobs_protein_K1\tc0\t4.0\t1.412180317675032\nobs_protein_T3\tc0\t4.0\t1.0350555460017767\nobs_protein_A\tc0\t8.0\t1.1665607267262765\nobs_protein_B\tc0\t8.0\t0.9365608605358231\nobs_protein_K1\tc0\t8.0\t1.5\nobs_protein_T3\tc0\t8.0\t1.067812577008212\nobs_protein_A\tc0\t16.0\t1.2551471613165304\nobs_protein_B\tc0\t16.0\t0.8889595155158156\nobs_protein_K1\tc0\t16.0\t1.3678794411714423\nobs_protein_T3\tc0\t16.0\t1.1268782789283538\nobs_protein_A\tc0\t30.0\t1.3\nobs_protein_B\tc0\t30.0\t0.8351278729299871\nobs_protein_K1\tc0\t30.0\t1.1198647397625767\nobs_protein_T3\tc0\t30.0\t1.2117000016612676\nobs_protein_A\tc0\t60.0\t1.2207276647028653\nobs_protein_B\tc0\t60.0\t0.8\nobs_protein_K1\tc0\t60.0\t1.005637896973666\nobs_protein_T3\tc0\t60.0\t1.3297442541400257\nobs_protein_A\tc0\t120.0\t1.0597444820414368\nobs_protein_B\tc0\t120.0\t0.8528482235314231\nobs_protein_K1\tc0\t120.0\t1.0000062364653932\nobs_protein_T3\tc0\t120.0\t1.4\nobs_protein_A\tc0\t240.0\t1.0021885167173308\nobs_protein_B\tc0\t240.0\t0.9601703453057089\nobs_protein_K1\tc0\t240.0\t1.0000000000038154\nobs_protein_T3\tc0\t240.0\t1.2943035529371538\nobs_protein_A\tc0\t480.0\t1.0000014683311385\nobs_protein_B\tc0\t480.0\t0.9985409888551128\nobs_protein_K1\tc0\t480.0\t1.0\nobs_protein_T3\tc0\t480.0\t1.0796593093885822\nobs_protein_A\tc0\t960.0\t1.0000000000003304\nobs_protein_B\tc0\t960.0\t0.9999990211125744\nobs_protein_K1\tc0\t960.0\t1.0\nobs_protein_T3\tc0\t960.0\t1.0029180222897744\nobs_mrna_A\tc0\t8.0\t1.080418476667378\nobs_mrna_B\tc0\t8.0\t1.0316476068680271\nobs_mrna_K1\tc0\t8.0\t0.9210889044789419\nobs_mrna_A\tc0\t15.0\t1.1959040039486095\nobs_mrna_B\tc0\t15.0\t1.0820132011508807\nobs_mrna_K1\tc0\t15.0\t0.8318495376425566\nobs_mrna_A\tc0\t30.0\t1.3566222999322208\nobs_mrna_B\tc0\t30.0\t1.170661812635887\nobs_mrna_K1\tc0\t30.0\t0.7736163315206556\nobs_mrna_A\tc0\t60.0\t1.4522761206017587\nobs_mrna_B\tc0\t60.0\t1.2847081098947546\nobs_mrna_K1\tc0\t60.0\t0.8612254361258622\nobs_mrna_A\tc0\t120.0\t1.308369471131303\nobs_mrna_B\tc0\t120.0\t1.352584414824822\nobs_mrna_K1\tc0\t120.0\t1.039138606421654\nobs_mrna_A\tc0\t240.0\t1.016129431134223\nobs_mrna_B\tc0\t240.0\t1.2504677241108488\nobs_mrna_K1\tc0\t240.0\t1.1027475132090323\nobs_mrna_A\tc0\t480.0\t0.9116454885862457\nobs_mrna_B\tc0\t480.0\t1.0430931108568051\nobs_mrna_K1\tc0\t480.0\t1.1051645651367241\nobs_mrna_A\tc0\t960.0\t0.9076752409039109\nobs_mrna_B\tc0\t960.0\t0.9689509187829161\nobs_mrna_K1\tc0\t960.0\t1.1051661878862857\nobs_phospho_A_S_1\tc0\t0.5\t1.3598312940950648\nobs_phospho_A_S_2\tc0\t0.5\t1.057632948817842\nobs_phospho_B_Y_4\tc0\t0.5\t1.1436394070160396\nobs_phospho_K1_T_3\tc0\t0.5\t1.793875006229753\nobs_phospho_A_S_1\tc0\t0.75\t1.507045327122972\nobs_phospho_A_S_2\tc0\t0.75\t1.0851091491479206\nobs_phospho_B_Y_4\tc0\t0.75\t1.2088301305906302\nobs_phospho_K1_T_3\tc0\t0.75\t2.050888351055625\nobs_phospho_A_S_1\tc0\t1.0\t1.6351000049838023\nobs_phospho_A_S_2\tc0\t1.0\t1.111719538790253\nobs_phospho_B_Y_4\tc0\t1.0\t1.2698734705712986\nobs_phospho_K1_T_3\tc0\t1.0\t2.236540953025096\nobs_phospho_A_S_1\tc0\t2.0\t1.9892327624200767\nobs_phospho_A_S_2\tc0\t2.0\t1.2099015882221211\nobs_phospho_B_Y_4\tc0\t2.0\t1.476325003737852\nobs_phospho_K1_T_3\tc0\t2.0\t2.5\nobs_phospho_A_S_1\tc0\t4.0\t2.2\nobs_phospho_A_S_2\tc0\t4.0\t1.3704750029072181\nobs_phospho_B_Y_4\tc0\t4.0\t1.7419245718150576\nobs_phospho_K1_T_3\tc0\t4.0\t2.103638323514327\nobs_phospho_A_S_1\tc0\t8.0\t1.8829106588114617\nobs_phospho_A_S_2\tc0\t8.0\t1.577052444745045\nobs_phospho_B_Y_4\tc0\t8.0\t1.9\nobs_phospho_K1_T_3\tc0\t8.0\t1.2987224102071837\nobs_phospho_A_S_1\tc0\t16.0\t1.238977928165747\nobs_phospho_A_S_2\tc0\t16.0\t1.7\nobs_phospho_B_Y_4\tc0\t16.0\t1.6621829941085964\nobs_phospho_K1_T_3\tc0\t16.0\t1.0109425835866541\nobs_phospho_A_S_1\tc0\t30.0\t1.0135309527367982\nobs_phospho_A_S_2\tc0\t30.0\t1.5471314008280421\nobs_phospho_B_Y_4\tc0\t30.0\t1.215756531572638\nobs_phospho_K1_T_3\tc0\t30.0\t1.0000187093961799\nobs_phospho_A_S_1\tc0\t60.0\t1.0000149675169439\nobs_phospho_A_S_2\tc0\t60.0\t1.1678106356676075\nobs_phospho_B_Y_4\tc0\t60.0\t1.0101482145525986\nobs_phospho_K1_T_3\tc0\t60.0\t1.0000000000114464\nobs_phospho_A_S_1\tc0\t120.0\t1.0000000000091571\nobs_phospho_A_S_2\tc0\t120.0\t1.0078930557631323\nobs_phospho_B_Y_4\tc0\t120.0\t1.0000112256377078\nobs_phospho_K1_T_3\tc0\t120.0\t1.0\nobs_phospho_A_S_1\tc0\t240.0\t1.0\nobs_phospho_A_S_2\tc0\t240.0\t1.0000087310515506\nobs_phospho_B_Y_4\tc0\t240.0\t1.0000000000068678\nobs_phospho_K1_T_3\tc0\t240.0\t1.0\nobs_phospho_A_S_1\tc0\t480.0\t1.0\nobs_phospho_A_S_2\tc0\t480.0\t1.0000000000053417\nobs_phospho_B_Y_4\tc0\t480.0\t1.0\nobs_phospho_K1_T_3\tc0\t480.0\t1.0\nobs_phospho_A_S_1\tc0\t960.0\t1.0\nobs_phospho_A_S_2\tc0\t960.0\t1.0\nobs_phospho_B_Y_4\tc0\t960.0\t1.0\nobs_phospho_K1_T_3\tc0\t960.0\t1.0\n",
+   "model.xml": {
+    "compartments": {
+     "cell": 1.0
+    },
+    "events": 1,
+    "functions": {},
+    "initial_assignments": {},
+    "parameters": {
+     "A_A": {
+      "constant": false,
+      "value": null
+     },
+     "A_B": {
+      "constant": false,
+      "value": null
+     },
+     "A_K1": {
+      "constant": false,
+      "value": null
+     },
+     "A_T1": {
+      "constant": true,
+      "value": 1.0
+     },
+     "A_T2": {
+      "constant": false,
+      "value": null
+     },
+     "A_T3": {
+      "constant": false,
+      "value": null
+     },
+     "B_A": {
+      "constant": false,
+      "value": null
+     },
+     "B_B": {
+      "constant": false,
+      "value": null
+     },
+     "B_K1": {
+      "constant": false,
+      "value": null
+     },
+     "B_T1": {
+      "constant": true,
+      "value": 0.05
+     },
+     "B_T2": {
+      "constant": false,
+      "value": null
+     },
+     "B_T3": {
+      "constant": false,
+      "value": null
+     },
+     "C_A": {
+      "constant": false,
+      "value": null
+     },
+     "C_B": {
+      "constant": false,
+      "value": null
+     },
+     "C_K1": {
+      "constant": false,
+      "value": null
+     },
+     "C_T1": {
+      "constant": true,
+      "value": 0.5
+     },
+     "C_T2": {
+      "constant": false,
+      "value": null
+     },
+     "C_T3": {
+      "constant": false,
+      "value": null
+     },
+     "D_A": {
+      "constant": false,
+      "value": null
+     },
+     "D_B": {
+      "constant": false,
+      "value": null
+     },
+     "D_K1": {
+      "constant": false,
+      "value": null
+     },
+     "D_T1": {
+      "constant": true,
+      "value": 0.05
+     },
+     "D_T2": {
+      "constant": false,
+      "value": null
+     },
+     "D_T3": {
+      "constant": false,
+      "value": null
+     },
+     "Dp_A_S_1": {
+      "constant": false,
+      "value": null
+     },
+     "Dp_A_S_2": {
+      "constant": false,
+      "value": null
+     },
+     "Dp_B_Y_4": {
+      "constant": false,
+      "value": null
+     },
+     "Dp_K1_T_3": {
+      "constant": false,
+      "value": null
+     },
+     "E_A": {
+      "constant": false,
+      "value": null
+     },
+     "E_B": {
+      "constant": false,
+      "value": null
+     },
+     "E_K1": {
+      "constant": false,
+      "value": null
+     },
+     "E_T1": {
+      "constant": true,
+      "value": 1.0
+     },
+     "E_T2": {
+      "constant": true,
+      "value": 1.0
+     },
+     "E_T3": {
+      "constant": true,
+      "value": 1.0
+     },
+     "Kt_K1": {
+      "constant": false,
+      "value": null
+     },
+     "Kt_K2": {
+      "constant": false,
+      "value": null
+     },
+     "Ptotal_A": {
+      "constant": false,
+      "value": null
+     },
+     "Ptotal_B": {
+      "constant": false,
+      "value": null
+     },
+     "Ptotal_K1": {
+      "constant": false,
+      "value": null
+     },
+     "Ptotal_T1": {
+      "constant": false,
+      "value": null
+     },
+     "Ptotal_T2": {
+      "constant": false,
+      "value": null
+     },
+     "Ptotal_T3": {
+      "constant": false,
+      "value": null
+     },
+     "R4_A": {
+      "constant": false,
+      "value": 1.0
+     },
+     "R4_B": {
+      "constant": false,
+      "value": 1.0
+     },
+     "R4_K1": {
+      "constant": false,
+      "value": 1.0
+     },
+     "R4_T1": {
+      "constant": false,
+      "value": 1.0
+     },
+     "R4_T2": {
+      "constant": false,
+      "value": 1.0
+     },
+     "R4_T3": {
+      "constant": false,
+      "value": 1.0
+     },
+     "S_A_S_1": {
+      "constant": false,
+      "value": null
+     },
+     "S_A_S_2": {
+      "constant": false,
+      "value": null
+     },
+     "S_B_Y_4": {
+      "constant": false,
+      "value": null
+     },
+     "S_K1_T_3": {
+      "constant": false,
+      "value": null
+     },
+     "TFinput_A": {
+      "constant": false,
+      "value": null
+     },
+     "TFinput_B": {
+      "constant": false,
+      "value": null
+     },
+     "TFinput_K1": {
+      "constant": false,
+      "value": null
+     },
+     "TFinput_T1": {
+      "constant": false,
+      "value": null
+     },
+     "TFinput_T2": {
+      "constant": false,
+      "value": null
+     },
+     "TFinput_T3": {
+      "constant": false,
+      "value": null
+     },
+     "ck_K1": {
+      "constant": false,
+      "value": null
+     },
+     "ck_K2": {
+      "constant": false,
+      "value": null
+     },
+     "ln_A_A": {
+      "constant": true,
+      "value": 0.0
+     },
+     "ln_A_B": {
+      "constant": true,
+      "value": 0.0
+     },
+     "ln_A_K1": {
+      "constant": true,
+      "value": 0.0
+     },
+     "ln_A_T2": {
+      "constant": true,
+      "value": 0.0
+     },
+     "ln_A_T3": {
+      "constant": true,
+      "value": 0.0
+     },
+     "ln_B_A": {
+      "constant": true,
+      "value": -2.99573227355399
+     },
+     "ln_B_B": {
+      "constant": true,
+      "value": -2.99573227355399
+     },
+     "ln_B_K1": {
+      "constant": true,
+      "value": -2.99573227355399
+     },
+     "ln_B_T2": {
+      "constant": true,
+      "value": -2.99573227355399
+     },
+     "ln_B_T3": {
+      "constant": true,
+      "value": -2.99573227355399
+     },
+     "ln_C_A": {
+      "constant": true,
+      "value": -0.693147180559945
+     },
+     "ln_C_B": {
+      "constant": true,
+      "value": -0.693147180559945
+     },
+     "ln_C_K1": {
+      "constant": true,
+      "value": -0.693147180559945
+     },
+     "ln_C_T2": {
+      "constant": true,
+      "value": -0.693147180559945
+     },
+     "ln_C_T3": {
+      "constant": true,
+      "value": -0.693147180559945
+     },
+     "ln_D_A": {
+      "constant": true,
+      "value": -2.99573227355399
+     },
+     "ln_D_B": {
+      "constant": true,
+      "value": -2.99573227355399
+     },
+     "ln_D_K1": {
+      "constant": true,
+      "value": -2.99573227355399
+     },
+     "ln_D_T2": {
+      "constant": true,
+      "value": -2.99573227355399
+     },
+     "ln_D_T3": {
+      "constant": true,
+      "value": -2.99573227355399
+     },
+     "ln_Dp_A_S_1": {
+      "constant": true,
+      "value": -2.30258509299405
+     },
+     "ln_Dp_A_S_2": {
+      "constant": true,
+      "value": -2.30258509299405
+     },
+     "ln_Dp_B_Y_4": {
+      "constant": true,
+      "value": -2.30258509299405
+     },
+     "ln_Dp_K1_T_3": {
+      "constant": true,
+      "value": -2.30258509299405
+     },
+     "ln_E_A": {
+      "constant": true,
+      "value": 0.0
+     },
+     "ln_E_B": {
+      "constant": true,
+      "value": 0.0
+     },
+     "ln_E_K1": {
+      "constant": true,
+      "value": 0.0
+     },
+     "ln_ck_K1": {
+      "constant": true,
+      "value": -4.60517018598809
+     },
+     "ln_ck_K2": {
+      "constant": true,
+      "value": 0.0
+     },
+     "ln_tf_scale": {
+      "constant": true,
+      "value": 0.0
+     },
+     "q_A": {
+      "constant": false,
+      "value": null
+     },
+     "q_B": {
+      "constant": false,
+      "value": null
+     },
+     "q_K1": {
+      "constant": false,
+      "value": null
+     },
+     "q_T1": {
+      "constant": false,
+      "value": null
+     },
+     "q_T2": {
+      "constant": false,
+      "value": null
+     },
+     "q_T3": {
+      "constant": false,
+      "value": null
+     },
+     "synth_A": {
+      "constant": false,
+      "value": null
+     },
+     "synth_B": {
+      "constant": false,
+      "value": null
+     },
+     "synth_K1": {
+      "constant": false,
+      "value": null
+     },
+     "synth_T1": {
+      "constant": false,
+      "value": null
+     },
+     "synth_T2": {
+      "constant": false,
+      "value": null
+     },
+     "synth_T3": {
+      "constant": false,
+      "value": null
+     },
+     "tf_scale": {
+      "constant": false,
+      "value": null
+     }
+    },
+    "reactions": {
+     "rx_decay_A_m0": {
+      "law": "D_A * M_A_0",
+      "local": {},
+      "modifiers": [],
+      "products": [],
+      "reactants": [
+       [
+        "M_A_0",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_decay_A_m1": {
+      "law": "(D_A + Dp_A_S_1) * M_A_1",
+      "local": {},
+      "modifiers": [],
+      "products": [],
+      "reactants": [
+       [
+        "M_A_1",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_decay_A_m2": {
+      "law": "(D_A + Dp_A_S_2) * M_A_2",
+      "local": {},
+      "modifiers": [],
+      "products": [],
+      "reactants": [
+       [
+        "M_A_2",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_decay_A_m3": {
+      "law": "(D_A + Dp_A_S_1 + Dp_A_S_2) * M_A_3",
+      "local": {},
+      "modifiers": [],
+      "products": [],
+      "reactants": [
+       [
+        "M_A_3",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_decay_B_m0": {
+      "law": "D_B * M_B_0",
+      "local": {},
+      "modifiers": [],
+      "products": [],
+      "reactants": [
+       [
+        "M_B_0",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_decay_B_m1": {
+      "law": "(D_B + Dp_B_Y_4) * M_B_1",
+      "local": {},
+      "modifiers": [],
+      "products": [],
+      "reactants": [
+       [
+        "M_B_1",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_decay_K1_m0": {
+      "law": "D_K1 * M_K1_0",
+      "local": {},
+      "modifiers": [],
+      "products": [],
+      "reactants": [
+       [
+        "M_K1_0",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_decay_K1_m1": {
+      "law": "(D_K1 + Dp_K1_T_3) * M_K1_1",
+      "local": {},
+      "modifiers": [],
+      "products": [],
+      "reactants": [
+       [
+        "M_K1_1",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_decay_T1_m0": {
+      "law": "D_T1 * M_T1_0",
+      "local": {},
+      "modifiers": [],
+      "products": [],
+      "reactants": [
+       [
+        "M_T1_0",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_decay_T2_m0": {
+      "law": "D_T2 * M_T2_0",
+      "local": {},
+      "modifiers": [],
+      "products": [],
+      "reactants": [
+       [
+        "M_T2_0",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_decay_T3_m0": {
+      "law": "D_T3 * M_T3_0",
+      "local": {},
+      "modifiers": [],
+      "products": [],
+      "reactants": [
+       [
+        "M_T3_0",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_dephosphorylation_A_S_1_m1": {
+      "law": "E_A * M_A_1",
+      "local": {},
+      "modifiers": [],
+      "products": [
+       [
+        "M_A_0",
+        1.0
+       ]
+      ],
+      "reactants": [
+       [
+        "M_A_1",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_dephosphorylation_A_S_1_m3": {
+      "law": "E_A * M_A_3",
+      "local": {},
+      "modifiers": [],
+      "products": [
+       [
+        "M_A_2",
+        1.0
+       ]
+      ],
+      "reactants": [
+       [
+        "M_A_3",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_dephosphorylation_A_S_2_m2": {
+      "law": "E_A * M_A_2",
+      "local": {},
+      "modifiers": [],
+      "products": [
+       [
+        "M_A_0",
+        1.0
+       ]
+      ],
+      "reactants": [
+       [
+        "M_A_2",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_dephosphorylation_A_S_2_m3": {
+      "law": "E_A * M_A_3",
+      "local": {},
+      "modifiers": [],
+      "products": [
+       [
+        "M_A_1",
+        1.0
+       ]
+      ],
+      "reactants": [
+       [
+        "M_A_3",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_dephosphorylation_B_Y_4_m1": {
+      "law": "E_B * M_B_1",
+      "local": {},
+      "modifiers": [],
+      "products": [
+       [
+        "M_B_0",
+        1.0
+       ]
+      ],
+      "reactants": [
+       [
+        "M_B_1",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_dephosphorylation_K1_T_3_m1": {
+      "law": "E_K1 * M_K1_1",
+      "local": {},
+      "modifiers": [],
+      "products": [
+       [
+        "M_K1_0",
+        1.0
+       ]
+      ],
+      "reactants": [
+       [
+        "M_K1_1",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_mrna_decay_A": {
+      "law": "B_A * R_A",
+      "local": {},
+      "modifiers": [],
+      "products": [],
+      "reactants": [
+       [
+        "R_A",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_mrna_decay_B": {
+      "law": "B_B * R_B",
+      "local": {},
+      "modifiers": [],
+      "products": [],
+      "reactants": [
+       [
+        "R_B",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_mrna_decay_K1": {
+      "law": "B_K1 * R_K1",
+      "local": {},
+      "modifiers": [],
+      "products": [],
+      "reactants": [
+       [
+        "R_K1",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_mrna_decay_T1": {
+      "law": "B_T1 * R_T1",
+      "local": {},
+      "modifiers": [],
+      "products": [],
+      "reactants": [
+       [
+        "R_T1",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_mrna_decay_T2": {
+      "law": "B_T2 * R_T2",
+      "local": {},
+      "modifiers": [],
+      "products": [],
+      "reactants": [
+       [
+        "R_T2",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_mrna_decay_T3": {
+      "law": "B_T3 * R_T3",
+      "local": {},
+      "modifiers": [],
+      "products": [],
+      "reactants": [
+       [
+        "R_T3",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_phosphorylation_A_S_1_m0": {
+      "law": "S_A_S_1 * M_A_0",
+      "local": {},
+      "modifiers": [
+       "K_K1"
+      ],
+      "products": [
+       [
+        "M_A_1",
+        1.0
+       ]
+      ],
+      "reactants": [
+       [
+        "M_A_0",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_phosphorylation_A_S_1_m2": {
+      "law": "S_A_S_1 * M_A_2",
+      "local": {},
+      "modifiers": [
+       "K_K1"
+      ],
+      "products": [
+       [
+        "M_A_3",
+        1.0
+       ]
+      ],
+      "reactants": [
+       [
+        "M_A_2",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_phosphorylation_A_S_2_m0": {
+      "law": "S_A_S_2 * M_A_0",
+      "local": {},
+      "modifiers": [
+       "K_K1",
+       "K_K2"
+      ],
+      "products": [
+       [
+        "M_A_2",
+        1.0
+       ]
+      ],
+      "reactants": [
+       [
+        "M_A_0",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_phosphorylation_A_S_2_m1": {
+      "law": "S_A_S_2 * M_A_1",
+      "local": {},
+      "modifiers": [
+       "K_K1",
+       "K_K2"
+      ],
+      "products": [
+       [
+        "M_A_3",
+        1.0
+       ]
+      ],
+      "reactants": [
+       [
+        "M_A_1",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_phosphorylation_B_Y_4_m0": {
+      "law": "S_B_Y_4 * M_B_0",
+      "local": {},
+      "modifiers": [
+       "K_K1",
+       "K_K2"
+      ],
+      "products": [
+       [
+        "M_B_1",
+        1.0
+       ]
+      ],
+      "reactants": [
+       [
+        "M_B_0",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_phosphorylation_K1_T_3_m0": {
+      "law": "S_K1_T_3 * M_K1_0",
+      "local": {},
+      "modifiers": [
+       "K_K2"
+      ],
+      "products": [
+       [
+        "M_K1_1",
+        1.0
+       ]
+      ],
+      "reactants": [
+       [
+        "M_K1_0",
+        1.0
+       ]
+      ],
+      "reversible": false
+     },
+     "rx_transcription_A": {
+      "law": "synth_A",
+      "local": {},
+      "modifiers": [
+       "M_T2_0",
+       "TFD_T1"
+      ],
+      "products": [
+       [
+        "R_A",
+        1.0
+       ]
+      ],
+      "reactants": [],
+      "reversible": false
+     },
+     "rx_transcription_B": {
+      "law": "synth_B",
+      "local": {},
+      "modifiers": [
+       "M_A_0",
+       "M_A_1",
+       "M_A_2",
+       "M_A_3",
+       "TFD_T1"
+      ],
+      "products": [
+       [
+        "R_B",
+        1.0
+       ]
+      ],
+      "reactants": [],
+      "reversible": false
+     },
+     "rx_transcription_K1": {
+      "law": "synth_K1",
+      "local": {},
+      "modifiers": [
+       "M_T3_0"
+      ],
+      "products": [
+       [
+        "R_K1",
+        1.0
+       ]
+      ],
+      "reactants": [],
+      "reversible": false
+     },
+     "rx_transcription_T1": {
+      "law": "synth_T1",
+      "local": {},
+      "modifiers": [],
+      "products": [
+       [
+        "R_T1",
+        1.0
+       ]
+      ],
+      "reactants": [],
+      "reversible": false
+     },
+     "rx_transcription_T2": {
+      "law": "synth_T2",
+      "local": {},
+      "modifiers": [],
+      "products": [
+       [
+        "R_T2",
+        1.0
+       ]
+      ],
+      "reactants": [],
+      "reversible": false
+     },
+     "rx_transcription_T3": {
+      "law": "synth_T3",
+      "local": {},
+      "modifiers": [],
+      "products": [
+       [
+        "R_T3",
+        1.0
+       ]
+      ],
+      "reactants": [],
+      "reversible": false
+     },
+     "rx_translation_A": {
+      "law": "C_A * R_A",
+      "local": {},
+      "modifiers": [
+       "R_A"
+      ],
+      "products": [
+       [
+        "M_A_0",
+        1.0
+       ]
+      ],
+      "reactants": [],
+      "reversible": false
+     },
+     "rx_translation_B": {
+      "law": "C_B * R_B",
+      "local": {},
+      "modifiers": [
+       "R_B"
+      ],
+      "products": [
+       [
+        "M_B_0",
+        1.0
+       ]
+      ],
+      "reactants": [],
+      "reversible": false
+     },
+     "rx_translation_K1": {
+      "law": "C_K1 * R_K1",
+      "local": {},
+      "modifiers": [
+       "R_K1"
+      ],
+      "products": [
+       [
+        "M_K1_0",
+        1.0
+       ]
+      ],
+      "reactants": [],
+      "reversible": false
+     },
+     "rx_translation_T1": {
+      "law": "C_T1 * R_T1",
+      "local": {},
+      "modifiers": [
+       "R_T1"
+      ],
+      "products": [
+       [
+        "M_T1_0",
+        1.0
+       ]
+      ],
+      "reactants": [],
+      "reversible": false
+     },
+     "rx_translation_T2": {
+      "law": "C_T2 * R_T2",
+      "local": {},
+      "modifiers": [
+       "R_T2"
+      ],
+      "products": [
+       [
+        "M_T2_0",
+        1.0
+       ]
+      ],
+      "reactants": [],
+      "reversible": false
+     },
+     "rx_translation_T3": {
+      "law": "C_T3 * R_T3",
+      "local": {},
+      "modifiers": [
+       "R_T3"
+      ],
+      "products": [
+       [
+        "M_T3_0",
+        1.0
+       ]
+      ],
+      "reactants": [],
+      "reversible": false
+     }
+    },
+    "rules": {
+     "A_A": {
+      "math": "exp(ln_A_A) * 1 per_min",
+      "type": "assignmentRule"
+     },
+     "A_B": {
+      "math": "exp(ln_A_B) * 1 per_min",
+      "type": "assignmentRule"
+     },
+     "A_K1": {
+      "math": "exp(ln_A_K1) * 1 per_min",
+      "type": "assignmentRule"
+     },
+     "A_T2": {
+      "math": "exp(ln_A_T2) * 1 per_min",
+      "type": "assignmentRule"
+     },
+     "A_T3": {
+      "math": "exp(ln_A_T3) * 1 per_min",
+      "type": "assignmentRule"
+     },
+     "B_A": {
+      "math": "exp(ln_B_A) * 1 per_min",
+      "type": "assignmentRule"
+     },
+     "B_B": {
+      "math": "exp(ln_B_B) * 1 per_min",
+      "type": "assignmentRule"
+     },
+     "B_K1": {
+      "math": "exp(ln_B_K1) * 1 per_min",
+      "type": "assignmentRule"
+     },
+     "B_T2": {
+      "math": "exp(ln_B_T2) * 1 per_min",
+      "type": "assignmentRule"
+     },
+     "B_T3": {
+      "math": "exp(ln_B_T3) * 1 per_min",
+      "type": "assignmentRule"
+     },
+     "C_A": {
+      "math": "exp(ln_C_A) * 1 per_min",
+      "type": "assignmentRule"
+     },
+     "C_B": {
+      "math": "exp(ln_C_B) * 1 per_min",
+      "type": "assignmentRule"
+     },
+     "C_K1": {
+      "math": "exp(ln_C_K1) * 1 per_min",
+      "type": "assignmentRule"
+     },
+     "C_T2": {
+      "math": "exp(ln_C_T2) * 1 per_min",
+      "type": "assignmentRule"
+     },
+     "C_T3": {
+      "math": "exp(ln_C_T3) * 1 per_min",
+      "type": "assignmentRule"
+     },
+     "D_A": {
+      "math": "exp(ln_D_A) * 1 per_min",
+      "type": "assignmentRule"
+     },
+     "D_B": {
+      "math": "exp(ln_D_B) * 1 per_min",
+      "type": "assignmentRule"
+     },
+     "D_K1": {
+      "math": "exp(ln_D_K1) * 1 per_min",
+      "type": "assignmentRule"
+     },
+     "D_T2": {
+      "math": "exp(ln_D_T2) * 1 per_min",
+      "type": "assignmentRule"
+     },
+     "D_T3": {
+      "math": "exp(ln_D_T3) * 1 per_min",
+      "type": "assignmentRule"
+     },
+     "Dp_A_S_1": {
+      "math": "exp(ln_Dp_A_S_1) * 1 per_min",
+      "type": "assignmentRule"
+     },
+     "Dp_A_S_2": {
+      "math": "exp(ln_Dp_A_S_2) * 1 per_min",
+      "type": "assignmentRule"
+     },
+     "Dp_B_Y_4": {
+      "math": "exp(ln_Dp_B_Y_4) * 1 per_min",
+      "type": "assignmentRule"
+     },
+     "Dp_K1_T_3": {
+      "math": "exp(ln_Dp_K1_T_3) * 1 per_min",
+      "type": "assignmentRule"
+     },
+     "E_A": {
+      "math": "exp(ln_E_A) * 1 per_min",
+      "type": "assignmentRule"
+     },
+     "E_B": {
+      "math": "exp(ln_E_B) * 1 per_min",
+      "type": "assignmentRule"
+     },
+     "E_K1": {
+      "math": "exp(ln_E_K1) * 1 per_min",
+      "type": "assignmentRule"
+     },
+     "K_K1": {
+      "math": "piecewise(1 dimensionless, time < 0 min, 1 dimensionless + 0.0847100260707106 dimensionless * ((time - 0 min) / 0.5 min) + -0.00555370547896741 dimensionless * ((time - 0 min) / 0.5 min)^2 + 0.000643349972723362 dimensionless * ((time - 0 min) / 0.5 min)^3, time < 0.5 min, 1.07979967056447 dimensionless + 0.037766332515473 dimensionless * ((time - 0.5 min) / 0.25 min) + -0.00190862642568018 dimensionless * ((time - 0.5 min) / 0.25 min)^2 + 0.000359362562757481 dimensionless * ((time - 0.5 min) / 0.25 min)^3, time < 0.75 min, 1.11601673921702 dimensionless + 0.035027167352385 dimensionless * ((time - 0.75 min) / 0.25 min) + 8.13531061345449e-5 dimensionless * ((time - 0.75 min) / 0.25 min)^2 + -0.00119555380259279 dimensionless * ((time - 0.75 min) / 0.25 min)^3, time < 1 min, 1.14992970587294 dimensionless + 0.126412848627503 dimensionless * ((time - 1 min) / 1 min) + -0.000754260354858968 dimensionless * ((time - 1 min) / 1 min)^2 + -0.0109632920690035 dimensionless * ((time - 1 min) / 1 min)^3, time < 2 min, 1.26462500207658 dimensionless + 0.18402890342155 dimensionless * ((time - 2 min) / 2 min) + 0.00259739551914 dimensionless * ((time - 2 min) / 2 min)^2 + -0.0390709833422419 dimensionless * ((time - 2 min) / 2 min)^3, time < 4 min, 1.41218031767503 dimensionless + 0.144021488866208 dimensionless * ((time - 4 min) / 4 min) + -0.0245839307575116 dimensionless * ((time - 4 min) / 4 min)^2 + -0.0316178757837282 dimensionless * ((time - 4 min) / 4 min)^3, time < 8 min, 1.5 dimensionless + 0 dimensionless * ((time - 8 min) / 8 min) + -0.260042938414665 dimensionless * ((time - 8 min) / 8 min)^2 + 0.127922379586107 dimensionless * ((time - 8 min) / 8 min)^3, time < 16 min, 1.36787944117144 dimensionless + -0.238557791624265 dimensionless * ((time - 16 min) / 14 min) + -0.171719956694486 dimensionless * ((time - 16 min) / 14 min)^2 + 0.162263046909885 dimensionless * ((time - 16 min) / 14 min)^3, time < 30 min, 1.11986473976258 dimensionless + -0.204018352036246 dimensionless * ((time - 30 min) / 30 min) + 0.0715024038035893 dimensionless * ((time - 30 min) / 30 min)^2 + 0.0182891054437463 dimensionless * ((time - 30 min) / 30 min)^3, time < 60 min, 1.00563789697367 dimensionless + -0.0122924561956579 dimensionless * ((time - 60 min) / 60 min) + 0.00769694203319955 dimensionless * ((time - 60 min) / 60 min)^2 + -0.00103614634581436 dimensionless * ((time - 60 min) / 60 min)^3, time < 120 min, 1.00000623646539 dimensionless + -1.40223334037079e-5 dimensionless * ((time - 120 min) / 120 min) + 9.33528636625776e-6 dimensionless * ((time - 120 min) / 120 min)^2 + -1.54941454037415e-6 dimensionless * ((time - 120 min) / 120 min)^3, time < 240 min, 1.00000000000382 dimensionless + -8.58462972197685e-12 dimensionless * ((time - 240 min) / 240 min) + 5.72308210467325e-12 dimensionless * ((time - 240 min) / 240 min)^2 + -9.5384482912322e-13 dimensionless * ((time - 240 min) / 240 min)^3, time < 480 min, 1 dimensionless + 0 dimensionless * ((time - 480 min) / 480 min) + 0 dimensionless * ((time - 480 min) / 480 min)^2 + 0 dimensionless * ((time - 480 min) / 480 min)^3, time <= 960 min, 1 dimensionless)",
+      "type": "assignmentRule"
+     },
+     "K_K2": {
+      "math": "piecewise(1 dimensionless, time < 0 min, 1 dimensionless + 0.268955630747487 dimensionless * ((time - 0 min) / 0.5 min) + -0.0317839846711996 dimensionless * ((time - 0 min) / 0.5 min)^2 + 0.00271588332042194 dimensionless * ((time - 0 min) / 0.5 min)^3, time < 0.5 min, 1.23988752939671 dimensionless + 0.106767655683177 dimensionless * ((time - 0.5 min) / 0.25 min) + -0.0104189700860294 dimensionless * ((time - 0.5 min) / 0.25 min)^2 + 0.001794003088124 dimensionless * ((time - 0.5 min) / 0.25 min)^3, time < 0.75 min, 1.33803021808198 dimensionless + 0.0913117247754903 dimensionless * ((time - 0.75 min) / 0.25 min) + 0.0010503102141232 dimensionless * ((time - 0.75 min) / 0.25 min)^2 + -0.00699224974905999 dimensionless * ((time - 0.75 min) / 0.25 min)^3, time < 1 min, 1.42340000332253 dimensionless + 0.289742383826227 dimensionless * ((time - 1 min) / 1 min) + 0.0135635561271294 dimensionless * ((time - 1 min) / 1 min)^2 + -0.0672174349958399 dimensionless * ((time - 1 min) / 1 min)^3, time < 2 min, 1.65948850828005 dimensionless + 0.230434382185932 dimensionless * ((time - 2 min) / 2 min) + -0.0393342892120188 dimensionless * ((time - 2 min) / 2 min)^2 + -0.0505886012539649 dimensionless * ((time - 2 min) / 2 min)^3, time < 4 min, 1.8 dimensionless + 0 dimensionless * ((time - 4 min) / 4 min) + -0.421352987030998 dimensionless * ((time - 4 min) / 4 min)^2 + 0.209960092905305 dimensionless * ((time - 4 min) / 4 min)^3, time < 8 min, 1.58860710587431 dimensionless + -0.425651390692159 dimensionless * ((time - 8 min) / 8 min) + -0.284196071420915 dimensionless * ((time - 8 min) / 8 min)^2 + 0.280558975015931 dimensionless * ((time - 8 min) / 8 min)^3, time < 16 min, 1.15931861877716 dimensionless + -0.266641564850842 dimensionless * ((time - 16 min) / 14 min) + 0.0916292872615639 dimensionless * ((time - 16 min) / 14 min)^2 + 0.0247142939699788 dimensionless * ((time - 16 min) / 14 min)^3, time < 30 min, 1.00902063515787 dimensionless + -0.0198002323238095 dimensionless * ((time - 30 min) / 30 min) + 0.0125797120746332 dimensionless * ((time - 30 min) / 30 min)^2 + -0.00179013656405987 dimensionless * ((time - 30 min) / 30 min)^3, time < 60 min, 1.00000997834463 dimensionless + -2.24357334455335e-5 dimensionless * ((time - 60 min) / 60 min) + 1.49364581860468e-5 dimensionless * ((time - 60 min) / 60 min)^2 + -2.47906326485455e-6 dimensionless * ((time - 60 min) / 60 min)^3, time < 120 min, 1.0000000000061 dimensionless + -1.37360070751378e-11 dimensionless * ((time - 120 min) / 120 min) + 9.1573310468491e-12 dimensionless * ((time - 120 min) / 120 min)^2 + -1.52621833952014e-12 dimensionless * ((time - 120 min) / 120 min)^3, time < 240 min, 1 dimensionless + 0 dimensionless * ((time - 240 min) / 240 min) + 0 dimensionless * ((time - 240 min) / 240 min)^2 + 0 dimensionless * ((time - 240 min) / 240 min)^3, time < 480 min, 1 dimensionless + 0 dimensionless * ((time - 480 min) / 480 min) + 0 dimensionless * ((time - 480 min) / 480 min)^2 + 0 dimensionless * ((time - 480 min) / 480 min)^3, time <= 960 min, 1 dimensionless)",
+      "type": "assignmentRule"
+     },
+     "Kt_K1": {
+      "math": "ck_K1 * K_K1",
+      "type": "assignmentRule"
+     },
+     "Kt_K2": {
+      "math": "ck_K2 * K_K2",
+      "type": "assignmentRule"
+     },
+     "Ptotal_A": {
+      "math": "M_A_0 + M_A_1 + M_A_2 + M_A_3",
+      "type": "assignmentRule"
+     },
+     "Ptotal_B": {
+      "math": "M_B_0 + M_B_1",
+      "type": "assignmentRule"
+     },
+     "Ptotal_K1": {
+      "math": "M_K1_0 + M_K1_1",
+      "type": "assignmentRule"
+     },
+     "Ptotal_T1": {
+      "math": "M_T1_0",
+      "type": "assignmentRule"
+     },
+     "Ptotal_T2": {
+      "math": "M_T2_0",
+      "type": "assignmentRule"
+     },
+     "Ptotal_T3": {
+      "math": "M_T3_0",
+      "type": "assignmentRule"
+     },
+     "S_A_S_1": {
+      "math": "1 dimensionless * Kt_K1",
+      "type": "assignmentRule"
+     },
+     "S_A_S_2": {
+      "math": "1 dimensionless * Kt_K1 + 0 dimensionless * Kt_K2",
+      "type": "assignmentRule"
+     },
+     "S_B_Y_4": {
+      "math": "0.7 dimensionless * Kt_K1 + 0.3 dimensionless * Kt_K2",
+      "type": "assignmentRule"
+     },
+     "S_K1_T_3": {
+      "math": "1 dimensionless * Kt_K2",
+      "type": "assignmentRule"
+     },
+     "TFD_T1": {
+      "math": "piecewise(1 dimensionless, time < 4 min, 1 dimensionless + 0.203937536671912 dimensionless * ((time - 4 min) / 4 min) + -0.0104862721949429 dimensionless * ((time - 4 min) / 4 min)^2 + -0.0127592643557023 dimensionless * ((time - 4 min) / 4 min)^3, time < 8 min, 1.18069200012127 dimensionless + 0.253202598626108 dimensionless * ((time - 8 min) / 7 min) + 0.00462770024189136 dimensionless * ((time - 8 min) / 7 min)^2 + -0.0534884433057634 dimensionless * ((time - 8 min) / 7 min)^3, time < 15 min, 1.3850338556835 dimensionless + 0.21855571969843 dimensionless * ((time - 15 min) / 15 min) + -0.0370812122851742 dimensionless * ((time - 15 min) / 15 min)^2 + -0.0481310983760271 dimensionless * ((time - 15 min) / 15 min)^3, time < 30 min, 1.51837726472073 dimensionless + 0 dimensionless * ((time - 30 min) / 30 min) + -0.399857997456272 dimensionless * ((time - 30 min) / 30 min)^2 + 0.199249144728792 dimensionless * ((time - 30 min) / 30 min)^3, time < 60 min, 1.31776841199325 dimensionless + -0.403937121452335 dimensionless * ((time - 60 min) / 60 min) + -0.280360090233777 dimensionless * ((time - 60 min) / 60 min)^2 + 0.276908537426949 dimensionless * ((time - 60 min) / 60 min)^3, time < 120 min, 0.910379737734088 dimensionless + -0.267863379278086 dimensionless * ((time - 120 min) / 120 min) + 0.104850403970127 dimensionless * ((time - 120 min) / 120 min)^2 + 0.0173601933126639 dimensionless * ((time - 120 min) / 120 min)^3, time < 240 min, 0.764726955738793 dimensionless + -0.0121639827996816 dimensionless * ((time - 240 min) / 240 min) + 0.00772832138903797 dimensionless * ((time - 240 min) / 240 min)^2 + -0.00109894616675435 dimensionless * ((time - 240 min) / 240 min)^3, time < 480 min, 0.759192348161395 dimensionless + -8.35704373745135e-6 dimensionless * ((time - 480 min) / 480 min) + 5.56668689595466e-6 dimensionless * ((time - 480 min) / 480 min)^2 + -9.25443351485993e-7 dimensionless * ((time - 480 min) / 480 min)^3, time <= 960 min, 0.759188632361202 dimensionless)",
+      "type": "assignmentRule"
+     },
+     "TFinput_A": {
+      "math": "(0.36 dimensionless * TFD_T1 + 0.4 dimensionless * Ptotal_T2) / 0.76 dimensionless",
+      "type": "assignmentRule"
+     },
+     "TFinput_B": {
+      "math": "(-0.35 dimensionless * Ptotal_A + 0.3 dimensionless * TFD_T1) / 0.65 dimensionless",
+      "type": "assignmentRule"
+     },
+     "TFinput_K1": {
+      "math": "1 dimensionless * Ptotal_T3 / 1 dimensionless",
+      "type": "assignmentRule"
+     },
+     "TFinput_T1": {
+      "math": "0 dimensionless / 1 dimensionless",
+      "type": "assignmentRule"
+     },
+     "TFinput_T2": {
+      "math": "0 dimensionless / 1 dimensionless",
+      "type": "assignmentRule"
+     },
+     "TFinput_T3": {
+      "math": "0 dimensionless / 1 dimensionless",
+      "type": "assignmentRule"
+     },
+     "ck_K1": {
+      "math": "exp(ln_ck_K1) * 1 per_min",
+      "type": "assignmentRule"
+     },
+     "ck_K2": {
+      "math": "exp(ln_ck_K2) * 1 per_min",
+      "type": "assignmentRule"
+     },
+     "q_A": {
+      "math": "TFinput_A / (1 dimensionless + abs(TFinput_A))",
+      "type": "assignmentRule"
+     },
+     "q_B": {
+      "math": "TFinput_B / (1 dimensionless + abs(TFinput_B))",
+      "type": "assignmentRule"
+     },
+     "q_K1": {
+      "math": "TFinput_K1 / (1 dimensionless + abs(TFinput_K1))",
+      "type": "assignmentRule"
+     },
+     "q_T1": {
+      "math": "TFinput_T1 / (1 dimensionless + abs(TFinput_T1))",
+      "type": "assignmentRule"
+     },
+     "q_T2": {
+      "math": "TFinput_T2 / (1 dimensionless + abs(TFinput_T2))",
+      "type": "assignmentRule"
+     },
+     "q_T3": {
+      "math": "TFinput_T3 / (1 dimensionless + abs(TFinput_T3))",
+      "type": "assignmentRule"
+     },
+     "synth_A": {
+      "math": "piecewise(A_A * (1 dimensionless + tf_scale * q_A / (1 dimensionless + q_A + 1e-6 dimensionless)), q_A >= 0 dimensionless, A_A / (1 dimensionless + tf_scale * abs(q_A)))",
+      "type": "assignmentRule"
+     },
+     "synth_B": {
+      "math": "piecewise(A_B * (1 dimensionless + tf_scale * q_B / (1 dimensionless + q_B + 1e-6 dimensionless)), q_B >= 0 dimensionless, A_B / (1 dimensionless + tf_scale * abs(q_B)))",
+      "type": "assignmentRule"
+     },
+     "synth_K1": {
+      "math": "piecewise(A_K1 * (1 dimensionless + tf_scale * q_K1 / (1 dimensionless + q_K1 + 1e-6 dimensionless)), q_K1 >= 0 dimensionless, A_K1 / (1 dimensionless + tf_scale * abs(q_K1)))",
+      "type": "assignmentRule"
+     },
+     "synth_T1": {
+      "math": "piecewise(A_T1 * (1 dimensionless + tf_scale * q_T1 / (1 dimensionless + q_T1 + 1e-6 dimensionless)), q_T1 >= 0 dimensionless, A_T1 / (1 dimensionless + tf_scale * abs(q_T1)))",
+      "type": "assignmentRule"
+     },
+     "synth_T2": {
+      "math": "piecewise(A_T2 * (1 dimensionless + tf_scale * q_T2 / (1 dimensionless + q_T2 + 1e-6 dimensionless)), q_T2 >= 0 dimensionless, A_T2 / (1 dimensionless + tf_scale * abs(q_T2)))",
+      "type": "assignmentRule"
+     },
+     "synth_T3": {
+      "math": "piecewise(A_T3 * (1 dimensionless + tf_scale * q_T3 / (1 dimensionless + q_T3 + 1e-6 dimensionless)), q_T3 >= 0 dimensionless, A_T3 / (1 dimensionless + tf_scale * abs(q_T3)))",
+      "type": "assignmentRule"
+     },
+     "tf_scale": {
+      "math": "exp(ln_tf_scale)",
+      "type": "assignmentRule"
+     }
+    },
+    "species": {
+     "K_K1": {
+      "boundary": true,
+      "constant": false,
+      "initial_amount": null,
+      "initial_concentration": null
+     },
+     "K_K2": {
+      "boundary": true,
+      "constant": false,
+      "initial_amount": null,
+      "initial_concentration": null
+     },
+     "M_A_0": {
+      "boundary": false,
+      "constant": false,
+      "initial_amount": 0.7,
+      "initial_concentration": null
+     },
+     "M_A_1": {
+      "boundary": false,
+      "constant": false,
+      "initial_amount": 0.15,
+      "initial_concentration": null
+     },
+     "M_A_2": {
+      "boundary": false,
+      "constant": false,
+      "initial_amount": 0.15,
+      "initial_concentration": null
+     },
+     "M_A_3": {
+      "boundary": false,
+      "constant": false,
+      "initial_amount": 0.0,
+      "initial_concentration": null
+     },
+     "M_B_0": {
+      "boundary": false,
+      "constant": false,
+      "initial_amount": 0.7,
+      "initial_concentration": null
+     },
+     "M_B_1": {
+      "boundary": false,
+      "constant": false,
+      "initial_amount": 0.3,
+      "initial_concentration": null
+     },
+     "M_K1_0": {
+      "boundary": false,
+      "constant": false,
+      "initial_amount": 0.7,
+      "initial_concentration": null
+     },
+     "M_K1_1": {
+      "boundary": false,
+      "constant": false,
+      "initial_amount": 0.3,
+      "initial_concentration": null
+     },
+     "M_T1_0": {
+      "boundary": false,
+      "constant": false,
+      "initial_amount": 1.0,
+      "initial_concentration": null
+     },
+     "M_T2_0": {
+      "boundary": false,
+      "constant": false,
+      "initial_amount": 1.0,
+      "initial_concentration": null
+     },
+     "M_T3_0": {
+      "boundary": false,
+      "constant": false,
+      "initial_amount": 1.0,
+      "initial_concentration": null
+     },
+     "R_A": {
+      "boundary": false,
+      "constant": false,
+      "initial_amount": 1.0,
+      "initial_concentration": null
+     },
+     "R_B": {
+      "boundary": false,
+      "constant": false,
+      "initial_amount": 1.0,
+      "initial_concentration": null
+     },
+     "R_K1": {
+      "boundary": false,
+      "constant": false,
+      "initial_amount": 1.0,
+      "initial_concentration": null
+     },
+     "R_T1": {
+      "boundary": false,
+      "constant": false,
+      "initial_amount": 1.0,
+      "initial_concentration": null
+     },
+     "R_T2": {
+      "boundary": false,
+      "constant": false,
+      "initial_amount": 1.0,
+      "initial_concentration": null
+     },
+     "R_T3": {
+      "boundary": false,
+      "constant": false,
+      "initial_amount": 1.0,
+      "initial_concentration": null
+     },
+     "TFD_T1": {
+      "boundary": true,
+      "constant": false,
+      "initial_amount": null,
+      "initial_concentration": null
+     }
+    }
+   },
+   "observables.tsv": "observableId\tobservableFormula\tobservableTransformation\tnoiseFormula\tnoiseDistribution\nobs_protein_A\tmax((M_A_0 + M_A_1 + M_A_2 + M_A_3), 9.9999999999999998e-13) / 1\tlog\texp(ln_sigma_protein)\tnormal\nobs_protein_B\tmax((M_B_0 + M_B_1), 9.9999999999999998e-13) / 1\tlog\texp(ln_sigma_protein)\tnormal\nobs_protein_K1\tmax((M_K1_0 + M_K1_1), 9.9999999999999998e-13) / 1\tlog\texp(ln_sigma_protein)\tnormal\nobs_protein_T3\tmax((M_T3_0), 9.9999999999999998e-13) / 1\tlog\texp(ln_sigma_protein)\tnormal\nobs_mrna_A\tmax(R_A, 9.9999999999999998e-13) / max(R4_A, 9.9999999999999998e-13)\tlog\texp(ln_sigma_mrna)\tnormal\nobs_mrna_B\tmax(R_B, 9.9999999999999998e-13) / max(R4_B, 9.9999999999999998e-13)\tlog\texp(ln_sigma_mrna)\tnormal\nobs_mrna_K1\tmax(R_K1, 9.9999999999999998e-13) / max(R4_K1, 9.9999999999999998e-13)\tlog\texp(ln_sigma_mrna)\tnormal\nobs_phospho_A_S_1\tmax((M_A_1 + M_A_3), 9.9999999999999998e-13) / 0.14999999999999999\tlog\texp(ln_sigma_phospho)\tnormal\nobs_phospho_A_S_2\tmax((M_A_2 + M_A_3), 9.9999999999999998e-13) / 0.14999999999999999\tlog\texp(ln_sigma_phospho)\tnormal\nobs_phospho_B_Y_4\tmax((M_B_1), 9.9999999999999998e-13) / 0.29999999999999999\tlog\texp(ln_sigma_phospho)\tnormal\nobs_phospho_K1_T_3\tmax((M_K1_1), 9.9999999999999998e-13) / 0.29999999999999999\tlog\texp(ln_sigma_phospho)\tnormal\n",
+   "parameters.tsv": "parameterId\tparameterName\tparameterScale\tlowerBound\tupperBound\testimate\tinitializationPriorType\tinitializationPriorParameters\tobjectivePriorType\tobjectivePriorParameters\tnominalValue\nln_A_A\tln A_i[A]\tlin\t-11.02803254096727\t2.0180947254913737\t1\tuniform\t-11.02803254096727;2.0180947254913737\tnormal\t-4.504968907737949;3.261531816614661\t0.0\nln_A_B\tln A_i[B]\tlin\t-11.02803254096727\t2.0180947254913737\t1\tuniform\t-11.02803254096727;2.0180947254913737\tnormal\t-4.504968907737949;3.261531816614661\t0.0\nln_A_K1\tln A_i[K1]\tlin\t-11.02803254096727\t2.0180947254913737\t1\tuniform\t-11.02803254096727;2.0180947254913737\tnormal\t-4.504968907737949;3.261531816614661\t0.0\nA_T1\tA_i[T1]\tlog\t1.0\t1.0\t0\t\t\t\t\t1.0\nln_A_T2\tln A_i[T2]\tlin\t-11.02803254096727\t2.0180947254913737\t1\tuniform\t-11.02803254096727;2.0180947254913737\tnormal\t-4.504968907737949;3.261531816614661\t0.0\nln_A_T3\tln A_i[T3]\tlin\t-11.02803254096727\t2.0180947254913737\t1\tuniform\t-11.02803254096727;2.0180947254913737\tnormal\t-4.504968907737949;3.261531816614661\t0.0\nln_B_A\tln B_i[A]\tlin\t-9.113125240363846\t-0.552261915871935\t1\tuniform\t-9.113125240363846;-0.552261915871935\tnormal\t-4.83269357811789;2.140215831122978\t-2.995732273553991\nln_B_B\tln B_i[B]\tlin\t-9.113125240363846\t-0.552261915871935\t1\tuniform\t-9.113125240363846;-0.552261915871935\tnormal\t-4.83269357811789;2.140215831122978\t-2.995732273553991\nln_B_K1\tln B_i[K1]\tlin\t-9.113125240363846\t-0.552261915871935\t1\tuniform\t-9.113125240363846;-0.552261915871935\tnormal\t-4.83269357811789;2.140215831122978\t-2.995732273553991\nB_T1\tB_i[T1]\tlog\t0.05000000000000001\t0.05000000000000001\t0\t\t\t\t\t0.05000000000000001\nln_B_T2\tln B_i[T2]\tlin\t-9.113125240363846\t-0.552261915871935\t1\tuniform\t-9.113125240363846;-0.552261915871935\tnormal\t-4.83269357811789;2.140215831122978\t-2.995732273553991\nln_B_T3\tln B_i[T3]\tlin\t-9.113125240363846\t-0.552261915871935\t1\tuniform\t-9.113125240363846;-0.552261915871935\tnormal\t-4.83269357811789;2.140215831122978\t-2.995732273553991\nln_C_A\tln C_i[A]\tlin\t-10.524506443331955\t4.79201364336034\t1\tuniform\t-10.524506443331955;4.79201364336034\tnormal\t-2.8662463999858074;3.8291300216730737\t-0.6931471805599453\nln_C_B\tln C_i[B]\tlin\t-10.524506443331955\t4.79201364336034\t1\tuniform\t-10.524506443331955;4.79201364336034\tnormal\t-2.8662463999858074;3.8291300216730737\t-0.6931471805599453\nln_C_K1\tln C_i[K1]\tlin\t-10.524506443331955\t4.79201364336034\t1\tuniform\t-10.524506443331955;4.79201364336034\tnormal\t-2.8662463999858074;3.8291300216730737\t-0.6931471805599453\nC_T1\tC_i[T1]\tlog\t0.5\t0.5\t0\t\t\t\t\t0.5\nln_C_T2\tln C_i[T2]\tlin\t-10.524506443331955\t4.79201364336034\t1\tuniform\t-10.524506443331955;4.79201364336034\tnormal\t-2.8662463999858074;3.8291300216730737\t-0.6931471805599453\nln_C_T3\tln C_i[T3]\tlin\t-10.524506443331955\t4.79201364336034\t1\tuniform\t-10.524506443331955;4.79201364336034\tnormal\t-2.8662463999858074;3.8291300216730737\t-0.6931471805599453\nln_D_A\tln D_i[A]\tlin\t-9.117300611774327\t2.2203268063678463\t1\tuniform\t-9.117300611774327;2.2203268063678463\tnormal\t-3.4484869027032405;2.834406854535543\t-2.995732273553991\nln_D_B\tln D_i[B]\tlin\t-9.117300611774327\t2.2203268063678463\t1\tuniform\t-9.117300611774327;2.2203268063678463\tnormal\t-3.4484869027032405;2.834406854535543\t-2.995732273553991\nln_D_K1\tln D_i[K1]\tlin\t-9.117300611774327\t2.2203268063678463\t1\tuniform\t-9.117300611774327;2.2203268063678463\tnormal\t-3.4484869027032405;2.834406854535543\t-2.995732273553991\nD_T1\tD_i[T1]\tlog\t0.05000000000000001\t0.05000000000000001\t0\t\t\t\t\t0.05000000000000001\nln_D_T2\tln D_i[T2]\tlin\t-9.117300611774327\t2.2203268063678463\t1\tuniform\t-9.117300611774327;2.2203268063678463\tnormal\t-3.4484869027032405;2.834406854535543\t-2.995732273553991\nln_D_T3\tln D_i[T3]\tlin\t-9.117300611774327\t2.2203268063678463\t1\tuniform\t-9.117300611774327;2.2203268063678463\tnormal\t-3.4484869027032405;2.834406854535543\t-2.995732273553991\nln_E_A\tln E_i[A]\tlin\t-9.117300611774327\t2.2203268063678463\t1\tuniform\t-9.117300611774327;2.2203268063678463\tnormal\t-3.4484869027032405;2.834406854535543\t0.0\nln_E_B\tln E_i[B]\tlin\t-9.117300611774327\t2.2203268063678463\t1\tuniform\t-9.117300611774327;2.2203268063678463\tnormal\t-3.4484869027032405;2.834406854535543\t0.0\nln_E_K1\tln E_i[K1]\tlin\t-9.117300611774327\t2.2203268063678463\t1\tuniform\t-9.117300611774327;2.2203268063678463\tnormal\t-3.4484869027032405;2.834406854535543\t0.0\nE_T1\tE_i[T1]\tlog\t1.0\t1.0\t0\t\t\t\t\t1.0\nE_T2\tE_i[T2]\tlog\t1.0\t1.0\t0\t\t\t\t\t1.0\nE_T3\tE_i[T3]\tlog\t1.0\t1.0\t0\t\t\t\t\t1.0\nln_ck_K1\tln c_k[K1]\tlin\t-9.117300611774327\t1.6094379124341003\t1\tuniform\t-9.117300611774327;1.6094379124341003\tnormal\t-3.753931349670114;2.6816846310521067\t-4.605170185988092\nln_ck_K2\tln c_k[K2]\tlin\t-9.117300611774327\t1.6094379124341003\t1\tuniform\t-9.117300611774327;1.6094379124341003\tnormal\t0.0;2.6816846310521067\t0.0\nln_tf_scale\tln tf_scale\tlin\t-0.6931471805599453\t1.6094379124341003\t1\tuniform\t-0.6931471805599453;1.6094379124341003\tuniform\t-0.6931471805599453;1.6094379124341003\t0.0\nln_Dp_A_S_1\tln Dp_i[A_S_1]\tlin\t-9.117300611774327\t2.2203268063678463\t1\tuniform\t-9.117300611774327;2.2203268063678463\tnormal\t-3.4484869027032405;2.834406854535543\t-2.3025850929940455\nln_Dp_A_S_2\tln Dp_i[A_S_2]\tlin\t-9.117300611774327\t2.2203268063678463\t1\tuniform\t-9.117300611774327;2.2203268063678463\tnormal\t-3.4484869027032405;2.834406854535543\t-2.3025850929940455\nln_Dp_B_Y_4\tln Dp_i[B_Y_4]\tlin\t-9.117300611774327\t2.2203268063678463\t1\tuniform\t-9.117300611774327;2.2203268063678463\tnormal\t-3.4484869027032405;2.834406854535543\t-2.3025850929940455\nln_Dp_K1_T_3\tln Dp_i[K1_T_3]\tlin\t-9.117300611774327\t2.2203268063678463\t1\tuniform\t-9.117300611774327;2.2203268063678463\tnormal\t-3.4484869027032405;2.834406854535543\t-2.3025850929940455\nln_sigma_protein\tln sigma[protein]\tlin\t-7.302585092994046\t2.6974149070059545\t1\tuniform\t-7.302585092994046;2.6974149070059545\tnormal\t-2.3025850929940455;1.0\t-2.3025850929940455\nln_sigma_mrna\tln sigma[mrna]\tlin\t-7.302585092994046\t2.6974149070059545\t1\tuniform\t-7.302585092994046;2.6974149070059545\tnormal\t-2.3025850929940455;1.0\t-2.3025850929940455\nln_sigma_phospho\tln sigma[phospho]\tlin\t-7.302585092994046\t2.6974149070059545\t1\tuniform\t-7.302585092994046;2.6974149070059545\tnormal\t-2.3025850929940455;1.0\t-2.3025850929940455\n",
+   "phoskintime_reference.json": "{\n  \"run\": \"golden\",\n  \"model_code\": 2,\n  \"observation_model\": \"log_fc_gaussian\",\n  \"objective_at_theta_hat\": 55558.21655283218,\n  \"breakdown\": {\n    \"protein\": 33586.31335530636,\n    \"sigma_protein\": 0.10000000000000002,\n    \"rss_protein\": 673.1652595283083,\n    \"n_protein\": 52.0,\n    \"mrna\": 1780.162570757116,\n    \"sigma_mrna\": 0.10000000000000002,\n    \"rss_mrna\": 36.267401763841235,\n    \"n_mrna\": 24.0,\n    \"phospho\": 20121.35308507493,\n    \"sigma_phospho\": 0.10000000000000002,\n    \"rss_phospho\": 403.8660541236797,\n    \"n_phospho\": 52.0,\n    \"mse_protein\": 13363.857039019058,\n    \"mse_mrna\": 7.36261527514491,\n    \"mse_phospho\": 5668.7498897327005,\n    \"prior\": 70.3875416937711,\n    \"noise_prior\": 2.756815599614018\n  },\n  \"data_term\": 55487.829011138405,\n  \"prior_term\": 70.3875416937711,\n  \"n_measurements\": 128,\n  \"rhs_check\": {\n    \"tested_times\": [\n      0.0,\n      0.25,\n      0.5\n    ],\n    \"max_abs_rhs_error\": 2.220446049250313e-16,\n    \"reference\": \"roadrunner on the written SBML\"\n  },\n  \"observable_self_check_max_rel\": 0.0,\n  \"rna_reference_time\": 4.0,\n  \"parameterisation\": \"softplus\",\n  \"constant_offset_note\": \"PEtab \\u2212llh (log transformation) = PhosKinTime NLL at the same \\u03c3 + \\u03a3_rows ln(measurement) (the log-normal Jacobian)\",\n  \"noise_variance\": null,\n  \"data_term_factor\": 1.0,\n  \"constant_offset\": 17.926024912865756\n}\n",
+   "phoskintime_reference.tsv": "observableId\ttime\tmeasurement\tprediction\tmodality\nobs_protein_A\t0.5\t1.0133667629086576\t1.2899289620380874\tprotein\nobs_protein_B\t0.5\t0.9955071273282673\t1.2606409268187673\tprotein\nobs_protein_K1\t0.5\t1.0797996705644666\t1.2822408988796103\tprotein\nobs_protein_T3\t0.5\t1.0045116320293863\t1.2806054367332111\tprotein\nobs_protein_A\t0.75\t1.0198837540823695\t1.4930595489980885\tprotein\nobs_protein_B\t0.75\t0.9932887130268199\t1.4250546978965901\tprotein\nobs_protein_K1\t0.75\t1.1160167392170168\t1.4763905147795366\tprotein\nobs_protein_T3\t0.75\t1.0067533638700965\t1.4615506827846343\tprotein\nobs_protein_A\t1.0\t1.0262916595013325\t1.7335656114722748\tprotein\nobs_protein_B\t1.0\t0.9910888247275617\t1.609009211592902\tprotein\nobs_protein_K1\t1.0\t1.1499297058729436\t1.7047310513978569\tprotein\nobs_protein_T3\t1.0\t1.0089857453434654\t1.6686650543954855\tprotein\nobs_protein_A\t2.0\t1.0508594327561591\t3.05167539686987\tprotein\nobs_protein_B\t2.0\t0.9824722269991116\t2.502566626393044\tprotein\nobs_protein_K1\t2.0\t1.2646250020765843\t2.9398198463974348\tprotein\nobs_protein_T3\t2.0\t1.0178223505448767\t2.7454429546073937\tprotein\nobs_protein_A\t4.0\t1.0951587091962653\t7.236716909170902\tprotein\nobs_protein_B\t4.0\t0.966093711495894\t4.798046154593384\tprotein\nobs_protein_K1\t4.0\t1.412180317675032\t6.735278255812721\tprotein\nobs_protein_T3\t4.0\t1.0350555460017767\t5.960811636443263\tprotein\nobs_protein_A\t8.0\t1.1665607267262765\t20.540418897092515\tprotein\nobs_protein_B\t8.0\t0.9365608605358231\t10.42388536908572\tprotein\nobs_protein_K1\t8.0\t1.5\t17.97903262731218\tprotein\nobs_protein_T3\t8.0\t1.067812577008212\t15.661987282219647\tprotein\nobs_protein_A\t16.0\t1.2551471613165304\t58.504822878609104\tprotein\nobs_protein_B\t16.0\t0.8889595155158156\t22.95227920327234\tprotein\nobs_protein_K1\t16.0\t1.3678794411714423\t46.70279379409253\tprotein\nobs_protein_T3\t16.0\t1.1268782789283538\t42.285534029728446\tprotein\nobs_protein_A\t30.0\t1.3\t131.10395640532496\tprotein\nobs_protein_B\t30.0\t0.8351278729299871\t42.31298633067071\tprotein\nobs_protein_K1\t30.0\t1.1198647397625767\t93.0680972921746\tprotein\nobs_protein_T3\t30.0\t1.2117000016612676\t92.00500166037662\tprotein\nobs_protein_A\t60.0\t1.2207276647028653\t233.92052664618754\tprotein\nobs_protein_B\t60.0\t0.8\t63.090373427406696\tprotein\nobs_protein_K1\t60.0\t1.005637896973666\t140.07147145455372\tprotein\nobs_protein_T3\t60.0\t1.3297442541400257\t161.71374438318583\tprotein\nobs_protein_A\t120.0\t1.0597444820414368\t284.8917104623251\tprotein\nobs_protein_B\t120.0\t0.8528482235314231\t70.17845919162886\tprotein\nobs_protein_K1\t120.0\t1.0000062364653932\t154.50899393275216\tprotein\nobs_protein_T3\t120.0\t1.4\t196.68094703073822\tprotein\nobs_protein_A\t240.0\t1.0021885167173308\t289.53182703385664\tprotein\nobs_protein_B\t240.0\t0.9601703453057089\t70.5770679131414\tprotein\nobs_protein_K1\t240.0\t1.0000000000038154\t155.29043775617225\tprotein\nobs_protein_T3\t240.0\t1.2943035529371538\t199.9847661943068\tprotein\nobs_protein_A\t480.0\t1.0000014683311385\t289.55183078530763\tprotein\nobs_protein_B\t480.0\t0.9985409888551128\t70.57788581479211\tprotein\nobs_protein_K1\t480.0\t1.0\t155.29246582876436\tprotein\nobs_protein_T3\t480.0\t1.0796593093885822\t200.00000063064192\tprotein\nobs_protein_A\t960.0\t1.0000000000003304\t289.55182957918726\tprotein\nobs_protein_B\t960.0\t0.9999990211125744\t70.57788569342577\tprotein\nobs_protein_K1\t960.0\t1.0\t155.29246575906535\tprotein\nobs_protein_T3\t960.0\t1.0029180222897744\t200.00000000098896\tprotein\nobs_mrna_A\t8.0\t1.080418476667378\t1.7199699636755734\tmrna\nobs_mrna_B\t8.0\t1.0316476068680271\t1.4131055244248425\tmrna\nobs_mrna_K1\t8.0\t0.9210889044789419\t1.7178265113975633\tmrna\nobs_mrna_A\t15.0\t1.1959040039486095\t2.703200415509371\tmrna\nobs_mrna_B\t15.0\t1.0820132011508807\t1.9214967960998344\tmrna\nobs_mrna_K1\t15.0\t0.8318495376425566\t2.6896118490501113\tmrna\nobs_mrna_A\t30.0\t1.3566222999322208\t3.9591045450372486\tmrna\nobs_mrna_B\t30.0\t1.170661812635887\t2.5345214400040676\tmrna\nobs_mrna_K1\t30.0\t0.7736163315206556\t3.9233187284648308\tmrna\nobs_mrna_A\t60.0\t1.4522761206017587\t4.842117453559175\tmrna\nobs_mrna_B\t60.0\t1.2847081098947546\t2.9479780488917133\tmrna\nobs_mrna_K1\t60.0\t0.8612254361258622\t4.786524507414395\tmrna\nobs_mrna_A\t120.0\t1.308369471131303\t5.08619157451534\tmrna\nobs_mrna_B\t120.0\t1.352584414824822\t3.056856409066458\tmrna\nobs_mrna_K1\t120.0\t1.039138606421654\t5.023755136424153\tmrna\nobs_mrna_A\t240.0\t1.016129431134223\t5.099287695066899\tmrna\nobs_mrna_B\t240.0\t1.2504677241108488\t3.062117811393914\tmrna\nobs_mrna_K1\t240.0\t1.1027475132090323\t5.036337417389035\tmrna\nobs_mrna_A\t480.0\t0.9116454885862457\t5.099322550402564\tmrna\nobs_mrna_B\t480.0\t1.0430931108568051\t3.0621272494662057\tmrna\nobs_mrna_K1\t480.0\t1.1051645651367241\t5.03637017140132\tmrna\nobs_mrna_A\t960.0\t0.9076752409039109\t5.099322546718479\tmrna\nobs_mrna_B\t960.0\t0.9689509187829161\t3.0621272472390744\tmrna\nobs_mrna_K1\t960.0\t1.1051661878862857\t5.03637017027337\tmrna\nobs_phospho_A_S_1\t0.5\t1.3598312940950648\t0.5899771094542756\tphospho\nobs_phospho_A_S_2\t0.5\t1.057632948817842\t0.5899771094542754\tphospho\nobs_phospho_B_Y_4\t0.5\t1.1436394070160396\t0.9405787384187225\tphospho\nobs_phospho_K1_T_3\t0.5\t1.793875006229753\t1.6326504562137865\tphospho\nobs_phospho_A_S_1\t0.75\t1.507045327122972\t0.46340584919406275\tphospho\nobs_phospho_A_S_2\t0.75\t1.0851091491479206\t0.46340584919406247\tphospho\nobs_phospho_B_Y_4\t0.75\t1.2088301305906302\t1.007615856435543\tphospho\nobs_phospho_K1_T_3\t0.75\t2.050888351055625\t2.0058092167001913\tphospho\nobs_phospho_A_S_1\t1.0\t1.6351000049838023\t0.3730541356090483\tphospho\nobs_phospho_A_S_2\t1.0\t1.111719538790253\t0.37305413560904804\tphospho\nobs_phospho_B_Y_4\t1.0\t1.2698734705712986\t1.1240506245570558\tphospho\nobs_phospho_K1_T_3\t1.0\t2.236540953025096\t2.4333031671052328\tphospho\nobs_phospho_A_S_1\t2.0\t1.9892327624200767\t0.2359546071491303\tphospho\nobs_phospho_A_S_2\t2.0\t1.2099015882221211\t0.2359546071491303\tphospho\nobs_phospho_B_Y_4\t2.0\t1.476325003737852\t1.9389094976823877\tphospho\nobs_phospho_K1_T_3\t2.0\t2.5\t4.777906764538816\tphospho\nobs_phospho_A_S_1\t4.0\t2.2\t0.4327453433914052\tphospho\nobs_phospho_A_S_2\t4.0\t1.3704750029072181\t0.4327453433914052\tphospho\nobs_phospho_B_Y_4\t4.0\t1.7419245718150576\t4.378063527158933\tphospho\nobs_phospho_K1_T_3\t4.0\t2.103638323514327\t12.189927141043741\tphospho\nobs_phospho_A_S_1\t8.0\t1.8829106588114617\t1.4818601378422647\tphospho\nobs_phospho_A_S_2\t8.0\t1.577052444745045\t1.4818601378422647\tphospho\nobs_phospho_B_Y_4\t8.0\t1.9\t9.583223906972469\tphospho\nobs_phospho_K1_T_3\t8.0\t1.2987224102071837\t32.71456760042449\tphospho\nobs_phospho_A_S_1\t16.0\t1.238977928165747\t4.27970336911672\tphospho\nobs_phospho_A_S_2\t16.0\t1.7\t4.27970336911672\tphospho\nobs_phospho_B_Y_4\t16.0\t1.6621829941085964\t17.51700616495438\tphospho\nobs_phospho_K1_T_3\t16.0\t1.0109425835866541\t75.79917554147083\tphospho\nobs_phospho_A_S_1\t30.0\t1.0135309527367982\t8.206814163324747\tphospho\nobs_phospho_A_S_2\t30.0\t1.5471314008280421\t8.206814163324747\tphospho\nobs_phospho_B_Y_4\t30.0\t1.215756531572638\t29.447260084338936\tphospho\nobs_phospho_K1_T_3\t30.0\t1.0000187093961799\t143.03151565557752\tphospho\nobs_phospho_A_S_1\t60.0\t1.0000149675169439\t13.40478682849111\tphospho\nobs_phospho_A_S_2\t60.0\t1.1678106356676075\t13.40478682849111\tphospho\nobs_phospho_B_Y_4\t60.0\t1.0101482145525986\t44.143120771075445\tphospho\nobs_phospho_K1_T_3\t60.0\t1.0000000000114464\t216.61959821008153\tphospho\nobs_phospho_A_S_1\t120.0\t1.0000000000091571\t16.35038639446568\tphospho\nobs_phospho_A_S_2\t120.0\t1.0078930557631323\t16.35038639446568\tphospho\nobs_phospho_B_Y_4\t120.0\t1.0000112256377078\t49.28029198915092\tphospho\nobs_phospho_K1_T_3\t120.0\t1.0\t239.5200868921836\tphospho\nobs_phospho_A_S_1\t240.0\t1.0\t16.627083249272015\tphospho\nobs_phospho_A_S_2\t240.0\t1.0000087310515506\t16.62708324927202\tphospho\nobs_phospho_B_Y_4\t240.0\t1.0000000000068678\t49.57023651873918\tphospho\nobs_phospho_K1_T_3\t240.0\t1.0\t240.7602944444278\tphospho\nobs_phospho_A_S_1\t480.0\t1.0\t16.6282801049272\tphospho\nobs_phospho_A_S_2\t480.0\t1.0000000000053417\t16.628280104927203\tphospho\nobs_phospho_B_Y_4\t480.0\t1.0\t49.570832638377745\tphospho\nobs_phospho_K1_T_3\t480.0\t1.0\t240.76351291536028\tphospho\nobs_phospho_A_S_1\t960.0\t1.0\t16.628280033014043\tphospho\nobs_phospho_A_S_2\t960.0\t1.0\t16.628280033014043\tphospho\nobs_phospho_B_Y_4\t960.0\t1.0\t49.57083255063916\tphospho\nobs_phospho_K1_T_3\t960.0\t1.0\t240.76351280475592\tphospho\n",
+   "problem.yaml": "format_version: 1\nparameter_file: parameters.tsv\nproblems:\n- condition_files: [conditions.tsv]\n  measurement_files: [measurements.tsv]\n  observable_files: [observables.tsv]\n  sbml_files: [model.xml]\n"
+  }
+ },
+ "theta_2": [
+  -4.163984101526736,
+  -4.163984101526736,
+  -4.163984101526736,
+  0.541324854612918,
+  -4.163984101526736,
+  -4.163984101526736,
+  -5.833981966793026,
+  -5.833981966793026,
+  -5.833981966793026,
+  -2.970628109057377,
+  -5.833981966793026,
+  -5.833981966793026,
+  37.97079641176871,
+  37.97079641176871,
+  37.97079641176871,
+  -0.4327521295671885,
+  37.97079641176871,
+  37.97079641176871,
+  -2.3360758779013775,
+  -2.3360758779013775,
+  -2.3360758779013775,
+  -2.970628109057377,
+  -2.3360758779013775,
+  -2.3360758779013775,
+  -2.3360758779013775,
+  -2.3360758779013775,
+  -2.3360758779013775,
+  0.541324854612918,
+  0.541324854612918,
+  0.541324854612918,
+  -3.896366290978751,
+  -3.896366290978751,
+  1.5748646810763602,
+  -2.3360758779013775,
+  -2.3360758779013775,
+  -2.3360758779013775,
+  -2.3360758779013775,
+  0.8908704028091936,
+  0.8908704028091936,
+  0.8908704028091936
+ ],
+ "theta_start": [
+  0.541324854612918,
+  0.541324854612918,
+  0.541324854612918,
+  0.541324854612918,
+  0.541324854612918,
+  0.541324854612918,
+  -2.970628109057377,
+  -2.970628109057377,
+  -2.970628109057377,
+  -2.970628109057377,
+  -2.970628109057377,
+  -2.970628109057377,
+  -0.4327521295671885,
+  -0.4327521295671885,
+  -0.4327521295671885,
+  -0.4327521295671885,
+  -0.4327521295671885,
+  -0.4327521295671885,
+  -2.970628109057377,
+  -2.970628109057377,
+  -2.970628109057377,
+  -2.970628109057377,
+  -2.970628109057377,
+  -2.970628109057377,
+  0.541324854612918,
+  0.541324854612918,
+  0.541324854612918,
+  0.541324854612918,
+  0.541324854612918,
+  0.541324854612918,
+  -4.600166019324897,
+  0.541324854612918,
+  0.541324854612918,
+  -2.2521684610440906,
+  -2.2521684610440906,
+  -2.2521684610440906,
+  -2.2521684610440906,
+  -2.2521684610440906,
+  -2.2521684610440906,
+  -2.2521684610440906
+ ]
+}

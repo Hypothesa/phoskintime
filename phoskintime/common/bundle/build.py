@@ -422,7 +422,9 @@ def _profiles(run: Path, out: BuiltTables):
         return
     r = json.loads(ref.read_text(encoding="utf-8"))
     f_ref = r.get("f_ref")
-    statistic = ("delta_neg_log_likelihood" if r.get("observation_model") == "log_fc_gaussian"
+    from phoskintime.networkmodel.fit.noise import is_likelihood
+
+    statistic = ("delta_neg_log_likelihood" if is_likelihood(r.get("observation_model"))
                  else "delta_data_objective")
     s = pd.read_csv(summary)
     usable = s["convergence_status"].astype(str).isin(["converged", "near_converged"])

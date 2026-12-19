@@ -216,7 +216,16 @@ OPTIONS: tuple[Option, ...] = (
     # --- likelihood (LK-1) ----------------------------------------------------------------------------------------
     _opt("observation_model", "choice", "linear_fc_mse",
          "Data term: linear_fc_mse (legacy: Σ_m λ_m MSE_m on fold changes) | log_fc_gaussian (−log likelihood of ln "
-         "fold changes, z ~ N(ẑ, σ_m²), per-modality σ_m; LK-1).", choices=("linear_fc_mse", "log_fc_gaussian")),
+         "fold changes, z ~ N(ẑ, σ_m²), per-modality σ_m; LK-1) | likelihood (each layer's PEtab noise model: "
+         "noise_distribution on noise_transformation, or its [[observables]] entry's noise / transformation; the "
+         "defaults are log_fc_gaussian's; phoskintime.networkmodel.fit.noise).",
+         choices=("linear_fc_mse", "log_fc_gaussian", "likelihood")),
+    _opt("noise_distribution", "choice", "normal",
+         "observation_model = likelihood: the noise distribution of a layer whose [[observables]] entry sets none: "
+         "normal | laplace (σ_m is the Laplace scale b).", choices=("normal", "laplace")),
+    _opt("noise_transformation", "choice", "log",
+         "observation_model = likelihood: the transformation the noise is on, for a layer whose [[observables]] "
+         "entry sets none: log (default, log_fc_gaussian's) | log10 | lin.", choices=("log", "log10", "lin")),
     _opt("noise_sigma", "choice", "estimated",
          "log_fc_gaussian: estimated (σ_m a parameter of the problem with LK-2's prior ln σ_m ~ N(ln δ_m, "
          "sigma_prior_sd), optimised with θ in the fit and the profiles; phoskintime.networkmodel.fit.noise) | fixed at "
@@ -240,6 +249,14 @@ OPTIONS: tuple[Option, ...] = (
          "there) | control (data are FC vs the unstimulated control as given; model divided by its pre-stimulus steady "
          "state; needs initial_condition_policy steady_state_all and scaling_method none).",
          choices=("baseline_time", "control")),
+    # --- the fold change (no-hardcoding phase 2; today's values are the defaults) ---------------------------------
+    _opt("fc_floor", "float", 1e-12,
+         "Floor of every model fold change: max(x, fc_floor) / max(x_ref, fc_floor), and of the predictions under "
+         "a log transformation (phoskintime.networkmodel.data.baselines; 1e-12 since N7).", low=1e-300),
+    _opt("rna_reference_time", "str", "",
+         "Time (min) the model's mRNA fold change is taken against. Empty (default): the first RNA time (the first "
+         "protein time under observable_reference = control). A number must be a time of the observation grids; "
+         "with scaling_method = fc_start it must be the first RNA time (the data are scaled to it)."),
     # --- posterior (Laplace in sbmlsim) and the σ prior -------------------------------------------------------
     _opt("max_pho_frac", "float", 0.3,
          "initial_condition_policy = data: the largest phosphorylated fraction of a protein at the start; the "
