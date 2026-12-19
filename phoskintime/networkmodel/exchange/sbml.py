@@ -476,7 +476,9 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
 
     def protein_env(i, gene):
         """The placeholders of a protein's scope (model.assignments; the rate laws read the same names)."""
-        env = {"gene": gene, "R": sid("R", gene), "deg": num(float(tf_deg[i]))}
+        off = int(idx.offset_y[i])
+        env = {"gene": gene, "R": sid("R", gene), "deg": num(float(tf_deg[i])), "R0": num(float(y0[off])),
+               "P0": num(float(y0[off + 1]))}
         env.update({g.sbml: g.sbml for g in ptable.groups if g.per == "global"})
         env.update({a.id: a.id for a in assigns if a.per == "global"})
         env.update({g.sbml: sid(g.sbml, gene) for g in ptable.groups if g.per == "protein"})
@@ -502,6 +504,7 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
     W = sys_obj.W_global.tocsr()
     kinase_by_index = {i: k for i, k in enumerate(kinases)}
     site_modifiers: dict[tuple[str, str], list[str]] = {}
+    gene_set = set(genes)
     for i, gene in enumerate(genes):
         for j, site in enumerate(sites[gene]):
             row = int(idx.offset_s[i]) + j
@@ -512,7 +515,10 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
                 if not np.isfinite(w):
                     raise ValueError("Non-finite W entry")
                 kid = sid("K", kinase_by_index[int(k_idx)])
-                edges.append({"w": float(w), "K": kid, "kinase": kinase_by_index[int(k_idx)]})
+                kname = kinase_by_index[int(k_idx)]
+                own = {f"kinase.{a.id}": (sid(a.id, kname) if kname in gene_set else "1")
+                       for a in assigns if a.per == "protein"}  # the kinase's own protein (1: not a protein here)
+                edges.append({"w": float(w), "K": kid, "kinase": kname, **own})
                 mods.append(kid)
             off = int(idx.offset_y[i])
             carry = [protein_states[gene][k] for k in forms.forms_with_site(len(sites[gene]), j)]
@@ -549,7 +555,16 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
         # the per-protein assignments of the mechanism file (model.assignments; the defaults are v0.7.1's
         # TFinput, q, Ptotal and synth: backend.py::_synth)
         env = protein_env(i, gene)
-        sets = {"regulators": reg_edges, "forms": [{"state": s} for s in protein_states[gene]]}
+        off = int(idx.offset_y[i])
+        site_items = []
+        for j, site in enumerate(sites[gene]):
+            ks = forms.forms_with_site(len(sites[gene]), j)
+            carry = [protein_states[gene][k] for k in ks]
+            senv = site_env(i, gene, j, site)
+            site_items.append({**{k: v for k, v in senv.items() if k not in env or senv[k] != env[k]},
+                               "site": site, "x": carry[0] if len(carry) == 1 else f"({' + '.join(carry)})",
+                               "x0": num(float(sum(y0[off + 1 + k] for k in ks)))})
+        sets = {"regulators": reg_edges, "forms": [{"state": s} for s in protein_states[gene]], "sites": site_items}
         for a in assigns:
             if a.per == "protein":
                 add_assignment(sid(a.id, gene), _expand(a, env, sets))
@@ -586,17 +601,17 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
                 for j, site in enumerate(sites[gene]):
                     bit = 1 << j
                     is_set = bool(m & bit)
-                    env_ms = {**env_m, "site": site, "S": sid("S", gene, site), "Dp": sid("Dp", gene, site),
-                              "M_to": M[m ^ bit] if is_set else M[m | bit]}
+                    env_ms = {**env_m, **site_env(i, gene, j, site), "m": m, "M": Mm, "D_state": env_m["D_state"],
+                              "M_to": M[m ^ bit] if is_set else M[m | bit]}  # site_env: S, Dp, the site's own
                     for rx in mech.scope("state_site"):
                         if (rx.when == "bit_set") == is_set:
                             emit(rx, f"{gene}_{site}_m{m}", env_ms, site=site)
         else:
             # one form X per site; sequential: the chain P -> X_1 -> X_2 ... ({prev} = the previous form)
             prev = base["P"]
-            for site in sites[gene]:
+            for j, site in enumerate(sites[gene]):
                 X = sid("X", gene, site)
-                env_s = {**base, "site": site, "X": X, "S": sid("S", gene, site), "Dp": sid("Dp", gene, site),
+                env_s = {**site_env(i, gene, j, site), "X": X,  # site_env: S, Dp and the site's own groups
                          "prev": prev if forms.sets == "prefixes" else base["P"]}
                 for rx in mech.scope("site"):
                     emit(rx, f"{gene}_{site}", env_s, site=site)

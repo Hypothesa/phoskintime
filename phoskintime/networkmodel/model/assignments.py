@@ -24,11 +24,16 @@ content of a pair of parentheses. The term reads the edge's own placeholders. An
 edges with a positive or negative weight: ``sum(regulators[w > 0], ...)``, ``sum(site_kinases[w < 0], ...)``.
 
 - ``site_kinases`` (per site): the kinases of the site (W): ``{w}`` (the weight), ``{abs_w}``, ``{K}`` (the
-  kinase's drive), ``{kinase}``.
+  kinase's drive), ``{kinase}``, and ``{kinase.<id>}``: the per-protein assignment ``<id>`` of the kinase's own
+  protein when the kinase is a protein of the model, else ``1``.
 - ``regulators`` (per protein): the TFs of the gene (the TF matrix): ``{w}``, ``{abs_w}``, ``{driver}`` (the TF's
   activity: its protein total, its kinase drive for a TF that is a kinase, or its data drive), ``{source}``.
 - ``forms`` (per protein): the protein's forms: ``{state}``.
 - ``site_forms`` (per site): the forms that carry the site (model.forms ``forms_with_site``): ``{state}``.
+- ``sites`` (per protein): the protein's sites: ``{site}``, ``{x}`` (the site's occupancy: the sum of the forms that
+  carry it), ``{x0}`` (its initial amount, a number) and the site's own parameters and assignments (``{Dp}``, ``{S}``).
+
+Per protein, ``{R0}`` and ``{P0}`` are the initial amounts (numbers) of the mRNA and of the first form.
 
 Numbers are written as PhosKinTime writes them (``exchange.sbml.num``). A file without ``[[assignments]]`` gets
 ``DEFAULT``: v0.7.1's S, Ptotal, TFinput, q and synth; a file that declares one of these ids replaces it, and new ids
@@ -50,12 +55,13 @@ SETS = {
     "regulators": ("protein", ("w", "abs_w", "driver", "source")),
     "forms": ("protein", ("state",)),
     "site_forms": ("site", ("state",)),
+    "sites": ("protein", ("site", "x", "x0")),
 }
 _KEYS = {"id", "per", "formula", "doc", "export", "unit"}
 _ID = re.compile(r"^[A-Za-z][A-Za-z0-9]*$")
 _AGG = re.compile(r"\b(sum|prod)\(")
 _FILTER = re.compile(r"^\s*([A-Za-z_]+)\s*(?:\[\s*w\s*([<>])\s*0\s*\])?\s*$")
-_PLACEHOLDER = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
+_PLACEHOLDER = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)?)\}")
 
 
 class AssignmentError(ValueError):

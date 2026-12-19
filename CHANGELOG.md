@@ -57,6 +57,11 @@ All notable changes to this project are documented here.
   `expr` (an expression in `t`, written into the SBML model as the expression itself), `table` (linear) or `pchip`,
   each on its own grid. A missing value is an error, never 1. Without an entry the drive is the data's, as before
   (golden record unchanged).
+- **Example mechanisms T1–T3** (`models/examples/`): kinase activity weighted by its own phosphosites
+  (`site_weighted_activity.toml`), a non-negative saturating phosphorylation drive (`saturating_drive.toml`) and
+  synthesis from separate activators and repressors (`activator_repressor.toml`). Not defaults. For them the
+  assignments gained `{kinase.<id>}` in `site_kinases`, the per-protein `sites` set (`{x}`, `{x0}`) and `{R0}`,
+  `{P0}`; rate laws may read the file's own parameter groups and assignments.
 - **A mechanism file's own parameter groups**: a `[[parameters]]` entry after the eight declares a new group with
   its scope, SBML name, bounds, start `value` and `prior` (the priors-file schema). It is fitted after the shipped
   groups (their θ positions do not change), read by the rate laws and assignments as `{sbml}`, and exported to SBML

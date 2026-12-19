@@ -88,7 +88,7 @@ _TOP = {"format", "mechanism", "forms", "ptm", "reactions", "parameters", "input
 _FORMS = {"sets", "doc"}
 _PARAMETER = {"id", "per", "sbml", "unit", "tags", "label", "bounds", "bounds_without_data", "doc", "value", "prior"}
 #: names a declared parameter group cannot take (the weight-smoothing λ and the prior's hyperparameters)
-_RESERVED_GROUPS = ("lambda_kin", "lambda_tf", "sigma")
+_RESERVED_GROUPS = ("lambda_kin", "lambda_tf", "sigma", "alpha", "beta")  # alpha/beta: the network's weights
 #: The parameter groups whose bounds a mechanism file gives (the groups of model.params).
 PARAMETER_GROUPS = ("A_i", "B_i", "C_i", "D_i", "E_i", "c_k", "tf_scale", "Dp_i")
 _MECH = {"name", "family", "doc"}
@@ -215,6 +215,7 @@ def load(path) -> Mechanism:
     for key in sorted(_PTM):
         if not isinstance(ptm.get(key), str) or not ptm[key]:
             raise MechanismError(f"{where}: [ptm] {key} must be a non-empty string")
+    own = _own_symbols(doc)  # the file's own parameter groups and assignments: rate-law symbols too
     reactions = []
     seen = set()
     for n, r in enumerate(doc.get("reactions") or [], start=1):
@@ -234,7 +235,7 @@ def load(path) -> Mechanism:
         rate = r.get("rate")
         if not isinstance(rate, str) or not rate.strip():
             raise MechanismError(f"{where}: {what}: rate must be a formula")
-        allowed = SYMBOLS[per]
+        allowed = SYMBOLS[per] | own["protein"] | (own["site"] if per in ("site", "state_site") else set())
         bad = sorted(_fields(rate) - allowed)
         if bad:
             raise MechanismError(f"{where}: {what}: unknown symbol(s) {bad} in rate; allowed {sorted(allowed)}")
@@ -362,6 +363,28 @@ def _groups(entries, where: str) -> tuple:
     if len(set(sbml)) != len(sbml):
         raise MechanismError(f"{where}: [[parameters]]: two groups share an sbml name ({sbml})")
     return tuple(out)
+
+
+def _own_symbols(doc) -> dict:
+    """The rate-law symbols a file adds: the SBML names of its own parameter groups and the ids of its assignments
+    (with v0.7.1's), by scope: ``protein`` (per protein or global: every scope) and ``site`` (the site scopes)."""
+    from phoskintime.networkmodel.model.assignments import DEFAULT
+
+    out = {"protein": set(), "site": set()}
+    for e in doc.get("parameters") or []:
+        if isinstance(e, dict) and e.get("id") not in PARAMETER_GROUPS and isinstance(e.get("sbml"), str):
+            if e.get("per") in ("protein", "global"):
+                out["protein"].add(e["sbml"])
+            elif e.get("per") == "site":
+                out["site"].add(e["sbml"])
+    entries = [(a.id, a.per) for a in DEFAULT]
+    entries += [(e.get("id"), e.get("per")) for e in doc.get("assignments") or [] if isinstance(e, dict)]
+    for aid, per in entries:
+        if isinstance(aid, str) and per in ("protein", "global"):
+            out["protein"].add(aid)
+        elif isinstance(aid, str) and per == "site":
+            out["site"].add(aid)
+    return out
 
 
 def _declared(entries, where: str) -> dict:

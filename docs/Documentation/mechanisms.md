@@ -18,6 +18,12 @@ a file of your own. The ODE system of each shipped family, generated from its SB
 | `models/combinatorial.toml` | `subsets` | `combinatorial` (2) | mRNA R, one form M_m per modification pattern m (a bit mask over the sites; M₀ is unmodified) |
 | `models/saturation.toml` | `singletons` | `saturation` (4) | as distributive, with saturating translation C·R/(1+R) and modification S·P/(1+P) |
 | `models/examples/acetylation_mm.toml` | `singletons` | `distributive` (0) | example: lysine acetylation with saturating deacetylation E·X/(1+X) |
+| `models/examples/site_weighted_activity.toml` | `singletons` | `distributive` (0) | example T1: S = Σ w c_k K_k a_k, a_k the kinase's activity from its own forms (β-weighted, 1 at t0) |
+| `models/examples/saturating_drive.toml` | `singletons` | `distributive` (0) | example T2: non-negative drive Σ₊/(1+Σ₋), saturating P/(1+ρP) and E·X/(1+σX) |
+| `models/examples/activator_repressor.toml` | `singletons` | `distributive` (0) | example T3: synth = A(1+ρ Σ_act)/(1+Σ_act+Σ_rep), no abs()/piecewise |
+
+The three T examples are the brief's expressiveness targets, not defaults: each declares its own parameter groups
+with priors (below) and its header says how it differs from the brief and how it reduces to the distributive model.
 
 **`[forms]`** fixes the state layout: which sets of modified sites a protein can be in, so which species exist and how
 the observables are read from them. A protein's total is the sum of its forms, and a site's signal is the sum of the
@@ -81,6 +87,11 @@ read the same names, so a new assignment is available to them as `{id}`.
 | `regulators` | protein | `{w}`, `{abs_w}`, `{driver}` (the TF's activity), `{source}` |
 | `forms` | protein (and site) | `{state}` |
 | `site_forms` | site | `{state}`: the forms that carry the site |
+| `sites` | protein | `{site}`, `{x}` (the site's occupancy), `{x0}` (its initial amount), the site's own parameters and assignments |
+
+In `site_kinases`, `{kinase.<id>}` is the per-protein assignment `<id>` of the kinase's own protein when the kinase is
+a protein of the model, else `1` (example T1). Per protein, `{R0}` and `{P0}` are the initial amounts of the mRNA and
+of the first form (numbers).
 
 A file that declares one of the five ids replaces it; other ids add assignments. S and synth must exist. The
 weight-smoothing λ (`weight_smoothing_estimate`) rewrites only v0.7.1's S and TFinput: a run that fits λ with
