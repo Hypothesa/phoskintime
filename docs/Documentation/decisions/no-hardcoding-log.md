@@ -207,3 +207,92 @@ distributive, 25 proteins, θ 195, load average 3.6–4.1:
   - `steady_state_all` with several conditions is refused (a pre-equilibration per condition is not written
     yet);
   - per-condition initial amounts are covered by unit tests only.
+
+## Phase 4: inputs and edges (agent, branch `nh/phase4`, merged at e362dba)
+
+| commit | what |
+|---|---|
+| a16c739 | named edge sets, global inputs, and the drive's gain in the mechanism file |
+| afe285d | one adapter between the external network-weight results and the model (`data/weight_adapter.py`) |
+| 8122c53 | λ option 4: the kinase network's shares fitted with a Dirichlet prior (`fit/dirichlet.py`) |
+| 00996ec | docs |
+| 582342b | merge of the integration branch (conflicts in `CHANGELOG.md` and `fit_sbmlsim.unsupported`, both sides kept) |
+
+- **Edge sets:** declared in the mechanism file (`[[edges]]`). v0.7.x's networks are the built-in sets
+  `site_kinases` and `regulators`. They are implicit, so the preset files are unchanged.
+- **Global inputs:** `[[inputs]] per = "global"`, written to SBML as `U_<id>`.
+- **The kinase drive's gain:** belongs to its input (`gain = "<group>" | "none"`). A model without `c_k` now
+  exports.
+- **The weight adapter:** `data.weight_adapter` is the one place where the external tools' β enter the model.
+  The values are unchanged.
+- **λ option 4 (opt-in):** fits the `site_kinases` shares on a simplex per site.
+  - One `v` per edge; Dirichlet(κ·w0) in its Gamma representation on ln v; κ fitted.
+  - Runs in likelihood mode with strength 1, on the numpy objective.
+  - The density is checked against scipy; as κ grows large, the MAP estimate is pinned to w0.
+  - Refused by PEtab and its fits, and on the TF network and a file's own sets.
+- **Reviewed diff:**
+  - with `gain = "ck"`, `defaults_for` returns `DEFAULT` itself;
+  - with no Dirichlet sets, `dirichlet_rows` returns `{}`, and `System.update`, the prior and the bounds take
+    their old paths.
+- **Gate (merged with the integration branch):** golden files plus 12 phase-1/4/5 files, 219 passed, 11 skipped.
+- **Open items:**
+  - λ option 4 on the TF network and on a file's own sets (the simplex and centre of signed TF weights are the
+    owner's choice);
+  - no PEtab form for the Dirichlet term (options: a MAP engine on the numpy objective, a custom PEtab prior, or
+    MCMC only);
+  - the row scale is profiled under MAP, which biases κ;
+  - strength is fixed at 1;
+  - the Dirichlet terms are not saved next to `priors_resolved.csv`, and `load_problem` on a λ-option-4 run is
+    untested;
+  - inhibit and knockout need a tagged gain (`table.one("kinase_gain")` in `data/conditions.py`,
+    `sim/experiments.py`, `exchange/experiments.py`);
+  - the app, SBGN and LaTeX views don't show global inputs, own edge sets or v/w;
+  - about 38 modules still name KinOpt/TFOpt in config keys and user-facing strings (kept: renaming them changes
+    config, file formats and bundles).
+
+## Phase 2: layers and observation (agent, branch `nh/phase2`, merged at ef41548)
+
+| commit | what |
+|---|---|
+| c209ee9 | golden record of log_fc_gaussian (objective and PEtab export) for the four families, captured at d3cc50b before any change |
+| f2b7909 | the fold-change floor and the mRNA reference time are run settings |
+| b61b4de | PEtab noise models per layer (`observation_model = "likelihood"`) |
+| 0227499 | normalisation modes, a layer's baseline time, fitted scale and offset of an observable |
+| 1e84749 | each layer is optional |
+| 8999cff | the MS input's optional State column |
+| 80aab85 | merge of `nh/phase4` (conflicts in `CHANGELOG.md` and `exchange/petab.py`, both sides kept: separate functions) |
+
+- **Run settings:** `fc_floor` (default 1e-12) and `rna_reference_time` (default: the configured RNA baseline).
+- **Noise models:** `observation_model = "likelihood"` with PEtab noise per layer: normal or laplace, on log,
+  log10 or lin. log10 maps to PEtab v2 log-<dist> with σ·ln10.
+  - Checked against petab's and sbmlsim's likelihoods.
+  - sbmlsim's cost equals the objective plus a constant, to 2.6e-9 to 5.3e-9 relative (tolerance 1e-6).
+- **Observables:** `[[observables]] normalise = fold_change | relative | absolute | none`, a per-layer baseline
+  time, and fitted scale/offset groups declared in `[[parameters]]`.
+- **Optional layers:** each layer is optional; an mRNA-free example gives the protein and phospho rows of the
+  distributive preset bit for bit.
+- **State column:** the MS input reads it; an empty value is the marginal, a non-empty value is refused until phase 3.
+- **Presets:** bit-identical. The gates are the golden mechanism and export files plus the new likelihood golden,
+  rtol 0, after every commit.
+- **Reviewed diff:** the defaults reproduce today's arithmetic:
+  - `normalise` defaults to `fold_change`;
+  - the floor defaults to `FC_FLOOR`;
+  - normal on log is `log_fc_gaussian`'s formula;
+  - scale/offset run only when declared.
+- **Gates:**
+  - the agent's final gate: 33 files, 438 passed, 13 skipped;
+  - after merging phases 1, 4 and 5 into it: golden ×3 plus 16 phase files, 287 passed, 7 skipped.
+- **Open items, deferred to phase 3:**
+  - declared `[[layers]]` with formula observables;
+  - per-state rows;
+  - contract 1.4.
+- **Other open items:**
+  - design files don't accept `likelihood`, and Fisher analyses support only normal on log;
+  - the PEtab export allows a per-layer baseline for protein and phospho only at the first time;
+  - with weights, the Laplace scale is σ/√w (a convention, recorded in `noise.nll_rows`);
+  - unfitted models refuse declared normalisations.
+
+## Phase 3 (started)
+
+- Phase 3a, the state generator (V51 steps 1–7, the owner-accepted design), runs on `nh/phase3` from ef41548.
+- Phase 3b follows it: species templates, ids, SBGN, Explorer and contract 1.4.
