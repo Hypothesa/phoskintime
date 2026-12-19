@@ -332,7 +332,8 @@ class Problem:
     loss_data: dict
     solver_times: np.ndarray
     data_mode: Any
-    slices: dict
+    #: θ's layout: group -> slice in θ order (model.params.Layout; ``slices`` is its deprecated name)
+    layout: dict
     custom_bounds: dict
     design_lower: np.ndarray
     design_upper: np.ndarray
@@ -377,9 +378,16 @@ class Problem:
         return self.net.idx
 
     @property
+    def slices(self) -> dict:
+        """Deprecated: ``layout`` (named parameters; a preset's groups keep their names)."""
+        from phoskintime.networkmodel.model.params import deprecated_slices
+
+        return deprecated_slices(self.layout)
+
+    @property
     def n_model(self) -> int:
         """Number of model (ODE) parameters: the head of θ covered by the slices."""
-        return max(int(sl.stop) for sl in self.slices.values())
+        return max(int(sl.stop) for sl in self.layout.values())
 
     @property
     def n_hyper(self) -> int:
@@ -606,7 +614,7 @@ def build_problem(net, settings: dict, *, lambdas: dict, optimizer: str, max_ite
     custom_bounds, bound_record = mechanism_bounds(sys_obj.mechanism, idx, net.df_prot, net.df_rna, net.tf_mat,
                                                    net.kin_in, time_points={"protein": t_prot, "rna": t_rna,
                                                                             "phospho": t_pho}, log=log)
-    theta0, slices, xl, xu = init_raw_params(net.defaults, custom_bounds=custom_bounds)
+    theta0, slices, xl, xu = init_raw_params(net.defaults, custom_bounds=custom_bounds, table=table_of(sys_obj))
     # N24 (P3 decision 4): parameters without data influence are fixed at their start value.
     st = getattr(sys_obj, "smoothing_targets", None)  # fitted λ: an edge counts if it has weight at λ = 0 or λ = 1
     zi = zero_influence_parameters(idx, net.W_global if st is None else (abs(st["W0"]) + abs(st["W1"])),
@@ -667,7 +675,7 @@ def build_problem(net, settings: dict, *, lambdas: dict, optimizer: str, max_ite
     mode = detect_data_mode(loss_data=loss_data, logger_obj=log)
     opts = settings.get("options") or {}
     return Problem(net=net, settings=settings, loss_data=loss_data, solver_times=solver_times, data_mode=mode,
-                   slices=slices, custom_bounds=custom_bounds, design_lower=design_lower, design_upper=design_upper,
+                   layout=slices, custom_bounds=custom_bounds, design_lower=design_lower, design_upper=design_upper,
                    lower=np.asarray(xl, dtype=float), upper=np.asarray(xu, dtype=float),
                    fixed_mask=np.asarray(mask, dtype=bool), theta_start=np.asarray(theta0, dtype=float),
                    parameter_names=parameter_names(slices, idx, table_of(sys_obj)), zero_influence=zi,
@@ -873,7 +881,7 @@ def value_provenance(problem: Problem) -> list[dict]:
 
     sys_obj = getattr(problem.net, "sys", None)
     mech = getattr(sys_obj, "mechanism", None)
-    table = table_of(sys_obj, aux=problem.slices)
+    table = table_of(sys_obj, aux=problem.layout)
     zi = problem.zero_influence or {}
     reasons = {r["parameter"]: r.get("reason") for r in (problem.bound_rows or []) if r.get("fixed") is not None}
     derived = dict(getattr(mech, "derived", None) or {})
@@ -925,7 +933,7 @@ def parameter_rows(problem: Problem):
 
     sys_obj = getattr(problem.net, "sys", None)
     idx = sys_obj.idx
-    table = table_of(sys_obj, aux=problem.slices)
+    table = table_of(sys_obj, aux=problem.layout)
     ids = table.sbml_ids(idx)
     n = int(problem.n_model)
     lo = coordinate.to_physical_np(np.asarray(problem.lower[:n], dtype=np.float64))

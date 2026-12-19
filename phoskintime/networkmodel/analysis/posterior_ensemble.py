@@ -315,7 +315,7 @@ class Run:
     def params(self, raw):
         from phoskintime.networkmodel.model.params import unpack_params
 
-        return unpack_params(np.asarray(raw, dtype=float)[: self.problem.n_model], self.problem.slices)
+        return unpack_params(np.asarray(raw, dtype=float)[: self.problem.n_model], self.problem.layout)
 
     def simulate(self, times, y0, extra: list[str]) -> np.ndarray:
         """The SBML model with the System's current parameters from ``y0`` at ``times`` (first = start): states in

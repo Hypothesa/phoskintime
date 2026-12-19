@@ -1163,7 +1163,7 @@ def main():
     problem_def = _pm.build_problem(net, live_settings(args), lambdas=lambdas,
                                     optimizer="sbmlsim least_squares", max_iter=0, tol=1e-6, seed=args.seed, log=logger)
     loss_data, mode = problem_def.loss_data, problem_def.data_mode
-    slices, custom_bounds = problem_def.slices, problem_def.custom_bounds
+    slices, custom_bounds = problem_def.layout, problem_def.custom_bounds
     args.baseline_times = dict(sys.baseline_times)  # recorded in effective_settings (rebuilds read the run's own)
     logger.info(
         "[GlobalObjective] Loss data mapped with %s state layout; phospho rows=%d; lambda_phospho=%g",

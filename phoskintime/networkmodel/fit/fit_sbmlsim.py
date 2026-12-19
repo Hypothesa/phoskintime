@@ -108,7 +108,7 @@ def _raw_vector(problem_def, values: dict[str, float]) -> np.ndarray:
         raw[k] = float(np.asarray(P.to_raw_np(np.asarray([theta], dtype=float)))[0])
     prior = problem_def.prior
     if prior is not None and prior.n_hyper:  # pooling fixed_tau: mu at its conditional optimum (mu integrated out)
-        n_model = max(int(sl.stop) for sl in problem_def.slices.values())
+        n_model = max(int(sl.stop) for sl in problem_def.layout.values())
         phys = np.asarray(P.to_physical_np(raw[:n_model]), dtype=float)
         raw[n_model:n_model + prior.n_hyper] = np.asarray(P.to_raw_np(prior.conditional_mu(phys)), dtype=float)
     return raw

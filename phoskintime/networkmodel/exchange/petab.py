@@ -237,7 +237,7 @@ def export_problem(problem_def, theta, out: Path, *, eff: dict, label: str = "",
     _refuse(eff, opts, prior, conditions=getattr(problem_def, "conditions", ()))
     # the reference the problem is checked against: the objective on the SBML model
     problem = problem_def.numpy_objective()
-    sys_obj, idx, slices = problem.sys, problem.sys.idx, problem.slices
+    sys_obj, idx, slices = problem.sys, problem.sys.idx, problem.layout
     theta = np.asarray(theta, dtype=float)
     n_model = max(sl.stop for sl in slices.values())
     fitted = unpack_params(theta[:n_model], slices)

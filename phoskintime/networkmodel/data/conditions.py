@@ -550,7 +550,7 @@ class MultiConditionObjective:
                 ld[key] = baseline_index(grid, layer, net.sys.baseline_times)
             sub = SimpleNamespace(sys=sys_c, prior=problem.prior, lambdas=problem.lambdas, loss_data=ld,
                                   solver_times=np.asarray(grid, float), data_mode=problem.data_mode,
-                                  slices=problem.slices, noise=problem.noise)
+                                  layout=problem.layout, noise=problem.noise)
             part = Objective(sub, prior_off=True)
             if overrides:
                 # the condition's known parameter changes, applied between every parameter update and the solve
@@ -564,7 +564,7 @@ class MultiConditionObjective:
         # the prior and the σ prior of the parameters, evaluated once (never a per-condition term)
         self._prior = Objective(SimpleNamespace(sys=net.sys, prior=problem.prior, lambdas=problem.lambdas,
                                                 loss_data=problem.loss_data, solver_times=problem.solver_times,
-                                                data_mode=problem.data_mode, slices=problem.slices,
+                                                data_mode=problem.data_mode, layout=problem.layout,
                                                 noise=problem.noise), prior_off=prior_off)
 
     @staticmethod

@@ -1055,8 +1055,8 @@ def plan_at(problem, theta, eff: dict):
     from phoskintime.networkmodel.model.params import unpack_params
     from phoskintime.networkmodel.sim.simulate_sbml import _DataStart, _RestStart
 
-    n_model = max(int(sl.stop) for sl in problem.slices.values())
-    fitted = unpack_params(np.asarray(theta, float)[:n_model], problem.slices)
+    n_model = max(int(sl.stop) for sl in problem.layout.values())
+    fitted = unpack_params(np.asarray(theta, float)[:n_model], problem.layout)
     sys_obj = problem.sys.private()   # this export reads the System throughout; a copy cannot be raced against
     sys_obj.update(**fitted)
     # the initial amounts of the model are the state the fit starts from

@@ -185,10 +185,13 @@ class Objective:
                         "phospho": lam.get("phospho", 1.0)}
         self.rows = likelihood_rows(problem.loss_data, problem.data_mode, self.weights) \
             if self.obs_model == "log_fc_gaussian" else None
-        self.n_model = max(int(sl.stop) for sl in problem.slices.values())
+        # θ's layout: a Problem's ``layout``; an object of an older caller may still name it ``slices``
+        layout = problem.layout if hasattr(problem, "layout") else problem.slices
+        self.n_model = max(int(sl.stop) for sl in layout.values())
         # the interface of the JAX objective object (GlobalODEScalarObjective) that the PEtab export and the profiles
         # read
-        self.slices, self.loss_data, self.data_mode = problem.slices, problem.loss_data, problem.data_mode
+        self.layout, self.loss_data, self.data_mode = layout, problem.loss_data, problem.data_mode
+        self.slices = self.layout  # the former name (internal readers of an Objective)
         self.time_grid = np.asarray(problem.solver_times, float)
         self.lambdas = dict(problem.lambdas)
         self.tol = {"rtol": float(ODE_REL_TOL), "atol": float(ODE_ABS_TOL), "max_steps": int(ODE_MAX_STEPS)}
@@ -206,7 +209,7 @@ class Objective:
         # the System in place, so a second thread updating between here and `simulate` would have this one
         # integrate its parameters instead, with nothing raised (`System.hold`)
         with self.sys.hold():
-            self.sys.update(**unpack_params(theta[: self.n_model], self.p.slices))
+            self.sys.update(**unpack_params(theta[: self.n_model], self.layout))
             if self.param_hook is not None:  # issue #82: this condition's known parameter changes
                 self.param_hook()
             y0 = None

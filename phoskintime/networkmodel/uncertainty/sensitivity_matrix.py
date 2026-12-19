@@ -31,7 +31,7 @@ def free_mask(problem) -> np.ndarray:
     """The free parameters of the model block (``upper > lower``; the tails — prior hyperparameters, estimated σ_m — do
     not move the observables)."""
     free = np.asarray(np.asarray(problem.upper) > np.asarray(problem.lower), dtype=bool)
-    free[max(int(sl.stop) for sl in problem.slices.values()):] = False
+    free[max(int(sl.stop) for sl in problem.layout.values()):] = False
     return free
 
 
@@ -44,7 +44,7 @@ def solve(problem, raw, grid) -> np.ndarray:
     from phoskintime.networkmodel.sim.simulate_sbml import simulate, steady_state
 
     raw = np.asarray(raw, dtype=float)
-    n_model = max(int(sl.stop) for sl in problem.slices.values())
+    n_model = max(int(sl.stop) for sl in problem.layout.values())
     sys = problem.sys
     grid = np.asarray(grid, dtype=float)
     # The update and the simulation that reads it are one critical section: `update` writes the parameters into
@@ -52,7 +52,7 @@ def solve(problem, raw, grid) -> np.ndarray:
     # each gets a trajectory of the other's parameters, with nothing raised. `hold` makes concurrent callers wait
     # rather than fail; for parallelism that is not serial give each worker `problem.sys.private()`.
     with sys.hold():
-        sys.update(**unpack_params(raw[:n_model], problem.slices))
+        sys.update(**unpack_params(raw[:n_model], problem.layout))
         y0 = sys.data_y0()
         if str(getattr(sys, "ic_policy", "data")) == "steady_state_all":
             tol = getattr(sys, "steady_state_tol", None)

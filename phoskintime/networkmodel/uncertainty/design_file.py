@@ -163,10 +163,10 @@ class _Unfitted:
 
         idx = model.sys.idx
         table = ParameterTable.of(model.mechanism)
-        self.slices, parts, start = {}, [], 0
+        self.layout, parts, start = {}, [], 0
         for g in table.groups:
             v = np.atleast_1d(np.asarray(model.parameters[g.id], dtype=float))
-            self.slices[g.id] = slice(start, start + v.size)
+            self.layout[g.id] = slice(start, start + v.size)
             parts.append(v)
             start += v.size
         phys = np.concatenate(parts)

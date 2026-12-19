@@ -180,7 +180,7 @@ def score_designs(problem, theta_raw, sigma: dict, *, names=None, prior_precisio
             elif d == "D5":
                 best = None
                 for kind, grp in (("kinase inhibition c_k × 0.5", "c_k"), ("knock-down A_i × 0.5", "A_i")):
-                    sl = problem.slices.get(grp)
+                    sl = problem.layout.get(grp)
                     if sl is None:
                         continue
                     for j in range(sl.start, sl.stop):
