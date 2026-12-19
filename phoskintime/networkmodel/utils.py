@@ -597,26 +597,35 @@ def apply_zero_influence_mask(zero_influence, idx, slices, theta0, xl, xu):
     xl, xu = np.array(xl, dtype=float, copy=True), np.array(xu, dtype=float, copy=True)
     mask = np.zeros(np.asarray(theta0).shape[0], dtype=bool)
     names = []
+    # the groups by tag (model.params.Layout): a protein's own rates (A..E of the presets), the kinase gain (c_k),
+    # the dephosphorylation rate (E_i); a plain dict (an older caller) by v0.7.x's names. A group θ lacks is skipped.
+    if getattr(slices, "groups", None):
+        own_rates = [g for g in slices.tagged("rate") if slices.groups[g].per == "protein"]
+        gain, dephos = slices.one("kinase_gain"), slices.one("dephosphorylation")
+    else:
+        own_rates = [g for g in ("A_i", "B_i", "C_i", "D_i", "E_i") if g in slices]
+        gain = "c_k" if "c_k" in slices else None
+        dephos = "E_i" if "E_i" in slices else None
     for p_name in zero_influence.get("data_driven", []):  # N31: a data-driven TF's own states influence nothing
         i = list(idx.proteins).index(p_name)
-        for group in ("A_i", "B_i", "C_i", "D_i", "E_i"):
-            if group in slices:
-                j = slices[group].start + i
-                if not mask[j]:
-                    mask[j] = True
-                    names.append(f"{group}[{p_name}]")
+        for group in own_rates:
+            j = slices[group].start + i
+            if not mask[j]:
+                mask[j] = True
+                names.append(f"{group}[{p_name}]")
     zero_influence = {**zero_influence,
                       "E_i": [p for p in zero_influence.get("E_i", []) if p not in zero_influence.get("data_driven", [])]}
-    sl = slices["c_k"]
-    for k_name in zero_influence["c_k"]:
-        j = sl.start + idx.k2i[k_name]
-        mask[j] = True
-        names.append(f"c_k[{k_name}]")
-    if "E_i" in slices:
-        for p_name in zero_influence.get("E_i", []):
-            j = slices["E_i"].start + list(idx.proteins).index(p_name)
+    if gain is not None:
+        sl = slices[gain]
+        for k_name in zero_influence["c_k"]:
+            j = sl.start + idx.k2i[k_name]
             mask[j] = True
-            names.append(f"E_i[{p_name}]")
+            names.append(f"{gain}[{k_name}]")
+    if dephos is not None:
+        for p_name in zero_influence.get("E_i", []):
+            j = slices[dephos].start + list(idx.proteins).index(p_name)
+            mask[j] = True
+            names.append(f"{dephos}[{p_name}]")
     xl[mask] = np.asarray(theta0, dtype=float)[mask]
     xu[mask] = np.asarray(theta0, dtype=float)[mask]
     return xl, xu, mask, names
