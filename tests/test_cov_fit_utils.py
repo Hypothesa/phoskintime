@@ -216,7 +216,7 @@ def test_a_failed_simulation_has_zero_density(monkeypatch, tmp_path):
     monkeypatch.setattr(pz, "_CACHE", {str(tmp_path): SimpleNamespace(value=value)})
     monkeypatch.setattr(pz, "layout", lambda problem: _layout())
     monkeypatch.setattr(pz, "_problem", lambda run: pz._CACHE[run])
-    monkeypatch.setattr(P, "to_raw_np", np.log)
+    monkeypatch.setattr(P, "to_raw_np", lambda k, index=None: np.log(k))
     target = pz.LogPosterior(tmp_path, [0, 1])
     assert target([-1.0, -1.0]) == -2.0
     assert target([1.0, -1.0]) == -np.inf and target([-1.0, 1.0]) == -np.inf
