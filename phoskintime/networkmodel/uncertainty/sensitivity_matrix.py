@@ -35,10 +35,11 @@ def free_mask(problem) -> np.ndarray:
     return free
 
 
-def solve(problem, raw, grid) -> np.ndarray:
+def solve(problem, raw, grid, *, hook=None) -> np.ndarray:
     """The trajectory of the run's SBML model at raw θ on ``grid`` (from the data-built state, or under
     initial_condition_policy steady_state_all from the accepted rest point under the drive held at ``grid[0]``; all
-    NaN when there is none), at ``JACOBIAN_TOLERANCES``."""
+    NaN when there is none), at ``JACOBIAN_TOLERANCES``. ``hook``: called right after the parameter update (a
+    condition's known parameter changes, ``data.conditions.apply_overrides``; None: none)."""
     from phoskintime.common.initial_conditions import STEADY_STATE_TOL
     from phoskintime.networkmodel.model.params import unpack_params
     from phoskintime.networkmodel.sim.simulate_sbml import simulate, steady_state
@@ -53,6 +54,8 @@ def solve(problem, raw, grid) -> np.ndarray:
     # rather than fail; for parallelism that is not serial give each worker `problem.sys.private()`.
     with sys.hold():
         sys.update(**unpack_params(raw[:n_model], problem.layout))
+        if hook is not None:
+            hook()
         y0 = sys.data_y0()
         if str(getattr(sys, "ic_policy", "data")) == "steady_state_all":
             tol = getattr(sys, "steady_state_tol", None)

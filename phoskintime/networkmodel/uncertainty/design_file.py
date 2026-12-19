@@ -15,8 +15,10 @@ The design file (TOML)::
     baseline_noise = false                  # optional: also score with the shared baseline error (delta method)
     fixed = ["E_i"]                         # optional: groups or parameters not differentiated
     baseline_time = 0.0                     # optional, data-free only: the fold-change reference time
+    conditions = "conditions.tsv"           # optional: several conditions, each with its perturbations
 
-- ``measurements.tsv``: ``observableId``, ``simulationConditionId`` (one condition), ``time``, ``noiseParameters``
+- ``measurements.tsv``: ``observableId``, ``simulationConditionId`` (one condition without a conditions table),
+  ``time``, ``noiseParameters``
   ``"a;b"`` (σ = a + b·|y|; a > 0 and b >= 0, both required: relative noise alone breaks near zero) and optionally
   ``replicates`` (default 1: the row's Fisher information times n). petab 0.11's lint refuses null measurements, so
   the table has no ``measurement`` column (a table with one is refused).
@@ -33,6 +35,15 @@ The design file (TOML)::
   differentiated. Ds-optimality: log det of the Schur complement F_ii − F_in F_nn⁻¹ F_ni of the parameters of
   interest.
 - No design file: a clear stop, nothing inferred.
+- ``conditions.tsv`` (optional; no-hardcoding phase 5): one row per ``simulationConditionId`` of the measurements,
+  with ``conditionId`` and optionally ``conditionName``, ``baseCondition`` and ``perturbation``. A condition is solved
+  with the drive, initial state and declared perturbations of its base condition -- a condition of the run, by
+  default the one of the same id, else the run's only condition -- plus its own ``perturbation`` cell, in the
+  vocabulary of the input set's conditions table (``data.conditions.parse_perturbations``: ``inhibit:K@0.5``,
+  ``knockdown:G@0.7``, ``set:D_i@G=0.3``, ``K->G_S_1``, ``tf:A->B``, ``pulse:K@30`` or JSON), applied as the fit
+  applies a condition's (``data.conditions``): known changes, nothing fitted. The parameters are shared, so the rows
+  of every condition are stacked into one Fisher information. A model without data has one base condition, its own.
+  Without the table the design has one condition and is scored exactly as before.
 
 Not here yet (the accepted second version): a robust criterion averaged over prior draws, and greedy selection from a
 candidate grid within a budget.
@@ -52,7 +63,8 @@ import pandas as pd
 FORMAT = "phoskintime-design/1"
 OBSERVATION_MODELS = {"log_fc_gaussian": "log", "linear_fc_mse": "lin"}
 _KEYS = {"format", "observation_model", "measurements", "observables", "interest", "baseline_noise", "fixed",
-         "baseline_time"}
+         "baseline_time", "conditions"}
+_CONDITION_COLUMNS = ("conditionId", "conditionName", "baseCondition", "perturbation")
 _MODALITY = {"obs_mrna": "mrna", "obs_protein": "protein", "obs_phospho": "phospho"}
 
 
@@ -67,6 +79,7 @@ class Row:
     a: float
     b: float
     replicates: int
+    condition: str = ""
 
 
 @dataclass
@@ -78,6 +91,18 @@ class Design:
     fixed: list = field(default_factory=list)
     baseline_noise: bool = False
     baseline_time: float | None = None
+    #: condition id -> ``DesignCondition``; empty: one condition, the run's own (no conditions table)
+    conditions: dict = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class DesignCondition:
+    """One condition of a design's conditions table (``conditions.tsv``)."""
+
+    id: str
+    base: str | None = None
+    perturbations: tuple = ()
+    name: str = ""
 
 
 def _norm(text: str) -> str:
@@ -126,9 +151,14 @@ def read(path) -> Design:
     for c in ("observableId", "simulationConditionId", "time", "noiseParameters"):
         if c not in meas:
             raise DesignError(f"{doc['measurements']}: no column {c!r}")
-    if meas["simulationConditionId"].nunique() > 1:
-        raise DesignError(f"{doc['measurements']}: one simulation condition per design file "
-                          f"(got {sorted(meas['simulationConditionId'].unique())})")
+    conditions = _read_conditions(base / doc["conditions"], doc["conditions"]) if doc.get("conditions") else {}
+    if not conditions and meas["simulationConditionId"].nunique() > 1:
+        raise DesignError(f"{doc['measurements']}: one simulation condition per design file without a conditions "
+                          f"table (got {sorted(meas['simulationConditionId'].unique())}); declare them in "
+                          "conditions = \"conditions.tsv\"")
+    unknown_c = sorted(set(map(str, meas["simulationConditionId"])) - set(conditions)) if conditions else []
+    if unknown_c:
+        raise DesignError(f"{doc['measurements']}: simulationConditionId {unknown_c} not in {doc['conditions']}")
     rows = []
     for k, r in enumerate(meas.itertuples(), start=1):
         oid = str(r.observableId)
@@ -146,12 +176,41 @@ def read(path) -> Design:
         n = int(getattr(r, "replicates", 1)) if "replicates" in meas else 1
         if n < 1:
             raise DesignError(f"{doc['measurements']} row {k}: replicates must be >= 1, got {n}")
-        rows.append(Row(oid, float(r.time), a, b, n))
+        rows.append(Row(oid, float(r.time), a, b, n, str(r.simulationConditionId)))
     if not rows:
         raise DesignError(f"{doc['measurements']}: no rows")
     return Design(path=path, observation_model=om, rows=rows, interest=list(doc.get("interest") or []),
                   fixed=list(doc.get("fixed") or []), baseline_noise=bool(doc.get("baseline_noise", False)),
-                  baseline_time=None if doc.get("baseline_time") is None else float(doc["baseline_time"]))
+                  baseline_time=None if doc.get("baseline_time") is None else float(doc["baseline_time"]),
+                  conditions=conditions)
+
+
+def _read_conditions(path, label) -> dict:
+    """The design's conditions table: condition id -> ``DesignCondition`` (see the module docstring)."""
+    from phoskintime.networkmodel.data.conditions import parse_perturbations
+    from phoskintime.networkmodel.sim.experiments import SpecError
+
+    table = pd.read_csv(path, sep="\t", dtype=str, keep_default_na=False)
+    if "conditionId" not in table:
+        raise DesignError(f"{label}: no column 'conditionId'")
+    extra = [c for c in table.columns if c not in _CONDITION_COLUMNS]
+    if extra:
+        raise DesignError(f"{label}: unknown column(s) {extra}; a design condition is its base condition plus its "
+                          f"'perturbation' cell (columns {list(_CONDITION_COLUMNS)})")
+    out = {}
+    for k, r in enumerate(table.to_dict("records"), start=1):
+        cid = str(r["conditionId"]).strip()
+        if not cid or cid in out:
+            raise DesignError(f"{label} row {k}: conditionId {cid!r} is empty or repeated")
+        try:
+            perts = parse_perturbations(r.get("perturbation", ""), what=f"{label}: condition {cid}")
+        except SpecError as exc:
+            raise DesignError(str(exc)) from None
+        out[cid] = DesignCondition(cid, base=str(r.get("baseCondition", "")).strip() or None, perturbations=perts,
+                                   name=str(r.get("conditionName", "")))
+    if not out:
+        raise DesignError(f"{label}: no rows")
+    return out
 
 
 class _Unfitted:
@@ -188,6 +247,103 @@ class _Unfitted:
                           "observables": getattr(idx, "observables", None)}
         self.names = [n for g in table.groups for n in table.names_of(g, idx)]
         self.derived = set(getattr(model.mechanism, "derived", None) or ())
+
+
+class _SystemView:
+    """The design target with a condition's own System (everything else the target's)."""
+
+    def __init__(self, target, sys_obj):
+        self._target, self.sys = target, sys_obj
+
+    def __getattr__(self, key):
+        return getattr(self._target, key)
+
+
+def _perturbed(sys_obj, perturbations, what: str):
+    """(a System with the structural perturbations applied, the parameter overrides) of a design condition's own
+    ``perturbation`` cell, as ``data.conditions.condition_system`` applies a condition's; no perturbation: the
+    System itself."""
+    import copy
+
+    from phoskintime.networkmodel.data import conditions as C
+    from phoskintime.networkmodel.sim.experiments import SpecError
+
+    if not perturbations:
+        return sys_obj, ()
+    own = sys_obj.private()
+    if getattr(own, "kin", None) is not None:
+        own.kin = copy.copy(own.kin)  # a pulse rewrites the drive's knots: this condition's, not the run's
+    try:
+        C.structural_setup(own, perturbations)
+        C.pulse_drive(own, perturbations)
+        return own, C.parameter_overrides(own, perturbations)
+    except SpecError as exc:
+        raise DesignError(f"{what}: {exc}") from None
+
+
+def conditions_function(design, problem, rows, ref, *, run: bool):
+    """f(raw) -> the model values of the design rows over the design's conditions, and a report per condition.
+
+    Each condition is solved on the union of its own row times, the reference times and (a run) its base
+    condition's time axis, with the base condition's System (drive, initial state, structural changes) and parameter
+    overrides plus the condition's own ``perturbation`` (see the module docstring).
+
+    Args:
+        design (Design): The design (with ``conditions``).
+        problem: The design target (a ``Problem`` or ``_Unfitted``).
+        rows (list): ``(modality, protein, site, time)`` per design row.
+        ref (dict): The reference times per modality.
+        run (bool): The target is a run (it has conditions of its own).
+
+    Returns:
+        tuple: ``(f, report)``.
+    """
+    from functools import partial
+
+    from phoskintime.networkmodel.data.conditions import apply_overrides
+    from phoskintime.networkmodel.uncertainty.experiment_design import design_rows_function
+
+    run_ids = [c.id for c in problem.conditions] if run else []
+    parts = {}
+    if len(run_ids) > 1:  # the run's own conditions: their Systems and overrides (data.conditions)
+        parts = {cid: (part, ov) for cid, part, ov in problem.numpy_objective(prior_off=True).parts}
+    pieces, report = [], []
+    for cid, dc in design.conditions.items():
+        ks = [k for k, r in enumerate(design.rows) if r.condition == cid]
+        if run:
+            base = dc.base or (cid if cid in run_ids else (run_ids[0] if len(run_ids) == 1 else None))
+            if base not in run_ids:
+                raise DesignError(f"design condition {cid}: baseCondition {base!r} is not a condition of the run "
+                                  f"({', '.join(run_ids)}); name one in the conditions table")
+        else:
+            if dc.base is not None:
+                raise DesignError(f"design condition {cid}: a model without data has one base condition, its own "
+                                  f"(baseCondition {dc.base!r})")
+            base = None
+        if base in parts:
+            part, base_overrides = parts[base]
+            sys_base, run_grid = part.sys, np.asarray(part.time_grid, dtype=float)
+        else:
+            sys_base, base_overrides = problem.sys, ()
+            run_grid = np.asarray(getattr(problem, "solver_times", []), dtype=float)
+        sys_c, own = _perturbed(sys_base, dc.perturbations, f"design condition {cid}")
+        overrides = tuple(base_overrides) + tuple(own)
+        hook = partial(apply_overrides, sys_c, overrides) if overrides else None
+        report.append({"condition": cid, "base": base, "perturbations": len(dc.perturbations),
+                       "overrides": len(overrides), "n_rows": len(ks)})
+        if not ks:
+            continue
+        grid = np.unique(np.r_[[design.rows[k].time for k in ks], list(ref.values()), run_grid])
+        pieces.append((np.asarray(ks), design_rows_function(_SystemView(problem, sys_c), [rows[k] for k in ks], grid,
+                                                            hook=hook)))
+
+    def f(raw):
+        out = np.full(len(rows), np.nan)
+        for ks, fc in pieces:
+            out[ks] = fc(raw)
+        return out
+
+    return f, report
 
 
 def _series_of(idx) -> dict:
@@ -283,10 +439,13 @@ def score(design, target, *, theta_raw=None, prior_precision=None, rank_tol=1e-6
                           "obs_protein_<gene>, obs_phospho_<gene>_<site>)")
     bt = getattr(problem.sys, "baseline_times", None) or {}
     ref = {m: float(bt.get(k, 0.0)) for m, k in (("protein", "protein"), ("mrna", "rna"), ("phospho", "phospho"))}
-    run_grid = np.asarray(getattr(problem, "solver_times", []), dtype=float)  # a run: its grid, as score_designs
-    grid = np.unique(np.r_[[r.time for r in design.rows], list(ref.values()), run_grid])
     rows = [(*series[r.observable], r.time) for r in design.rows]
-    f = design_rows_function(problem, rows, grid)
+    if design.conditions:  # several conditions, each with its base condition and its perturbations
+        f, condition_report = conditions_function(design, problem, rows, ref, run=isinstance(target, Problem))
+    else:
+        run_grid = np.asarray(getattr(problem, "solver_times", []), dtype=float)  # a run: its grid, as score_designs
+        grid = np.unique(np.r_[[r.time for r in design.rows], list(ref.values()), run_grid])
+        f = design_rows_function(problem, rows, grid)
     y = f(theta_raw)
     if not np.all(np.isfinite(y)):
         raise DesignError("the model gives no finite value for some design rows at θ (no steady state, or a failed "
@@ -306,6 +465,8 @@ def score(design, target, *, theta_raw=None, prior_precision=None, rank_tol=1e-6
     out.update({"label": f"local at θ = {where}", "n_rows": len(rows), "n_measurements": int(n.sum()),
                 "parameters": fnames, "log_det_F": float(ld) if sign > 0 else float("-inf"),
                 "observation_model": design.observation_model})
+    if design.conditions:
+        out["conditions"] = condition_report
     if design.interest:
         sel = [k for k, nm in enumerate(fnames) if nm in design.interest or nm.split("[")[0] in design.interest]
         absent = sorted(set(design.interest) - {fnames[k] for k in sel} - {fnames[k].split("[")[0] for k in sel})
@@ -316,8 +477,8 @@ def score(design, target, *, theta_raw=None, prior_precision=None, rank_tol=1e-6
         out["ds_log_det"] = _schur_log_det(F, sel)
     if design.baseline_noise:
         Fb = np.zeros_like(F)
-        for oid in sorted({r.observable for r in design.rows}):
-            ks = [k for k, r in enumerate(design.rows) if r.observable == oid]
+        for cid, oid in sorted({(r.condition, r.observable) for r in design.rows}):  # per condition and observable
+            ks = [k for k, r in enumerate(design.rows) if r.observable == oid and r.condition == cid]
             m = series[oid][0]
             at_ref = [k for k in ks if design.rows[k].time == ref[m]]
             if at_ref:

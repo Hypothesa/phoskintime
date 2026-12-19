@@ -1,0 +1,8 @@
+# A multi-condition design for the synthetic two-condition network (tests/test_multicondition.py): what would be
+# measured in the run's two conditions and in a third, the control with K1 inhibited to 50 %.
+format = "phoskintime-design/1"
+observation_model = "linear_fc_mse"
+measurements = "measurements.tsv"
+observables = "observables.tsv"
+conditions = "conditions.tsv"
+interest = ["c_k"]
