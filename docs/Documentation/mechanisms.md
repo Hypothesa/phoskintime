@@ -694,10 +694,11 @@ observables = "observables.tsv"
 interest = ["c_k"]                      # optional: Ds-optimality on these groups or parameters
 fixed = ["E_i"]                         # optional: not differentiated
 baseline_noise = false                  # optional: also score with a shared baseline error
+conditions = "conditions.tsv"           # optional: several conditions (below)
 ```
 
 - `measurements.tsv` is a PEtab measurement table without the `measurement` column (petab's lint refuses empty
-  measurements): `observableId`, `simulationConditionId` (one), `time`, `noiseParameters = "a;b"` and optionally
+  measurements): `observableId`, `simulationConditionId` (one, or those of the conditions table), `time`, `noiseParameters = "a;b"` and optionally
   `replicates` (the row counts n times).
 - `observables.tsv` gives each observable `observableTransformation` (`log` under log_fc_gaussian, `lin` under
   linear_fc_mse) and `noiseFormula = noiseParameter1_<id> + noiseParameter2_<id> * abs(<id>)`: σ = a + b·|y|, a > 0
@@ -709,6 +710,34 @@ baseline_noise = false                  # optional: also score with a shared bas
   of the Schur complement F_ii − F_in F_nn⁻¹ F_ni.
 - The result has `log_det_F`, the rank, the singular values, the near-null directions and the per-parameter sd of ln θ
   (`fisher_summary`), and `ds_log_det` / `baseline_noise_log_det` when asked for.
+
+### Several conditions in a design
+
+`conditions = "conditions.tsv"` lets a design measure in several conditions. The measurements name them in
+`simulationConditionId`, and the table has one row per condition:
+
+| column | |
+|---|---|
+| `conditionId` | required; the measurements' `simulationConditionId` |
+| `conditionName` | optional, free text |
+| `baseCondition` | optional: the run's condition whose drive, initial state and declared perturbations it takes; default the run's condition of the same id, else the run's only condition |
+| `perturbation` | optional: further known changes, in the vocabulary of the input set's conditions table (`inhibit:K1@0.5`, `knockdown:B@0.5`, `set:D_i@A=0.3`, `K1->A_S_1`, `tf:A->B`, `pulse:K1@30`, or JSON) |
+
+```text
+conditionId  conditionName                       baseCondition  perturbation
+ctrl         control
+inh          K2 inhibited (the run's own)
+ctrl_K1      control with K1 inhibited to 50 %   ctrl           inhibit:K1@0.5
+```
+
+Each condition is solved as the fit solves one (`data.conditions`: the same overrides after every parameter update,
+the same structural changes), on its own row times, the reference times and its base condition's time axis. The
+parameters are shared, so the rows of every condition go into one Fisher information, and `baseline_noise` groups
+the rows by condition and observable. The score gains `conditions`: per condition its base, its number of
+perturbations and overrides, and its rows. A model without data has one base condition, its own, and takes
+perturbations only. Without a table a design has one condition, scored exactly as before (a one-row table without a
+perturbation gives the same numbers, `tests/test_design_conditions.py`). The example
+`tests/fixtures/conditions_example/design/` scores three conditions of the synthetic two-condition network.
 
 A design file holding the run's loss rows (a = σ/√w, b = 0) reproduces the built-in report's log det F, and
 with D2's rows added its Δ log det, to 1e-10 relative (`tests/test_design_file.py`). Not yet: the robust criterion
