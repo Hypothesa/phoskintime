@@ -108,6 +108,29 @@ All notable changes to this project are documented here.
   `sensitivity_matrix.solve` and `experiment_design.design_rows_function` take an optional `hook` (default none).
 - Examples: `tests/fixtures/conditions_example/` (an input conditions table and a three-condition design).
 
+### Compartments, transport and kinase-substrate complexes (no-hardcoding run, phase 3c)
+- **An extra block of states after the protein blocks** (`Index.offset_c`, `Index.extras`, `model.templates`),
+  empty by default: copies in a second compartment, free kinases and complexes go there, so `offset_y` and every
+  per-protein position stay as they are. The initial state, the dense state names, the steady-state table and the
+  objective cover it. The simulator refuses an SBML model whose floating species lack a state index (before: such a
+  species was integrated from `np.empty`). The shipped files have no templates: golden tests bit-identical.
+- **`[[compartments]]` and `[[transport]]`** (opt-in): compartments with sizes (the first is home), and per
+  protein a copy of the chosen forms in another compartment with import and export rates of the file's own groups,
+  and the file's reactions that also act there. SBML compartments with sizes, species as amounts. Each layer sums
+  a form over the compartments by default; `[[observables]] compartment` observes one. Example
+  `models/examples/nuclear_transport.toml`; with the transport rates at 0 its cytoplasm is the distributive model.
+- **`[[complexes]]`** (opt-in): for an edge set (`site_kinases` or a file's own kinase -> site set), the
+  kinase-driven modification of each site with an edge becomes Kfree + from <-> complex -> Kfree + to by mass
+  action, with the file's bind / unbind / catalysis rates (`kon`, `koff`, `kcat` per kinase in the example) and a
+  free kinase per kinase (`enzyme_initial`). `model.conservation` finds total kinase and total substrate without
+  synthesis and decay; with little kinase the example follows Michaelis-Menten within 1 % (tests). Example
+  `models/examples/kinase_complex.toml`. A file's own per-kinase groups other than the drive's gain are now SBML
+  parameters.
+- Exports: libsbml-valid SBML, PEtab self-checks pass, SBGN compartment and complex glyphs, Explorer labels and
+  groups ("Free kinase", "Kinase-substrate complexes"; a site's occupancy sums its compartment copies). The bundle
+  stays contract 1.3: its trajectories and state_index carry observable series, which fold the new states in.
+- Benchmarks `benchmarks/phase3c-before-distributive-25.json`, `phase3c-after-distributive-25.json`.
+
 ### Ids, bundle contract 1.4, consumers and species templates (no-hardcoding run, phase 3b; V51 step 8)
 - **Bundle contract 1.4** (`contracts/phoskintime/1.4`, published by `pixi run build-contract`): the table `forms`
   (one row per generated form and site: species id `F_<gene>_<code>`, code, position, SBML name, site, PTM type,

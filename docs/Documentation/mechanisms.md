@@ -973,6 +973,133 @@ the scale Σv is profiled, not integrated out, and this affects κ's MAP; under 
 κ's prior and box, the box of v and the floor are the user's choice. The example's numbers are an illustration.
 Example: `models/examples/dirichlet_weights.toml`.
 
+## Species templates: compartments, transport and complexes
+
+Three opt-in tables add states that are not a protein's forms: copies of forms in a second compartment, free
+kinases and kinase–substrate complexes. A file without them compiles exactly as before; the four shipped files have
+none.
+
+### The extra block of the state vector
+
+The new states go in one block after every protein's block: `Index.offset_c` is its first position,
+`Index.extras` lists its states in order (`model.templates.Extra`), and `state_dim = offset_c + len(extras)`. The
+protein blocks, `offset_y` and every per-protein position stay as they are. The order of the block: per protein,
+per `[[transport]]` entry and per copied form, the copies; then the free kinases (sorted); then, per protein and
+per modification move, one complex per kinase of the move's site. The copies and the complexes start at 0, a
+free kinase at `enzyme_initial`. The dense diagnostics name them `<protein>:state<k>@<compartment>`,
+`<kinase>:free` and `<protein>:state<k>.<site>@<kinase>`.
+
+Each SBML floating species must have a state index: the simulator refuses a model whose species and state vector
+differ (`sim.simulate_sbml`), instead of integrating a species with no initial value.
+
+### Compartments and transport (`[[compartments]]`, `[[transport]]`)
+
+```toml
+[[compartments]]
+id = "cyt"                       # the first compartment is home: mRNA, the forms, the kinase drives
+size = 1.0
+
+[[compartments]]
+id = "nuc"
+size = 0.25
+
+[[transport]]
+id = "nuclear"
+to = "nuc"                       # a declared compartment other than home
+forms = "all"                    # all | unmodified | modified
+# proteins = ["A", "B"]          # default: every protein
+import = "{k_import} * {form}"   # home form -> copy
+export = "{k_export} * {copy}"   # copy -> home form
+reactions = ["dephosphorylation"]  # the file's reactions that also run on the copies
+go = "GO:0006606"
+```
+
+A transport copies the chosen forms of each protein into `to` (species `<form>_in_<compartment>`, in that SBML
+compartment) with an import and an export reaction per form (`rx_<id>_import_<form>`, `rx_<id>_export_<form>`).
+The rates are amounts per minute; they read `{form}`, `{copy}`, the compartment sizes `{V}` (of `to`) and `{V_home}`,
+and the parameter groups of the file (here `k_import` and `k_export`, declared in `[[parameters]]` with bounds and a
+prior like any group). `reactions` lists the reaction kinds of form or site scope that also act on the copies; a
+reaction whose ends are not both copied is left out. Nothing else happens in the second compartment: no synthesis,
+no decay, no kinase drive unless listed.
+
+The SBML model has one compartment per entry with its size; every species is an amount
+(`hasOnlySubstanceUnits`). Each observable layer sums a form over every compartment by default. An
+`[[observables]]` entry may set `compartment`: the home compartment (the protein blocks and the complexes) or
+another (only its copies; the other forms count 0):
+
+```toml
+[[observables]]
+layer = "phospho"
+value = "sum(forms_with_site)"
+compartment = "nuc"              # the nuclear fraction only
+```
+
+The objective, the PEtab observables, the models without data and `model_trajectories.csv` read the same sum
+(`model.templates.fold_view`, `fold_columns`, `layer_view`). With the transport rates at 0 the home compartment is
+the model without the transport (tested: the cytoplasm of the example equals the distributive model).
+
+Example: `models/examples/nuclear_transport.toml` (`tests/test_templates.py` compares its right-hand side with one
+written by hand).
+
+### Kinase–substrate complexes (`[[complexes]]`)
+
+```toml
+[[complexes]]
+id = "ks"
+edges = "site_kinases"           # or a file's own [[edges]] set from kinases to sites
+bind = "{kon} * {w} * {enzyme} * {from}"
+unbind = "{koff} * {complex}"
+catalysis = "{kcat} * {complex}"
+enzyme_initial = 1.0             # each free kinase's initial amount
+sbo = "SBO:0000176"
+```
+
+For every site with an edge in the set, the file's kinase-driven modification of the site (the `[ptm]
+modification` reaction with `modifiers = "site_kinases"`) is replaced, per kinase of the site and per modification
+move `from -> to`, by mass action:
+
+    Kfree_k + from  <->  Cx_k_<from>_<site>  ->  Kfree_k + to
+
+with the reactions `rx_<id>_bind_<k>_<label>`, `rx_<id>_unbind_...` and `rx_<id>_catalysis_...`. The rates read
+`{enzyme}` (the free kinase `Kfree_<k>`), `{complex}`, `{w}` (the edge's weight), `{from}` (bind only), `{K}` (the
+kinase's drive, then a modifier of the reaction), `{kinase}`, and the groups of the file, `kon`, `koff` and `kcat`
+declared per kinase in the example. A site without an edge in the set keeps its kinase-driven reaction. The
+complexes hold the substrate's form, so they count towards the layers as that form (a site's signal is its modified
+form; the complex at a site holds the form before the move).
+
+The loader refuses: more than one entry, an edge set that is not kinase → site, fitted (`dirichlet`) weights,
+other reactions with `modifiers = "site_kinases"`, a modification reaction restricted to some moves, a
+`[[crosstalk]]` rate on a modification, a rate that reads a species its reaction does not change, and an
+`enzyme_initial` that is not a positive number.
+
+Without synthesis and decay, the total of each kinase (free and bound) and of each protein (its forms and its
+complexes) is conserved; `model.conservation` finds these laws (tested). With little total kinase E_T against
+Km + P, the example's phosphorylation follows Michaelis–Menten, kcat·E_T·P/(Km + P) with Km = (koff + kcat)/(kon·w):
+the test asks for 1 % on the modified form and on the complex's quasi-steady state.
+
+Example: `models/examples/kinase_complex.toml`. Its rates do not read the kinase drive `{K}`; write `{K}` into
+`bind` for a drive that modulates binding.
+
+### What reads the templates
+
+- **SBML** (`exchange.sbml`, `sbml_model`): the compartments, the species in them (SBO complex `SBO:0000253` for a
+  complex), the transport and complex reactions. libsbml finds no errors in either example (tested).
+- **PEtab** (`exchange.petab`): the observable formulas sum the copies and complexes as the objective does; the
+  export's self-checks (the written SBML against the System's right-hand side, the formulas against PhosKinTime's
+  predictions) pass for both examples.
+- **The bundle**: `trajectories` and `state_index` carry the model's observable series, so the copies and the
+  complexes are in them only through the series they count towards; `model/model.xml` carries every species. The
+  bundle is contract 1.3, as before: the templates add no table or column.
+- **SBGN** (`exchange.sbgn`): a compartment glyph per compartment around its species, a complex glyph (the kinase
+  and the substrate's form) per complex, a macromolecule "ct:free kinase" per free kinase. A kinase drive that no
+  reaction reads is left out of the PD map (SBGN refuses an orphaned entity pool node).
+- **Explorer** (`app.explorer`): free kinases and complexes in their own groups, labelled "K1 free kinase" and by
+  their SBML names; a copy as its form's label with "in <compartment>"; a site's occupancy sums its form over the
+  compartments, as the fit does.
+
+Not covered yet: copies of the mRNA, copies that start at a value other than 0, a transport of complexes, a free
+kinase total as a fitted parameter, and the TF activity and `Ptotal` assignments, which read the home forms only.
+
 ## Conservation laws and steady states
 
 When the model is compiled, PhosKinTime computes its conservation laws: the left null space of the stoichiometry
