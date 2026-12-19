@@ -544,6 +544,7 @@ def build_problem(net, settings: dict, *, lambdas: dict, optimizer: str, max_ite
     t_prot, t_rna, t_pho = (np.asarray(tp[k], dtype=float) for k in ("protein", "rna", "phospho"))
     solver_times = np.unique(np.concatenate([t_prot, t_rna, t_pho]))
     loss_data = prepare_fast_loss_data(idx, net.df_prot, net.df_rna, net.df_pho, solver_times)
+    require_data(loss_data)
     loss_data["prot_base_idx"] = baseline_index(solver_times, "protein", sys_obj.baseline_times)
     loss_data["rna_base_idx"] = baseline_index(solver_times, "rna", sys_obj.baseline_times)
     loss_data["pho_base_idx"] = baseline_index(solver_times, "phospho", sys_obj.baseline_times)
@@ -728,6 +729,25 @@ def write_model_spec(problem: Problem, run_dir, *, inputs: dict, switches: dict,
     write_once(d / PARAMETER_TABLE_FILE, parameter_rows(problem).to_csv(sep="\t", index=False).encode("utf-8"))
     write_once(d / SPEC_FILE, _json_bytes(spec))
     return d
+
+
+class NoDataError(ValueError):
+    """The estimation problem has no observations: the fit and what follows it (profiles, posterior, empirical Bayes,
+    identifiability labels, goodness of fit) need data (owner decision 4). A model without data is built and simulated
+    with ``phoskintime.networkmodel.model.unfitted``."""
+
+
+#: what needs data, named in the error
+NEEDS_DATA = ("the fit", "profiles", "the posterior", "empirical Bayes", "identifiability labels", "goodness of fit")
+
+
+def require_data(loss_data: dict) -> None:
+    """Refuse a problem without observations (``NoDataError``), naming what is missing."""
+    n = {m: int(loss_data.get(k, 0) or 0) for m, k in (("protein", "n_p"), ("rna", "n_r"), ("phospho", "n_ph"))}
+    if sum(n.values()) == 0:
+        raise NoDataError(f"no observations in the model (protein, RNA and phospho rows: {n}); "
+                          f"{', '.join(NEEDS_DATA)} need data. Without data, build and simulate the model with "
+                          "phoskintime.networkmodel.model.unfitted (phoskintime build).")
 
 
 def parameter_rows(problem: Problem):

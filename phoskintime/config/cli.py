@@ -11,6 +11,7 @@ tools page).
     phoskintime analyze --list                      # post-run analyses: summary, profiles, design, ensemble, ...
     phoskintime export sbml|petab ...               # exchange formats
     phoskintime mechanism convert old.toml -o new.toml  # a format-1 mechanism file as format 2
+    phoskintime build --mechanism m.toml --kinase-edges e.csv --parameters p.toml --out model/  # no data
     phoskintime app                                 # the guided app in the browser
     phoskintime prep                                # preprocessing of the raw inputs (phoskintime.processing.cleanup)
     phoskintime clean                               # caches and build artifacts
@@ -226,6 +227,49 @@ def export(ctx: typer.Context):
         typer.echo(f"unknown export {args[0]!r}; phoskintime export --list", err=True)
         raise typer.Exit(code=2)
     raise typer.Exit(code=run_export(args[0], args[1:]))
+
+
+@app.command()
+def build(
+        mechanism: Path = typer.Option(..., "--mechanism", exists=True, dir_okay=False,
+                                       help="Mechanism file with a prescribed [[inputs]] kinase_drive."),
+        kinase_edges: Path = typer.Option(..., "--kinase-edges", exists=True, dir_okay=False,
+                                          help="CSV: protein, psite, kinase, alpha (the edge weight)."),
+        parameters: Path = typer.Option(..., "--parameters", exists=True, dir_okay=False,
+                                        help="TOML: [values] per group, [provenance] per group."),
+        out: Path = typer.Option(..., "--out", help="Folder for model.xml, parameters.tsv and manifest.json."),
+        tf_edges: Path = typer.Option(None, "--tf-edges", exists=True, dir_okay=False,
+                                      help="CSV: tf, target, alpha (optional sign)."),
+        kinase_source: str = typer.Option("user", "--kinase-source", help="literature | uniform | user"),
+        tf_source: str = typer.Option("user", "--tf-source", help="literature | uniform | user"),
+        initial_state: str = typer.Option("model_defaults", "--initial-state", help="model_defaults | steady_state"),
+):
+    """Build a model without data: mechanism file + network + parameter values -> SBML (no ms.csv, no KinOpt/TFOpt).
+
+    Simulate it with ``phoskintime simulate run <out>/model.xml``. The fit, profiles and posterior need data.
+    """
+    import os
+
+    from phoskintime.config_loader import find_config
+
+    # No data and no project: the model layer's settings module reads a config.toml at import; without one in the
+    # working folder, PhosKinTime's own (none of its data or fit settings are used here).
+    if not os.environ.get("PHOSKINTIME_NETWORKMODEL_CONFIG") and find_config(Path()) is None:
+        from phoskintime.networkmodel.run.api import default_config
+
+        os.environ["PHOSKINTIME_NETWORKMODEL_CONFIG"] = str(default_config())
+    from phoskintime.networkmodel.model.mechanism import MechanismError
+    from phoskintime.networkmodel.model.unfitted import UnfittedError, build as _build, read_parameters
+
+    try:
+        values, prov = read_parameters(parameters)
+        model = _build(mechanism, kinase_edges, tf_edges, parameters=values, provenance=prov,
+                       kinase_source=kinase_source, tf_source=tf_source, initial_state=initial_state)
+        xml = model.write(out)
+    except (UnfittedError, MechanismError) as e:
+        typer.echo(f"error: {e}", err=True)
+        raise typer.Exit(1)
+    typer.echo(f"wrote {xml} (not fitted; parameter provenance in {out / 'manifest.json'})")
 
 
 mechanism_app = typer.Typer(help="Mechanism files (models/*.toml): the reactions, forms and parameters of a model.")

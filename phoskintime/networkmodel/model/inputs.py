@@ -1,0 +1,250 @@
+"""The inputs of a model: forcing series declared in the mechanism file (``[[inputs]]``, mechanism v2 step 6).
+
+An input is a prescribed function of time that drives the model. It is never an observation and has its own time
+grid, separate from the measurement grid. One input is supported, the kinase drive (``id = "kinase_drive"``,
+``per = "kinase"``): the kinase activity K_k = c_k · u_k(t) of every kinase k, which then enters the site inflow
+S = W · K as before.
+
+Kinds:
+
+- ``data`` (the default without an ``[[inputs]]`` entry): v0.7.1's drive, PCHIP through each kinase's protein fold
+  changes at the run's protein time points (``exchange.sbml.piecewise_pchip``);
+- ``expr``: an expression in ``t`` (minutes), e.g. ``"exp(-0.05 * t)"`` (the functions of ``model.expressions``);
+  the SBML model gets the expression itself, so there is no interpolation. ``grid`` gives the times at which it is
+  recorded (the bounds' ``kinase_drive`` and the tables);
+- ``table``: values at given knots, linear between them; ``pchip``: values at given knots, PCHIP between them (the
+  same cubic as ``data``). ``knots`` is the input's own grid; ``values`` is one list for every kinase or a table
+  ``{kinase = [...]}``.
+
+``extrapolate``: after the last knot, ``hold`` (the last value; the default) or, for ``pchip``, ``baseline``. Before
+the first knot the first value.
+
+A kinase without a value, a missing or non-finite value, or knots that do not increase is an error. The input is
+never filled with 1 (v0.7.1's data drive still sets a kinase without data to 1, with a warning: KNOWN_ISSUES).
+
+Entry points: ``Input``, ``parse_inputs`` (the loader), ``levels`` (values on a grid), ``sbml_formula``.
+"""
+from __future__ import annotations
+
+import ast
+import math
+from dataclasses import dataclass, field
+
+import numpy as np
+
+KINDS = ("data", "expr", "table", "pchip")
+IDS = ("kinase_drive",)
+_KEYS = {"id", "per", "kind", "value", "grid", "knots", "values", "extrapolate", "doc", "source"}
+
+
+class InputError(ValueError):
+    """An ``[[inputs]]`` entry the library cannot use (the message names the entry and the problem)."""
+
+
+@dataclass(frozen=True)
+class Input:
+    """One ``[[inputs]]`` entry (see the module docstring)."""
+
+    id: str
+    per: str
+    kind: str
+    expression: object = None          # model.expressions.Expression (expr)
+    grid: tuple = ()                   # expr: recording grid; table/pchip: the knots
+    values: object = None              # table/pchip: tuple (every kinase) or dict kinase -> tuple
+    extrapolate: str = "hold"
+    doc: str = ""
+    source: str = ""
+    raw: dict = field(default_factory=dict, compare=False)
+
+    def values_of(self, kinase: str) -> np.ndarray:
+        """The knot values of one kinase (table/pchip)."""
+        if isinstance(self.values, dict):
+            if kinase not in self.values:
+                raise InputError(f"[[inputs]] {self.id}: no values for kinase {kinase!r} (a missing value is an "
+                                 f"error, never 1); the table has {sorted(self.values)}")
+            v = self.values[kinase]
+        else:
+            v = self.values
+        return np.asarray(v, dtype=float)
+
+
+def _floats(x, what: str) -> tuple:
+    if not isinstance(x, (list, tuple)) or not x:
+        raise InputError(f"{what} must be a non-empty list of numbers")
+    out = []
+    for v in x:
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(float(v)):
+            raise InputError(f"{what}: {v!r} is not a finite number (a missing value is an error, never 1)")
+        out.append(float(v))
+    return tuple(out)
+
+
+def _increasing(grid: tuple, what: str, *, at_least: int) -> None:
+    if len(grid) < at_least or any(b <= a for a, b in zip(grid, grid[1:])):
+        raise InputError(f"{what} must be at least {at_least} strictly increasing times, got {list(grid)}")
+
+
+def parse_inputs(entries, where: str) -> dict:
+    """The ``[[inputs]]`` entries of a file as id -> Input (raises InputError, naming ``where`` and the entry)."""
+    from phoskintime.networkmodel.model.expressions import ExpressionError, parse
+
+    if not isinstance(entries, list):
+        raise InputError(f"{where}: [[inputs]] must be an array of tables")
+    out = {}
+    for n, e in enumerate(entries, start=1):
+        what = f"{where}: [[inputs]] #{n} ({e.get('id', '?')})"
+        extra = sorted(set(e) - _KEYS)
+        if extra:
+            raise InputError(f"{what}: unknown key(s) {extra}; allowed {sorted(_KEYS)}")
+        iid, per, kind = e.get("id"), e.get("per", "kinase"), e.get("kind")
+        if iid not in IDS:
+            raise InputError(f"{what}: id must be one of {list(IDS)}, got {iid!r}")
+        if iid in out:
+            raise InputError(f"{what}: {iid!r} is declared twice")
+        if per != "kinase":
+            raise InputError(f"{what}: per must be 'kinase' for {iid!r}, got {per!r}")
+        if kind not in KINDS:
+            raise InputError(f"{what}: kind must be one of {list(KINDS)}, got {kind!r}")
+        ext = e.get("extrapolate", "hold")
+        if ext not in ("hold", "baseline") or (ext == "baseline" and kind != "pchip"):
+            raise InputError(f"{what}: extrapolate must be 'hold' (or 'baseline' for kind 'pchip'), got {ext!r}")
+        common = dict(id=iid, per=per, kind=kind, extrapolate=ext, doc=str(e.get("doc", "")),
+                      source=str(e.get("source", "")), raw=dict(e))
+        if kind == "data":
+            if set(e) & {"value", "grid", "knots", "values"}:
+                raise InputError(f"{what}: kind 'data' takes no value, grid, knots or values (it reads the data)")
+            out[iid] = Input(**common)
+        elif kind == "expr":
+            if not isinstance(e.get("value"), str):
+                raise InputError(f"{what}: kind 'expr' needs value = \"<expression in t>\"")
+            try:
+                ex = parse(e["value"])
+            except ExpressionError as err:
+                raise InputError(f"{what}: {err}") from None
+            if ex.names - {"t"} or ex.arrays:
+                raise InputError(f"{what}: an expr input may only read t, got {sorted(ex.names - {'t'})}")
+            grid = _floats(e.get("grid"), f"{what}: grid")
+            _increasing(grid, f"{what}: grid", at_least=2)
+            out[iid] = Input(expression=ex, grid=grid, **common)
+            try:  # finite on its own grid, or an error now (not in the solver)
+                levels(out[iid], "", np.asarray(grid))
+            except (ExpressionError, ArithmeticError, ValueError) as err:
+                raise InputError(f"{what}: {err}") from None
+        else:
+            knots = _floats(e.get("knots"), f"{what}: knots")
+            _increasing(knots, f"{what}: knots", at_least=2)
+            vals = e.get("values")
+            if isinstance(vals, dict):
+                table = {}
+                for k, v in vals.items():
+                    table[str(k)] = _floats(v, f"{what}: values of {k!r}")
+                    if len(table[str(k)]) != len(knots):
+                        raise InputError(f"{what}: values of {k!r} has {len(table[str(k)])} entries for "
+                                         f"{len(knots)} knots")
+                values = table
+            else:
+                values = _floats(vals, f"{what}: values")
+                if len(values) != len(knots):
+                    raise InputError(f"{what}: {len(values)} values for {len(knots)} knots")
+            out[iid] = Input(grid=knots, values=values, **common)
+    return out
+
+
+def levels(inp: Input, kinase: str, times) -> np.ndarray:
+    """The input of one kinase at ``times`` (expr: the expression; table: linear; pchip: the PCHIP cubic)."""
+    t = np.asarray(times, dtype=float)
+    if inp.kind == "expr":
+        out = np.empty(t.size)
+        for i, ti in enumerate(t.ravel()):
+            v = inp.expression.evaluate({"t": float(ti)})
+            if not math.isfinite(float(v)):
+                raise InputError(f"[[inputs]] {inp.id}: {inp.expression.text!r} is not finite at t = {ti:g}")
+            out[i] = float(v)
+        return out.reshape(t.shape)
+    knots = np.asarray(inp.grid, dtype=float)
+    vals = inp.values_of(kinase)
+    if inp.kind == "table":
+        return np.interp(t, knots, vals)  # constant before the first and after the last knot (hold)
+    if inp.kind == "pchip":
+        from phoskintime.networkmodel.model.kinase_drive import KinaseDrive
+
+        drive = KinaseDrive(knots, vals[None, :], extrapolation=inp.extrapolate)
+        return np.asarray([drive.evaluate(float(ti))[0] for ti in t.ravel()]).reshape(t.shape)
+    raise InputError(f"[[inputs]] {inp.id}: kind {inp.kind!r} has no levels of its own (it reads the data)")
+
+
+# ---- SBML ----------------------------------------------------------------------------------------------------------
+_SBML_FN = {"exp": "exp", "log": "ln", "sqrt": "sqrt", "abs": "abs"}
+_SBML_CMP = {ast.Lt: "lt", ast.LtE: "leq", ast.Gt: "gt", ast.GtE: "geq", ast.Eq: "eq", ast.NotEq: "neq"}
+_SBML_BIN = {ast.Add: "+", ast.Sub: "-", ast.Mult: "*", ast.Div: "/", ast.Pow: "^"}
+
+
+def _sbml(node) -> str:
+    from phoskintime.networkmodel.exchange.sbml import num
+
+    if isinstance(node, ast.Expression):
+        return _sbml(node.body)
+    if isinstance(node, ast.Constant):
+        return num(float(node.value))
+    if isinstance(node, ast.Name):
+        if node.id != "t":
+            raise InputError(f"name {node.id!r} has no SBML form in an input")
+        return "time"
+    if isinstance(node, ast.UnaryOp):
+        return f"({'-' if isinstance(node.op, ast.USub) else '+'}{_sbml(node.operand)})"
+    if isinstance(node, ast.BinOp):
+        return f"({_sbml(node.left)} {_SBML_BIN[type(node.op)]} {_sbml(node.right)})"
+    if isinstance(node, ast.Compare):
+        return f"{_SBML_CMP[type(node.ops[0])]}({_sbml(node.left)}, {_sbml(node.comparators[0])})"
+    if isinstance(node, ast.Call):
+        name, args = node.func.id, [_sbml(a) for a in node.args]
+        if name in _SBML_FN:
+            return f"{_SBML_FN[name]}({', '.join(args)})"
+        if name in ("min", "max"):
+            out = args[0]
+            for a in args[1:]:  # nested piecewise: the L3V1 core has no min/max
+                cmp = "lt" if name == "min" else "gt"
+                out = f"piecewise({out}, {cmp}({out}, {a}), {a})"
+            return out
+        if name == "clip":
+            x, lo, hi = args
+            return f"piecewise({lo}, lt({x}, {lo}), piecewise({hi}, gt({x}, {hi}), {x}))"
+        if name == "if_else":
+            c, a, b = args
+            return f"piecewise({a}, {c}, {b})"
+    raise InputError(f"{ast.unparse(node)!r} has no SBML form in an input (the reductions read arrays)")
+
+
+def sbml_formula(inp: Input, kinase: str) -> str:
+    """The SBML infix formula of one kinase's input, in ``time``."""
+    from phoskintime.networkmodel.exchange.sbml import num, piecewise_pchip
+
+    if inp.kind == "expr":
+        return _sbml(inp.expression.tree)
+    knots = np.asarray(inp.grid, dtype=float)
+    vals = inp.values_of(kinase)
+    if inp.kind == "pchip":
+        from phoskintime.networkmodel.model.kinase_drive import KinaseDrive
+
+        drive = KinaseDrive(knots, vals[None, :], extrapolation=inp.extrapolate)
+        return piecewise_pchip(knots, vals, drive.slopes[0], drive.extrapolation, drive.tau)
+    if inp.kind == "table":
+        terms = [num(vals[0]), f"lt(time, {num(knots[0])})"]
+        for i in range(knots.size - 1):
+            slope = (vals[i + 1] - vals[i]) / (knots[i + 1] - knots[i])
+            terms += [f"{num(vals[i])} + {num(slope)} * (time - {num(knots[i])})", f"lt(time, {num(knots[i + 1])})"]
+        terms.append(num(vals[-1]))
+        return f"piecewise({', '.join(terms)})"
+    raise InputError(f"[[inputs]] {inp.id}: kind 'data' is written by make_plan from the data")
+
+
+def record(inp: Input) -> dict:
+    """What a model records about an input (manifest, bundle): it is prescribed, not observed."""
+    rec = {"id": inp.id, "per": inp.per, "kind": inp.kind, "role": "input", "observed": False,
+           "extrapolate": inp.extrapolate, "source": inp.source, "doc": inp.doc}
+    if inp.kind == "expr":
+        rec.update(value=inp.expression.text, grid=list(inp.grid))
+    elif inp.kind in ("table", "pchip"):
+        rec.update(knots=list(inp.grid), values=({k: list(v) for k, v in inp.values.items()}
+                                                 if isinstance(inp.values, dict) else list(inp.values)))
+    return rec

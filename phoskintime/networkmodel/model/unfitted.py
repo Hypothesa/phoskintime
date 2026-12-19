@@ -1,0 +1,240 @@
+"""A model built without data (owner decision 4, mechanism v2 step 6): mechanism file + network + parameter values.
+
+Data are never required to compile or simulate a model. ``build`` makes the model's System and its SBML model from
+
+- a mechanism file whose kinase drive is a prescribed input (``[[inputs]] id = "kinase_drive"`` of kind ``expr``,
+  ``table`` or ``pchip``: ``model.inputs``), not the data's;
+- the kinase-site edges with their weights (``protein``, ``psite``, ``kinase``, ``alpha``) and, optionally, the TF
+  edges (``tf``, ``target``, ``alpha``, optional ``sign``), each edge set with a ``source`` (``literature``,
+  ``uniform``, ``user``);
+- a value for every parameter group of the mechanism's parameter table (``model.parameter_table``): one number for
+  the whole group, a list in entity order, or a table ``{entity = value}``; each group with its provenance
+  (``PROVENANCE``: ``prior_draw``, ``literature``, ``user``). A missing group or entity is an error.
+
+The initial state is ``model_defaults`` (mRNA and the unmodified form 1, every other form 0.01: ``System.data_y0``) or
+``steady_state`` (the rest point under the input's value at its first time, on the SBML model).
+
+What needs data is not here and refuses a model without it (``fit.problem.NoDataError``): the fit, profiles,
+posterior, empirical Bayes, identifiability labels and goodness of fit.
+
+Entry points: ``build``, ``read_parameters`` (a parameter-values TOML file), ``Unfitted.write``.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+PROVENANCE = ("prior_draw", "literature", "user")
+EDGE_SOURCES = ("literature", "uniform", "user")
+INITIAL_STATES = ("model_defaults", "steady_state")
+MANIFEST_FORMAT = "phoskintime.unfitted/1"
+
+
+class UnfittedError(ValueError):
+    """A data-free model that cannot be built (the message names what is missing)."""
+
+
+@dataclass
+class Unfitted:
+    """A model built without data: its System, export plan, parameter values and records."""
+
+    sys: object
+    plan: object
+    parameters: dict
+    provenance: dict
+    edges: dict
+    mechanism: object
+    initial_state: str
+    manifest: dict = field(default_factory=dict)
+
+    def write(self, out) -> Path:
+        """Write ``model.xml`` (SBML, validated), ``parameters.tsv`` and ``manifest.json`` into ``out``.
+
+        Returns:
+            Path: The SBML file.
+        """
+        from phoskintime.networkmodel.exchange import sbml_model as sm
+
+        out = Path(out)
+        out.mkdir(parents=True, exist_ok=True)
+        _redirect_logs(out)
+        xml = out / "model.xml"
+        res = sm.write_sbml(self.plan, self.sys, xml)
+        if res["errors"]:
+            raise UnfittedError(f"the SBML model has {res['errors']} errors: {res['messages']}")
+        parameter_rows(self).to_csv(out / "parameters.tsv", sep="\t", index=False)
+        man = dict(self.manifest)
+        man["files"] = {"sbml": {"path": xml.name, "sha256": hashlib.sha256(xml.read_bytes()).hexdigest()},
+                        "parameters": {"path": "parameters.tsv"}}
+        (out / "manifest.json").write_text(json.dumps(man, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        return xml
+
+
+def _redirect_logs(log_dir) -> None:
+    """Send the model layer's file logs (set up at import for the run's output folder) to ``log_dir``, or, without
+    one, to this process's temporary folder: a model without data has no run output folder."""
+    import tempfile
+
+    from phoskintime.config.logconf import redirect_file_logs
+    from phoskintime.networkmodel.run.config import RESULTS_DIR
+
+    target = Path(log_dir) if log_dir is not None else Path(tempfile.gettempdir()) / "phoskintime-unfitted-logs"
+    redirect_file_logs(target, [RESULTS_DIR])
+
+
+def _edges(df, cols, what: str, source: str) -> pd.DataFrame:
+    if df is None:
+        return None
+    df = pd.read_csv(df) if isinstance(df, (str, Path)) else pd.DataFrame(df).copy()
+    missing = [c for c in cols if c not in df.columns]
+    if missing:
+        raise UnfittedError(f"{what}: missing column(s) {missing}; needs {list(cols)} (alpha: the edge weight)")
+    if df[list(cols)].isna().any().any():
+        raise UnfittedError(f"{what}: empty cells in {list(cols)} (a missing weight is an error, never 1)")
+    if source not in EDGE_SOURCES:
+        raise UnfittedError(f"{what}: source must be one of {list(EDGE_SOURCES)}, got {source!r}")
+    for c in cols:
+        if c != "alpha":
+            df[c] = df[c].astype(str).str.strip()
+    df["alpha"] = df["alpha"].astype(float)
+    if not np.isfinite(df["alpha"].to_numpy()).all():
+        raise UnfittedError(f"{what}: non-finite weights")
+    return df
+
+
+def _values(table, idx, parameters: dict, provenance: dict) -> tuple[dict, dict]:
+    """The physical value of every group (System defaults) and its provenance, from ``parameters``."""
+    out, prov = {}, {}
+    for g in table.groups:
+        if g.id not in parameters:
+            raise UnfittedError(f"no value for parameter group {g.id!r} ({g.label}); give every group of "
+                                f"{table.ids} (a number, a list in entity order or a table by entity)")
+        p = provenance.get(g.id)
+        if p not in PROVENANCE:
+            raise UnfittedError(f"provenance of {g.id!r} must be one of {list(PROVENANCE)}, got {p!r}")
+        names = table.names_of(g, idx)
+        ents = [e if not isinstance(e, tuple) else f"{e[0]}_{e[1]}" for e in table.entities(g, idx)]
+        v = parameters[g.id]
+        if isinstance(v, dict):
+            missing = [e for e in ents if e not in v]
+            if missing:
+                raise UnfittedError(f"{g.id}: no value for {missing[:10]} (a missing value is an error)")
+            arr = np.asarray([float(v[e]) for e in ents])
+        elif isinstance(v, (list, tuple, np.ndarray)):
+            arr = np.asarray(v, dtype=float)
+            if arr.size != len(names):
+                raise UnfittedError(f"{g.id}: {arr.size} values for {len(names)} parameters ({names[:5]} ...)")
+        else:
+            arr = np.full(len(names), float(v))
+        if not np.isfinite(arr).all():
+            raise UnfittedError(f"{g.id}: non-finite values")
+        out[g.id] = float(arr[0]) if g.per == "global" else arr
+        prov[g.id] = p
+    return out, prov
+
+
+def build(mechanism, kinase_edges, tf_edges=None, *, parameters: dict, provenance: dict,
+          kinase_source: str = "user", tf_source: str = "user", initial_state: str = "model_defaults",
+          log_dir=None) -> Unfitted:
+    """Build a model without data (see the module docstring).
+
+    Args:
+        mechanism: A Mechanism or a mechanism file with a prescribed ``kinase_drive`` input.
+        kinase_edges: DataFrame or CSV path (``protein``, ``psite``, ``kinase``, ``alpha``).
+        tf_edges: DataFrame or CSV path (``tf``, ``target``, ``alpha``, optional ``sign``) or None.
+        parameters (dict): group -> number | list | {entity: value} (every group of the parameter table).
+        provenance (dict): group -> ``prior_draw`` | ``literature`` | ``user``.
+        kinase_source, tf_source (str): Where the edge weights come from (``EDGE_SOURCES``).
+        initial_state (str): ``model_defaults`` or ``steady_state``.
+        log_dir: Where the file logs go (default: the model folder given to ``write``; until then, none are written
+            to the configured run output folder).
+
+    Returns:
+        Unfitted: The model (``write`` puts its SBML model and records in a folder).
+
+    Raises:
+        UnfittedError: A missing input, edge weight, parameter value or provenance, or a drive that reads data.
+    """
+    from phoskintime.networkmodel.exchange.sbml import make_plan
+    from phoskintime.networkmodel.model import mechanism as _m
+    from phoskintime.networkmodel.model.build_matrix import build_tf_matrix, build_W_parallel
+    from phoskintime.networkmodel.model.inputs import levels, record
+    from phoskintime.networkmodel.model.network import Index, System
+    from phoskintime.networkmodel.model.parameter_table import ParameterTable
+
+    _redirect_logs(log_dir)
+    mech = mechanism if isinstance(mechanism, _m.Mechanism) else _m.load(mechanism)
+    drive = mech.inputs.get("kinase_drive")
+    if drive is None or drive.kind == "data":
+        raise UnfittedError(f"{mech.path}: the kinase drive reads data (no [[inputs]] kinase_drive of kind expr, "
+                            "table or pchip); a model without data needs a prescribed input")
+    if initial_state not in INITIAL_STATES:
+        raise UnfittedError(f"initial_state must be one of {list(INITIAL_STATES)}, got {initial_state!r}")
+    df_kin = _edges(kinase_edges, ("protein", "psite", "kinase", "alpha"), "kinase edges", kinase_source)
+    df_tf = _edges(tf_edges, ("tf", "target", "alpha"), "TF edges", tf_source) if tf_edges is not None else None
+    if df_kin.empty:
+        raise UnfittedError("kinase edges: no edges")
+    idx = Index(df_kin, tf_interactions=df_tf, forms=mech.forms)
+    grid = np.asarray(drive.grid, dtype=float)
+    Kmat = np.vstack([levels(drive, str(k), grid) for k in idx.kinases]) if idx.kinases else np.zeros((0, grid.size))
+    kin = type("PrescribedKinaseInput", (), {})()
+    kin.grid, kin.Kmat = grid, Kmat
+    W = build_W_parallel(df_kin, idx, n_cores=1)
+    tf_mat = build_tf_matrix(df_tf if df_tf is not None else pd.DataFrame(columns=["tf", "target", "alpha"]), idx)
+    tf_deg = np.asarray(np.abs(tf_mat).sum(axis=1)).ravel().astype(np.float64)
+    tf_deg[tf_deg < 1e-12] = 1.0
+    table = ParameterTable.of(mech)
+    values, prov = _values(table, idx, parameters, provenance)
+    sys = System(idx, W, tf_mat, kin, values, tf_deg)
+    sys.mechanism = mech
+    sys.ic_policy = "steady_state_all" if initial_state == "steady_state" else "data"  # "data" without data: defaults
+    code = mech.model_code if mech.model_code is not None else 0
+    plan = make_plan(sys, values, model_code=code, mechanism=mech)
+    edges = {"kinase": {"n": int(len(df_kin)), "source": kinase_source},
+             "tf": {"n": int(0 if df_tf is None else len(df_tf)), "source": tf_source}}
+    manifest = {
+        "format": MANIFEST_FORMAT, "fitted": False, "observations": 0,
+        "mechanism": {"name": mech.name, "family": mech.family, "forms": mech.forms.sets,
+                      "path": str(mech.path), "sha256": mech.sha256},
+        "inputs": [record(i) for i in mech.inputs.values()],
+        "edges": edges, "initial_state": initial_state,
+        "parameters": {"provenance": prov, "labels": list(PROVENANCE)},
+        "not_available": ["fit", "profiles", "posterior", "empirical_bayes", "identifiability", "goodness_of_fit"],
+    }
+    return Unfitted(sys=sys, plan=plan, parameters=values, provenance=prov, edges=edges, mechanism=mech,
+                    initial_state=initial_state, manifest=manifest)
+
+
+def parameter_rows(model: Unfitted) -> pd.DataFrame:
+    """One row per parameter: name, group, entity, SBML id, unit, value, provenance."""
+    from phoskintime.networkmodel.model.parameter_table import ParameterTable
+
+    table = ParameterTable.of(model.mechanism)
+    idx = model.sys.idx
+    ids = table.sbml_ids(idx)
+    rows = []
+    for g in table.groups:
+        vals = np.atleast_1d(np.asarray(model.parameters[g.id], dtype=float))
+        for name, v in zip(table.names_of(g, idx), vals):
+            e = table.entity(name)
+            rows.append({"parameter": name, "group": g.id, "per": g.per, "protein": e["protein"], "psite": e["psite"],
+                         "kinase": e["kinase"], "sbml_id": ids[name], "unit": g.unit, "value": float(v),
+                         "provenance": model.provenance[g.id]})
+    return pd.DataFrame(rows)
+
+
+def read_parameters(path) -> tuple[dict, dict]:
+    """A parameter-values TOML file: ``[values]`` group = number | list | {entity = value}, ``[provenance]`` group =
+    label (or one ``provenance = "<label>"`` for all)."""
+    doc = tomllib.loads(Path(path).read_text(encoding="utf-8"))
+    values = dict(doc.get("values") or {})
+    prov = doc.get("provenance")
+    if isinstance(prov, str):
+        prov = {g: prov for g in values}
+    return values, dict(prov or {})

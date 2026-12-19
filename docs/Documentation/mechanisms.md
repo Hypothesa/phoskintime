@@ -29,7 +29,8 @@ is a name for the records (`model_code` in the run settings and the bundle, the 
 The network part is the same for every mechanism. PhosKinTime builds it from the inputs
 (`phoskintime.networkmodel.exchange.sbml.make_plan`):
 
-- the kinase drives K_k(t) = c_k · PCHIP(kinase fold changes), with the fitted gains c_k;
+- the kinase drives K_k(t) = c_k · PCHIP(kinase fold changes), with the fitted gains c_k, unless the file declares
+  the drive as an input (`[[inputs]]`, below);
 - the inflow of each site, S = W · K, where W holds the KinOpt weights of the site's kinases;
 - the TF input of each target gene from the TFOpt weights and the TF proteins, and the synthesis rate `synth`, which
   is A modulated by that input through `tf_scale`;
@@ -199,6 +200,59 @@ Every run writes the table, one row per parameter, to `model_spec/parameter_tabl
 group, `per`, the protein, site and kinase, the SBML id, the unit, the tags, the physical bounds, the start, and
 `estimate` (0 for a parameter fixed because it has no influence on the data). The fit also writes the run's PEtab
 problem (`problem/petab_v1`, `problem/petab_v2`), whose `parameters.tsv` uses the same SBML ids.
+
+## Inputs (`[[inputs]]`)
+
+An input is a prescribed function of time that drives the model. It is not an observation, and it has its own time
+grid. The one input is the kinase drive: K_k(t) = c_k · u_k(t), which enters the site inflow S = W · K as before.
+
+```toml
+[[inputs]]
+id = "kinase_drive"
+kind = "expr"                       # data | expr | table | pchip
+value = "1 + 2 * exp(-0.1 * t)"     # expr: an expression in t (minutes)
+grid = [0, 5, 10, 30, 60]           # expr: the times at which it is recorded
+source = "user"
+```
+
+| `kind` | u_k(t) | keys |
+|---|---|---|
+| `data` (no entry) | PCHIP through the kinase's protein fold changes at the run's protein times (v0.7.1) | – |
+| `expr` | the expression; the SBML model gets the expression itself | `value`, `grid` |
+| `table` | linear between the knots, the end values held outside | `knots`, `values` |
+| `pchip` | the PCHIP cubic through the knots (as `data`) | `knots`, `values`, `extrapolate` (`hold`, `baseline`) |
+
+`values` is one list for every kinase or a table `{K1 = [...], K2 = [...]}`. A kinase without values, a missing or
+non-finite value, knots that do not increase, or an expression that is not finite on its grid is an error. An input
+is never filled with 1. The functions of an expression are those of the bound rules (`exp`, `log`, `sqrt`, `abs`,
+`min`, `max`, `clip`, `if_else`). It may read only `t`.
+
+## A model without data
+
+Data are never required to compile or simulate a model. `phoskintime build` makes the SBML model from a mechanism file
+with a prescribed kinase drive, the network with its weights, and a value for every parameter:
+
+```bash
+phoskintime build --mechanism m.toml --kinase-edges kin.csv --tf-edges tf.csv --parameters p.toml --out model/
+```
+
+- `kin.csv`: `protein, psite, kinase, alpha`; `tf.csv`: `tf, target, alpha` (optional `sign`). `alpha` is the edge
+  weight. A missing weight is an error. `--kinase-source` and `--tf-source` record where the weights come from
+  (`literature`, `uniform`, `user`).
+- `p.toml`: `[values]` gives each group of the parameter table as a number (the whole group), a list in entity order,
+  or a table by entity. `[provenance]` gives each group's label (`prior_draw`, `literature`, `user`), or one
+  `provenance = "user"` covers every group. A missing group, entity or label is an error.
+- `--initial-state`: `model_defaults` (mRNA and the unmodified form 1, every other form 0.01) or `steady_state` (the rest
+  point under the input's value at its first time).
+
+The folder gets `model.xml` (validated SBML), `parameters.tsv` (name, group, entity, SBML id, unit, value, provenance)
+and `manifest.json` (`fitted: false`, `observations: 0`, the inputs marked as inputs, the edge sources, the provenance).
+The model is simulated like any other (`phoskintime.networkmodel.sim.load` / `simulate`, `phoskintime simulate run`),
+including steady states and the Morris sensitivity per observable (`sim.sensitivity.by_observable`). The library
+interface is `phoskintime.networkmodel.model.unfitted.build`.
+
+The fit, profiles, the posterior, empirical Bayes, identifiability labels and goodness of fit need data. A problem
+without observations is refused (`fit.problem.NoDataError`), with an error that names them.
 
 ## Converting a format-1 file
 

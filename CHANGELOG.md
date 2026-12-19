@@ -49,6 +49,18 @@ All notable changes to this project are documented here.
 - `phoskintime mechanism convert` (`model.mechanism.convert`): rewrites a format-1 file as format 2. Comments are kept,
   `[forms]` comes from the family, the shipped `[[parameters]]` are appended when missing, and the result is checked
   by loading it. A format-1 file given to the library is refused with this command in the message.
+- **Inputs in the mechanism file** (`[[inputs]]`, `model.inputs`): the kinase drive as a prescribed input of kind
+  `expr` (an expression in `t`, written into the SBML model as the expression itself), `table` (linear) or `pchip`,
+  each on its own grid. A missing value is an error, never 1. Without an entry the drive is the data's, as before
+  (golden record unchanged).
+- **A model without data** (`model.unfitted`, `phoskintime build`): mechanism file + network with weights and edge
+  source + parameter values with provenance (`prior_draw`, `literature`, `user`) -> validated SBML, `parameters.tsv`
+  and `manifest.json` (`fitted: false`, `observations: 0`). It compiles and simulates from an empty folder, with no
+  config.toml, no data and no run output folder (the model layer's file logs go to the model folder). Steady states and
+  the Morris sensitivity per observable work on it.
+- `fit.problem.NoDataError`: `build_problem` refuses a problem with no observations, naming what needs data (the
+  fit, profiles, the posterior, empirical Bayes, identifiability labels, goodness of fit).
+
 ### Removed
 - `model.time_bucket.kin_eval_step`: a step interpolation of the kinase drive that no code called and that
   contradicted the PCHIP drive.

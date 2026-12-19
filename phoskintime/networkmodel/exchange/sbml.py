@@ -360,15 +360,30 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
 
     drive = KinaseDrive(grid, Kmat, extrapolation=drive_extrapolation, tau=drive_baseline_tau)
     plan.drive_extrapolation, plan.drive_tau = str(drive.extrapolation), float(drive.tau)
-    plan.notes.append(f"Kinase drive: PCHIP through the measured points; after the last knot: {drive.extrapolation}"
-                      + (f" (tau = {drive.tau:g} min)" if drive.extrapolation == "baseline" else "") + ".")
+    _input = mech.inputs.get("kinase_drive")
+    if _input is None or _input.kind == "data":
+        plan.notes.append(f"Kinase drive: PCHIP through the measured points; after the last knot: {drive.extrapolation}"
+                          + (f" (tau = {drive.tau:g} min)" if drive.extrapolation == "baseline" else "") + ".")
     gain = ptable.one("kinase_gain")  # c_k: the gain of the kinase drive K = c_k * PCHIP(...)
+    from phoskintime.networkmodel.model.inputs import sbml_formula
+
+    prescribed = mech.inputs.get("kinase_drive")
+    if prescribed is not None and prescribed.kind == "data":
+        prescribed = None
+    if prescribed is not None:
+        plan.notes.append(f"Kinase drive: the mechanism file's input ({prescribed.kind}"
+                          + (f": {prescribed.expression.text}" if prescribed.kind == "expr" else "")
+                          + "), an input on its own grid, not data.")
     for k, kinase in enumerate(kinases):
         kid = sid("K", kinase)
         ckid = sid(gain.sbml, kinase)
         add_species(kid, None)
         add_param(ckid, float(fitted[gain.id][k]))
-        add_assignment(kid, f"{ckid} * ({piecewise_pchip(grid, Kmat[k], drive.slopes[k], drive.extrapolation, drive.tau)})")
+        if prescribed is None:  # v0.7.1: PCHIP through the kinase's data
+            u = piecewise_pchip(grid, Kmat[k], drive.slopes[k], drive.extrapolation, drive.tau)
+        else:  # the mechanism file's [[inputs]] kinase_drive (model.inputs): its own formula and grid
+            u = sbml_formula(prescribed, str(kinase))
+        add_assignment(kid, f"{ckid} * ({u})")
 
     # tf_orphan_policy "data_drive" (N31): a driven protein's activity in the TF input is the PCHIP drive through its
     # own data (backend: P_vec[tf_index] = drive), a boundary input like the kinase drives.

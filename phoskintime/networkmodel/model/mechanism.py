@@ -84,7 +84,7 @@ SYMBOLS = {
 }
 # species symbols per scope (the rest are parameters, assignments or labels)
 SPECIES = {"R", "P", "M0", "X", "prev", "M", "M_to"}
-_TOP = {"format", "mechanism", "forms", "ptm", "reactions", "parameters"}
+_TOP = {"format", "mechanism", "forms", "ptm", "reactions", "parameters", "inputs"}
 _FORMS = {"sets", "doc"}
 _PARAMETER = {"id", "per", "sbml", "unit", "tags", "label", "bounds", "bounds_without_data", "doc"}
 #: The parameter groups whose bounds a mechanism file gives (the groups of model.params).
@@ -145,6 +145,8 @@ class Mechanism:
     groups: tuple = ()
     #: model.forms.Forms of ``[forms] sets``.
     forms: object = None
+    #: model.inputs.Input per [[inputs]] id; empty: the kinase drive is the data's (kind "data")
+    inputs: dict = field(default_factory=dict)
 
     def scope(self, per: str) -> list[Reaction]:
         """The reactions of one scope, in file order."""
@@ -263,10 +265,16 @@ def load(path) -> Mechanism:
                              "'site_kinases' (the kinases' inflow S must drive the modification)")
     bounds = _bounds(doc.get("parameters") or [], where, unknown)
     groups = _groups(doc.get("parameters") or [], where)
+    from phoskintime.networkmodel.model.inputs import InputError, parse_inputs
+
+    try:
+        inputs = parse_inputs(doc.get("inputs") or [], where)
+    except InputError as e:
+        raise MechanismError(str(e)) from None
     return Mechanism(name=str(mech.get("name") or path.stem), family=family, model_code=MODEL_CODES.get(family),
                      ptm=dict(ptm), reactions=tuple(reactions), path=str(path), sha256=hashlib.sha256(raw).hexdigest(),
                      doc=str(mech.get("doc", "")), bounds=bounds,
-                     groups=groups, forms=forms)
+                     groups=groups, forms=forms, inputs=inputs)
 
 
 def _bounds(entries, where: str, unknown) -> dict:

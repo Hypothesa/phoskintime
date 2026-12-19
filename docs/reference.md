@@ -50,6 +50,8 @@
 ::: phoskintime.networkmodel.model.parameter_table
 ::: phoskintime.networkmodel.model.bound_rules
 ::: phoskintime.networkmodel.model.expressions
+::: phoskintime.networkmodel.model.inputs
+::: phoskintime.networkmodel.model.unfitted
 
 ### Problem, objective and fit
 
