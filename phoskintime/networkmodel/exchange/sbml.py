@@ -149,6 +149,11 @@ class ExportPlan:
     drive_time: str | None = None
     # the mechanism file the reactions come from (phoskintime.networkmodel.model.mechanism): name, family, path, sha256, ptm name
     mechanism: dict = field(default_factory=dict)
+    #: the model's model.forms.Forms when its forms are generated ([[site_groups]]; None for a shipped set, whose
+    #: record ``mechanism["forms"]`` names it): ``model.forms.forms_of_plan`` reads it
+    forms: object = None
+    #: a generated table's form id -> {site: state} of its modified sites (F_<gene>_<code>; model.form_table)
+    form_states: dict = field(default_factory=dict)
 
 
 def sid(prefix: str, *parts: object) -> str:
@@ -349,6 +354,8 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
                       mechanism={"name": mech.name, "family": mech.family, "path": mech.path, "sha256": mech.sha256,
                                  "ptm": mech.ptm["name"], "forms": mech.forms.sets})
     plan.functions = dict(getattr(mech, "functions", None) or {})  # [[functions]] (model.formula)
+    if forms.is_generated:
+        plan.forms = forms
     grid = np.asarray(sys_obj.kin.grid, dtype=float)
     Kmat = np.asarray(sys_obj.kin.Kmat, dtype=float)
     if Kmat.shape != (len(kinases), len(grid)):
@@ -542,6 +549,8 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
         # the protein's forms in state order: its form table (model.form_table; the shipped sets' ids P_, X_, M_)
         tables[gene] = table_of(i, gene)
         protein_states[gene] = tables[gene].ids(sid)
+        if forms.is_generated:
+            plan.form_states.update({name: tables[gene].modified(k) for k, name in enumerate(protein_states[gene])})
         for m, name in enumerate(protein_states[gene]):
             add_species(name, float(y0[off + 1 + m]))
             state_map[off + 1 + m] = name
@@ -611,7 +620,9 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
         env.update({a.id: a.id for a in assigns if a.per == "global"})
         env.update({g.sbml: sid(g.sbml, gene) for g in ptable.groups if g.per == "protein" and has(g, gene)})
         env.update({a.id: sid(a.id, gene) for a in assigns if a.per == "protein" and has(a, gene)})
-        if forms.by_mask:
+        if forms.is_generated:  # the unmodified form, by both names
+            env["P"] = env["M0"] = protein_states[gene][0]
+        elif forms.by_mask:
             env["M0"] = protein_states[gene][0]
         else:
             env["P"] = sid("P", gene)

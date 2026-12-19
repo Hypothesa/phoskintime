@@ -390,16 +390,19 @@ def series(model: Unfitted, times) -> pd.DataFrame:
         rows.extend({"type": kind, "protein": protein, "psite": psite, "time": float(ti), "fc_obs": np.nan,
                      "fc_pred": float(v)} for ti, v in zip(t, fc))
 
+    from phoskintime.networkmodel.model.observables import table_for
+
     for p, gene in enumerate(idx.proteins):
         off, ns = int(idx.offset_y[p]), len(idx.sites[p])
+        table = table_for(idx, p)  # a generated form table (None: a shipped set)
         obs = idx.observables  # model.observables: the states each layer sums (a layer it lacks is not observed)
         if obs.observed("mrna"):
             add("RNA", gene, np.nan, Y[:, off])
         if obs.observed("protein"):
             add("Protein", gene, np.nan,
-                Y[:, [off + 1 + k for k in obs.form_positions("protein", forms, ns)]].sum(axis=1))
+                Y[:, [off + 1 + k for k in obs.form_positions("protein", forms, ns, table=table)]].sum(axis=1))
         for s, site in enumerate(idx.sites[p] if obs.observed("phospho") else ()):
-            ks = [off + 1 + k for k in obs.form_positions("phospho", forms, ns, s)]
+            ks = [off + 1 + k for k in obs.form_positions("phospho", forms, ns, s, table=table)]
             add("Phosphorylation", gene, site, Y[:, ks].sum(axis=1))
     return pd.DataFrame(rows)
 

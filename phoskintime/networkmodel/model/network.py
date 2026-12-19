@@ -117,7 +117,12 @@ class Index:
         #: what the data layers measure (model.observables; the mechanism file's [[observables]], set by the build)
         self.observables = Observables.default()
 
-        if self.forms.by_mask:
+        #: per protein its form table (model.form_table), for a generated table (the shipped sets: ``table(i)``)
+        self.tables = None
+        if self.forms.is_generated:
+            self.tables = [self.forms.table(p, s) for p, s in zip(self.proteins, self.sites)]
+            self.n_states = np.asarray([t.n_forms for t in self.tables], dtype=np.int64)
+        elif self.forms.by_mask:
             n_states_list = []
             for protein, ns_raw in zip(self.proteins, self.n_sites):
                 ns = int(ns_raw)
@@ -142,12 +147,20 @@ class Index:
             self.offset_y[i] = curr_y
             self.offset_s[i] = curr_s
 
-            # 1 (mRNA) + the protein's forms: 2^n (subsets) or 1 + n (P and one form per site)
-            curr_y += self.forms.block_size(int(self.n_sites[i]))
+            # 1 (mRNA) + the protein's forms: 2^n (subsets), 1 + n (P and one form per site) or its table's
+            curr_y += self._block_size(i)
             curr_s += self.n_sites[i]
 
         self.state_dim = curr_y
         self.total_sites = int(curr_s)
+        if self.forms.is_generated and self.state_dim > int(self.forms.spec.max_states):
+            from phoskintime.networkmodel.model.form_table import FormTableError
+
+            big = int(np.argmax(self.n_states)) if self.N else 0
+            raise FormTableError(
+                f"the model has {self.state_dim:,} states, more than max_states = {self.forms.spec.max_states:,} "
+                f"([forms]); the largest protein is {self.proteins[big]} with {int(self.n_states[big]):,} forms "
+                "(choose a smaller order for its site groups, or raise max_states)")
         if self.forms.by_mask:
             if self.state_dim > COMBINATORIAL_MAX_TOTAL_STATE_DIM:
                 raise MemoryError(
@@ -180,7 +193,18 @@ class Index:
             slice: mRNA and all protein states of protein ``i``.
         """
         start = self.offset_y[i]
-        return slice(start, start + self.forms.block_size(int(self.n_sites[i])))
+        return slice(start, start + self._block_size(i))
+
+    def _block_size(self, i: int) -> int:
+        if self.tables is not None:
+            return 1 + self.tables[i].n_forms
+        return self.forms.block_size(int(self.n_sites[i]))
+
+    def table(self, i: int):
+        """The form table of protein ``i`` (model.form_table.FormTable): its forms in state order and the moves."""
+        if getattr(self, "tables", None) is not None:
+            return self.tables[i]
+        return self.forms.table(self.proteins[i], self.sites[i])
 
 
 class KinaseDataError(ValueError):
@@ -437,7 +461,7 @@ class System:
         self.idx.offset_s = np.ascontiguousarray(self.idx.offset_s, dtype=np.int32)
         self.idx.n_sites = np.ascontiguousarray(self.idx.n_sites, dtype=np.int32)
 
-        if self.idx.forms.by_mask:
+        if self.idx.forms.by_mask or self.idx.forms.is_generated:
             self.idx.n_states = np.ascontiguousarray(self.idx.n_states, dtype=np.int32)
 
         # ------------------------------------------------------------
@@ -690,7 +714,7 @@ class System:
         for i in range(self.idx.N):
             st = self.idx.offset_y[i]
             y[st] = 1.0
-            if self.idx.forms.by_mask:
+            if self.idx.forms.by_mask or self.idx.forms.is_generated:
                 y[st + 1 + 0] = 1.0
                 ns = int(self.idx.n_states[i])
                 if ns > 1:

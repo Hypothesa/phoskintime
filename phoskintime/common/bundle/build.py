@@ -58,6 +58,21 @@ class BundleError(RuntimeError):
     """The run folder cannot be bundled (the message says why)."""
 
 
+#: a species id of a generated form table (model.form_table: ``F_<gene>_<code>``)
+_GENERATED_SPECIES = re.compile(r"<species\b[^>]*\bid=\"F_")
+
+
+def refuse_generated_forms(run: Path) -> None:
+    """Refuse a run whose model has generated forms (``F_<gene>_<code>`` species; mechanism files with
+    ``[[site_groups]]``, model.form_table): contract 1.3 and its readers (the Explorer, the SBGN map, the species
+    templates) know the shipped forms P_/X_/M_ only. Their bundle needs contract 1.4."""
+    xml = Path(run) / "model" / "model.xml"
+    if xml.is_file() and _GENERATED_SPECIES.search(xml.read_text(encoding="utf-8", errors="replace")):
+        raise BundleError(f"{run}: the model has generated forms (species F_<gene>_<code>, a mechanism file with "
+                          "[[site_groups]]); bundle contract 1.3 describes the shipped forms (P_, X_, M_) only, "
+                          "so this run needs bundle contract 1.4, which is not written yet")
+
+
 @dataclass
 class BuiltTables:
     """Tables and arrays derived from a run folder, with what is missing or skipped and why.
@@ -899,6 +914,7 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
     if not name.endswith(".pkt"):
         name = f"{name}.pkt"
 
+    refuse_generated_forms(run)
     contract = load_contract()
     built = build_tables(run)
     files: dict[str, tuple[bytes, dict]] = {}

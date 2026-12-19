@@ -54,23 +54,26 @@ def _observables_of(loss_data):
 
 
 def _observable(Y, off, count, n_sites_p, t, b, *, layer, site, layout, normalise, forms=None, observables=None,
-                floor=None):
+                floor=None, table=None, pattern=None):
     """One observable for one row: the states the model's observables (model.observables, [[observables]]) sum for
     the layer, at time index ``t``, normalised as the layer declares (``normalise`` False: the value itself): a fold
     change over time index ``b``, the value over its reference at ``t`` (relative), or the value (absolute, none).
     ``count`` is unused (the forms give the protein's block); ``layout`` names the forms when ``forms`` is not
-    given. The scale and offset of an observable are applied by ``predict_observables``."""
+    given. The scale and offset of an observable are applied by ``predict_observables``. ``table`` is the protein's
+    generated form table (model.form_table; None for a shipped set), ``pattern`` a phospho row's State (the forms it
+    names, ``model.observables.row_pattern``)."""
     from phoskintime.networkmodel.model.observables import Observables
 
     forms = forms if forms is not None else _layout_forms(layout)
     observables = observables if observables is not None else Observables.default()
     how = observables.by_layer[layer].normalise if normalise else "none"
     fold = (lambda value, base: _fold(value, base, floor)) if how == "fold_change" else (lambda value, _base: value)
-    pos, mask = observables.positions(layer, forms, off, n_sites_p, site)
+    pos, mask = observables.positions(layer, forms, off, n_sites_p, site, table=table, pattern=pattern)
     if pos is None:  # a site the protein does not have
         return 0.0
     if how == "relative":  # the value over its reference at the same time
-        rpos, rmask = observables.value_positions(observables.by_layer[layer].reference, forms, off, n_sites_p, site)
+        rpos, rmask = observables.value_positions(observables.by_layer[layer].reference, forms, off, n_sites_p, site,
+                                                  table=table)
         value = Y[t, pos].sum() if mask is None else (Y[t, pos] * mask).sum()
         ref = Y[t, rpos].sum() if rmask is None else (Y[t, rpos] * rmask).sum()
         return _fold(value, ref, floor)
@@ -103,10 +106,17 @@ def _rows(Y, loss_data, key, layer, base_key, *, normalise: bool):
     s = np.asarray(loss_data["s_pho"], dtype=np.int64) if layer == "phospho" else np.zeros_like(p)
     b = int(loss_data.get(base_key, 0))
     floor = _floor_of(loss_data)
+    tables = loss_data.get("form_tables") if hasattr(loss_data, "get") else None  # a generated form table's
+    if layer == "phospho" and loss_data.get("pattern_pho") is not None:  # rows with a State (data.io)
+        pats, kinds = loss_data["pho_patterns"], np.asarray(loss_data["pattern_pho"], dtype=np.int64)
+    else:
+        pats, kinds = (), np.full(p.size, -1, dtype=np.int64)
     pred = np.array([_observable(Y, int(offsets[pi]), int(counts[pi]), int(n_sites[pi]), int(ti), b, layer=layer,
                                  site=int(si), layout=layout, normalise=normalise, forms=forms,
-                                 observables=observables, floor=floor)
-                     for pi, ti, si in zip(p, t, s)], dtype=float)
+                                 observables=observables, floor=floor,
+                                 table=None if tables is None else tables[pi],
+                                 pattern=pats[ki] if ki >= 0 else None)
+                     for pi, ti, si, ki in zip(p, t, s, kinds)], dtype=float)
     return pred, np.asarray(loss_data[f"obs_{key}"], dtype=float), np.asarray(loss_data[f"w_{key}"], dtype=float)
 
 
@@ -431,6 +441,9 @@ class Objective:
             p = np.asarray(self.loss_data[f"p_{key}"])
             series = [f"{int(a)}|{int(b)}" for a, b in zip(p, self.loss_data["s_pho"])] if m == "phospho" else \
                 [str(int(a)) for a in p]
+            kinds = self.loss_data.get("pattern_pho") if m == "phospho" else None
+            if kinds is not None:  # a row with a State is a series of its own: its pattern's number
+                series = [x if int(k) < 0 else f"{x}|{int(k)}" for x, k in zip(series, kinds)]
             keep = np.zeros(pred.size, bool)
             if m in rows:
                 keep[rows[m]["index"]] = True

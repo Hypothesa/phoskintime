@@ -79,6 +79,10 @@ def prepare_fast_loss_data(idx, df_prot, df_rna, df_pho, time_grid):
                 obs,
                 ws)
 
+    # rows with a State: pattern -> its number (the order of first appearance), and each phospho row's (-1: none)
+    patterns: dict = {}
+    kinds: list = []
+
     # --- Phospho data needs site-specific indices ---
     # Build a lookup for every protein: Site Name -> Local Index (0..n_sites-1)
     site_maps = []
@@ -95,6 +99,7 @@ def prepare_fast_loss_data(idx, df_prot, df_rna, df_pho, time_grid):
         t_idxs = []
         obs = []
         ws = []
+        has_state = "state" in df.columns
 
         for _, row in df.iterrows():
             p = row["protein"]
@@ -117,6 +122,14 @@ def prepare_fast_loss_data(idx, df_prot, df_rna, df_pho, time_grid):
 
             obs.append(float(row["fc"]))
             ws.append(float(row["w"]) if "w" in row and pd.notna(row["w"]) else 1.0)
+            state = str(row["state"]).strip() if has_state and pd.notna(row["state"]) else ""
+            if state:  # a row of one state (data.io State column): the forms of its pattern (model.observables)
+                from phoskintime.networkmodel.model.observables import row_pattern
+
+                pat = row_pattern(state, idx.sites[pi], site_maps[pi][s])
+                kinds.append(patterns.setdefault(pat, len(patterns)))
+            else:
+                kinds.append(-1)
 
         return (
             np.asarray(p_idxs, dtype=np.int32),
@@ -174,6 +187,12 @@ def prepare_fast_loss_data(idx, df_prot, df_rna, df_pho, time_grid):
         "n_sites": np.ascontiguousarray(idx.n_sites, dtype=np.int32),
         "state_layout": idx.forms.layout,  # the mechanism file's [forms] (model.forms.LAYOUT)
         "forms": idx.forms,  # model.forms.Forms
+        # a generated form table per protein (model.form_table; None for a shipped set)
+        "form_tables": list(idx.tables) if getattr(idx, "tables", None) is not None else None,
+        # phospho rows with a State (data.io): the pattern number per row (-1: the site's marginal) and the
+        # patterns ((site index, (state,)), ...); None without such rows (v0.7.1's arrays)
+        "pattern_pho": np.asarray(kinds, dtype=np.int64) if patterns else None,
+        "pho_patterns": list(patterns) if patterns else [],
         "observables": getattr(idx, "observables", None),  # model.observables.Observables ([[observables]])
         "fc_floor": fc_floor_of(idx),  # the run setting fc_floor (data.baselines; default FC_FLOOR)
         # [[observables]] scale / offset: their groups' per, and each protein's first site in the global site order

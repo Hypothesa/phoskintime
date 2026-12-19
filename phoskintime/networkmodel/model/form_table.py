@@ -237,6 +237,10 @@ class FormTable:
         """{site: state name} of the form at ``pos``."""
         return {s: self.ptms[k].states[d] for k, (s, d) in enumerate(zip(self.sites, self.digits(pos)))}
 
+    def modified(self, pos: int) -> dict:
+        """{site: state name} of the sites of the form at ``pos`` that are not in their first state."""
+        return {self.sites[k]: self.ptms[k].states[d] for k, d in enumerate(self.digits(pos)) if d}
+
     def ids(self, sid) -> list:
         """SBML ids of the forms in state order (``sid`` = ``exchange.sbml.sid``)."""
         g = self.gene
