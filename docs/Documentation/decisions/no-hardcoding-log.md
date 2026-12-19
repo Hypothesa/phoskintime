@@ -368,3 +368,7 @@ distributive, 25 proteins, θ 195, load average 3.6–4.1:
 
 - Phase 3b runs on `nh/phase3b` from 0a811e6: contract 1.4, the table-aware consumers, the Explorer, and the species
   templates (compartments and transport, kinase–substrate complexes, the mRNA–protein skeleton as a preset).
+
+### Gate after phase 3a (integration head 0a811e6)
+
+- **Full suite:** 1903 passed, 66 skipped, 1 xfailed, 0 failed (25 min 41 s).
