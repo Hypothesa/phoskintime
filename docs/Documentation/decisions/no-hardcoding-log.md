@@ -56,7 +56,7 @@ Stop rules: these are logged here, and the work goes on with whatever does not d
     - Mechanism-related suites: 351 passed, 1 skipped.
 - **c0a2a3c `test(golden)`:** the export golden, `tests/golden/capture_exports.py` and `tests/test_golden_exports.py`.
   Two captures are byte-identical; 5 passed.
-- **`tools/bench_network.py`:** the benchmark harness.
+- **2125020 `chore(bench)`:** the benchmark harness, `tools/bench_network.py`, and this log.
     - It builds a seeded synthetic network: N proteins with 1–4 sites each; a fifth of them kinases with 1–3
       kinases per site; a tenth of them TFs with 5–15 targets each. The data are smooth invented curves on the
       example's time points, plus KinOpt/TFOpt workbooks.
@@ -85,3 +85,27 @@ idle machine.
 - **distributive, 100 proteins:**
     - Sizes: θ 777, observables 5428, states 456, sites 256, kinases 20.
     - Build 3.37 s; first objective 15.40 s; objective 0.186 s; Jacobian 397.5 s.
+- **distributive, 25 proteins:**
+    - Sizes: θ 195, observables 1357.
+    - Build 2.76 s; first objective 4.59 s; objective 0.0466 s; Jacobian 24.4 s.
+- **sequential, 100 proteins:**
+    - Sizes: θ 777.
+    - Build 3.41 s; first objective 15.91 s; objective 0.192 s; Jacobian 421.7 s.
+
+### Benchmark after phase 0
+
+Head of `nh/phase0`, load average 2.0–2.6:
+
+- distributive, 25 proteins: θ 195. The objective at θ_start is bit-identical (25942.947783888747).
+- Build 2.84 s; first objective 3.28 s; objective 0.0462 s; Jacobian 25.1 s. These equal the before-numbers within
+  machine noise.
+- Phase 0 changes no numerical path.
+
+### Gates and merge
+
+- **Baseline full suite at 8e19c88:** 1671 passed, 66 skipped, 1 xfailed, **1 failed**
+  (`tests/test_wheel_dependencies.py`). sympy is imported by the library but was not a declared dependency.
+- **c7a1977 `fix(deps)`:** declares sympy (pixi `==1.14.0`, the locked version; pyproject `>=1.14,<2`).
+- **Phase-0 gate, full suite at c7a1977:** 1693 passed, 66 skipped, 1 xfailed, 0 failed (21 min 44 s). This
+  includes the golden gate: `test_golden_mechanism` and `test_golden_exports`, bit-identical.
+- Merged into `feat/no-hardcoding` with `--no-ff`.

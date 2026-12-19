@@ -1,0 +1,33 @@
+{
+  "label": "phase0-before",
+  "git": "2125020",
+  "model": "sequential",
+  "proteins": 100,
+  "seed": 0,
+  "sizes": {
+    "theta": 777,
+    "theta_model": 777,
+    "theta_free": 777,
+    "observables": 5428,
+    "states": 456,
+    "sites": 256,
+    "kinases": 20,
+    "proteins": 100
+  },
+  "objective_at_start": 42464.12157792383,
+  "seconds": {
+    "build": 3.4136,
+    "objective_first": 15.9108,
+    "objective": 0.1921,
+    "jacobian": 421.7161
+  },
+  "machine": {
+    "python": "3.14.10",
+    "cpu": "x86_64",
+    "cpus": 48
+  },
+  "versions": {
+    "roadrunner": "2.12.0",
+    "sbmlsim": "0.81.0"
+  }
+}
