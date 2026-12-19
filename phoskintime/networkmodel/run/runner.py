@@ -1201,6 +1201,10 @@ def main():
         "sites_without_kinase_inflow": _zi["sites_without_kinase_inflow"],
         "unused_by_mechanism": list(_unused), "held_by_mechanism": list(_held),
         "derived_by_mechanism": list(_derived)}})
+    # where each parameter's value comes from (owner decision Q7; the bundle's value_provenance)
+    from phoskintime.networkmodel.fit.problem import value_provenance as _value_provenance
+
+    _upd_meta(args.output_dir, {"value_provenance_rows": _value_provenance(problem_def)})
     # [[bounds]] / bounds_table (model.bound_select): what each entry matched, and the parameters it changed
     _ov = (problem_def.bound_record or {}).get("overrides")
     if _ov is not None:

@@ -73,8 +73,9 @@ def unfitted(tmp_path):
     kin = pd.DataFrame({"protein": ["A", "A", "B", "K1"], "psite": ["S_1", "S_2", "Y_4", "T_3"],
                         "kinase": ["K1", "K2", "K1", "K2"], "alpha": 1.0})
     tf = pd.DataFrame({"tf": ["T1", "A"], "target": ["A", "B"], "alpha": 1.0})
-    prov = {g: ("literature" if g in ("D_i", "E_i") else "prior_draw") for g in VALUES}
-    model = U.build(mech, kin, tf, parameters=VALUES, provenance=prov, kinase_source="uniform")
+    given = {g: v for g, v in VALUES.items() if g not in ("A_i", "B_i")}  # A_i and B_i drawn from their prior
+    prov = {g: ("literature" if g in ("D_i", "E_i") else "user") for g in given}
+    model = U.build(mech, kin, tf, parameters=given, provenance=prov, kinase_source="uniform", draw=U.Draw(seed=1))
     model.write(tmp_path / "model")
     return tmp_path / "model", model
 
@@ -86,8 +87,11 @@ def test_a_model_without_data_makes_a_bundle(unfitted, tmp_path):
     assert check.ok, check.errors
     m = _manifest(out)
     assert m["fitted"] is False and m["observations"] == 0
-    assert {(v["group"], v["provenance"]) for v in m["value_provenance"]} >= {("D_i", "literature"),
-                                                                             ("A_i", "prior_draw")}
+    assert {(v["group"], v["provenance"]) for v in m["value_provenance"]} == {
+        ("D_i", "literature"), ("E_i", "literature"), ("A_i", "prior_draw"), ("B_i", "prior_draw"),
+        *((g, "user") for g in VALUES if g not in ("A_i", "B_i", "D_i", "E_i"))}
+    given = pd.read_csv(folder / "parameters.tsv", sep="\t")
+    assert sorted(v["parameter"] for v in m["value_provenance"]) == sorted(given["parameter"])
     assert m["model_inputs"][0]["role"] == "input" and m["model_inputs"][0]["observed"] is False
     assert m["model_inputs"][0]["value"] == "1 + 2 * exp(-0.1 * t)"
     assert m["initial_state"]["policy"] == "model_defaults"

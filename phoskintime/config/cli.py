@@ -243,8 +243,17 @@ def build(
         kinase_source: str = typer.Option("user", "--kinase-source", help="literature | uniform | user"),
         tf_source: str = typer.Option("user", "--tf-source", help="literature | uniform | user"),
         initial_state: str = typer.Option("model_defaults", "--initial-state", help="model_defaults | steady_state"),
+        draw_from_prior: bool = typer.Option(False, "--draw-from-prior",
+                                             help="Draw every group without a value from its prior (prior_draw)."),
+        seed: int = typer.Option(None, "--seed", help="Seed of --draw-from-prior (required with it)."),
+        priors: Path = typer.Option(None, "--priors", exists=True, dir_okay=False,
+                                    help="Priors file of the shipped groups for --draw-from-prior "
+                                         "(default configs/priors_lognormal.toml)."),
 ):
     """Build a model without data: mechanism file + network + parameter values -> SBML (no ms.csv, no KinOpt/TFOpt).
+
+    With --draw-from-prior --seed N, the groups the parameters file gives no value are drawn from their prior,
+    truncated to their bounds without data; their provenance is prior_draw (a file cannot give that label).
 
     Simulate it with ``phoskintime simulate run <out>/model.xml``. The fit, profiles and posterior need data.
     """
@@ -259,14 +268,22 @@ def build(
 
         os.environ["PHOSKINTIME_NETWORKMODEL_CONFIG"] = str(default_config())
     from phoskintime.networkmodel.model.mechanism import MechanismError
-    from phoskintime.networkmodel.model.unfitted import UnfittedError, build as _build, read_parameters
+    from phoskintime.networkmodel.fit.priors import PriorSpecError
+    from phoskintime.networkmodel.model.unfitted import Draw, UnfittedError, build as _build, read_parameters
 
+    if draw_from_prior and seed is None:
+        typer.echo("error: --draw-from-prior needs --seed (the draw is recorded with its seed)", err=True)
+        raise typer.Exit(1)
+    if not draw_from_prior and (seed is not None or priors is not None):
+        typer.echo("error: --seed and --priors are options of --draw-from-prior", err=True)
+        raise typer.Exit(1)
     try:
         values, prov = read_parameters(parameters)
         model = _build(mechanism, kinase_edges, tf_edges, parameters=values, provenance=prov,
-                       kinase_source=kinase_source, tf_source=tf_source, initial_state=initial_state)
+                       kinase_source=kinase_source, tf_source=tf_source, initial_state=initial_state,
+                       draw=Draw(seed=seed, priors=priors) if draw_from_prior else None)
         xml = model.write(out)
-    except (UnfittedError, MechanismError) as e:
+    except (UnfittedError, MechanismError, PriorSpecError) as e:
         typer.echo(f"error: {e}", err=True)
         raise typer.Exit(1)
     typer.echo(f"wrote {xml} (not fitted; parameter provenance in {out / 'manifest.json'})")

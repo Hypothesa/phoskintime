@@ -848,12 +848,46 @@ def require_data(loss_data: dict) -> None:
                           "phoskintime.networkmodel.model.unfitted (phoskintime build).")
 
 
+#: the labels of a parameter's value (owner decision Q7, 2026-12-19): fitted (estimated), from_tool (KinOpt/TFOpt's
+#: workbook), user (given: a [[bounds]] fix, the bounds table, a file's value), literature, prior_draw (only from
+#: phoskintime build --draw-from-prior), derived (computed at t0: initial = "..."), held (not estimated, at its start:
+#: no influence on the data, read by no formula)
+VALUE_PROVENANCE = ("fitted", "from_tool", "user", "literature", "prior_draw", "derived", "held")
+
+
+def value_provenance(problem: Problem) -> list[dict]:
+    """Where each model parameter's value comes from, one row per parameter (``parameter``, ``group``,
+    ``provenance``; ``VALUE_PROVENANCE``): θ's model parameters in θ order, then the mechanism file's held groups
+    (estimate = false; not in θ) in table order."""
+    from phoskintime.networkmodel.model.parameter_table import table_of
+
+    sys_obj = getattr(problem.net, "sys", None)
+    table = table_of(sys_obj, aux=problem.slices)
+    zi = problem.zero_influence or {}
+    by_bounds = set(zi.get("fixed_by_bounds") or ())
+    derived = set(zi.get("derived_by_mechanism") or ())
+    fixed = np.asarray(problem.fixed_mask, dtype=bool)
+    rows = []
+    for k, name in enumerate(problem.parameter_names[:int(problem.n_model)]):
+        group = table.entity(name)["group"]
+        label = "fitted" if not fixed[k] else "user" if name in by_bounds else "derived" if group in derived \
+            else "held"
+        rows.append({"parameter": name, "group": group, "provenance": label})
+    declared = getattr(getattr(sys_obj, "mechanism", None), "declared", None) or {}
+    for gid in (getattr(sys_obj, "held_groups", None) or {}):
+        label = "from_tool" if (declared.get(gid) or {}).get("source") == "kinopt_beta" else "user"
+        g = table.group(gid)
+        rows.extend({"parameter": n, "group": gid, "provenance": label} for n in table.names_of(g, sys_obj.idx))
+    return rows
+
+
 def parameter_rows(problem: Problem):
     """The parameter table of the problem, one row per model parameter in θ order (``model.parameter_table``).
 
     Columns: ``parameter`` (the name of ``parameter_names``), ``group``, ``per`` (protein, kinase, site, global),
     ``protein``, ``psite``, ``kinase``, ``sbml_id``, ``unit``, ``tags`` (``;``-joined), ``lower`` / ``upper`` (the
-    physical box), ``start`` (physical θ_start), ``estimate`` (0 for a parameter fixed by the zero-influence mask).
+    physical box), ``start`` (physical θ_start), ``estimate`` (0 for a parameter fixed by the zero-influence mask),
+    ``provenance`` (``value_provenance``).
 
     Returns:
         pandas.DataFrame: The table (the noise sd tail of θ is not a model parameter and is left out).
@@ -872,6 +906,7 @@ def parameter_rows(problem: Problem):
     hi = coordinate.to_physical_np(np.asarray(problem.upper[:n], dtype=np.float64))
     start = coordinate.to_physical_np(np.asarray(problem.theta_start[:n], dtype=np.float64))
     fixed = np.asarray(problem.fixed_mask[:n], dtype=bool)
+    label = {r["parameter"]: r["provenance"] for r in value_provenance(problem)}
     rows = []
     for k, name in enumerate(problem.parameter_names[:n]):
         e = table.entity(name)
@@ -879,7 +914,7 @@ def parameter_rows(problem: Problem):
         rows.append({"parameter": name, "group": g.id, "per": g.per, "protein": e["protein"], "psite": e["psite"],
                      "kinase": e["kinase"], "sbml_id": ids[name], "unit": g.unit, "tags": ";".join(g.tags),
                      "lower": float(lo[k]), "upper": float(hi[k]), "start": float(start[k]),
-                     "estimate": int(not fixed[k])})
+                     "estimate": int(not fixed[k]), "provenance": label[name]})
     return pd.DataFrame(rows)
 
 

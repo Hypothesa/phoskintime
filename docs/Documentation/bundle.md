@@ -2,7 +2,7 @@
 
 Schema 1.3 (PhosKinTime 0.7.2, mechanism format 2) adds the required manifest fields `fitted` and `observations`,
 the optional fields `model_inputs` (the mechanism file's prescribed inputs, role `input`, never observed) and
-`value_provenance` (per parameter group: `fitted`, `prior_draw`, `literature`, `user`), and the file kind `petab`
+`value_provenance` (per parameter: where its value comes from), and the file kind `petab`
 (the run's PEtab problem under `petab/v1/` and `petab/v2/`). A model built without data (`phoskintime build`) makes a
 bundle with `fitted: false` and `observations: 0`: its `trajectories` and `parameters` are scenario `prediction`,
 sample `given`, every `value_obs` null and every role `unobserved`, and the fit's tables (`metrics`, `multistart`,
@@ -96,7 +96,7 @@ KinOpt and TFOpt. This page is the reference for developers of readers.
 | `fitted` | since 1.3: `false` for a model without data (its values are given, not estimated) |
 | `observations` | since 1.3: the number of observed `trajectories` rows (`value_obs` not null, role not `prescribed`); 0 without data |
 | `model_inputs` | since 1.3: `[{id, per, kind, role: "input", observed: false, value, grid, knots, values, extrapolate, source, doc}]`, the mechanism file's `[[inputs]]`; absent when the kinase drive is the data's |
-| `value_provenance` | since 1.3: `[{group, provenance}]`; `fitted` for a fitted run, the given label for a model without data |
+| `value_provenance` | since 1.3: `[{group, parameter, provenance}]`, one row per parameter: `fitted` (estimated), `from_tool` (the KinOpt/TFOpt workbook), `user` (given: a `[[bounds]]` fix, the bounds table, a value of the mechanism file or of `phoskintime build`), `literature`, `prior_draw` (drawn from the prior by `phoskintime build --draw-from-prior`), `derived` (computed at t0, `initial = "..."`), `held` (not estimated, at its start value). A bundle of a run before the per-parameter record has one row per group (`fitted`) without `parameter` |
 | `known_issues_open`, `known_issues_source` | the open entries of `KNOWN_ISSUES.md` at bundling time, and that file's commit and sha256 |
 
 ## Rules and versioning

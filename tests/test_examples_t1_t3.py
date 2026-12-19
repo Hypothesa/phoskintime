@@ -235,3 +235,29 @@ def test_t3_the_fit_does_not_estimate_a(tmp_path, name):
     f0 = prob.value(th)
     th[sl] = th[sl] + 0.5
     assert prob.value(th) == pytest.approx(f0, rel=1e-12)
+
+
+def test_the_value_provenance_of_a_fit(tmp_path):
+    """Per parameter (owner decision Q7): fitted, held (unused / no influence), derived (initial = ...), from_tool
+    (KinOpt's β held), user (a [[bounds]] fix)."""
+    from phoskintime.networkmodel.fit.problem import VALUE_PROVENANCE, parameter_rows, value_provenance
+    from phoskintime.networkmodel.run import api
+
+    conf = api.write_example(tmp_path / "proj")
+    t3 = api.problem(conf, ["--mechanism", str(EXAMPLES / "activator_repressor.toml")], work_dir=tmp_path / "w3")
+    rows = value_provenance(t3)
+    assert {r["provenance"] for r in rows} <= set(VALUE_PROVENANCE)
+    label = {r["parameter"]: r["provenance"] for r in rows}
+    assert label["tf_scale"] == "held" and label["B_i[A]"] == "fitted"
+    assert {v for k, v in label.items() if k.startswith("A_i[")} == {"derived"}
+    assert parameter_rows(t3)["provenance"].tolist() == [label[n] for n in parameter_rows(t3)["parameter"]]
+
+    t1 = api.problem(conf, ["--mechanism", str(EXAMPLES / "site_weighted_activity.toml")], work_dir=tmp_path / "w1")
+    held = [r for r in value_provenance(t1) if r["group"] in ("beta0", "beta_site")]
+    assert held and {r["provenance"] for r in held} == {"from_tool"}
+
+    fixed = tmp_path / "fix.toml"
+    fixed.write_text((EXAMPLES / "activator_repressor.toml").read_text()
+                     + '\n[[bounds]]\nsymbol = "B"\nselect = { protein = "A" }\nfix = 0.05\nreason = "test"\n')
+    tb = api.problem(conf, ["--mechanism", str(fixed)], work_dir=tmp_path / "wb")
+    assert {r["parameter"]: r["provenance"] for r in value_provenance(tb)}["B_i[A]"] == "user"

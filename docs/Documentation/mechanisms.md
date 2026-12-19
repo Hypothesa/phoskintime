@@ -579,13 +579,24 @@ phoskintime build --mechanism m.toml --kinase-edges kin.csv --tf-edges tf.csv --
   weight. A missing weight is an error. `--kinase-source` and `--tf-source` record where the weights come from
   (`literature`, `uniform`, `user`).
 - `p.toml`: `[values]` gives each group of the parameter table as a number (the whole group), a list in entity order,
-  or a table by entity. `[provenance]` gives each group's label (`prior_draw`, `literature`, `user`), or one
-  `provenance = "user"` covers every group. A missing group, entity or label is an error.
+  or a table by entity. `[provenance]` gives each group's label (`literature`, `user`, `from_tool`) as one label, a
+  list in entity order or a table by entity, or one `provenance = "user"` covers every group. A missing group, entity
+  or label is an error.
+- `--draw-from-prior --seed N [--priors FILE]`: every group `p.toml` gives no value is drawn from its prior (the
+  priors file's entry, default `configs/priors_lognormal.toml`, or the mechanism file's own prior), resolved as the
+  fit resolves it against the group's bounds without data, and truncated to those bounds. The label of a drawn value
+  is `prior_draw`, which a file cannot give. The manifest records the seed, the priors file, its sha256 and each
+  group's family, centre, width and bounds. `--seed` is required with it.
 - `--initial-state`: `model_defaults` (mRNA and the unmodified form 1, every other form 0.01) or `steady_state` (the rest
   point under the input's value at its first time).
 
 The folder gets `model.xml` (validated SBML), `parameters.tsv` (name, group, entity, SBML id, unit, value, provenance)
-and `manifest.json` (`fitted: false`, `observations: 0`, the inputs marked as inputs, the edge sources, the provenance).
+and `manifest.json` (`fitted: false`, `observations: 0`, the inputs marked as inputs, the edge sources, the provenance
+per parameter).
+
+A fitted run records the same per-parameter provenance: `model_spec/parameter_table.tsv` has a `provenance` column,
+`metadata.json` the rows (`value_provenance_rows`), and the bundle's manifest `value_provenance`. The labels are
+`fitted` (estimated), `from_tool` (the KinOpt/TFOpt workbook), `user` (given: a `[[bounds]]` fix, the bounds table, a value of the mechanism file or of `phoskintime build`), `literature`, `prior_draw` (drawn from the prior by `phoskintime build --draw-from-prior`), `derived` (computed at t0, `initial = "..."`), `held` (not estimated, at its start value).
 The model is simulated like any other (`phoskintime.networkmodel.sim.load` / `simulate`, `phoskintime simulate run`),
 including steady states and the Morris sensitivity per observable (`sim.sensitivity.by_observable`). The library
 interface is `phoskintime.networkmodel.model.unfitted.build`.

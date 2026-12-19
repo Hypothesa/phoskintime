@@ -942,7 +942,10 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
     fitted = metadata.get("fitted", True) is not False
     traj = built.tables["trajectories"]
     n_obs = int((traj["value_obs"].notna() & (traj["role"] != "prescribed")).sum())
-    if fitted:
+    if metadata.get("value_provenance_rows"):  # per parameter (owner decision Q7)
+        provenance_of = [{"group": r["group"], "parameter": r["parameter"], "provenance": r["provenance"]}
+                         for r in metadata["value_provenance_rows"]]
+    elif fitted:  # a run before the per-parameter record
         provenance_of = [{"group": g, "provenance": "fitted"} for g in groups]
     else:
         provenance_of = [{"group": g, "provenance": p} for g, p in

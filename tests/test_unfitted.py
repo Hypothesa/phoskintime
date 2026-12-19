@@ -107,7 +107,9 @@ def test_the_example_network_compiles_and_simulates_without_data(tmp_path, famil
     man = json.loads((tmp_path / "out" / "manifest.json").read_text())
     assert man["fitted"] is False and man["observations"] == 0
     assert man["inputs"][0]["role"] == "input" and man["inputs"][0]["observed"] is False
-    assert set(man["parameters"]["provenance"].values()) == {"user"}
+    assert {r["provenance"] for r in man["parameters"]["provenance"]} == {"user"}
+    assert {r["parameter"] for r in man["parameters"]["provenance"]} == set(
+        pd.read_csv(tmp_path / "out" / "parameters.tsv", sep="\t")["parameter"])
     rows = pd.read_csv(tmp_path / "out" / "parameters.tsv", sep="\t")
     assert len(rows) == len(model.sys.idx.kinases) + int((rows["group"] != "c_k").sum())
     fm = sim.load(xml)
@@ -217,7 +219,7 @@ def test_phoskintime_build_command(tmp_path):
     kin, tf = _example_edges()
     kin.to_csv(tmp_path / "kin.csv", index=False)
     tf.to_csv(tmp_path / "tf.csv", index=False)
-    (tmp_path / "p.toml").write_text("provenance = \"prior_draw\"\n[values]\n"
+    (tmp_path / "p.toml").write_text("provenance = \"literature\"\n[values]\n"
                                      + "".join(f"{k} = {v}\n" for k, v in VALUES.items()))
     args = ["build", "--mechanism", str(_mechanism(tmp_path)), "--kinase-edges", str(tmp_path / "kin.csv"),
             "--tf-edges", str(tmp_path / "tf.csv"), "--parameters", str(tmp_path / "p.toml"),
@@ -240,3 +242,61 @@ def test_global_sensitivity_without_data(tmp_path):
     table, _ = S.by_observable(xml, ["ck_K1", "ck_K2"], observables=["X_A_S_1"], trajectories=2, levels=4, end=60.0,
                             steps=12, num_resamples=10, workers=1, progress=False)
     assert len(table) and np.isfinite(table.select_dtypes("number").to_numpy()).all()
+
+
+# ---- value provenance (owner decision Q7): per parameter, from_tool, prior_draw only from a draw ---------------------
+def test_provenance_per_parameter_and_from_tool(tmp_path):
+    from phoskintime.networkmodel.model import unfitted as U
+
+    kin, tf = _example_edges()
+    prov = {g: "user" for g in VALUES}
+    prov["c_k"] = {"K1": "from_tool", "K2": "literature"}
+    model = U.build(_mechanism(tmp_path), kin, tf, parameters=VALUES, provenance=prov)
+    rows = {r["parameter"]: r["provenance"] for r in model.manifest["parameters"]["provenance"]}
+    assert rows["c_k[K1]"] == "from_tool" and rows["c_k[K2]"] == "literature" and rows["D_i[A]"] == "user"
+    with pytest.raises(U.UnfittedError, match="no label for"):
+        U.build(_mechanism(tmp_path), kin, tf, parameters=VALUES, provenance={**prov, "c_k": {"K1": "user"}})
+    with pytest.raises(U.UnfittedError, match="--draw-from-prior"):
+        U.build(_mechanism(tmp_path), kin, tf, parameters=VALUES, provenance={**prov, "A_i": "prior_draw"})
+
+
+def test_draw_from_prior(tmp_path):
+    from phoskintime.networkmodel.model import unfitted as U
+
+    kin, tf = _example_edges()
+    given = {g: v for g, v in VALUES.items() if g not in ("A_i", "D_i")}
+    prov = {g: "user" for g in given}
+    with pytest.raises(U.UnfittedError, match="no value for parameter group"):
+        U.build(_mechanism(tmp_path), kin, tf, parameters=given, provenance=prov)
+    a = U.build(_mechanism(tmp_path), kin, tf, parameters=given, provenance=prov, draw=U.Draw(seed=7))
+    b = U.build(_mechanism(tmp_path), kin, tf, parameters=given, provenance=prov, draw=U.Draw(seed=7))
+    c = U.build(_mechanism(tmp_path), kin, tf, parameters=given, provenance=prov, draw=U.Draw(seed=8))
+    assert np.array_equal(a.parameters["A_i"], b.parameters["A_i"])  # the seed fixes the draw
+    assert not np.array_equal(a.parameters["A_i"], c.parameters["A_i"])
+    rec = a.manifest["parameters"]["draw"]
+    assert rec["seed"] == 7 and set(rec["groups"]) == {"A_i", "D_i"} and len(rec["priors_sha256"]) == 64
+    for g in ("A_i", "D_i"):  # inside the bounds without data
+        lo, hi = rec["groups"][g]["lower"], rec["groups"][g]["upper"]
+        assert np.all((a.parameters[g] >= lo) & (a.parameters[g] <= hi))
+    rows = {r["parameter"]: r["provenance"] for r in a.manifest["parameters"]["provenance"]}
+    assert rows["A_i[A]"] == "prior_draw" and rows["D_i[A]"] == "prior_draw" and rows["B_i[A]"] == "user"
+
+
+def test_the_build_command_draws_with_a_seed_only(tmp_path):
+    from typer.testing import CliRunner
+
+    from phoskintime.config.cli import app
+
+    kin, tf = _example_edges()
+    kin.to_csv(tmp_path / "kin.csv", index=False)
+    (tmp_path / "p.toml").write_text("provenance = \"user\"\n[values]\n"
+                                     + "".join(f"{k} = {v}\n" for k, v in VALUES.items() if k != "A_i"))
+    args = ["build", "--mechanism", str(_mechanism(tmp_path)), "--kinase-edges", str(tmp_path / "kin.csv"),
+            "--parameters", str(tmp_path / "p.toml"), "--out", str(tmp_path / "m")]
+    assert CliRunner().invoke(app, args).exit_code == 1  # A_i has no value
+    res = CliRunner().invoke(app, args + ["--draw-from-prior"])
+    assert res.exit_code == 1 and "--seed" in res.output
+    res = CliRunner().invoke(app, args + ["--draw-from-prior", "--seed", "3"])
+    assert res.exit_code == 0, res.output
+    man = json.loads((tmp_path / "m" / "manifest.json").read_text())
+    assert man["parameters"]["draw"]["seed"] == 3
