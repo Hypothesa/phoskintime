@@ -166,7 +166,7 @@ def test_fit_once_starts_at_theta_start_and_reports_phoskintimes_data_objective(
 
 
 @pytest.mark.parametrize("change, message", [
-    (lambda spec: spec["parameter_names"].reverse(), "parameter names differ"),
+    (lambda spec: spec["parameter_names"].__setitem__(0, "nope[X]"), r"parameter names differ.*lacks \['nope\[X\]'\]"),
     (None, "bounds differ"),
 ])
 def test_a_rebuild_with_another_layout_is_refused(run, tmp_path, change, message):
@@ -184,6 +184,27 @@ def test_a_rebuild_with_another_layout_is_refused(run, tmp_path, change, message
         path.write_text(json.dumps(spec))
     with pytest.raises(pm.ModelSpecError, match=message):
         pm.load_problem(copy)
+
+
+def test_a_run_recorded_in_another_order_loads_by_name(run, problem, tmp_path):
+    """Named parameters: the recorded arrays are read by name (model.theta_v07.remap), so a run whose θ was recorded in
+    another order (here: reversed) rebuilds to the same problem, θ̂ included, and passes the P2 objective check."""
+    from phoskintime.networkmodel.fit import problem as pm
+
+    copy = tmp_path / "run"
+    shutil.copytree(run["out"], copy, ignore=shutil.ignore_patterns("mcmc", "plots", "*.zip"))
+    d = pm.spec_dir(copy)
+    path = d / "spec.json"
+    spec = json.loads(path.read_text())
+    spec["parameter_names"] = spec["parameter_names"][::-1]
+    path.write_text(json.dumps(spec))
+    for f in d.glob("*.npy"):
+        a = np.load(f)
+        if a.shape[-1] == len(spec["parameter_names"]):
+            np.save(f, a[..., ::-1])
+    again = pm.load_problem(copy)  # check=True: the objective at θ̂ against fit.json
+    assert list(again.parameter_names) == list(problem.parameter_names)
+    assert np.array_equal(again.theta_hat, problem.theta_hat) and np.array_equal(again.lower, problem.lower)
 
 
 # ---------------------------------------------------------------------------------------------------------- profiles

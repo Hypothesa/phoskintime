@@ -505,9 +505,11 @@ class Problem:
         n_hyper = int(getattr(prior, "n_hyper", 0) or 0)
         if n_hyper:
             hl, hu = prior.hyper_bounds()
-            self.theta_start = np.concatenate([np.asarray(self.theta_start, float), P.to_raw_np(prior.hyper_init())])
-            self.lower = np.concatenate([np.asarray(self.lower, float), P.to_raw_np(hl)])
-            self.upper = np.concatenate([np.asarray(self.upper, float), P.to_raw_np(hu)])
+            at = slice(len(self.lower), None)  # the θ positions of the tail (the mode's coordinate)
+            self.theta_start = np.concatenate([np.asarray(self.theta_start, float),
+                                               P.to_raw_np(prior.hyper_init(), index=at)])
+            self.lower = np.concatenate([np.asarray(self.lower, float), P.to_raw_np(hl, index=at)])
+            self.upper = np.concatenate([np.asarray(self.upper, float), P.to_raw_np(hu, index=at)])
             self.fixed_mask = np.concatenate([np.asarray(self.fixed_mask, bool), np.zeros(n_hyper, bool)])
             self.parameter_names = list(self.parameter_names) + [h["parameter"] for h in prior.hyper_rows]
         opts = self.settings.get("options") or {}
@@ -515,10 +517,11 @@ class Problem:
                                              "log_fc_gaussian" else (), offset=len(self.lower))
         if self.noise.n:
             lo, hi = self.noise.bounds_physical()
+            at = slice(len(self.lower), None)
             self.theta_start = np.concatenate([np.asarray(self.theta_start, float),
-                                               P.to_raw_np(np.asarray(self.noise.start_physical()))])
-            self.lower = np.concatenate([np.asarray(self.lower, float), P.to_raw_np(np.asarray(lo))])
-            self.upper = np.concatenate([np.asarray(self.upper, float), P.to_raw_np(np.asarray(hi))])
+                                               P.to_raw_np(np.asarray(self.noise.start_physical()), index=at)])
+            self.lower = np.concatenate([np.asarray(self.lower, float), P.to_raw_np(np.asarray(lo), index=at)])
+            self.upper = np.concatenate([np.asarray(self.upper, float), P.to_raw_np(np.asarray(hi), index=at)])
             self.fixed_mask = np.concatenate([np.asarray(self.fixed_mask, bool), np.zeros(self.noise.n, bool)])
             self.parameter_names = list(self.parameter_names) + self.noise.names
         return self
@@ -551,13 +554,13 @@ def _bound_overrides(net, settings, slices, theta0, xl, xu, group_bounds, t_prot
     for r in res.rows:
         j = r["index"]
         if r["fixed"] is not None:
-            theta0[j] = _to_raw(np.array([r["fixed"]]))[0]
+            theta0[j] = _to_raw(np.array([r["fixed"]]), [j])[0]
         elif r["level"] != "rule":
-            xl[j], xu[j] = _to_raw(np.array([r["lower"], r["upper"]]))
+            xl[j], xu[j] = _to_raw(np.array([r["lower"], r["upper"]]), [j, j])
             if not xl[j] <= theta0[j] <= xu[j]:
-                start = float(_to_phys(np.array([theta0[j]]))[0])
+                start = float(_to_phys(np.array([theta0[j]]), [j])[0])
                 theta0[j] = min(max(theta0[j], xl[j]), xu[j])
-                moved.append(f"{r['parameter']} ({start:g} -> {float(_to_phys(np.array([theta0[j]]))[0]):g})")
+                moved.append(f"{r['parameter']} ({start:g} -> {float(_to_phys(np.array([theta0[j]]), [j])[0]):g})")
     if log is not None:
         for e in res.entries:
             log.info(f"[Bounds] {e['entry']} ({e['level']}): {len(e['parameters'])} parameter(s); {e['reason']}")
@@ -838,6 +841,8 @@ def write_model_spec(problem: Problem, run_dir, *, inputs: dict, switches: dict,
         "objective_at_theta_start": None if objective_at_start is None else float(objective_at_start),
         "rebuild_tolerance": "relative 1e-8 of max(1, |f|) (phoskintime.networkmodel.utils.REBUILD_TOLERANCE_REL)",
     }
+    if _coordinates_record() is not None:  # per-parameter coordinates (model.parameterisation.Coordinates); only
+        spec["coordinates"] = _coordinates_record()  # when a group has one, so a resumed older run writes its bytes
     write_once(d / ARRAY_FILES["lower"], _npy_bytes(np.asarray(problem.lower, dtype=np.float64)))
     write_once(d / ARRAY_FILES["upper"], _npy_bytes(np.asarray(problem.upper, dtype=np.float64)))
     write_once(d / ARRAY_FILES["fixed_mask"], _npy_bytes(np.asarray(problem.fixed_mask, dtype=bool)))
@@ -1013,6 +1018,37 @@ def check_rebuild(value: float, recorded: float, *, what: str) -> None:
                              f"fit (tolerance {REBUILD_TOLERANCE_TEXT}); the rebuilt problem is not the fitted one.")
 
 
+def _coordinates_record():
+    from phoskintime.networkmodel.model import parameterisation as P
+
+    c = P.get_coordinates()
+    return None if c is None else c.record()
+
+
+def _arrays_by_name(arrays: dict, recorded, rebuilt) -> dict:
+    """The recorded θ arrays (bounds, mask, starts, θ̂, multistart solutions) in the rebuilt order, by parameter name
+    (named parameters: ``model.theta_v07.remap``), when the rebuilt model has the same parameters in another order.
+
+    Raises:
+        ModelSpecError: The rebuilt model has other parameters than the recorded ones (named in the message).
+    """
+    from phoskintime.networkmodel.model.theta_v07 import remap
+
+    recorded, rebuilt = [str(n) for n in recorded], [str(n) for n in rebuilt]
+    if set(recorded) != set(rebuilt):
+        gone, new = sorted(set(recorded) - set(rebuilt)), sorted(set(rebuilt) - set(recorded))
+        raise ModelSpecError("Rebuilt parameter names differ from the model specification's: "
+                             f"{len(gone)} recorded parameter(s) the rebuilt model lacks {gone[:8]}, {len(new)} new "
+                             f"{new[:8]}. The run's model is not today's: rebuild it from its own mechanism file.")
+    out = dict(arrays)
+    for key, value in arrays.items():
+        a = None if value is None else np.asarray(value)
+        if a is not None and a.ndim in (1, 2) and a.shape[-1] == len(recorded):
+            mapped = remap(a.astype(float), recorded, rebuilt).theta
+            out[key] = mapped.astype(a.dtype) if a.dtype == bool else mapped
+    return out
+
+
 def load_problem(run_dir, *, prior_off: bool = False, check: bool = True, cores: int = 1, log=None) -> Problem:
     """Rebuild the problem of a run from ``<run>/model_spec/`` (see the module docstring).
 
@@ -1059,7 +1095,7 @@ def load_problem(run_dir, *, prior_off: bool = False, check: bool = True, cores:
     problem.finalize(prior)
     arrays = read_arrays(run_dir)
     if list(problem.parameter_names) != list(spec["parameter_names"]):
-        raise ModelSpecError("Rebuilt parameter names differ from the model specification's.")
+        arrays = _arrays_by_name(arrays, spec["parameter_names"], problem.parameter_names)
     if prior is not None:
         names = [r["parameter"] for r in prior.rows] + [h["parameter"] for h in prior.hyper_rows]
         if names != list(problem.parameter_names)[:len(problem.parameter_names) - problem.noise.n]:
