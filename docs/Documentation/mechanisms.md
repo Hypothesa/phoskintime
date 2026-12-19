@@ -26,19 +26,66 @@ is a name for the records (`model_code` in the run settings and the bundle, the 
 
 ## What the file does not declare
 
-The network part is the same for every mechanism. PhosKinTime builds it from the inputs
-(`phoskintime.networkmodel.exchange.sbml.make_plan`):
+The network is the same for every mechanism. PhosKinTime builds it from the inputs
+(`phoskintime.networkmodel.exchange.sbml.make_plan`): the edges (the KinOpt weights W of each site's kinases, the
+TFOpt weights of each gene's TFs), the kinase drives K_k(t) = c_k · PCHIP(kinase fold changes) (or c_k times the
+file's `[[inputs]]`), and the initial state of every species. The file cannot add species (KNOWN_ISSUES V51).
 
-- the kinase drives K_k(t) = c_k · PCHIP(kinase fold changes), with the fitted gains c_k, unless the file declares
-  the drive as an input (`[[inputs]]`, below);
-- the inflow of each site, S = W · K, where W holds the KinOpt weights of the site's kinases;
-- the TF input of each target gene from the TFOpt weights and the TF proteins, and the synthesis rate `synth`, which
-  is A modulated by that input through `tf_scale`;
-- the per-protein parameters A, B, C, D, E, the per-site Dp, and the initial state of every species.
+What is computed from the network the file declares: the derived quantities (`[[assignments]]`: the inflow S of each
+site, the TF input and the synthesis rate `synth`), the parameters (`[[parameters]]`) and what the data layers
+measure (`[[observables]]`).
 
-The file uses these as symbols in its rate laws. It cannot add parameters or species, and it cannot define K, S
-or synth itself (KNOWN_ISSUES V50, V51: planned as `[[assignments]]`). What the data layers measure it declares
-(`[[observables]]`, below).
+## Derived quantities (`[[assignments]]`)
+
+An assignment is an SBML assignment rule, one per protein, site, kinase or the model (`per`). The shipped files write
+v0.7.1's five; a file without the section gets the same:
+
+```toml
+[[assignments]]
+id = "S"                   # S_<gene>_<site>: the site's kinase inflow
+per = "site"
+formula = "sum(site_kinases, ({w}) * {K})"
+
+[[assignments]]
+id = "Ptotal"
+per = "protein"
+formula = "sum(forms, {state})"
+
+[[assignments]]
+id = "TFinput"
+per = "protein"
+formula = "(sum(regulators, ({w}) * {driver})) / ({deg})"
+
+[[assignments]]
+id = "q"
+per = "protein"
+formula = "{TFinput} / (1 + abs({TFinput}))"
+
+[[assignments]]
+id = "synth"               # read by the transcription reaction ({synth})
+per = "protein"
+formula = "piecewise({A} * (1 + {tf_scale} * {q} / (1 + {q} + 0.000001)), geq({q}, 0), {A} / (1 + {tf_scale} * abs({q})))"
+```
+
+The formula is SBML infix. `{name}` is a placeholder for the scope: the entity (`{gene}`, `{site}`, `{kinase}`), the
+parameters by their SBML name (`{A}`, `{Dp}`, `{tf_scale}`), the assignments by id (`{TFinput}`), the species `{R}`
+and `{P}` (or `{M0}` for `subsets`) and, per protein, `{deg}` (the sum of abs(w) over the gene's TFs). The rate laws
+read the same names, so a new assignment is available to them as `{id}`.
+
+`sum(<set>, <term>)` and `prod(<set>, <term>)` run over the network's edges; an empty sum is `0`, an empty product
+`1`. A sign filter keeps the positive or negative weights: `sum(regulators[w > 0], ...)`.
+
+| Set | Scope | Placeholders of the term |
+|---|---|---|
+| `site_kinases` | site | `{w}`, `{abs_w}`, `{K}` (the kinase's drive), `{kinase}` |
+| `regulators` | protein | `{w}`, `{abs_w}`, `{driver}` (the TF's activity), `{source}` |
+| `forms` | protein (and site) | `{state}` |
+| `site_forms` | site | `{state}`: the forms that carry the site |
+
+A file that declares one of the five ids replaces it; other ids add assignments. S and synth must exist. The
+weight-smoothing λ (`weight_smoothing_estimate`) rewrites only v0.7.1's S and TFinput: a run that fits λ with
+another S or TFinput stops with an error. The post-run tables that recompute S from W in Python (`S_rates*.csv`,
+the steady-state and insight analyses) assume v0.7.1's S (KNOWN_ISSUES V50).
 
 ## Using a file in a run
 

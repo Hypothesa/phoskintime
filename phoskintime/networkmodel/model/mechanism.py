@@ -84,7 +84,7 @@ SYMBOLS = {
 }
 # species symbols per scope (the rest are parameters, assignments or labels)
 SPECIES = {"R", "P", "M0", "X", "prev", "M", "M_to"}
-_TOP = {"format", "mechanism", "forms", "ptm", "reactions", "parameters", "inputs", "observables"}
+_TOP = {"format", "mechanism", "forms", "ptm", "reactions", "parameters", "inputs", "observables", "assignments"}
 _FORMS = {"sets", "doc"}
 _PARAMETER = {"id", "per", "sbml", "unit", "tags", "label", "bounds", "bounds_without_data", "doc"}
 #: The parameter groups whose bounds a mechanism file gives (the groups of model.params).
@@ -149,6 +149,8 @@ class Mechanism:
     inputs: dict = field(default_factory=dict)
     #: model.observables.Observable entries of [[observables]] (the defaults when the file declares none)
     observables: tuple = ()
+    #: model.assignments.Assignment entries of [[assignments]] (the defaults when the file declares none)
+    assignments: tuple = ()
 
     def scope(self, per: str) -> list[Reaction]:
         """The reactions of one scope, in file order."""
@@ -274,12 +276,17 @@ def load(path) -> Mechanism:
         from phoskintime.networkmodel.model.observables import parse_observables
 
         observables = parse_observables(doc.get("observables") or [], where)
+        from phoskintime.networkmodel.model.assignments import parse_assignments
+
+        assignments = parse_assignments(doc.get("assignments") or [], where,
+                                        parameter_ids=[g.sbml for g in groups] if groups else ())
     except (InputError, ValueError) as e:  # model.observables.ObservablesError is a ValueError
         raise MechanismError(str(e)) from None
     return Mechanism(name=str(mech.get("name") or path.stem), family=family, model_code=MODEL_CODES.get(family),
                      ptm=dict(ptm), reactions=tuple(reactions), path=str(path), sha256=hashlib.sha256(raw).hexdigest(),
                      doc=str(mech.get("doc", "")), bounds=bounds,
-                     groups=groups, forms=forms, inputs=inputs, observables=observables)
+                     groups=groups, forms=forms, inputs=inputs, observables=observables,
+                     assignments=assignments)
 
 
 def _bounds(entries, where: str, unknown) -> dict:

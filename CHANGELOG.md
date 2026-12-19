@@ -57,6 +57,11 @@ All notable changes to this project are documented here.
   `expr` (an expression in `t`, written into the SBML model as the expression itself), `table` (linear) or `pchip`,
   each on its own grid. A missing value is an error, never 1. Without an entry the drive is the data's, as before
   (golden record unchanged).
+- **Derived quantities in the mechanism file** (`[[assignments]]`, `model.assignments`): S, Ptotal, TFinput, q and
+  synth are SBML assignment rules the file declares, with `sum(<set>, <term>)` / `prod(...)` over the network's
+  edges (`site_kinases`, `regulators`, `forms`, `site_forms`) and sign filters (`[w > 0]`). The shipped files write
+  v0.7.1's formulas (golden record unchanged); a file can replace them or add new ones, which the rate laws read as
+  `{id}`.
 - **Observables in the mechanism file** (`[[observables]]`, `model.observables`): what each data layer measures
   (mRNA `R`, protein `sum(forms)`, phospho `sum(forms_with_site)`, fold changes), declared in the four shipped files
   and the default for files without the section. The objective, the posterior ensemble, the experiment design, the

@@ -252,6 +252,16 @@ def kinase_tf_driver(plan, sys_obj, kinase: str) -> str:
     return f"({sid('K', kinase)} * tf_activity_time)"
 
 
+def _expand(a, env, sets) -> str:
+    """The SBML text of the assignment ``a`` (model.assignments) for one entity."""
+    from phoskintime.networkmodel.model.assignments import AssignmentError, expand
+
+    try:
+        return expand(a.formula, env, sets, num=num)
+    except AssignmentError as e:
+        raise ValueError(f"[[assignments]] {a.id} ({a.per}): {e}") from None
+
+
 def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | None = None,
               drive_baseline_tau: float | None = None, model_code: int = 0, mechanism=None) -> ExportPlan:
     """Build reaction and assignment definitions from the System's topology and a mechanism file.
@@ -306,6 +316,12 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
     from phoskintime.networkmodel.model.parameter_table import ParameterTable
 
     ptable = ParameterTable.of(mech)
+    from phoskintime.networkmodel.model.assignments import DEFAULT as _DEFAULT_ASSIGNMENTS
+
+    assigns = tuple(getattr(mech, "assignments", None) or _DEFAULT_ASSIGNMENTS)  # [[assignments]] (model.assignments)
+    missing = [a for a in ("S", "synth") if a not in {x.id for x in assigns}]
+    if missing:
+        raise ValueError(f"mechanism {mech.name!r}: no assignment {missing}")
     plan = ExportPlan(genes, sites, kinases, model_code=int(model_code),
                       mechanism={"name": mech.name, "family": mech.family, "path": mech.path, "sha256": mech.sha256,
                                  "ptm": mech.ptm["name"], "forms": mech.forms.sets})
@@ -388,6 +404,19 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
             u = sbml_formula(prescribed, str(kinase))
             plan.kinase_formulas[kid] = u
         add_assignment(kid, f"{ckid} * ({u})")
+    for a in assigns:
+        if a.per == "kinase":
+            for k, kinase in enumerate(kinases):
+                env = {"kinase": kinase, "K": sid("K", kinase), **{g.sbml: g.sbml for g in ptable.groups
+                                                                    if g.per == "global"},
+                       **{g.sbml: sid(g.sbml, kinase) for g in ptable.groups if g.per == "kinase"}}
+                add_param(sid(a.id, kinase), None)
+                add_assignment(sid(a.id, kinase), _expand(a, env, {}))
+    for a in assigns:
+        if a.per == "global":
+            env = {**{g.sbml: g.sbml for g in ptable.groups if g.per == "global"},
+                   **{x.id: x.id for x in assigns if x.per == "global"}}
+            add_assignment(a.id, _expand(a, env, {}))
 
     # tf_orphan_policy "data_drive" (N31): a driven protein's activity in the TF input is the PCHIP drive through its
     # own data (backend: P_vec[tf_index] = drive), a boundary input like the kinase drives.
@@ -435,11 +464,39 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
             if g.per == "site":
                 for j, site in enumerate(sites[gene]):
                     add_param(sid(g.sbml, gene, site), float(fitted[g.id][int(idx.offset_s[i])+j]))
-        for derived in ("Ptotal", "TFinput", "q", "synth"):
-            add_param(sid(derived, gene), None)
+        for a in assigns:
+            if a.per == "protein":
+                add_param(sid(a.id, gene), None)
     for g in ptable.groups:
         if g.per == "global":
             add_param(g.sbml, float(np.asarray(fitted[g.id], dtype=float).reshape(-1)[0]))
+    for a in assigns:
+        if a.per == "global":
+            add_param(a.id, None)
+
+    def protein_env(i, gene):
+        """The placeholders of a protein's scope (model.assignments; the rate laws read the same names)."""
+        env = {"gene": gene, "R": sid("R", gene), "deg": num(float(tf_deg[i]))}
+        env.update({g.sbml: g.sbml for g in ptable.groups if g.per == "global"})
+        env.update({a.id: a.id for a in assigns if a.per == "global"})
+        env.update({g.sbml: sid(g.sbml, gene) for g in ptable.groups if g.per == "protein"})
+        env.update({a.id: sid(a.id, gene) for a in assigns if a.per == "protein"})
+        if forms.by_mask:
+            env["M0"] = protein_states[gene][0]
+        else:
+            env["P"] = sid("P", gene)
+        return env
+
+    def site_env(i, gene, j, site):
+        env = protein_env(i, gene)
+        env["site"] = site
+        env.update({g.sbml: sid(g.sbml, gene, site) for g in ptable.groups if g.per == "site"})
+        env.update({a.id: sid(a.id, gene, site) for a in assigns if a.per == "site"})
+        return env
+
+    tf_deg = np.asarray(sys_obj.tf_deg, dtype=float).ravel()
+    if tf_deg.shape != (len(genes),):
+        raise ValueError("TF degree length mismatch")
 
     # Explicit phosphorylating kinases are derived from W and the fitted c_k.
     W = sys_obj.W_global.tocsr()
@@ -449,29 +506,32 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
         for j, site in enumerate(sites[gene]):
             row = int(idx.offset_s[i]) + j
             w_row = W.getrow(row)
-            terms = []
+            edges = []
             mods = []
             for k_idx, w in zip(w_row.indices, w_row.data):
                 if not np.isfinite(w):
                     raise ValueError("Non-finite W entry")
                 kid = sid("K", kinase_by_index[int(k_idx)])
-                terms.append(f"({num(w)}) * {kid}")
+                edges.append({"w": float(w), "K": kid, "kinase": kinase_by_index[int(k_idx)]})
                 mods.append(kid)
-            s_id = sid("S", gene, site)
-            add_param(s_id, None)
-            add_assignment(s_id, " + ".join(terms) if terms else "0")
+            off = int(idx.offset_y[i])
+            carry = [protein_states[gene][k] for k in forms.forms_with_site(len(sites[gene]), j)]
+            sets = {"site_kinases": edges, "site_forms": [{"state": s} for s in carry],
+                    "forms": [{"state": s} for s in protein_states[gene]]}
+            env = site_env(i, gene, j, site)
+            for a in assigns:
+                if a.per == "site":
+                    add_param(sid(a.id, gene, site), None)
+                    add_assignment(sid(a.id, gene, site), _expand(a, env, sets))
             site_modifiers[(gene, site)] = mods
 
     # TF input: signed degree-normalized TF row @ P_vec, exactly as backend.py.
     TF = sys_obj.tf_mat.tocsr()
-    tf_deg = np.asarray(sys_obj.tf_deg, dtype=float).ravel()
-    if tf_deg.shape != (len(genes),):
-        raise ValueError("TF degree length mismatch")
     if np.any(~np.isfinite(tf_deg)) or np.any(tf_deg <= 0):
         raise ValueError("Invalid TF degree normalization")
     kinase_set = set(kinases)
     for i, gene in enumerate(genes):
-        source_terms = []
+        reg_edges = []
         regulators = []
         for pidx, w in zip(TF.getrow(i).indices, TF.getrow(i).data):
             source = genes[int(pidx)]
@@ -485,25 +545,17 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
             else:
                 driver_expr = sid("Ptotal", source)
                 regulators.extend(protein_states[source])
-            source_terms.append(f"({num(w)}) * {driver_expr}")
-        tfid = sid("TFinput", gene)
-        qid = sid("q", gene)
-        add_assignment(tfid, f"({' + '.join(source_terms) if source_terms else '0'}) / ({num(tf_deg[i])})")
-        add_assignment(qid, f"{tfid} / (1 + abs({tfid}))")
-        add_assignment(sid("Ptotal", gene), " + ".join(protein_states[gene]))
-        # Directly mirrors phoskintime/networkmodel/model/backend.py::_synth.
-        synth = (f"piecewise({sid('A',gene)} * (1 + tf_scale * {qid} / "
-                 f"(1 + {qid} + 0.000001)), geq({qid}, 0), "
-                 f"{sid('A',gene)} / (1 + tf_scale * abs({qid})))")
-        add_assignment(sid("synth", gene), synth)
+            reg_edges.append({"w": float(w), "driver": driver_expr, "source": source})
+        # the per-protein assignments of the mechanism file (model.assignments; the defaults are v0.7.1's
+        # TFinput, q, Ptotal and synth: backend.py::_synth)
+        env = protein_env(i, gene)
+        sets = {"regulators": reg_edges, "forms": [{"state": s} for s in protein_states[gene]]}
+        for a in assigns:
+            if a.per == "protein":
+                add_assignment(sid(a.id, gene), _expand(a, env, sets))
 
         # The reactions of the mechanism file (phoskintime.networkmodel.model.mechanism), scope by scope in file order.
-        base = {"gene": gene, "R": sid("R", gene), "synth": sid("synth", gene),
-                **{s: sid(s, gene) for s in ("A", "B", "C", "D", "E")}}
-        if forms.by_mask:
-            base["M0"] = protein_states[gene][0]
-        else:
-            base["P"] = sid("P", gene)
+        base = protein_env(i, gene)  # the gene, its species, its parameters and assignments
 
         def emit(rx, label, env, site=None):
             def ids(names):
@@ -976,6 +1028,13 @@ def smoothing_expressions(plan, sys_obj, fitted: dict) -> None:
         fitted (dict): Physical parameters with ``lambda_kin`` and/or ``lambda_tf``.
     """
     T = sys_obj.smoothing_targets
+    from phoskintime.networkmodel.model.assignments import DEFAULT, is_shipped
+
+    assigns = {a.id: a for a in (getattr(getattr(sys_obj, "mechanism", None), "assignments", None) or DEFAULT)}
+    for lam, aid in (("lambda_kin", "S"), ("lambda_tf", "TFinput")):
+        if lam in fitted and aid in assigns and not is_shipped(assigns[aid]):
+            raise ValueError(f"{lam} is fitted (weight_smoothing_estimate), but the mechanism file's {aid} is not "
+                             f"v0.7.1's; the smoothing rewrites only the shipped {aid}")
     idx = sys_obj.idx
     genes = list(map(str, idx.proteins))
     kinases = list(map(str, idx.kinases))
