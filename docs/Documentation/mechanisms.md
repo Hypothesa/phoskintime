@@ -272,6 +272,12 @@ literal), so the MathML is the one the formula means and no emitted rate law is 
 which is why the SBML text is not printed from SymPy. Randomised tests check that the printer and the parser are
 inverse and that libsbml reads the printed text as the intended grouping.
 
+`phoskintime.networkmodel.model.symbolic` analyses a compiled model (an export plan) in SymPy, for analysis only:
+`rate_laws(plan)` (assignment rules substituted), `rhs(plan)`, `jacobian(plan, cse=...)` and `positivity(plan)`.
+The Jacobian is opt-in because SymPy slows down beyond about 10⁴ rate-law terms: above `max_terms` it is refused. The
+positivity report gives each reaction "proved", "negative" or "cannot prove" (`piecewise`, `abs`, signed weights)
+for positive species and parameters. It is a report, not an error.
+
 ## Parameter bounds (`[[parameters]]`)
 
 The bounds of the fitted parameter groups are declared in the file, one `[[parameters]]` entry per group

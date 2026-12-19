@@ -476,6 +476,8 @@ def to_sympy(node, symbols: dict | None = None, *, positive: bool = False, funct
     t = sp.Symbol("time", nonnegative=True)
 
     def sym(name):
+        if name in symbols:
+            return symbols[name]
         if name == "time":
             return t
         if name not in symbols:
