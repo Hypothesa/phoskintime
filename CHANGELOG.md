@@ -27,6 +27,32 @@ All notable changes to this project are documented here.
   `model.parameterisation.to_physical_np` / `to_raw_np` take the θ positions (`index=`).
 - Insights name the fitted λ `lambda_kin`, not `lambda_kin[0]`.
 
+### Inputs and edges (no-hardcoding run, phase 4)
+- **Edge sets in the mechanism file (`[[edges]]`).** A file declares named, weighted edge sets (source `input`,
+  `kinase` or `protein`; target `kinase`, `protein` or `site`; inline or a CSV). Formulas of the target's scope read
+  them with `sum(<id>, ({w}) * {source})`. v0.7.x's two networks are the built-in sets `site_kinases` (W) and
+  `regulators` (the TF network), and every model has them without declaring them. The shipped files declare none, so
+  their tables, SBML and golden records are unchanged. Example: `models/examples/ligand_receptor.toml`.
+- **Global inputs:** `[[inputs]]` with `per = "global"` (kind `expr`, `table` or `pchip`) is one series for the
+  model, the SBML boundary species `U_<id>`, read as `{input.<id>}` and usable as an edge set's source.
+- **The drive's gain belongs to its input:** `[[inputs]] kinase_drive` takes `gain = "<per-kinase group>"` or
+  `gain = "none"` (default: the group tagged `kinase_gain`, as before). A drive without a gain has no `c_k`, and the SBML
+  export no longer refuses it. Example: `models/examples/drive_without_gain.toml`. Inhibit and knockout experiments
+  still need a gain.
+- **One adapter for the external network weights:** `data.weight_adapter` gives each built-in edge set's
+  source-level and site-level β and their provenance. The tool names come from the file contract
+  (`common/external_results.py`, unchanged). `build_run_system` and the prior's `c_k` centre read β through it, with
+  the same values. The config keys (`kinopt`, `tfopt`, `weight_smoothing_*`, `lambda_kin`, `lambda_tf`) are unchanged.
+- **λ option 4 (opt-in):** `[[edges]] id = "site_kinases"` with `weights = "dirichlet"` fits each site's kinase
+  shares on a simplex (θ groups `v_site_kinases` per edge, `kappa_site_kinases`). The Dirichlet prior is centred on the
+  given weights (floored), and the concentration κ is fitted with the file's prior (`fit.dirichlet`; the Gamma
+  representation on ln v, checked against `scipy.stats.dirichlet`). It needs a priors file in mode `"likelihood"`
+  with strength 1 and runs on the numpy objective (MCMC, MAP). The PEtab fits and export refuse it, and so do
+  weight_smoothing_estimate, models without data, and the TF network. Example: `models/examples/dirichlet_weights.toml`.
+  Today's λ options are unchanged and stay the default.
+- `[[inputs]]` ids other than `kinase_drive` are global inputs and need `per = "global"` (before: refused as an
+  unknown id).
+
 ### Changed
 - **A kinase without protein data is an error** unless the mechanism file declares an input for it (owner decision,
   KNOWN_ISSUES V52): `model.network.KinaseDataError` names the kinases. v0.7.1 set their drive to 1 with a warning.
