@@ -100,3 +100,39 @@ def test_the_example_project_builds_the_fit_problem(tmp_path, name):
     for g in DECLARED[name]:
         assert any(n.startswith(f"{g}[") for n in names), g
     assert np.isfinite(prob.value(np.asarray(prob.theta_start, float)))
+
+
+def test_t3_inputs_are_degree_normalised(tmp_path):
+    rr = _rr(tmp_path, "activator_repressor")
+    rr.simulate(0.0, 20.0, 5)
+    ptot = [rr[p] for p in rr.model.getGlobalParameterIds() if p.startswith("Ptotal_")]
+    kts = [rr[p] for p in rr.model.getGlobalParameterIds() if p.startswith("Kt_")]
+    drivers = ptot + kts + [rr[k] for k in rr.model.getFloatingSpeciesIds() + rr.model.getGlobalParameterIds()
+                            if k.startswith("K_")]
+    for p in [p for p in rr.model.getGlobalParameterIds() if p.startswith("ACT_")]:
+        gene = p[len("ACT_"):]
+        act, rep, ktf = rr[p], rr[f"REP_{gene}"], rr[f"Ktf_{gene}"]
+        assert rep == 0  # the example's TF weights are all positive
+        a, rho = rr[f"A_{gene}"], rr[f"rho_tx_{gene}"]
+        assert rr[f"synth_{gene}"] == pytest.approx(a * (1 + rho * act) / (1 + act + rep), rel=1e-12)
+        if act:  # sum(w x) / deg with every w > 0: a weighted mean of the TFs' activities
+            assert min(drivers) * (1 - 1e-12) <= act * ktf <= max(drivers) * (1 + 1e-12)
+
+
+def test_only_t3_leaves_a_group_unread():
+    for name in ("distributive", "sequential", "combinatorial", "saturation"):
+        assert M.unused_groups(M.load(M.MODELS_DIR / f"{name}.toml")) == []
+    for name in ("site_weighted_activity", "saturating_drive"):
+        assert M.unused_groups(M.load(EXAMPLES / f"{name}.toml")) == []
+    assert M.unused_groups(M.load(EXAMPLES / "activator_repressor.toml")) == ["tf_scale"]
+
+
+def test_the_fit_holds_an_unread_group_at_its_start(tmp_path):
+    from phoskintime.networkmodel.run import api
+
+    conf = api.write_example(tmp_path / "proj")
+    prob = api.problem(conf, ["--mechanism", str(EXAMPLES / "activator_repressor.toml")], work_dir=tmp_path / "w")
+    sl = prob.slices["tf_scale"]
+    assert prob.fixed_mask[sl].all()
+    assert np.array_equal(prob.lower[sl], prob.upper[sl]) and np.array_equal(prob.lower[sl], prob.theta_start[sl])
+    assert prob.zero_influence["unused_by_mechanism"] == ["tf_scale"] and "tf_scale" in prob.zero_influence["names"]

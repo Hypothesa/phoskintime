@@ -566,6 +566,20 @@ def build_problem(net, settings: dict, *, lambdas: dict, optimizer: str, max_ite
         zi["data_driven"] = sorted(net.tf_info["driven"])
     design_lower, design_upper = np.array(xl, dtype=float, copy=True), np.array(xu, dtype=float, copy=True)
     xl, xu, mask, zi_names = apply_zero_influence_mask(zi, idx, slices, theta0, xl, xu)
+    # a group the mechanism file's formulas do not read (model.mechanism.unused_groups) has no effect: fixed too
+    from phoskintime.networkmodel.model.mechanism import unused_groups
+
+    unused = [g for g in (unused_groups(sys_obj.mechanism) if getattr(sys_obj, "mechanism", None) is not None else [])
+              if g in slices]
+    for g in unused:
+        sl = slices[g]
+        mask[sl] = True
+        xl[sl] = np.asarray(theta0, dtype=float)[sl]
+        xu[sl] = np.asarray(theta0, dtype=float)[sl]
+        zi_names = list(zi_names) + [n for n in parameter_names({g: sl}, idx, table_of(sys_obj))]
+        if log is not None:
+            log.info(f"[Fit] {g} is read by no formula of the mechanism file: fixed at its start value")
+    zi["unused_by_mechanism"] = unused
     zi["names"] = list(zi_names)
     if "alpha" in slices or "beta" in slices:
         raise ValueError("alpha/beta are fixed network weights and must not be optimized")

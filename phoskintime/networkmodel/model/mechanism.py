@@ -419,6 +419,24 @@ def parameter_groups_of(mech: Mechanism) -> list:
     return list(_shipped_of(mech).groups)
 
 
+def unused_groups(mech: Mechanism) -> list[str]:
+    """The parameter groups (θ ids) that no rate law and no assignment of the file reads (``{<sbml name>}``): they
+    have no effect on the model, and the fit holds them at their start values (``fit.problem``; T3's tf_scale, whose
+    synth does not read the q of v0.7.1's).
+
+    The shipped files read all eight groups.
+    """
+    import re
+
+    read = set()
+    texts = [r.rate for r in mech.reactions] + [a.formula for a in (mech.assignments or ())]
+    for text in texts:
+        read.update(m.group(1) for m in re.finditer(r"\{([A-Za-z_][A-Za-z0-9_]*)\}", text))
+    if "D_state" in read:  # a pattern's decay: D + the Dp of its modified sites (exchange.sbml.make_plan)
+        read.update(("D", "Dp"))
+    return [g.id for g in parameter_groups_of(mech) if g.sbml not in read]
+
+
 def _shipped_of(mech: Mechanism) -> Mechanism:
     """The shipped file of a mechanism's family label (a file without [[parameters]] takes its rules and table)."""
     if mech.family not in MODEL_CODES:

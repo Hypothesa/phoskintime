@@ -1,14 +1,17 @@
 # Example mechanism file (format phoskintime-mechanism/2), target T3 of the format-2 brief:
 # synthesis with separate activators and repressors, smooth.
 #
-#   synth = A (1 + rho_tx sum_act w x/K) / (1 + sum_act w x/K + sum_rep |w| x/K)
+#   synth = A (1 + rho_tx ACT) / (1 + ACT + REP)
+#   ACT = sum_act w x / (deg Ktf),   REP = sum_rep |w| x / (deg Ktf),   deg = sum |w| over the gene's TFs
 #
-# Activators are the TF edges with w > 0, repressors those with w < 0 (TFOpt's signed weights); x is the TF's
-# activity (its protein total, or its kinase drive for a TF that is a kinase). This removes the abs()/piecewise
-# kink of the distributive synthesis. Written with n = 1; for n = 2 replace each "{driver} / {Ktf}" by
-# "({driver} / {Ktf})^2" and compare the two fits. rho_tx and Ktf are fitted per target gene (lognormal priors
-# centred at 1). Two points of the brief are not in this file: A fixed by the steady state at t0 (A is fitted, as
-# in the shipped files), and a site-weighted x (combine with T1's act).
+# Activators are the TF edges with w > 0, repressors those with w < 0 (TFOpt's signed weights, normalised per
+# target gene by its degree, as v0.7.1's TF input); x is the TF's activity (its protein total, or its kinase drive
+# for a TF that is a kinase). This removes the abs()/piecewise kink of the distributive synthesis. Written with
+# n = 1, where one Ktf per target gene is a scale of its input; rho_tx and Ktf are fitted per target gene
+# (lognormal priors centred at 1). tf_scale is read by no formula here, so the fit holds it at its start value
+# (model.mechanism.unused_groups); A's bound rule still uses tf_scale.upper as the shipped file does. TFinput and q
+# (v0.7.1's) are still computed but unused. Not in this file: A fixed by the steady state at t0 (A is fitted, as in
+# the shipped files), n = 2 (one Ktf per TF inside the power), and a site-weighted x (combine with T1's act).
 #
 # Use it with [networkmodel] mechanism = "models/examples/activator_repressor.toml" and
 # [networkmodel.models] default_model = "distributive".
@@ -219,12 +222,24 @@ formula = "{TFinput} / (1 + abs({TFinput}))"
 doc = "the bounded TF input"
 
 [[assignments]]
+id = "ACT"
+per = "protein"
+formula = "(sum(regulators[w > 0], ({w}) * {driver})) / ({deg} * {Ktf})"
+doc = "the activators' input: their degree-normalised weighted activity over Ktf"
+
+[[assignments]]
+id = "REP"
+per = "protein"
+formula = "(sum(regulators[w < 0], ({abs_w}) * {driver})) / ({deg} * {Ktf})"
+doc = "the repressors' input: their degree-normalised weighted activity over Ktf"
+
+[[assignments]]
 id = "synth"
 per = "protein"
-formula = "{A} * (1 + {rho_tx} * sum(regulators[w > 0], ({w}) * {driver} / {Ktf})) / (1 + sum(regulators[w > 0], ({w}) * {driver} / {Ktf}) + sum(regulators[w < 0], ({abs_w}) * {driver} / {Ktf}))"
+formula = "{A} * (1 + {rho_tx} * {ACT}) / (1 + {ACT} + {REP})"
 export = true
 unit = "per_min"
-doc = "the mRNA synthesis rate: activation for q >= 0, repression below"
+doc = "the mRNA synthesis rate: A (1 + rho_tx ACT) / (1 + ACT + REP); A without TF edges"
 
 # ---- observables: what each data layer measures (model.observables; the objective, the PEtab export and the
 # models without data read these). Fold changes over the layer's baseline time.

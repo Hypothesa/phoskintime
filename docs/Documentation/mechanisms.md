@@ -318,6 +318,11 @@ priors file). The per-protein summary tables of a run (`run.export`) list the ei
 tables, the SBML model and the PEtab problem list every group. A model without data (`phoskintime build`) needs a
 value for the group like for the eight.
 
+A group that no rate law and no assignment of the file reads (`{<sbml name>}`; `{D_state}` reads D and Dp) has no
+effect on the model, and the fit holds it at its start value, as it does a parameter without influence on the data.
+The run log names it and `metadata.json` lists it under `zero_influence.unused_by_mechanism`. In the shipped files
+every group is read; in example T3 `tf_scale` is not, because its synth does not use v0.7.1's q.
+
 Every run writes the table, one row per parameter, to `model_spec/parameter_table.tsv`. Its columns are the name, the
 group, `per`, the protein, site and kinase, the SBML id, the unit, the tags, the physical bounds, the start, and
 `estimate` (0 for a parameter fixed because it has no influence on the data). The fit also writes the run's PEtab
