@@ -127,7 +127,7 @@ class LogPosterior:
         if not np.all(np.isfinite(ell)) or np.any(ell < lay.lower[self.index]) or np.any(ell > lay.upper[self.index]):
             return -np.inf
         raw = lay.raw_hat.copy()
-        raw[self.index] = np.asarray(P.to_raw_np(np.exp(ell)), dtype=float)
+        raw[self.index] = np.asarray(P.to_raw_np(np.exp(ell), index=self.index), dtype=float)
         try:
             f = float(problem.value(raw))
         except Exception:  # noqa: BLE001  (a failed simulation is a point of zero density)

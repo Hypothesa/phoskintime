@@ -88,7 +88,7 @@ _TOP = {"format", "mechanism", "forms", "ptm", "reactions", "parameters", "input
         "bounds", "functions"}
 _FORMS = {"sets", "doc"}
 _PARAMETER = {"id", "per", "sbml", "unit", "tags", "label", "bounds", "bounds_without_data", "doc", "value", "prior",
-              "where", "estimate", "initial", "value_source"}
+              "where", "estimate", "initial", "value_source", "parameterisation", "interval"}
 #: the values a file's own group can take from an external tool (``value = "<source>"``; fit.posterior_objective)
 VALUE_SOURCES = ("kinopt_beta",)
 #: a value from a tool below this is written as it (θ is log / softplus; KinOpt's simplex β can be exactly 0, N32)
@@ -492,8 +492,24 @@ def _groups(entries, where: str) -> tuple:
             raise MechanismError(f"{where}: {what}: where = \"kinase\" or \"tf\" is for a file's own group per protein "
                                  f"or site (only the proteins that are kinases, or TFs, of the network, and their sites), "
                                  f"got where = {where_!r} per {per!r}")
+        from phoskintime.networkmodel.model.parameterisation import KINDS
+
+        kind, interval = e.get("parameterisation", ""), e.get("interval")
+        if kind not in ("", *KINDS):
+            raise MechanismError(f"{where}: {what}: parameterisation must be one of {list(KINDS)}, got {kind!r}")
+        if kind == "logit":
+            ok = (isinstance(interval, list) and len(interval) == 2
+                  and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in interval)
+                  and 0.0 <= float(interval[0]) < float(interval[1]))
+            if not ok:
+                raise MechanismError(f"{where}: {what}: parameterisation = \"logit\" needs interval = [a, b] with "
+                                     f"0 <= a < b (k = a + (b - a) / (1 + exp(-θ)); model parameters are positive: "
+                                     f"priors, designs and the PEtab export work on ln θ), got {interval!r}")
+        elif interval is not None:
+            raise MechanismError(f"{where}: {what}: interval is for parameterisation = \"logit\"")
         out.append(Group(id=e["id"], per=per, sbml=sbml, unit=unit, tags=tuple(tags), label=str(label),
-                         where=str(where_)))
+                         where=str(where_), parameterisation=str(kind),
+                         interval=tuple(float(v) for v in interval) if kind == "logit" else ()))
     sbml = [g.sbml for g in out]
     if len(set(sbml)) != len(sbml):
         raise MechanismError(f"{where}: [[parameters]]: two groups share an sbml name ({sbml})")

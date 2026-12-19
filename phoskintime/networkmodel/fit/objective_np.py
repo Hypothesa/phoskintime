@@ -234,7 +234,7 @@ class Objective:
         else:
             noise = self.p.noise
             if str(getattr(self.sys, "noise_sigma", "estimated")) == "estimated":
-                sig = np.asarray(self.P.to_physical_np(theta[np.asarray(noise.index)]), float)
+                sig = np.asarray(self.P.to_physical_np(theta[np.asarray(noise.index)], index=noise.index), float)
                 sigma = {m: sig[k] for k, m in enumerate(noise.modalities)}
             else:
                 sigma = dict(getattr(self.sys, "noise_delta", {}) or {})
@@ -264,7 +264,8 @@ class Objective:
         br = {} if br is None else br
         if sig is None and self.rows is not None and \
                 str(getattr(self.sys, "noise_sigma", "estimated")) == "estimated":
-            sig = np.asarray(self.P.to_physical_np(theta[np.asarray(self.p.noise.index)]), float)
+            sig = np.asarray(self.P.to_physical_np(theta[np.asarray(self.p.noise.index)], index=self.p.noise.index),
+                             float)
         prior_term = 0.0
         if self.prior is not None:
             rates = np.asarray(self.P.to_physical_np(theta[: self.n_model]), float)
@@ -272,8 +273,8 @@ class Objective:
                 r = np.asarray(self.prior.residuals(rates), float)
                 ss = float(np.sum(r * r))
                 if self.prior.n_hyper:  # pooling fixed_tau: the pooled term at the fitted exp(mu) (tail of θ)
-                    hyper = np.asarray(self.P.to_physical_np(theta[self.n_model:self.n_model + self.prior.n_hyper]),
-                                       float)
+                    hyper = np.asarray(self.P.to_physical_np(theta[self.n_model:self.n_model + self.prior.n_hyper],
+                                                             index=slice(self.n_model, None)), float)
                     ss += float(self.prior._pooled(rates, hyper))
                 n = self.prior.n
                 prior_term = self.prior.strength * (ss / n if self.prior.aggregation == "mean" else ss)

@@ -365,10 +365,14 @@ def dydt_from_fluxes(state_names, flux_df: pd.DataFrame, times) -> np.ndarray:
     return dy
 
 
-def _raw_of(v):
-    """Return the raw coordinate of physical value(s) ``v``: ln in log mode, ``ln(expm1(v))`` in softplus mode."""
+def _raw_of(v, group=None):
+    """Return the raw coordinate of physical value(s) ``v``: ln in log mode, ``ln(expm1(v))`` in softplus mode; a
+    group with its own ``parameterisation`` takes that (``model.parameterisation.raw_in``)."""
     from phoskintime.networkmodel.model import parameterisation as P
 
+    kind = getattr(group, "parameterisation", "")
+    if kind:
+        return np.asarray(P.raw_in(kind, v, getattr(group, "interval", ()))).reshape(np.shape(v))
     return np.log(v) if P.is_log() else np.log(np.expm1(v))
 
 
@@ -389,7 +393,7 @@ def _constants(model: RunModel) -> pd.DataFrame:
                 for e in table.entities(grp, idx)]
         for name, e, v in zip(table.names_of(grp, idx), ents, np.ravel(model.params[grp.id])):
             rows.append({"parameter": name, "group": grp.id, "entity": e,
-                         "value": float(v), "raw_value": float(_raw_of(v)) if v > 0 else float("nan")})
+                         "value": float(v), "raw_value": float(_raw_of(v, grp)) if v > 0 else float("nan")})
     df = pd.DataFrame(rows)
     if model.status is not None:
         keep = [c for c in ("parameter", "lower", "upper", "status", "label", "identifiability", "is_estimate")

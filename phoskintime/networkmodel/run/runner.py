@@ -1473,7 +1473,8 @@ def main():
     theta_best = theta_kept
     if nm_prior.n_hyper:
         _upd_meta(args.output_dir, {"priors_fitted_hyperparameters": {
-            h["parameter"]: float(_param.to_physical_np(theta_best[problem_def.n_model + j], "logaddexp"))
+            h["parameter"]: float(_param.to_physical_np(theta_best[problem_def.n_model + j], "logaddexp",
+                                                        index=problem_def.n_model + j))
             for j, h in enumerate(nm_prior.hyper_rows)}})
     params = unpack_params(theta_best[: max(sl.stop for sl in slices.values())], slices)
 

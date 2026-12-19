@@ -10,7 +10,10 @@ A ``[[parameters]]`` entry of a mechanism file declares, besides its bounds (``m
 - ``unit``: ``per_min`` or ``dimensionless``;
 - ``tags``: what the group is, for the code that groups or selects parameters (``rate``, ``gain``, ``synthesis``,
   ``kinase_gain``, ``nonnegative``, ...): code asks the table for a tag instead of naming a group;
-- ``label``: a short human-readable name (tables, the app).
+- ``label``: a short human-readable name (tables, the app);
+- ``parameterisation`` (optional): the group's own optimiser coordinate, ``log``, ``softplus`` or ``logit`` (with
+  ``interval = [a, b]``: k = a + (b - a) σ(θ), for a parameter bounded on both sides); without it the group follows the
+  run's ``[networkmodel] parameterisation`` (``model.parameterisation``).
 
 The file lists its groups in θ order (``params.init_raw_params`` follows the table). The weight-smoothing strengths
 ``lambda_kin`` and ``lambda_tf`` are not parameters of a mechanism (they are fitted only when the run asks for it,
@@ -43,6 +46,10 @@ class Group:
     label: str = ""
     #: "kinase": only the proteins that are kinases of the network, and their sites (a file's own group, T1's β)
     where: str = ""
+    #: the group's own optimiser coordinate ("log", "softplus", "logit"; "" = the run's ``parameterisation``)
+    parameterisation: str = ""
+    #: logit: the interval (a, b) of k = a + (b - a) σ(θ)
+    interval: tuple = ()
 
     def has(self, tag: str) -> bool:
         return tag in self.tags

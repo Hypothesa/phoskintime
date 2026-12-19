@@ -192,8 +192,8 @@ def score_designs(problem, theta_raw, sigma: dict, *, names=None, prior_precisio
 
                         def cond(raw, j=j):  # the second condition: parameter j halved
                             raw = np.asarray(raw, dtype=float).copy()
-                            phys = float(np.asarray(P.to_physical_np(raw[j:j + 1]))[0])
-                            raw[j] = float(np.asarray(P.to_raw_np(np.asarray([0.5 * phys])))[0])
+                            phys = float(np.asarray(P.to_physical_np(raw[j:j + 1], index=[j]))[0])
+                            raw[j] = float(np.asarray(P.to_raw_np(np.asarray([0.5 * phys]), index=[j]))[0])
                             return f(raw)
 
                         sig_rows = np.asarray([sigma.get(m, sig_mean) for m, *_ in rows])[:, None]

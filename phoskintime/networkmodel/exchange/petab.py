@@ -361,7 +361,7 @@ def export_problem(problem_def, theta, out: Path, *, eff: dict, label: str = "",
     nz = problem_def.noise
     if nz.n:  # the estimated σ_m: the problem's bounds, θ̂'s value and its prior (phoskintime.networkmodel.fit.noise)
         lo_s, hi_s = nz.bounds_physical()
-        sig_hat = np.asarray(P.to_physical_np(theta[np.asarray(nz.index)]), dtype=float)
+        sig_hat = np.asarray(P.to_physical_np(theta[np.asarray(nz.index)], index=nz.index), dtype=float)
         extra = [{"parameterId": f"sigma_{m}", "parameterName": f"sigma[{m}]", "parameterScale": "log",
                   "lowerBound": lo_s[k], "upperBound": hi_s[k], "nominalValue": float(sig_hat[k]), "estimate": 1,
                   "initializationPriorType": "parameterScaleUniform",

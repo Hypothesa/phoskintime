@@ -83,7 +83,7 @@ def central_jacobian(fun, theta_raw, free) -> np.ndarray:
         pts = []
         for sgn in (1.0, -1.0):
             raw = theta_raw.copy()
-            raw[j] = float(np.asarray(P.to_raw_np(np.asarray([np.exp(phi[j] + sgn * JACOBIAN_STEP)])))[0])
+            raw[j] = float(np.asarray(P.to_raw_np(np.asarray([np.exp(phi[j] + sgn * JACOBIAN_STEP)]), index=[j]))[0])
             pts.append(np.asarray(fun(raw), dtype=float))
         cols.append((pts[0] - pts[1]) / (2.0 * JACOBIAN_STEP))
     return np.stack(cols, axis=1) if cols else np.zeros((0, 0))

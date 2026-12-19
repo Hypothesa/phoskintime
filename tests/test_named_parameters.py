@@ -299,3 +299,99 @@ def test_report_names_follow_the_layouts_table():
     assert names == t.names(lay, IDX)
     assert _parameter_labels("beta_site", np.ones(4), IDX, lay)[1:] == (["A:S_1", "A:S_2", "B:Y_4", "K1:T_3"],
                                                                          "phosphosite")
+
+
+# ---- per-parameter parameterisations ---------------------------------------------------------------------------------
+@pytest.fixture
+def _mode():
+    from phoskintime.networkmodel.model import parameterisation as P
+
+    keep_mode, keep_coords = P.get_mode(), P.get_coordinates()
+    yield P
+    P.set_mode(keep_mode)
+    P.set_coordinates(keep_coords)
+
+
+def test_without_overrides_the_conversions_are_the_modes(_mode):
+    P = _mode
+    P.set_coordinates(P.Coordinates(["", ""]))
+    assert P.get_coordinates() is None  # nothing overrides: the mode's own code path
+    x = np.linspace(-3, 3, 7)
+    for mode in P.MODES:
+        P.set_mode(mode)
+        assert np.array_equal(P.to_physical_np(x, index=[0] * 7), P.to_physical_np(x))
+
+
+def test_each_parameter_takes_its_groups_coordinate(_mode):
+    P = _mode
+    P.set_mode("softplus")
+    P.set_coordinates(P.Coordinates(["", "log", "logit"], [np.nan, np.nan, 0.0], [np.nan, np.nan, 2.0]))
+    raw = np.array([0.3, 0.3, 0.3])
+    phys = P.to_physical_np(raw)
+    assert phys[0] == pytest.approx(np.log1p(np.exp(0.3)), rel=1e-15)
+    assert phys[1] == pytest.approx(np.exp(0.3), rel=1e-15)
+    assert phys[2] == pytest.approx(2.0 / (1.0 + np.exp(-0.3)), rel=1e-15)
+    assert np.allclose(P.to_raw_np(phys), raw, rtol=1e-12)
+    # positions: an element, the tail (the mode's), a stack
+    assert P.to_physical_np(np.array([0.3]), index=[2])[0] == phys[2]
+    assert P.to_physical_np(np.array([0.3]), index=slice(5, None))[0] == pytest.approx(phys[0], rel=1e-15)
+    assert np.array_equal(P.to_physical_np(np.vstack([raw, raw]))[1], phys)
+    rec = P.get_coordinates().record()
+    assert P.Coordinates.from_record(rec).record() == rec
+
+
+def test_a_file_declares_a_groups_parameterisation(tmp_path, _mode):
+    P = _mode
+    text = (EXAMPLES / "saturating_drive.toml").read_text(encoding="utf-8")
+    anchor = 'id = "rho"\n'
+    assert text.count(anchor) == 1
+    f = tmp_path / "logit.toml"
+    f.write_text(text.replace(anchor, anchor + 'parameterisation = "logit"\ninterval = [0.0, 1.0]\n'), encoding="utf-8")
+    g = ParameterTable.of(M.load(f)).group("rho")
+    assert (g.parameterisation, g.interval) == ("logit", (0.0, 1.0))
+    for bad, msg in (('parameterisation = "logit"\n', "needs interval"), ('parameterisation = "probit"\n', "one of"),
+                     ('parameterisation = "logit"\ninterval = [-1.0, 1.0]\n', "0 <= a < b"),
+                     ('interval = [0.0, 1.0]\n', "interval is for")):
+        f.write_text(text.replace(anchor, anchor + bad), encoding="utf-8")
+        with pytest.raises(M.MechanismError, match=msg):
+            M.load(f)
+    # init_raw_params: the logit group's raw bounds and start in its coordinate, the rest in the mode's
+    f.write_text(text.replace(anchor, anchor + 'parameterisation = "logit"\ninterval = [0.0, 1.0]\n'), encoding="utf-8")
+    t = ParameterTable.of(M.load(f))
+    P.set_mode("log")
+    d = _defaults(t)
+    b = {k: (1e-3, 0.9) for k in d}
+    theta, lay, lo, hi = init_raw_params(d, b, table=t)
+    sl = lay["rho"]
+    assert np.allclose(lo[sl], np.log(1e-3 / (1 - 1e-3))) and np.allclose(hi[sl], np.log(0.9 / 0.1))
+    assert np.allclose(P.to_physical_np(theta)[sl], d["rho"]) and np.allclose(P.to_physical_np(theta), np.concatenate(
+        [np.atleast_1d(d[k]) for k in lay]))
+    with pytest.raises(ValueError, match="strictly inside its interval"):
+        init_raw_params(d, {**b, "rho": (1e-3, 1.0)}, table=t)
+
+
+def test_a_logit_group_gives_the_same_model_at_the_same_values(tmp_path, _mode):
+    """T2 with rho on logit over [0, 200] (its bounds [1e-8, 1e2] inside): the same physical start, bounds and data
+    term as the file in the run's mode; only rho's raw coordinate differs. Building the plain file again clears the
+    coordinates."""
+    from phoskintime.networkmodel.run import api
+
+    P = _mode
+    conf = api.write_example(tmp_path / "proj")
+    text = (EXAMPLES / "saturating_drive.toml").read_text(encoding="utf-8")
+    plain, logit = tmp_path / "plain.toml", tmp_path / "logit.toml"
+    plain.write_text(text, encoding="utf-8")
+    logit.write_text(text.replace('id = "rho"\n', 'id = "rho"\nparameterisation = "logit"\ninterval = [0.0, 200.0]\n'),
+                     encoding="utf-8")
+    pl = api.problem(conf, ["--mechanism", str(logit)], work_dir=tmp_path / "w2")
+    assert P.get_coordinates() is not None
+    lg = {"start": P.to_physical_np(pl.theta_start), "lower": P.to_physical_np(pl.lower),
+          "upper": P.to_physical_np(pl.upper), "data": pl.terms(pl.theta_start)["data_term"],
+          "raw_rho": np.asarray(pl.theta_start)[pl.layout["rho"]]}
+    pp = api.problem(conf, ["--mechanism", str(plain)], work_dir=tmp_path / "w1")
+    assert P.get_coordinates() is None
+    assert list(pp.parameter_names) == list(pl.parameter_names)
+    for key, raw in (("start", pp.theta_start), ("lower", pp.lower), ("upper", pp.upper)):
+        assert np.allclose(lg[key], P.to_physical_np(raw), rtol=1e-12), key
+    assert lg["data"] == pytest.approx(pp.terms(pp.theta_start)["data_term"], rel=1e-12)
+    assert not np.allclose(lg["raw_rho"], np.asarray(pp.theta_start)[pp.layout["rho"]])

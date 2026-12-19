@@ -102,18 +102,38 @@ def deprecated_slices(layout):
 LAMBDA_BOUNDS = (1e-6, 1.0)
 
 
-def _to_raw(y):
-    """Physical -> raw: ln (parameterisation "log", T1.1) or the previous numba inverse softplus (default)."""
+def _to_raw(y, index=None):
+    """Physical -> raw: ln (parameterisation "log", T1.1) or the previous numba inverse softplus (default); a
+    parameter with its own coordinate (``parameterisation.Coordinates``, at θ positions ``index``) takes it."""
     from phoskintime.networkmodel.model import parameterisation as P
 
-    return np.log(np.asarray(y, dtype=float)) if P.is_log() else inv_softplus(y)
+    out = np.log(np.asarray(y, dtype=float)) if P.is_log() else inv_softplus(y)
+    return out if P.get_coordinates() is None else P._override(out, np.asarray(y, dtype=float), index, False)
 
 
-def _to_phys(x):
-    """Raw -> physical: exp (parameterisation "log", T1.1) or the previous numba softplus (default)."""
+def _to_phys(x, index=None):
+    """Raw -> physical: exp (parameterisation "log", T1.1) or the previous numba softplus (default); a parameter with
+    its own coordinate (at θ positions ``index``) takes it."""
     from phoskintime.networkmodel.model import parameterisation as P
 
-    return np.exp(np.asarray(x, dtype=float)) if P.is_log() else softplus(x)
+    out = np.exp(np.asarray(x, dtype=float)) if P.is_log() else softplus(x)
+    return out if P.get_coordinates() is None else P._override(out, np.asarray(x, dtype=float), index, True)
+
+
+def coordinates_of(groups, sizes, entries):
+    """The per-parameter coordinates of θ's model part (``parameterisation.Coordinates``): each position takes its
+    group's ``parameterisation`` (``Group.parameterisation``; "" = the run's mode) and, for logit, ``interval``."""
+    from phoskintime.networkmodel.model import parameterisation as P
+
+    kinds, a, b = [], [], []
+    for k in groups:
+        g = entries.get(k)
+        kind = getattr(g, "parameterisation", "") if g is not None else ""
+        lo, hi = (tuple(getattr(g, "interval", ()) or ()) + (np.nan, np.nan))[:2] if g is not None else (np.nan,) * 2
+        kinds += [kind] * sizes[k]
+        a += [lo] * sizes[k]
+        b += [hi] * sizes[k]
+    return P.Coordinates(kinds, a, b)
 
 
 def theta_order(defaults, table=None) -> list:
@@ -152,6 +172,13 @@ def init_raw_params(defaults, custom_bounds=None, *, table=None):
     """
     if custom_bounds is None:
         custom_bounds = {}
+    from phoskintime.networkmodel.model import parameterisation as P
+
+    # the per-parameter coordinates first: the conversions below take them by θ position
+    groups = theta_order(defaults, table)
+    entries = {} if table is None else {g.id: g for g in table.with_aux(groups).groups if g.id in groups}
+    sizes = {k: int(np.atleast_1d(np.asarray(defaults[k])).size) for k in groups}
+    P.set_coordinates(coordinates_of(groups, sizes, entries))
 
     vecs = []  # List to hold flattened raw parameter arrays
     slices = {}  # Dictionary to store slice indices for retrieval
@@ -160,10 +187,9 @@ def init_raw_params(defaults, custom_bounds=None, *, table=None):
 
     # 1. Iterate over array-based parameters (Genes/Proteins)
     # These are vectors of length N (number of proteins)
-    groups = theta_order(defaults, table)
     for k in groups:
         # Transform Physical -> Raw
-        raw = _to_raw(np.atleast_1d(np.asarray(defaults[k], dtype=float)))
+        raw = _to_raw(np.atleast_1d(np.asarray(defaults[k], dtype=float)), slice(curr, None))
         vecs.append(raw)
 
         # Record the slice for this parameter group
@@ -181,8 +207,15 @@ def init_raw_params(defaults, custom_bounds=None, *, table=None):
 
         # Convert physical bounds to raw (softplus-inverse) space
         # We assume bounds are uniform for all elements in the vector 'k'
-        raw_min = _to_raw(np.array([phys_min]))[0]
-        raw_max = _to_raw(np.array([phys_max]))[0]
+        raw_min = _to_raw(np.array([phys_min]), [slices[k].start])[0]
+        raw_max = _to_raw(np.array([phys_max]), [slices[k].start])[0]
+        g = entries.get(k)
+        if getattr(g, "parameterisation", "") and not (np.isfinite(raw_min) and np.isfinite(raw_max)):
+            raise ValueError(f"parameter group {k!r}: its bounds [{phys_min:g}, {phys_max:g}] give raw bounds "
+                             f"[{raw_min:g}, {raw_max:g}] in its coordinate "
+                             f"({getattr(g, 'parameterisation', '') or P.get_mode()}"
+                             + (f" on {list(g.interval)}" if getattr(g, "interval", ()) else "") + "); "
+                             "a logit group's bounds must lie strictly inside its interval")
 
         # Extend bounds list for every element in this parameter vector
         bounds.extend([(raw_min, raw_max)] * length)
@@ -197,7 +230,6 @@ def init_raw_params(defaults, custom_bounds=None, *, table=None):
     if "alpha" in slices or "beta" in slices:
         raise ValueError("alpha/beta are network construction weights and must not be optimized in theta.")
 
-    entries = {} if table is None else {g.id: g for g in table.with_aux(groups).groups if g.id in slices}
     layout = Layout(slices.items(), scalars=[k for k in groups if np.ndim(defaults[k]) == 0], groups=entries)
     return theta0, layout, xl, xu
 
@@ -218,6 +250,6 @@ def unpack_params(theta, slices):
     for k, sl in slices.items():
         if k in _HYPER:
             continue
-        v = _to_phys(theta[sl])
+        v = _to_phys(theta[sl], sl)
         out[k] = v[0] if k in scalars else v
     return out
