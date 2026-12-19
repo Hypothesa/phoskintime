@@ -76,6 +76,12 @@ class _RestStart(_DataStart):
         return self._rest.copy()
 
 
+def _log():
+    from phoskintime.config.logconf import setup_logger
+
+    return setup_logger(__name__)
+
+
 class SbmlModel:
     """The SBML model of a System in roadrunner, with the System's parameter ids (see the module docstring)."""
 
@@ -107,6 +113,9 @@ class SbmlModel:
         # initial amounts read by the formulas ({P0}, {R0}, {x0}; exchange.sbml): initial assignments, evaluated
         # from the initial state at every start (start)
         self._initial = bool(getattr(plan, "initial_assignments", None))
+        #: the model's conservation laws (model.conservation; the steady-state method follows them)
+        self.conservation_laws = list(getattr(plan, "conservation_laws", None) or [])
+        self.last_steady_state: dict = {}
         fl = list(self.rr.model.getFloatingSpeciesIds())
         self._order = np.array([fl.index(s) for s in self.state_map], dtype=int)
         self._n_floating = len(fl)
@@ -115,10 +124,10 @@ class SbmlModel:
         table = table_of(sys)
         self._ids = {g.id: table.sbml_ids_of(g, sys.idx) for g in table.groups}
 
-    def set_parameters(self, sys) -> None:
-        """Set the System's current parameters."""
+    def set_parameters(self, sys, rr=None) -> None:
+        """Set the System's current parameters (on ``rr``, default the model's instance)."""
         p = _parameters(sys)
-        m = self.rr.model
+        m = (self.rr if rr is None else rr).model
         for key, ids in self._ids.items():
             for sid_, v in zip(ids, np.asarray(p[key], float).reshape(-1)):
                 m[sid_] = float(v)
@@ -171,41 +180,111 @@ class SbmlModel:
         roadrunner's steady-state solver (Newton, NLEQ2; no pre-simulation, so model time stays at ``t0``) from
         ``guess``; accepted with PhosKinTime's rule (phoskintime.common.initial_conditions.nonlinear_steady_state): max |dy/dt| <=
         ``tol``, every state >= −``tol`` and every eigenvalue of the Jacobian with a negative real part.
+
+        The method follows the model's conservation laws (``model.conservation``, recorded at compile time):
+
+        - none (every shipped file): Newton on the full system, roadrunner's moiety analysis off;
+        - some: Newton on the moiety-reduced system (a second roadrunner instance with the analysis on), each
+          conserved total set explicitly from ``guess`` after the rebuild, stability judged on the reduced Jacobian.
+          The rest point keeps the totals of ``guess`` (the actual initial state), not those of the SBML file.
+
+        A model that reads its initial amounts iterates until they are the rest point itself. A failed solve is
+        logged with its method and returns None; there is no other method behind it. ``last_steady_state`` records
+        the method and the outcome of the last call.
         """
-        rr = self.rr
+        laws = bool(self.conservation_laws)
+        method = ("newton, moiety-reduced (conserved totals from the initial state)" if laws
+                  else "newton, full system (no conservation laws)")
+        rr = self._steady_runner() if laws else self.rr
         y = np.asarray(guess, dtype=float)
-        # a model that reads its initial amounts: the rest point is the state whose initial amounts are itself
-        # (fixed-point iteration over the solve; one solve otherwise)
+        self.last_steady_state = {"method": method, "conservation_laws": len(self.conservation_laws),
+                                  "accepted": False}
         for _ in range(self.REST_ITERATIONS if self._initial else 1):
-            self.start(sys, t0, y)
+            self._start_on(rr, sys, t0, y)
+            if laws:
+                self._set_conserved_totals(rr, y)
             try:
                 solver = rr.getSteadyStateSolver()
                 if "allow_presimulation" in solver.getSettings():
                     solver.setValue("allow_presimulation", False)
-                if self._initial and "auto_moiety_analysis" in solver.getSettings():
-                    # the moiety analysis regenerates the model and resets its initial amounts to the file's, so the
-                    # initial assignments would not follow the state (every species here is made and degraded)
+                if "auto_moiety_analysis" in solver.getSettings():
+                    # never the solver's own analysis: it regenerates the model and resets its initial amounts (and
+                    # initial assignments) to the SBML file's (tests/test_conservation.py)
                     solver.setValue("auto_moiety_analysis", False)
                 rr.steadyState()
-            except Exception:
+            except Exception as err:
+                _log().warning(f"[SteadyState] {method}: the solve failed ({str(err).splitlines()[0][:200]}); no "
+                               "steady state")
+                self.last_steady_state["error"] = str(err).splitlines()[0][:200]
                 return None
             rr.model.setTime(float(t0))
             fl = np.asarray(rr.model.getFloatingSpeciesAmounts(), dtype=float)
-            y_new = fl[self._order]
+            y_new = fl[self._order_of(rr)]
             done = float(np.max(np.abs(y_new - y), initial=0.0)) <= tol
             y = y_new
             if done:
                 break
         else:
             if self._initial:
+                _log().warning(f"[SteadyState] {method}: the initial amounts did not settle in "
+                               f"{self.REST_ITERATIONS} solves; no steady state")
+                self.last_steady_state["error"] = "initial amounts did not settle"
                 return None
         if self._initial:  # the accepted state's own initial amounts
             self.start(sys, t0, y)
         resid = self.rates(sys, t0, y)
-        J = np.asarray(rr.getFullJacobian(), dtype=float)[np.ix_(self._order, self._order)]
+        if laws:  # the conserved directions have eigenvalue 0: stability on the reduced system
+            self._start_on(rr, sys, t0, y)
+            self._set_conserved_totals(rr, y)
+            J = np.asarray(rr.getReducedJacobian(), dtype=float)
+        else:
+            J = np.asarray(rr.getFullJacobian(), dtype=float)[np.ix_(self._order, self._order)]
         ok = (np.all(np.isfinite(y)) and float(np.max(np.abs(resid))) <= tol and float(np.min(y)) >= -tol
               and float(np.max(np.linalg.eigvals(J).real)) < 0.0)
+        self.last_steady_state["accepted"] = bool(ok)
         return y if ok else None
+
+    def _steady_runner(self):
+        """The moiety-reduced roadrunner instance of a model with conservation laws (built once)."""
+        import roadrunner
+
+        if getattr(self, "_rr_reduced", None) is None:
+            rr = roadrunner.RoadRunner(self.sbml)
+            rr.conservedMoietyAnalysis = True
+            self._rr_reduced = rr
+            _log().info(f"[SteadyState] the model has {len(self.conservation_laws)} conservation law(s): steady "
+                        "states by Newton on the moiety-reduced system, totals from the initial state")
+        return self._rr_reduced
+
+    def _order_of(self, rr):
+        if rr is self.rr:
+            return self._order
+        fl = list(rr.model.getFloatingSpeciesIds())
+        return np.array([fl.index(s) for s in self.state_map], dtype=int)
+
+    def _start_on(self, rr, sys, t0: float, y0) -> None:
+        """``start`` on ``rr`` (the model's instance or its moiety-reduced one)."""
+        if rr is self.rr:
+            self.start(sys, t0, y0)
+            return
+        order = self._order_of(rr)
+        state = np.asarray(rr.model.getFloatingSpeciesInitAmounts(), dtype=float).copy()
+        state[order] = np.asarray(y0, dtype=float)
+        rr.model.setFloatingSpeciesInitAmounts(state)
+        rr.resetAll()
+        self.set_parameters(sys, rr=rr)
+        rr.model.setTime(float(t0))
+        rr.model.setFloatingSpeciesAmounts(state)
+
+    def _set_conserved_totals(self, rr, y) -> None:
+        """Each conserved total of ``rr`` from the state ``y`` (PhosKinTime's order): Γ y, roadrunner's own
+        conservation matrix, so the rebuild's totals (the SBML file's) are replaced by the initial state's."""
+        G = rr.getConservationMatrix()
+        cols = [str(c) for c in G.colnames]
+        state = dict(zip(self.state_map, np.asarray(y, dtype=float)))
+        amounts = dict(zip(rr.model.getFloatingSpeciesIds(), rr.model.getFloatingSpeciesAmounts()))
+        vec = np.array([state.get(c, amounts.get(c, 0.0)) for c in cols], dtype=float)
+        rr.model.setConservedMoietyValues(np.asarray(G, dtype=float) @ vec)
 
     def rest_report(self, sys, t: float, y) -> dict:
         """How close ``y`` is to rest at time ``t``: max |dy/dt|, the smallest state and the largest real part of the

@@ -1193,6 +1193,16 @@ def main():
         "set_by_kinopt_weight": [f"c_k[{k}]" for k in _zi["c_k_weight_set"]], "set_by_kinopt_weight_note": WEIGHT_SET_NOTE,
         "sites_without_kinase_inflow": _zi["sites_without_kinase_inflow"],
         "unused_by_mechanism": list(_unused), "held_by_mechanism": list(_held)}})
+    # the model's conservation laws (left null space of the stoichiometry; model.conservation): the steady-state
+    # method follows them (sim.simulate_sbml.SbmlModel.steady_state)
+    from phoskintime.networkmodel.sim.simulate_sbml import model_of as _model_of
+
+    _laws = _model_of(problem_def.sys).conservation_laws
+    _upd_meta(args.output_dir, {"model": {"conservation_laws": _laws, "steady_state_method": (
+        "newton, moiety-reduced (conserved totals from the initial state)" if _laws
+        else "newton, full system (no conservation laws)")}})
+    logger.info("[Model] %d conservation law(s)%s", len(_laws),
+                "; steady states keep the totals of the initial state" if _laws else "")
 
     theta0, xl, xu = problem_def.theta_start, problem_def.lower, problem_def.upper
     _record_effective_settings(args, custom_bounds, slices, xl, xu, weight_cfg)

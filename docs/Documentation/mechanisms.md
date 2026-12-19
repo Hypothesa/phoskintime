@@ -406,6 +406,27 @@ non-finite value, knots that do not increase, or an expression that is not finit
 is never filled with 1. The functions of an expression are those of the bound rules (`exp`, `log`, `sqrt`, `abs`,
 `min`, `max`, `clip`, `if_else`). It may read only `t`.
 
+## Conservation laws and steady states
+
+When the model is compiled, PhosKinTime computes its conservation laws: the left null space of the stoichiometry
+matrix (`phoskintime.networkmodel.model.conservation`), exact for up to 400 species. The run records them in
+`metadata.json` (`model.conservation_laws`, one `{species: coefficient}` per law, and
+`model.steady_state_method`), and the bundle manifest carries the same two fields (schema 1.3). The steady-state
+solve (`initial_condition_policy = "steady_state_all"`, pre-equilibration, the steady-state analyses) takes its
+method from them:
+
+- **No conservation laws** (every shipped file, where each species is made and degraded): Newton on the full
+  system, with roadrunner's moiety analysis off. All models without laws use this method.
+- **Conservation laws** (for example a file without translation and protein decay, where each protein's forms are a
+  pool): Newton on the moiety-reduced system. Each conserved total is set explicitly from the actual initial state
+  after the reduced model is built, and stability is judged on the reduced Jacobian. The rest point keeps the totals
+  of the initial state (the data's), not those of the SBML file.
+
+roadrunner's own `auto_moiety_analysis` in the steady-state solver is never used. It rebuilds the model and resets
+the initial amounts and initial assignments to the file's values, so the totals would be the file's
+(`tests/test_conservation.py` reproduces this). If a solve fails, the run log names the method and the step returns
+no steady state; no other method is tried.
+
 ## A model without data
 
 Data are never required to compile or simulate a model. `phoskintime build` makes the SBML model from a mechanism file

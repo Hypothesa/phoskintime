@@ -130,6 +130,9 @@ class ExportPlan:
     #: parameter id -> SBML formula of its initial assignment: the initial amounts a formula reads ({P0}, {R0}, {x0}:
     #: P0_<gene>, R0_<gene>, x0_<gene>_<site>), so they follow the model's actual initial state
     initial_assignments: dict = field(default_factory=dict)
+    #: the conservation laws of the reactions, {species: coefficient} each (model.conservation; [] for the shipped
+    #: files): the steady-state solve takes its method from them
+    conservation_laws: list = field(default_factory=list)
     parameter_units: dict = field(default_factory=dict)
     drive_time: str | None = None
     # the mechanism file the reactions come from (phoskintime.networkmodel.model.mechanism): name, family, path, sha256, ptm name
@@ -730,6 +733,12 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
         if key in used:
             add_param(key, value)
             plan.initial_assignments[key] = formula
+    from phoskintime.networkmodel.model.conservation import conservation_laws
+
+    plan.conservation_laws = conservation_laws(plan)
+    if plan.conservation_laws:
+        plan.notes.append(f"Conservation laws (left null space of the stoichiometry): {len(plan.conservation_laws)}; "
+                          "steady states keep the totals of the initial state.")
     plan.notes += [f"Exported from fitted PhosKinTime networkmodel (MODEL={model_code} {MODEL_NAMES[model_code]}); "
                    f"reactions from the mechanism file {Path(mech.path).name} ({mech.name}, PTM {mech.ptm['name']}, "
                    f"sha256 {mech.sha256[:12]}).",

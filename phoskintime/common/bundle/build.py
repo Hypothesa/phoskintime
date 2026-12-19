@@ -479,6 +479,12 @@ def _posterior(run: Path, best_names: list, out: BuiltTables):
     out.arrays["posterior_draws"] = (arr, ["chain", "draw", "parameter"], None)
 
 
+def _run_meta(run: Path) -> dict:
+    """The run's metadata.json ({} without one)."""
+    path = Path(run) / "metadata.json"
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+
+
 def _sensitivity(run: Path, metadata: dict, out: BuiltTables):
     p = _first(run, "sensitivity_indices.csv", "sensitivity/sensitivity_indices.csv")
     if p is None:
@@ -953,7 +959,9 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
         "workflows": [WORKFLOW],
         "model": {"model_id": str(es.get("model") or "networkmodel"),
                   **({"variant": f"model_code {es['model_code']}"} if es.get("model_code") is not None else {}),
-                  "description": "PhosKinTime global network model (signalling and gene-regulatory ODE system)"},
+                  "description": "PhosKinTime global network model (signalling and gene-regulatory ODE system)",
+                  **{k: v for k, v in (_run_meta(run).get("model") or {}).items()
+                     if k in ("conservation_laws", "steady_state_method")}},
         # of the copy in the bundle (provenance/config_resolved.yaml): the run's own file unless the paths are portable
         "config_sha256": _sha256(_copy(cfg)),
         "parameter_order_sha256": order_sha256(best["name"]),

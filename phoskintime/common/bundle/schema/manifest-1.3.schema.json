@@ -102,6 +102,20 @@
         },
         "description": {
           "type": "string"
+        },
+        "conservation_laws": {
+          "type": "array",
+          "description": "The model's conservation laws (left null space of its stoichiometry matrix, computed when the model is compiled): one object per law, species id -> coefficient; empty when every species is made and degraded (the shipped mechanism files).",
+          "items": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            }
+          }
+        },
+        "steady_state_method": {
+          "type": "string",
+          "description": "How the run's steady states are solved, following conservation_laws: 'newton, full system (no conservation laws)' or 'newton, moiety-reduced (conserved totals from the initial state)'."
         }
       }
     },
