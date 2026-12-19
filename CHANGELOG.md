@@ -58,6 +58,13 @@ All notable changes to this project are documented here.
   and `manifest.json` (`fitted: false`, `observations: 0`). It compiles and simulates from an empty folder, with no
   config.toml, no data and no run output folder (the model layer's file logs go to the model folder). Steady states and
   the Morris sensitivity per observable work on it.
+- **Bundle schema 1.3** (`contracts/phoskintime/1.3`, written by `pixi run build-contract`): required manifest
+  fields `fitted` and `observations`, optional `model_inputs` (role `input`, never observed) and `value_provenance`
+  (`fitted`, `prior_draw`, `literature`, `user` per group), and the file kind `petab`: a run's PEtab problem
+  (`problem/petab_v1`, `petab_v2`) now travels in its bundle under `petab/`. The folder of a model without data makes
+  a bundle (`fitted: false`, `observations: 0`, predictions as scenario `prediction`, the fit's tables listed in
+  `missing`), with a PEtab problem that has the given values (`estimate` 0) and no measurements. A 1.3 bundle of a
+  fitted run without PEtab files checks as 1.2; 1.0–1.2 bundles are still checked.
 - `fit.problem.NoDataError`: `build_problem` refuses a problem with no observations, naming what needs data (the
   fit, profiles, the posterior, empirical Bayes, identifiability labels, goodness of fit).
 

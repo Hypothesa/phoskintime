@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/bibymaths/phoskintime/contracts/phoskintime/1.2/manifest.schema.json",
-  "title": "PhosKinTime run bundle manifest 1.2",
-  "description": "Manifest of a PhosKinTime run bundle (`phoskintime bundle create`). Version 1.2 adds manifest fields, the trajectories columns role and condition, the metrics column condition and the table trajectories_dense: a 1.2 bundle passes the 1.1 contract with its version set to 1.1 (1.1 readers ignore the additions), but a 1.1 bundle is not a 1.2 one (every 1.2 bundle has trajectories.role and trajectories.condition and has or lists trajectories_dense). Version 1.1 added the identifiability columns of the parameter and profile tables; fields and file layout as 1.0, workflows limited to the network model, kinase_activity representation 'rhs_pchip' added (KNOWN_ISSUES N17 fixed), optional producer and input fields of the KinOpt/TFOpt bundles added. Unknown extra fields are allowed within a minor version.",
+  "$id": "https://github.com/bibymaths/phoskintime/contracts/phoskintime/1.3/manifest.schema.json",
+  "title": "PhosKinTime run bundle manifest 1.3",
+  "description": "Manifest of a PhosKinTime run bundle (`phoskintime bundle create`). Version 1.3 adds the required fields fitted and observations, the optional fields model_inputs and value_provenance, and the file kind petab (the model's PEtab problem); a bundle of a model without data (fitted false) has no observations and lists the fit's tables in missing. Version 1.2 adds manifest fields, the trajectories columns role and condition, the metrics column condition and the table trajectories_dense: a 1.2 bundle passes the 1.1 contract with its version set to 1.1 (1.1 readers ignore the additions), but a 1.1 bundle is not a 1.2 one (every 1.2 bundle has trajectories.role and trajectories.condition and has or lists trajectories_dense). Version 1.1 added the identifiability columns of the parameter and profile tables; fields and file layout as 1.0, workflows limited to the network model, kinase_activity representation 'rhs_pchip' added (KNOWN_ISSUES N17 fixed), optional producer and input fields of the KinOpt/TFOpt bundles added. Unknown extra fields are allowed within a minor version.",
   "type": "object",
   "required": [
     "bundle_schema",
@@ -18,12 +18,14 @@
     "files",
     "missing",
     "skipped",
-    "warnings"
+    "warnings",
+    "fitted",
+    "observations"
   ],
   "properties": {
     "bundle_schema": {
       "type": "string",
-      "const": "1.2",
+      "const": "1.3",
       "description": "Bundle schema version (major.minor)."
     },
     "bundle_id": {
@@ -388,9 +390,101 @@
         "null"
       ],
       "description": "Timestamp of the run (metadata.json timestamp), if recorded."
+    },
+    "fitted": {
+      "type": "boolean",
+      "description": "Since 1.3. false for a model built without data (phoskintime build): its parameter values are given (value_provenance), not estimated, and the fit's tables are listed in missing."
+    },
+    "observations": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Since 1.3. Number of trajectories rows with an observed value (value_obs not null, role not prescribed); 0 for a model without data."
+    },
+    "model_inputs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/model_input"
+      },
+      "description": "Since 1.3. The prescribed inputs of the model ([[inputs]] of the mechanism file): forcing series on their own grid, never observations. Absent or empty: the kinase drive is the data's."
+    },
+    "value_provenance": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["group", "provenance"],
+        "additionalProperties": false,
+        "properties": {
+          "group": {
+            "type": "string"
+          },
+          "provenance": {
+            "type": "string",
+            "enum": ["fitted", "prior_draw", "literature", "user"]
+          }
+        }
+      },
+      "description": "Since 1.3. Where each parameter group's values come from: fitted for an estimated model; prior_draw, literature or user for a model without data."
     }
   },
   "$defs": {
+    "model_input": {
+      "type": "object",
+      "required": ["id", "kind", "role", "observed"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "enum": ["kinase_drive"]
+        },
+        "per": {
+          "type": "string",
+          "enum": ["kinase"]
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["data", "expr", "table", "pchip"]
+        },
+        "role": {
+          "type": "string",
+          "const": "input"
+        },
+        "observed": {
+          "type": "boolean",
+          "const": false
+        },
+        "value": {
+          "type": "string",
+          "description": "kind expr: the expression in t (min)."
+        },
+        "grid": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "description": "kind expr: the recording times (min)."
+        },
+        "knots": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "description": "kind table or pchip: the input's own grid (min)."
+        },
+        "values": {
+          "type": ["array", "object"],
+          "description": "kind table or pchip: one list for every kinase, or a list per kinase."
+        },
+        "extrapolate": {
+          "type": "string",
+          "enum": ["hold", "baseline"]
+        },
+        "source": {
+          "type": "string"
+        },
+        "doc": {
+          "type": "string"
+        }
+      }
+    },
     "sha256": {
       "type": "string",
       "pattern": "^[0-9a-f]{64}$"
@@ -459,7 +553,7 @@
       "properties": {
         "path": {
           "type": "string",
-          "pattern": "^(provenance|tables|arrays|resim)/[^/].*$"
+          "pattern": "^(provenance|tables|arrays|resim|petab)/[^/].*$"
         },
         "sha256": {
           "$ref": "#/$defs/sha256"
@@ -474,8 +568,10 @@
             "provenance",
             "table",
             "array",
-            "resim"
-          ]
+            "resim",
+            "petab"
+          ],
+          "description": "petab (since 1.3): a file of the model's PEtab problem, under petab/v1/ or petab/v2/."
         },
         "table": {
           "type": "string",

@@ -199,7 +199,10 @@ def model_of(sys) -> SbmlModel:
 
     m = getattr(sys, "_sbml_model", None)
     if m is None:
-        m = SbmlModel(sys, int(MODEL))
+        # the System's own mechanism (a model without data: model.unfitted) names its family; a run's agrees with
+        # MODEL (mechanism.for_run refuses a mismatch)
+        code = getattr(getattr(sys, "mechanism", None), "model_code", None)
+        m = SbmlModel(sys, int(MODEL if code is None else code))
         sys._sbml_model = m
     return m
 

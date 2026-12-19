@@ -1,4 +1,14 @@
-# Run bundle (schema 1.2)
+# Run bundle (schema 1.3)
+
+Schema 1.3 (PhosKinTime 0.7.2, mechanism format 2) adds the required manifest fields `fitted` and `observations`,
+the optional fields `model_inputs` (the mechanism file's prescribed inputs, role `input`, never observed) and
+`value_provenance` (per parameter group: `fitted`, `prior_draw`, `literature`, `user`), and the file kind `petab`
+(the run's PEtab problem under `petab/v1/` and `petab/v2/`). A model built without data (`phoskintime build`) makes a
+bundle with `fitted: false` and `observations: 0`: its `trajectories` and `parameters` are scenario `prediction`,
+sample `given`, every `value_obs` null and every role `unobserved`, and the fit's tables (`metrics`, `multistart`,
+`profile_likelihood`, `convergence`, `pareto`, `sensitivity`) are listed in `missing` as needing observations. A 1.3
+bundle of a fitted run without PEtab files passes the 1.2 contract with `bundle_schema` set to `"1.2"`.
+`bundle verify` checks 1.0 to 1.3 bundles; the published earlier contracts are unchanged.
 
 Schema 1.2 (PhosKinTime 0.7.1) is additive: a 1.2 bundle passes the 1.1 contract with `bundle_schema` set to
 `"1.1"` (1.1 readers ignore what it adds). The reverse does not hold: every 1.2 bundle has the `trajectories`
@@ -32,11 +42,11 @@ KinOpt and TFOpt. This page is the reference for developers of readers.
   conditions (control, EGF, EGF with K1 inhibited) (invented numbers; warning `synthetic`). phoskintime-vis's upstream
   contract check runs this command.
 - **The contract** is published as
-  [`contracts/phoskintime/1.2/manifest.schema.json`](https://github.com/bibymaths/phoskintime/blob/develop/contracts/phoskintime/1.2/manifest.schema.json)
+  [`contracts/phoskintime/1.3/manifest.schema.json`](https://github.com/bibymaths/phoskintime/blob/develop/contracts/phoskintime/1.3/manifest.schema.json)
   (JSON Schema 2020-12) and
-  [`contracts/phoskintime/1.2/tables.json`](https://github.com/bibymaths/phoskintime/blob/develop/contracts/phoskintime/1.2/tables.json);
-  the schema is also at `phoskintime/common/bundle/schema/manifest-1.2.schema.json`, where phoskintime-vis's
-  `npm run sync-contracts` reads it. The packaged copy (`phoskintime/common/bundle/contract/1.2/`) is the source;
+  [`contracts/phoskintime/1.3/tables.json`](https://github.com/bibymaths/phoskintime/blob/develop/contracts/phoskintime/1.3/tables.json);
+  the schema is also at `phoskintime/common/bundle/schema/manifest-1.3.schema.json`, where phoskintime-vis's
+  `npm run sync-contracts` reads it. The packaged copy (`phoskintime/common/bundle/contract/1.3/`) is the source;
   `pixi run build-contract` writes the published copies and the table section of this page.
 
 !!! warning "Inputs travel with the bundle"
@@ -63,7 +73,7 @@ KinOpt and TFOpt. This page is the reference for developers of readers.
 
 | field | meaning |
 |---|---|
-| `bundle_schema` | `"1.2"` |
+| `bundle_schema` | `"1.3"` |
 | `bundle_id` | `pkt-` + the first 16 hex digits of the sha256 over the files' sha256s |
 | `created_utc` / `run_created_utc` | when the bundle was written (`YYYY-MM-DDTHH:MM:SSZ`) / the run's timestamp |
 | `producer` | `phoskintime_version`, `git_commit` (the commit of the code that produced the run, from `metadata.json`; null since 1.2 when the code did not run from a PhosKinTime git checkout, e.g. an installed package -- `code_fingerprint` then identifies it; a run with neither is refused), `git_dirty`, `code_fingerprint`, `repository`, `doi`, `bundle_writer_version` |
@@ -75,7 +85,7 @@ KinOpt and TFOpt. This page is the reference for developers of readers.
 | `layers` | `rna`, `protein`, `phospho`: label, unit `fold change`, `fold_change_baseline` (time and method from the run's settings) |
 | `parameters`, `parameter_groups` | every best-fit parameter with its group; `label` and `unit` are null (no display labels or units are defined yet) |
 | `inputs` | name, sha256, bytes, `source_path`, `copied`, `path` of the copy; 1.2 allows a `role` (`observed` \| `prescribed`), which PhosKinTime does not write: it marks the rows of `trajectories` instead |
-| `files` | every file except `manifest.json`: path, sha256, bytes, kind (`provenance`, `table`, `array`); tables with rows and columns (name, dtype, unit, nullable), arrays with dtype, shape, axes |
+| `files` | every file except `manifest.json`: path, sha256, bytes, kind (`provenance`, `table`, `array`, since 1.3 `petab`); tables with rows and columns (name, dtype, unit, nullable), arrays with dtype, shape, axes |
 | `missing`, `skipped` | `{artifact, reason, workflow}` for every contract table or array not in the bundle |
 | `warnings` | `{code, message}`, e.g. `input_not_copied`, `posterior_fixed_parameters`, `synthetic`, `input_without_state` |
 | `provenance` | since 1.2: the top-level `[provenance]` table of the run's config.toml, copied unchanged; absent without one |
@@ -83,6 +93,10 @@ KinOpt and TFOpt. This page is the reference for developers of readers.
 | `initial_state` | since 1.2: `{policy, max_pho_frac}`, the run's `initial_condition_policy` (`data`, `steady_state_all`, `model_defaults`) and phosphorylated-fraction cap |
 | `input_strictness` | since 1.2: `strict` or `lenient` when the run checked its inputs so; absent for the default `legacy` |
 | `conditions` | since 1.2: the run's conditions table, `[{id, stimulus, perturbation, dose, description, ...}]` in its order; the `condition` columns name these ids. Absent for one implicit condition (the columns are then null) |
+| `fitted` | since 1.3: `false` for a model without data (its values are given, not estimated) |
+| `observations` | since 1.3: the number of observed `trajectories` rows (`value_obs` not null, role not `prescribed`); 0 without data |
+| `model_inputs` | since 1.3: `[{id, per, kind, role: "input", observed: false, value, grid, knots, values, extrapolate, source, doc}]`, the mechanism file's `[[inputs]]`; absent when the kinase drive is the data's |
+| `value_provenance` | since 1.3: `[{group, provenance}]`; `fitted` for a fitted run, the given label for a model without data |
 | `known_issues_open`, `known_issues_source` | the open entries of `KNOWN_ISSUES.md` at bundling time, and that file's commit and sha256 |
 
 ## Rules and versioning

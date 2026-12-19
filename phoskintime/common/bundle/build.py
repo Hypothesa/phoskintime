@@ -42,6 +42,9 @@ PROVENANCE_FILES = ("metadata.json", "command.txt", "console.log", "config_resol
 MCMC_FILES = ("posterior_summary.csv", "laplace_vs_mcmc.csv", "diagnostics.json", "state.json")
 NOT_PRODUCED = "not produced by the network model"
 #: reason for the tables of perturbations: they are experiments on the finished model, not outputs of the run
+#: schema 1.3: a model without data (phoskintime build) has no fit; its predictions are this scenario and sample
+UNFITTED_SCENARIO, UNFITTED_SAMPLE = "prediction", "given"
+NEEDS_DATA = "a model without data (fitted false): needs observations"
 EXPERIMENTS = "not part of a run: in-silico experiments are written as experiment bundles (phoskintime simulate)"
 #: Units of table columns (written to manifest.files[].columns[].unit; time is in minutes, values are fold changes).
 COLUMN_UNITS = {"trajectories": {"time": "min", "value_obs": "fold change", "value_pred": "fold change"},
@@ -512,8 +515,19 @@ def _steady_state(run: Path, out: BuiltTables):
     out.tables["steady_state"] = pd.DataFrame(rows)
 
 
+def _fitted(run: Path) -> bool:
+    """False for the folder of a model without data (metadata.json ``fitted: false``, schema 1.3)."""
+    try:
+        return json.loads((run / "metadata.json").read_text(encoding="utf-8")).get("fitted", True) is not False
+    except (OSError, ValueError):
+        return True
+
+
 def build_tables(run_dir) -> BuiltTables:
     """Derive the contract's tables and arrays from a finished network-model run folder (read only).
+
+    The folder of a model without data (``phoskintime build``, metadata ``fitted: false``) gives its predictions as
+    scenario ``prediction``, sample ``given``, with no observed values; the fit's tables are listed in ``missing``.
 
     Args:
         run_dir (str | Path): The run's output folder.
@@ -523,10 +537,12 @@ def build_tables(run_dir) -> BuiltTables:
     """
     run = Path(run_dir)
     out = BuiltTables()
+    fitted = _fitted(run)
     traj = _trajectories(run, out)
     _trajectories_dense(run, out)
     best_names, _ = _parameters(run, out)
-    _metrics(run, traj, out)
+    if fitted:
+        _metrics(run, traj, out)
     _multistart(run, out)
     _profiles(run, out)
     _kinase_activity(run, out)
@@ -537,6 +553,14 @@ def build_tables(run_dir) -> BuiltTables:
     _steady_state(run, out)
     if out.matrix_labels:
         out.tables["matrix_labels"] = pd.DataFrame(out.matrix_labels)
+    if not fitted:  # schema 1.3: predictions of given values; the fit's tables need data
+        for name in ("trajectories", "parameters"):
+            t = out.tables[name]
+            t.loc[t["scenario"] == "fit", "sample_id"] = UNFITTED_SAMPLE
+            t.loc[t["scenario"] == "fit", "scenario"] = UNFITTED_SCENARIO
+        fit_tables = ("metrics", "multistart", "profile_likelihood", "convergence", "pareto", "sensitivity")
+        out.missing = [m for m in out.missing if m["artifact"] not in fit_tables]
+        out.missing += [{"artifact": name, "reason": NEEDS_DATA, "workflow": WORKFLOW} for name in fit_tables]
     reasons = {
         "embeddings": "the network model has no embeddings (PCA/t-SNE were protwise outputs, removed in v0.7.0)",
         "convergence": "the network model records no per-iteration objective history",
@@ -884,6 +908,13 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
                              "referenced by sha256"})
         inputs.append(entry)
 
+    # schema 1.3: the model's PEtab problem (problem/petab_v1, problem/petab_v2 of the run folder)
+    for version in ("v1", "v2"):
+        folder = run / "problem" / f"petab_{version}"
+        for p in sorted(folder.rglob("*")) if folder.is_dir() else []:
+            if p.is_file():
+                files[f"petab/{version}/{p.relative_to(folder).as_posix()}"] = (_copy(p), {"kind": "petab"})
+
     for tname, df in built.tables.items():
         spec = contract["tables"][tname]
         table, cols = typed_table(df, {**spec, "name": tname}, COLUMN_UNITS.get(tname))
@@ -902,6 +933,14 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
                     sorted(files.items())]
     es = metadata.get("effective_settings", {}) or {}
     _v = _writer_version()
+    fitted = metadata.get("fitted", True) is not False
+    traj = built.tables["trajectories"]
+    n_obs = int((traj["value_obs"].notna() & (traj["role"] != "prescribed")).sum())
+    if fitted:
+        provenance_of = [{"group": g, "provenance": "fitted"} for g in groups]
+    else:
+        provenance_of = [{"group": g, "provenance": p} for g, p in
+                         sorted((metadata.get("value_provenance") or {}).items())]
     manifest = {
         "bundle_schema": BUNDLE_SCHEMA,
         "bundle_id": "pkt-" + _sha256("".join(f["sha256"] for f in file_entries).encode())[:16],
@@ -925,6 +964,10 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
                        for n, g in builtins.zip(best["name"], best["group"])],
         "parameter_groups": [{"id": g, "label": None, "unit": None, "description": None} for g in groups],
         "inputs": inputs,
+        "fitted": fitted,
+        "observations": n_obs,
+        "value_provenance": provenance_of,
+        **({"model_inputs": metadata["model_inputs"]} if metadata.get("model_inputs") else {}),
         "files": file_entries,
         "missing": built.missing,
         "skipped": built.skipped,

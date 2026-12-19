@@ -17,6 +17,12 @@ The initial state is ``model_defaults`` (mRNA and the unmodified form 1, every o
 What needs data is not here and refuses a model without it (``fit.problem.NoDataError``): the fit, profiles,
 posterior, empirical Bayes, identifiability labels and goodness of fit.
 
+``Unfitted.write`` gives the folder the files ``phoskintime bundle create`` reads (schema 1.3: ``fitted: false``, no
+observations, the inputs and the value provenance in the manifest, the PEtab problem under ``petab/``):
+``model_trajectories.csv`` (the predictions, no observed values), ``parameter_status.csv``, ``metadata.json``,
+``config_resolved.yaml`` and ``problem/petab_v1`` (the SBML model, the parameter table with the given values and
+``estimate`` 0, one condition, the observables of the series, an empty measurement table).
+
 Entry points: ``build``, ``read_parameters`` (a parameter-values TOML file), ``Unfitted.write``.
 """
 from __future__ import annotations
@@ -53,8 +59,12 @@ class Unfitted:
     initial_state: str
     manifest: dict = field(default_factory=dict)
 
-    def write(self, out) -> Path:
-        """Write ``model.xml`` (SBML, validated), ``parameters.tsv`` and ``manifest.json`` into ``out``.
+    def write(self, out, times=None) -> Path:
+        """Write ``model.xml`` (SBML, validated), ``parameters.tsv``, ``manifest.json`` and the bundle's files.
+
+        Args:
+            out: The model folder.
+            times: Times of ``model_trajectories.csv`` (min; default: 0 and the input's grid).
 
         Returns:
             Path: The SBML file.
@@ -68,7 +78,9 @@ class Unfitted:
         res = sm.write_sbml(self.plan, self.sys, xml)
         if res["errors"]:
             raise UnfittedError(f"the SBML model has {res['errors']} errors: {res['messages']}")
-        parameter_rows(self).to_csv(out / "parameters.tsv", sep="\t", index=False)
+        rows = parameter_rows(self)
+        rows.to_csv(out / "parameters.tsv", sep="\t", index=False)
+        _bundle_files(self, out, xml, rows, times)
         man = dict(self.manifest)
         man["files"] = {"sbml": {"path": xml.name, "sha256": hashlib.sha256(xml.read_bytes()).hexdigest()},
                         "parameters": {"path": "parameters.tsv"}}
@@ -209,6 +221,104 @@ def build(mechanism, kinase_edges, tf_edges=None, *, parameters: dict, provenanc
     }
     return Unfitted(sys=sys, plan=plan, parameters=values, provenance=prov, edges=edges, mechanism=mech,
                     initial_state=initial_state, manifest=manifest)
+
+
+def series(model: Unfitted, times) -> pd.DataFrame:
+    """The model's predictions at ``times`` in the run's layout (``model_trajectories.csv``): mRNA, total protein and
+    each site (the forms that carry it, as ``exchange.petab.series_formula``) as fold changes over their value at
+    the first time, floored as PhosKinTime's fold change; ``fc_obs`` empty (no data)."""
+    from phoskintime.networkmodel.data.baselines import FC_FLOOR
+    from phoskintime.networkmodel.run.config import ODE_ABS_TOL, ODE_MAX_STEPS, ODE_REL_TOL
+    from phoskintime.networkmodel.sim.simulate_sbml import simulate
+
+    idx, forms = model.sys.idx, model.mechanism.forms
+    t = np.unique(np.asarray(times, dtype=float))
+    Y = np.asarray(simulate(model.sys, t, rtol=ODE_REL_TOL, atol=ODE_ABS_TOL, max_steps=ODE_MAX_STEPS))
+    if Y.shape[0] != t.size:  # (state, time) -> (time, state)
+        Y = Y.T
+    rows = []
+
+    def add(kind, protein, psite, x):
+        fc = np.maximum(x, FC_FLOOR) / max(float(x[0]), FC_FLOOR)
+        rows.extend({"type": kind, "protein": protein, "psite": psite, "time": float(ti), "fc_obs": np.nan,
+                     "fc_pred": float(v)} for ti, v in zip(t, fc))
+
+    for p, gene in enumerate(idx.proteins):
+        off, ns = int(idx.offset_y[p]), len(idx.sites[p])
+        add("RNA", gene, np.nan, Y[:, off])
+        add("Protein", gene, np.nan, Y[:, off + 1: off + 1 + forms.n_forms(ns)].sum(axis=1))
+        for s, site in enumerate(idx.sites[p]):
+            ks = [off + 1 + k for k in forms.forms_with_site(ns, s)]
+            add("Phosphorylation", gene, site, Y[:, ks].sum(axis=1))
+    return pd.DataFrame(rows)
+
+
+def _bundle_files(model: Unfitted, out: Path, xml: Path, rows: pd.DataFrame, times) -> None:
+    """The files ``phoskintime bundle create`` reads, for a model without data (see the module docstring)."""
+    from datetime import datetime, timezone
+
+    import phoskintime
+    from phoskintime.common.results import code_provenance
+
+    drive = model.mechanism.inputs["kinase_drive"]
+    t = np.asarray(times if times is not None else np.r_[0.0, np.asarray(drive.grid, float)], dtype=float)
+    series(model, t).to_csv(out / "model_trajectories.csv", index=False)
+    pd.DataFrame({"parameter": rows["parameter"], "group": rows["group"], "value": rows["value"],
+                  "lower": np.nan, "upper": np.nan, "status": "given",
+                  "provenance": rows["provenance"]}).to_csv(out / "parameter_status.csv", index=False)
+    prov = code_provenance()
+    policy = "steady_state_all" if model.initial_state == "steady_state" else "model_defaults"
+    meta = {"workflow": "networkmodel.unfitted", "fitted": False,
+            "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "package_version": phoskintime.__version__, "git_commit": prov.get("git_commit"),
+            "code": {k: prov.get(k) for k in ("git_commit", "git_dirty", "code_fingerprint")},
+            "effective_settings": {"model": model.mechanism.family or model.mechanism.name,
+                                   "model_code": model.mechanism.model_code, "initial_condition_policy": policy,
+                                   "options": {}},
+            "value_provenance": dict(model.provenance),
+            "model_inputs": model.manifest["inputs"], "edges": model.edges, "inputs": []}
+    (out / "metadata.json").write_text(json.dumps(meta, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+    (out / "config_resolved.yaml").write_text(
+        "# a model without data (phoskintime build): no config.toml, no fit\n"
+        f"mechanism: {model.mechanism.path}\nmechanism_sha256: {model.mechanism.sha256}\n"
+        f"initial_state: {model.initial_state}\n", encoding="utf-8")
+    _petab(model, out / "problem" / "petab_v1", xml, rows)
+
+
+def _petab(model: Unfitted, folder: Path, xml: Path, rows: pd.DataFrame) -> None:
+    """A PEtab v1 problem without measurements: the model, the given values (``estimate`` 0), one condition, the
+    observables of every series, an empty measurement table. It records the model; there is nothing to estimate."""
+    import shutil
+
+    from phoskintime.networkmodel.data.baselines import FC_FLOOR
+    from phoskintime.networkmodel.exchange.petab import series_formula
+    from phoskintime.networkmodel.exchange.sbml import num, sid
+
+    folder.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(xml, folder / "model.xml")
+    pd.DataFrame({"parameterId": rows["sbml_id"], "parameterName": rows["parameter"], "parameterScale": "lin",
+                  "lowerBound": rows["value"], "upperBound": rows["value"], "nominalValue": rows["value"],
+                  "estimate": 0}).to_csv(folder / "parameters.tsv", sep="\t", index=False)
+    pd.DataFrame({"conditionId": ["default"]}).to_csv(folder / "conditions.tsv", sep="\t", index=False)
+    idx, y0 = model.sys.idx, model.sys.data_y0()
+    obs = []
+    for p in range(idx.N):
+        for modality, s in [("mrna", 0), ("protein", 0)] + [("phospho", s) for s in range(len(idx.sites[p]))]:
+            if modality == "mrna":  # over the initial value, as series() (the fitted export's R4 is an event)
+                gene, r0 = idx.proteins[p], float(y0[int(idx.offset_y[p])])
+                oid = sid("obs_mrna", gene)
+                formula = f"max({sid('R', gene)}, {num(FC_FLOOR)}) / {num(max(r0, FC_FLOOR))}"
+            else:
+                oid, formula = series_formula(model.plan, idx, y0, modality, p, s)
+            obs.append({"observableId": oid, "observableFormula": formula, "noiseFormula": 1,
+                        "observableTransformation": "lin", "noiseDistribution": "normal"})
+    pd.DataFrame(obs).to_csv(folder / "observables.tsv", sep="\t", index=False)
+    pd.DataFrame(columns=["observableId", "simulationConditionId", "measurement", "time"]).to_csv(
+        folder / "measurements.tsv", sep="\t", index=False)
+    (folder / "problem.yaml").write_text(
+        "format_version: 1\nparameter_file: parameters.tsv\nproblems:\n- sbml_files: [model.xml]\n"
+        "  condition_files: [conditions.tsv]\n  observable_files: [observables.tsv]\n"
+        "  measurement_files: [measurements.tsv]\n", encoding="utf-8")
 
 
 def parameter_rows(model: Unfitted) -> pd.DataFrame:

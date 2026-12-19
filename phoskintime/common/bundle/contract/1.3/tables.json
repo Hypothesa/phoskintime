@@ -1,5 +1,5 @@
 {
-  "bundle_schema": "1.2",
+  "bundle_schema": "1.3",
   "status": "STABLE",
   "tables": {
     "trajectories": {
@@ -822,7 +822,9 @@
     "Unknown extra columns are allowed within a minor version.",
     "Null means missing; producers must not write 0 or NaN-as-0 for missing values.",
     "Every file in the bundle except manifest.json is listed in manifest.files with its sha256 and size; unlisted files are errors.",
-    "Every table of this contract is present or listed in manifest.missing (artifact = the table name) with a reason."
+    "Every table of this contract is present or listed in manifest.missing (artifact = the table name) with a reason.",
+    "Since 1.3: a bundle of a model without data (manifest fitted false) has observations 0; every trajectories row has value_obs null and role unobserved, and the fit's tables (metrics, profile_likelihood, ...) are listed in missing with the reason.",
+    "Since 1.3: the model's PEtab problem, when there is one, is carried under petab/v1/ and petab/v2/ (file kind petab)."
   ],
   "producer": "phoskintime"
 }

@@ -251,6 +251,9 @@ The model is simulated like any other (`phoskintime.networkmodel.sim.load` / `si
 including steady states and the Morris sensitivity per observable (`sim.sensitivity.by_observable`). The library
 interface is `phoskintime.networkmodel.model.unfitted.build`.
 
+`phoskintime bundle create model/` makes its [run bundle](bundle.md) (schema 1.3: `fitted: false`, no observations,
+the inputs and the value provenance in the manifest, a PEtab problem without measurements under `petab/v1/`).
+
 The fit, profiles, the posterior, empirical Bayes, identifiability labels and goodness of fit need data. A problem
 without observations is refused (`fit.problem.NoDataError`), with an error that names them.
 
