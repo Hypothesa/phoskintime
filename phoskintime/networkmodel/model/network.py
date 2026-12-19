@@ -109,6 +109,10 @@ class Index:
 
         #: which sets of modified sites a protein can be in: the mechanism file's [forms] (model.forms)
         self.forms = forms if forms is not None else run_forms()
+        from phoskintime.networkmodel.model.observables import Observables
+
+        #: what the data layers measure (model.observables; the mechanism file's [[observables]], set by the build)
+        self.observables = Observables.default()
 
         if self.forms.by_mask:
             n_states_list = []

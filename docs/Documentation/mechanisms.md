@@ -36,8 +36,9 @@ The network part is the same for every mechanism. PhosKinTime builds it from the
   is A modulated by that input through `tf_scale`;
 - the per-protein parameters A, B, C, D, E, the per-site Dp, and the initial state of every species.
 
-The file uses these as symbols in its rate laws. It cannot add parameters, species or observables, and it
-cannot define K, S or synth itself (KNOWN_ISSUES V50, V51: planned as `[[assignments]]` and `[[observables]]`).
+The file uses these as symbols in its rate laws. It cannot add parameters or species, and it cannot define K, S
+or synth itself (KNOWN_ISSUES V50, V51: planned as `[[assignments]]`). What the data layers measure it declares
+(`[[observables]]`, below).
 
 ## Using a file in a run
 
@@ -201,6 +202,33 @@ Every run writes the table, one row per parameter, to `model_spec/parameter_tabl
 group, `per`, the protein, site and kinase, the SBML id, the unit, the tags, the physical bounds, the start, and
 `estimate` (0 for a parameter fixed because it has no influence on the data). The fit also writes the run's PEtab
 problem (`problem/petab_v1`, `problem/petab_v2`), whose `parameters.tsv` uses the same SBML ids.
+
+## Observables (`[[observables]]`)
+
+What each data layer measures, one entry per layer. The shipped files declare v0.7.1's three; a file without
+`[[observables]]` gets the same.
+
+```toml
+[[observables]]
+layer = "mrna"                   # per protein: its mRNA state
+value = "R"
+normalise = "fold_change"
+
+[[observables]]
+layer = "protein"                # per protein: the sum of its forms
+value = "sum(forms)"
+
+[[observables]]
+layer = "phospho"                # per site: the sum of the forms that carry the site
+value = "sum(forms_with_site)"
+```
+
+`normalise = "fold_change"` divides by the value at the layer's baseline time (floored as PhosKinTime's fold
+change); the run's observation model then compares it with the data. This is the one definition: the objective,
+the posterior ensemble, the experiment design, the PEtab observables and the models without data read the states to
+sum from it (`phoskintime.networkmodel.model.observables`). The values are a closed set; each layer has the one shown.
+`model_trajectories.csv` (`sim.trajectory.measure_trajectory`) sums the same states with its own vectorised
+arithmetic.
 
 ## Inputs (`[[inputs]]`)
 

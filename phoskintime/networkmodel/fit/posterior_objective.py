@@ -276,6 +276,9 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
 
     # T1.2: the run's own initial-condition policy (missing = "data").
     sys_obj.mechanism = mechanism
+    from phoskintime.networkmodel.model.observables import Observables
+
+    idx.observables = Observables.of(mechanism)  # [[observables]]: read by the loss data (data.cache)
     sys_obj.tf_kinase_input = str(opts["tf_kinase_input"])  # V33: activity (c_k*K x 1 min) | drive (K)
     # "model_defaults" starts from the fixed default state but solves like "data" (no pre-equilibration)
     sys_obj.ic_policy = "steady_state_all" if run_eff.get("initial_condition_policy") == "steady_state_all" else "data"

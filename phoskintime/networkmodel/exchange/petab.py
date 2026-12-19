@@ -131,16 +131,18 @@ def series_formula(plan, idx, y0, modality: str, p: int, s: int) -> tuple[str, s
         return sid("obs_mrna", gene), f"max({sid('R', gene)}, {floor}) / max({sid('R4', gene)}, {floor})"
     from phoskintime.networkmodel.model.forms import Forms
 
+    from phoskintime.networkmodel.model.observables import Observables
+
     states = plan.state_map
     forms = Forms.of(plan.mechanism["forms"])  # the mechanism file's [forms] (model.forms)
+    observables = getattr(idx, "observables", None) or Observables.default()  # [[observables]] (model.observables)
     n_sites = len(idx.sites[p])
     if modality == "protein":
-        n = forms.n_forms(n_sites)
-        names = states[off + 1: off + 1 + n]
-        base = float(np.sum(y0[off + 1: off + 1 + n]))
-        return sid("obs_protein", gene), fc(f"({' + '.join(names)})", base)
+        ks = [off + 1 + k for k in observables.form_positions("protein", forms, n_sites)]
+        base = float(np.sum(y0[ks[0]: ks[-1] + 1]))
+        return sid("obs_protein", gene), fc(f"({' + '.join(states[k] for k in ks)})", base)
     site = idx.sites[p][s]
-    ks = [off + 1 + k for k in forms.forms_with_site(n_sites, s)]  # the forms that carry the site
+    ks = [off + 1 + k for k in observables.form_positions("phospho", forms, n_sites, s)]  # the forms with the site
     base = float(np.sum(y0[ks]))
     return sid("obs_phospho", gene, site), fc(f"({' + '.join(states[k] for k in ks)})", base)
 

@@ -64,6 +64,9 @@ def design_rows_function(problem, rows, grid, *, absolute=False):
     offsets, counts = pm[:, 0], pm[:, 1]
     n_sites = np.asarray(ld.get("n_sites", counts), dtype=np.int64)
     layout = str(ld.get("state_layout", "standard"))
+    from phoskintime.networkmodel.fit.objective_np import _forms_of, _observables_of
+
+    forms, observables = _forms_of(ld), _observables_of(ld)
     grid = np.asarray(grid, dtype=float)
     bt = getattr(problem.sys, "baseline_times", None) or {}
     base = {m: int(np.argmin(np.abs(grid - float(bt.get(k, grid[0]))))) for m, k in
@@ -76,7 +79,8 @@ def design_rows_function(problem, rows, grid, *, absolute=False):
         vals = []
         for m, p, s, t in rows:
             h = _observable(Y, int(offsets[p]), int(counts[p]), int(n_sites[p]), tidx[float(t)], base[m], layer=m,
-                            site=max(int(s), 0), layout=layout, normalise=not absolute)
+                            site=max(int(s), 0), layout=layout, normalise=not absolute, forms=forms,
+                            observables=observables)
             vals.append(np.log(max(float(h), FC_FLOOR)) if log_model else float(h))
         return np.asarray(vals, dtype=float)
 

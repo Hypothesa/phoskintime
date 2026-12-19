@@ -51,6 +51,7 @@
 ::: phoskintime.networkmodel.model.bound_rules
 ::: phoskintime.networkmodel.model.expressions
 ::: phoskintime.networkmodel.model.inputs
+::: phoskintime.networkmodel.model.observables
 ::: phoskintime.networkmodel.model.unfitted
 
 ### Problem, objective and fit

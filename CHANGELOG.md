@@ -57,6 +57,11 @@ All notable changes to this project are documented here.
   `expr` (an expression in `t`, written into the SBML model as the expression itself), `table` (linear) or `pchip`,
   each on its own grid. A missing value is an error, never 1. Without an entry the drive is the data's, as before
   (golden record unchanged).
+- **Observables in the mechanism file** (`[[observables]]`, `model.observables`): what each data layer measures
+  (mRNA `R`, protein `sum(forms)`, phospho `sum(forms_with_site)`, fold changes), declared in the four shipped files
+  and the default for files without the section. The objective, the posterior ensemble, the experiment design, the
+  PEtab observables and the models without data read the states to sum from it instead of their own position
+  arithmetic; bit-identical to v0.7.1 (golden record, `tests/test_observables.py`).
 - **A model without data** (`model.unfitted`, `phoskintime build`): mechanism file + network with weights and edge
   source + parameter values with provenance (`prior_draw`, `literature`, `user`) -> validated SBML, `parameters.tsv`
   and `manifest.json` (`fitted: false`, `observations: 0`). It compiles and simulates from an empty folder, with no

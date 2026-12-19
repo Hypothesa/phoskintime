@@ -27,27 +27,47 @@ def _fold(value, base):
     return model_fold_change(value, base)
 
 
-def _observable(Y, off, count, n_sites_p, t, b, *, layer, site, layout, normalise):
-    """One observable of the network layout (backend._global_networkmodel_observable for one row)."""
+_FORMS_OF_LAYOUT = {}
+
+
+def _forms_of(loss_data):
+    """The Forms of the loss data (``forms``; older callers: from ``state_layout``)."""
+    forms = loss_data.get("forms") if hasattr(loss_data, "get") else None
+    if forms is not None:
+        return forms
+    return _layout_forms(str(loss_data.get("state_layout", "standard")))
+
+
+def _layout_forms(layout: str):
+    from phoskintime.networkmodel.model.forms import LAYOUT, Forms
+
+    if layout not in _FORMS_OF_LAYOUT:
+        _FORMS_OF_LAYOUT[layout] = Forms.of({v: k for k, v in LAYOUT.items()}[layout])
+    return _FORMS_OF_LAYOUT[layout]
+
+
+def _observables_of(loss_data):
+    from phoskintime.networkmodel.model.observables import Observables
+
+    obs = loss_data.get("observables") if hasattr(loss_data, "get") else None
+    return obs if obs is not None else Observables.default()
+
+
+def _observable(Y, off, count, n_sites_p, t, b, *, layer, site, layout, normalise, forms=None, observables=None):
+    """One observable for one row: the states the model's observables (model.observables, [[observables]]) sum for
+    the layer, at time index ``t``, as a fold change over time index ``b`` (``normalise``). ``count`` is unused (the
+    forms give the protein's block); ``layout`` names the forms when ``forms`` is not given."""
+    from phoskintime.networkmodel.model.observables import Observables
+
     fold = _fold if normalise else (lambda value, _base: value)
-    if layer == "mrna":
-        return fold(Y[t, off], Y[b, off])
-    if layout == "combinatorial":
-        states = np.arange(count)
-        pos = off + 1 + states
-        if layer == "protein":
-            return fold(Y[t, pos].sum(), Y[b, pos].sum())
-        if site >= n_sites_p:
-            return 0.0
-        mask = ((states >> site) & 1).astype(float)
-        return fold((Y[t, pos] * mask).sum(), (Y[b, pos] * mask).sum())
-    if layer == "protein":
-        pos = off + 1 + np.arange(count + 1)
+    forms = forms if forms is not None else _layout_forms(layout)
+    observables = observables if observables is not None else Observables.default()
+    pos, mask = observables.positions(layer, forms, off, n_sites_p, site)
+    if pos is None:  # a site the protein does not have
+        return 0.0
+    if mask is None:
         return fold(Y[t, pos].sum(), Y[b, pos].sum())
-    if layout == "sequential":
-        pos = off + 2 + np.arange(site, count)
-        return fold(Y[t, pos].sum(), Y[b, pos].sum())
-    return fold(Y[t, off + 2 + site], Y[b, off + 2 + site])
+    return fold((Y[t, pos] * mask).sum(), (Y[b, pos] * mask).sum())
 
 
 _LAYERS = (("protein", "prot", "protein", "prot_base_idx"), ("mrna", "rna", "mrna", "rna_base_idx"),
@@ -61,12 +81,14 @@ def _rows(Y, loss_data, key, layer, base_key, *, normalise: bool):
     offsets, counts = pm[:, 0], pm[:, 1]
     n_sites = np.asarray(loss_data.get("n_sites", counts), dtype=np.int64)
     layout = str(loss_data.get("state_layout", "standard"))
+    forms, observables = _forms_of(loss_data), _observables_of(loss_data)
     p = np.asarray(loss_data[f"p_{key}"], dtype=np.int64)
     t = np.asarray(loss_data[f"t_{key}"], dtype=np.int64)
     s = np.asarray(loss_data["s_pho"], dtype=np.int64) if layer == "phospho" else np.zeros_like(p)
     b = int(loss_data.get(base_key, 0))
     pred = np.array([_observable(Y, int(offsets[pi]), int(counts[pi]), int(n_sites[pi]), int(ti), b, layer=layer,
-                                 site=int(si), layout=layout, normalise=normalise)
+                                 site=int(si), layout=layout, normalise=normalise, forms=forms,
+                                 observables=observables)
                      for pi, ti, si in zip(p, t, s)], dtype=float)
     return pred, np.asarray(loss_data[f"obs_{key}"], dtype=float), np.asarray(loss_data[f"w_{key}"], dtype=float)
 

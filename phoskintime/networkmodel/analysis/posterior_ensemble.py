@@ -173,26 +173,22 @@ def draws_to_raw(df: pd.DataFrame, rows, names: list, theta_hat_raw, to_raw) -> 
     return raw, cols
 
 
-def state_value(Y, off: int, count: int, n_sites_p: int, layer: str, site: int, layout: str) -> np.ndarray:
+def state_value(Y, off: int, count: int, n_sites_p: int, layer: str, site: int, layout: str, *, forms=None,
+                observables=None) -> np.ndarray:
     """The un-normalised model value of one observable at every row of ``Y`` (``objective_np._observable`` without
-    the fold, vectorised over time)."""
+    the fold, vectorised over time): the states the model's observables (model.observables) sum for the layer."""
+    from phoskintime.networkmodel.fit.objective_np import _layout_forms
+    from phoskintime.networkmodel.model.observables import Observables
+
     Y = np.asarray(Y, dtype=float)
-    if layer == "mrna":
-        return Y[:, off]
-    if layout == "combinatorial":
-        states = np.arange(count)
-        pos = off + 1 + states
-        if layer == "protein":
-            return Y[:, pos].sum(axis=1)
-        if site >= n_sites_p:
-            return np.zeros(Y.shape[0])
-        mask = ((states >> site) & 1).astype(float)
-        return (Y[:, pos] * mask).sum(axis=1)
-    if layer == "protein":
-        return Y[:, off + 1 + np.arange(count + 1)].sum(axis=1)
-    if layout == "sequential":
-        return Y[:, off + 2 + np.arange(site, count)].sum(axis=1)
-    return Y[:, off + 2 + site]
+    forms = forms if forms is not None else _layout_forms(layout)
+    observables = observables if observables is not None else Observables.default()
+    pos, mask = observables.positions(layer, forms, off, n_sites_p, site)
+    if pos is None:
+        return np.zeros(Y.shape[0])
+    if mask is None:
+        return Y[:, pos].sum(axis=1)
+    return (Y[:, pos] * mask).sum(axis=1)
 
 
 def fold(value, base):
@@ -308,6 +304,9 @@ class Run:
         self.offsets, self.counts = pm[:, 0], pm[:, 1]
         self.n_sites = np.asarray(self.ld.get("n_sites", self.counts), dtype=np.int64)
         self.layout = str(self.ld.get("state_layout", "standard"))
+        from phoskintime.networkmodel.fit.objective_np import _forms_of, _observables_of
+
+        self.forms, self.observables = _forms_of(self.ld), _observables_of(self.ld)
         self.n_state = len(self.model.state_map)
         self.base = {m: int(self.ld.get(k[1], 0)) for m, k in LAYER_KEYS.items()}
         self.reactions = list(self.model.rr.model.getReactionIds())
@@ -418,16 +417,18 @@ class Series:
             kind = it["kind"]
             if kind == "fc":
                 b = bases[it["layer"]][None, :]
-                res[:, c] = fold(state_value(Y, it["off"], it["cnt"], it["nsp"], it["layer"], it["site"], lay),
-                                 state_value(b, it["off"], it["cnt"], it["nsp"], it["layer"], it["site"], lay))
+                kw = {"forms": run.forms, "observables": run.observables}
+                res[:, c] = fold(state_value(Y, it["off"], it["cnt"], it["nsp"], it["layer"], it["site"], lay, **kw),
+                                 state_value(b, it["off"], it["cnt"], it["nsp"], it["layer"], it["site"], lay, **kw))
             elif kind in ("p0", "pool"):
                 b = bases["protein"][None, :]
                 p0, p0b = Y[:, it["off"] + 1], b[:, it["off"] + 1]
                 if kind == "p0":
                     res[:, c] = fold(p0, p0b)
                 else:
-                    tot = state_value(Y, it["off"], it["cnt"], it["nsp"], "protein", 0, lay)
-                    totb = state_value(b, it["off"], it["cnt"], it["nsp"], "protein", 0, lay)
+                    kw = {"forms": run.forms, "observables": run.observables}
+                    tot = state_value(Y, it["off"], it["cnt"], it["nsp"], "protein", 0, lay, **kw)
+                    totb = state_value(b, it["off"], it["cnt"], it["nsp"], "protein", 0, lay, **kw)
                     res[:, c] = fold(tot - p0, totb - p0b)
             elif kind == "extra":
                 res[:, c] = E[:, it["col"]]

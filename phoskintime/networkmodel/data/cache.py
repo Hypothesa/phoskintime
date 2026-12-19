@@ -163,6 +163,8 @@ def prepare_fast_loss_data(idx, df_prot, df_rna, df_pho, time_grid):
         "prot_map": np.ascontiguousarray(prot_map, dtype=np.int32),
         "n_sites": np.ascontiguousarray(idx.n_sites, dtype=np.int32),
         "state_layout": idx.forms.layout,  # the mechanism file's [forms] (model.forms.LAYOUT)
+        "forms": idx.forms,  # model.forms.Forms
+        "observables": getattr(idx, "observables", None),  # model.observables.Observables ([[observables]])
         "backend_mode": "networkmodel",
         "n_p": len(obs_prot),
         "n_r": len(obs_rna),

@@ -193,6 +193,9 @@ def build(mechanism, kinase_edges, tf_edges=None, *, parameters: dict, provenanc
     if df_kin.empty:
         raise UnfittedError("kinase edges: no edges")
     idx = Index(df_kin, tf_interactions=df_tf, forms=mech.forms)
+    from phoskintime.networkmodel.model.observables import Observables
+
+    idx.observables = Observables.of(mech)
     from phoskintime.networkmodel.model.network import KinaseDataError, KinaseInput
 
     try:  # no data: every kinase must be driven by the input
@@ -249,9 +252,10 @@ def series(model: Unfitted, times) -> pd.DataFrame:
     for p, gene in enumerate(idx.proteins):
         off, ns = int(idx.offset_y[p]), len(idx.sites[p])
         add("RNA", gene, np.nan, Y[:, off])
-        add("Protein", gene, np.nan, Y[:, off + 1: off + 1 + forms.n_forms(ns)].sum(axis=1))
+        obs = idx.observables  # model.observables: the states each layer sums
+        add("Protein", gene, np.nan, Y[:, [off + 1 + k for k in obs.form_positions("protein", forms, ns)]].sum(axis=1))
         for s, site in enumerate(idx.sites[p]):
-            ks = [off + 1 + k for k in forms.forms_with_site(ns, s)]
+            ks = [off + 1 + k for k in obs.form_positions("phospho", forms, ns, s)]
             add("Phosphorylation", gene, site, Y[:, ks].sum(axis=1))
     return pd.DataFrame(rows)
 
