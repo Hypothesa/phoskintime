@@ -530,24 +530,21 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
     # Create all dynamic species/parameters first to make cross-references explicit.
     state_map = [None] * int(y0.size)
     protein_states: dict[str, list[str]] = {}
+    tables: dict = {}  # gene -> model.form_table.FormTable
+
+    def table_of(i, gene):
+        own = getattr(idx, "table", None)
+        return own(i) if callable(own) and getattr(idx, "forms", None) == forms else forms.table(gene, sites[gene])
     for i, gene in enumerate(genes):
         off = int(idx.offset_y[i])
         add_species(sid("R", gene), float(y0[off]))
         state_map[off] = sid("R", gene)
-        if forms.by_mask:
-            n_states = 1 << len(sites[gene])
-            protein_states[gene] = [sid("M", gene, m) for m in range(n_states)]
-            for m, name in enumerate(protein_states[gene]):
-                add_species(name, float(y0[off + 1 + m]))
-                state_map[off + 1 + m] = name
-        else:
-            add_species(sid("P", gene), float(y0[off+1]))
-            state_map[off + 1] = sid("P", gene)
-            protein_states[gene] = [sid("P", gene)]
-            for j, site in enumerate(sites[gene]):
-                add_species(sid("X", gene, site), float(y0[off+2+j]))
-                state_map[off + 2 + j] = sid("X", gene, site)
-                protein_states[gene].append(sid("X", gene, site))
+        # the protein's forms in state order: its form table (model.form_table; the shipped sets' ids P_, X_, M_)
+        tables[gene] = table_of(i, gene)
+        protein_states[gene] = tables[gene].ids(sid)
+        for m, name in enumerate(protein_states[gene]):
+            add_species(name, float(y0[off + 1 + m]))
+            state_map[off + 1 + m] = name
         # the parameters of the gene and its sites: the model's parameter table (model.parameter_table), θ order
         for g in ptable.groups:
             if g.per == "protein" and not g.where:
@@ -663,7 +660,7 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
                 if int(k_idx) in in_w:  # an edge of W1 only: in the set, not a modifier (v0.7.1's graph)
                     mods.append(kid)
             off = int(idx.offset_y[i])
-            carry = [protein_states[gene][k] for k in forms.forms_with_site(len(sites[gene]), j)]
+            carry = [protein_states[gene][k] for k in tables[gene].with_site(j)]
             sets = {"site_kinases": edges, "site_forms": [{"state": s} for s in carry],
                     "forms": [{"state": s} for s in protein_states[gene]],
                     **{k: rows.get((gene, site), []) for k, (target, rows) in own_sets.items() if target == "site"},
@@ -724,7 +721,7 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
         off = int(idx.offset_y[i])
         site_items = []
         for j, site in enumerate(sites[gene]):
-            ks = forms.forms_with_site(len(sites[gene]), j)
+            ks = tables[gene].with_site(j)
             carry = [protein_states[gene][k] for k in ks]
             senv = site_env(i, gene, j, site)
             site_items.append({**{k: v for k, v in senv.items() if k not in env or senv[k] != env[k]},
@@ -768,33 +765,7 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
                         for j, site in enumerate(sites[gene])}
         for rx in mech.scope("protein"):
             emit(rx, gene, base)
-        if forms.by_mask:
-            # one form per pattern m; state_site: site j of pattern m (bit_clear: modified to m | bit; bit_set:
-            # demodified to m ^ bit); a pattern decays at D + the Dp of its modified sites (N9)
-            M = protein_states[gene]
-            for m, Mm in enumerate(M):
-                dps = [sid("Dp", gene, s) for j, s in enumerate(sites[gene]) if m & (1 << j)]
-                env_m = {**base, "m": m, "M": Mm, "D_state": " + ".join([base["D"]] + dps)}
-                for rx in mech.scope("state"):
-                    emit(rx, f"{gene}_m{m}", env_m)
-                for j, site in enumerate(sites[gene]):
-                    bit = 1 << j
-                    is_set = bool(m & bit)
-                    env_ms = {**env_m, **site_env(i, gene, j, site), "m": m, "M": Mm, "D_state": env_m["D_state"],
-                              "M_to": M[m ^ bit] if is_set else M[m | bit]}  # site_env: S, Dp, the site's own
-                    for rx in mech.scope("state_site"):
-                        if (rx.when == "bit_set") == is_set:
-                            emit(rx, f"{gene}_{site}_m{m}", env_ms, site=site)
-        else:
-            # one form X per site; sequential: the chain P -> X_1 -> X_2 ... ({prev} = the previous form)
-            prev = base["P"]
-            for j, site in enumerate(sites[gene]):
-                X = sid("X", gene, site)
-                env_s = {**site_env(i, gene, j, site), "X": X,  # site_env: S, Dp and the site's own groups
-                         "prev": prev if forms.sets == "prefixes" else base["P"]}
-                for rx in mech.scope("site"):
-                    emit(rx, f"{gene}_{site}", env_s, site=site)
-                prev = X
+        emit_forms(mech, tables[gene], gene, i, base, protein_states[gene], sites[gene], site_env, emit)
 
     plan.counts = {"genes": len(genes), "kinases": len(kinases),
                    "sites": sum(map(len, sites.values())), "species": len(plan.species),
@@ -833,6 +804,68 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
     if getattr(sys_obj, "smoothing_targets", None) is not None and ("lambda_kin" in fitted or "lambda_tf" in fitted):
         smoothing_expressions(plan, sys_obj, fitted, assignments=assigns)
     return plan
+
+
+def emit_forms(mech, table, gene, i, base, ids, sites, site_env, emit) -> None:
+    """Emit the reactions of a protein's forms and moves (``model.form_table``), scope by scope, from the mechanism
+    file's rate templates.
+
+    - ``site`` (the shipped sets ``singletons`` / ``prefixes``): per site its one modification, ``{X}`` the form that
+      carries it and ``{prev}`` the form it is reached from (P, or the previous form of the chain);
+    - ``state`` / ``form``: per form in state order (``{M}`` / ``{form}``, ``{m}`` / ``{code}``, ``{D_state}`` /
+      ``{D_form}`` = D + the Dp of its modified sites), then per move from that form (site order):
+    - ``state_site`` (``when`` bit_clear: a modification, bit_set: a demodification; ``{M_to}``) / ``move``
+      (``move`` modify | demodify, optionally ``ptm``, ``from_state``, ``to_state``; ``{from}``, ``{to}``): the
+      move's site symbols (``{S}``, ``{Dp}``, ...). A crosstalk rule with a ``rate`` replaces the rate of its
+      reaction kind for the moves it matches.
+
+    The order (and the reaction ids ``rx_<kind>_<gene>_<site>``, ``..._m<m>``, ``..._<site>_m<m>``) of the shipped
+    sets is v0.7.1's; the generator's scopes label ``<gene>_f<code>`` and ``<gene>_<site>_f<from>_f<to>``.
+    """
+    import dataclasses
+
+    site_rx = mech.scope("site")
+    if site_rx:
+        for j, site in enumerate(sites):
+            mv = table.forward_move(j)
+            env_s = {**site_env(i, gene, j, site), "X": ids[mv.to],  # site_env: S, Dp and the site's own groups
+                     "prev": ids[mv.frm]}
+            for rx in site_rx:
+                emit(rx, f"{gene}_{site}", env_s, site=site)
+    per_form = [r for r in mech.reactions if r.per in ("state", "form")]
+    per_move = [r for r in mech.reactions if r.per in ("state_site", "move")]
+    if not per_form and not per_move:
+        return
+    rules = tuple(getattr(getattr(mech.forms, "spec", None), "crosstalk", ()) or ())
+    default_kind = {"modify": mech.ptm.get("modification"), "demodify": mech.ptm.get("demodification")}
+    dps = [sid("Dp", gene, s) for s in sites]
+    codes = [int(c) for c in table.codes]
+    for pos, F in enumerate(ids):
+        code = codes[pos]
+        # a form decays at D + the Dp of its modified sites (N9)
+        d_form = " + ".join([base["D"]] + [dps[j] for j in table.modified_sites(pos)]) if "D" in base else ""
+        env_m = {**base, "m": code, "M": F, "D_state": d_form, "form": F, "code": code, "D_form": d_form}
+        for rx in per_form:
+            emit(rx, f"{gene}_m{code}" if rx.per == "state" else f"{gene}_f{code}", env_m)
+        if not per_move:
+            continue
+        for mv in table.moves_from(pos):
+            site = sites[mv.site]
+            env_ms = {**env_m, **site_env(i, gene, mv.site, site), "m": code, "M": F, "D_state": d_form,
+                      "M_to": ids[mv.to], "from": F, "to": ids[mv.to]}  # site_env: S, Dp, the site's own
+            ptm = table.ptms[mv.site]
+            for rx in per_move:
+                if rx.per == "state_site":
+                    if (rx.when == "bit_set") == (mv.kind == "demodify"):
+                        emit(rx, f"{gene}_{site}_m{code}", env_ms, site=site)
+                    continue
+                if rx.move != mv.kind or (rx.ptm and rx.ptm != ptm.name) \
+                        or (rx.from_state and rx.from_state != ptm.states[mv.from_digit]) \
+                        or (rx.to_state and rx.to_state != ptm.states[mv.to_digit]):
+                    continue
+                if mv.rule >= 0 and (rules[mv.rule].kind or default_kind[mv.kind]) == rx.kind:
+                    rx = dataclasses.replace(rx, rate=rules[mv.rule].rate)  # the crosstalk rule's own rate
+                emit(rx, f"{gene}_{site}_f{code}_f{codes[mv.to]}", env_ms, site=site)
 
 
 def _own_edge_sets(sets, genes, sites, kinases, inputs_env, plan) -> dict:

@@ -125,6 +125,12 @@ class Reaction:
     reversible_if_signed_drive: bool = False
     sbo: str | None = None
     go: str | None = None
+    #: per = "move" (the generator's scope): the move kind (modify | demodify) and the optional filters on the
+    #: site's PTM type and its states before / after the move
+    move: str = ""
+    ptm: str = ""
+    from_state: str = ""
+    to_state: str = ""
 
 
 @dataclass(frozen=True)
