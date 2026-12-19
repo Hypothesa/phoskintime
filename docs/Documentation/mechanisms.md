@@ -409,6 +409,13 @@ predictions), and the run bundle gives each its own state `<protein>_<psite>|<pa
 residual figure, the Fréchet distances and the goodness of fit cover the marginal rows only, and the State rows do
 not set the initial state.
 
+### What reads generated forms
+
+The SBML and PEtab exports, the run bundle (contract 1.4), the SBGN maps (each site's state variable shows its
+state, `me2`), the time-resolved export with its fluxes, the posterior ensemble, the steady-state summaries, design
+files and the Explorer (below) all read a generated table. The steady-state summary's `P_unphos_ss` is the
+unmodified form and `P_phos_ss` every other form.
+
 ### Examples
 
 | file | what it shows |

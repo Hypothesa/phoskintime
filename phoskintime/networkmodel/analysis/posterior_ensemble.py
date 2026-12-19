@@ -178,16 +178,18 @@ def draws_to_raw(df: pd.DataFrame, rows, names: list, theta_hat_raw, to_raw) -> 
 
 
 def state_value(Y, off: int, count: int, n_sites_p: int, layer: str, site: int, layout: str, *, forms=None,
-                observables=None) -> np.ndarray:
+                observables=None, table=None, pattern=None) -> np.ndarray:
     """The un-normalised model value of one observable at every row of ``Y`` (``objective_np._observable`` without
-    the fold, vectorised over time): the states the model's observables (model.observables) sum for the layer."""
+    the fold, vectorised over time): the states the model's observables (model.observables) sum for the layer.
+    ``table`` is the protein's generated form table (model.form_table; None for a shipped set; loss data
+    ``form_tables``), ``pattern`` a State row's pattern (``model.observables.row_pattern``)."""
     from phoskintime.networkmodel.fit.objective_np import _layout_forms
     from phoskintime.networkmodel.model.observables import Observables
 
     Y = np.asarray(Y, dtype=float)
     forms = forms if forms is not None else _layout_forms(layout)
     observables = observables if observables is not None else Observables.default()
-    pos, mask = observables.positions(layer, forms, off, n_sites_p, site)
+    pos, mask = observables.positions(layer, forms, off, n_sites_p, site, table=table, pattern=pattern)
     if pos is None:
         return np.zeros(Y.shape[0])
     if mask is None:
@@ -367,8 +369,11 @@ class Series:
             self.sites[g] = chosen
             groups = {"bands": [], "phase": [], "flux": []}
             off, cnt, nsp = int(run.offsets[i]), int(run.counts[i]), int(run.n_sites[i])
+            tables = run.ld.get("form_tables") if hasattr(run.ld, "get") else None
+            table = None if tables is None else tables[i]  # a generated form table (None: a shipped set)
 
-            def add(group, **kw):
+            def add(group, table=table, **kw):
+                kw["table"] = table
                 self.items.append(kw)
                 for gr in (group if isinstance(group, tuple) else (group,)):
                     groups[gr].append(len(self.items) - 1)
@@ -425,7 +430,7 @@ class Series:
             kind = it["kind"]
             if kind == "fc":
                 b = bases[it["layer"]][None, :]
-                kw = {"forms": run.forms, "observables": run.observables}
+                kw = {"forms": run.forms, "observables": run.observables, "table": it.get("table")}
                 res[:, c] = fold(state_value(Y, it["off"], it["cnt"], it["nsp"], it["layer"], it["site"], lay, **kw),
                                  state_value(b, it["off"], it["cnt"], it["nsp"], it["layer"], it["site"], lay, **kw),
                                  fl)
@@ -435,7 +440,7 @@ class Series:
                 if kind == "p0":
                     res[:, c] = fold(p0, p0b, fl)
                 else:
-                    kw = {"forms": run.forms, "observables": run.observables}
+                    kw = {"forms": run.forms, "observables": run.observables, "table": it.get("table")}
                     tot = state_value(Y, it["off"], it["cnt"], it["nsp"], "protein", 0, lay, **kw)
                     totb = state_value(b, it["off"], it["cnt"], it["nsp"], "protein", 0, lay, **kw)
                     res[:, c] = fold(tot - p0, totb - p0b, fl)

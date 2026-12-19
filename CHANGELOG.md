@@ -122,6 +122,11 @@ All notable changes to this project are documented here.
   the data have State rows; the predictions are the objective's own (`sim.trajectory.measure_state_series`). The
   marginal rows and a file without State rows are unchanged. Residuals, Fréchet distances and the goodness of fit
   still cover the marginals only.
+- **Generated forms in the consumers:** the SBGN maps (a state variable per site with its state, `me2`; from a plan
+  or from the SBML read back by the app), the time-resolved export (the move reactions' sites, the flux cap for
+  generated tables), the posterior ensemble's series (`state_value` reads the protein's form table and a State
+  pattern), the steady-state summaries (tail report and unmodified/modified split over the table) and design files
+  (the loss data carry the form tables). Tests: `tests/test_generated_consumers.py`.
 
 ### The state generator (no-hardcoding run, phase 3a; KNOWN_ISSUES V51 steps 1-7)
 - **A form table behind `Forms`** (`model.form_table`): a protein's forms, their codes (mixed radix, the first site

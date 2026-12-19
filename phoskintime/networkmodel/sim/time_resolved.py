@@ -291,11 +291,13 @@ def evaluate(model: RunModel, times) -> dict:
     return out
 
 
-_STATE_SUFFIX = re.compile(r"(?:^|_)m\d+$")
+#: the state part of a reaction name: ``_m<k>`` (subsets), ``_f<k>`` / ``_f<k>_f<k>`` (a generated table's form and
+#: move scopes, model.form_table)
+_STATE_SUFFIX = re.compile(r"(?:^|_)(?:m\d+|f\d+(?:_f\d+)?)$")
 
 
 def _reaction_entities(plan, idx) -> list:
-    """Per reaction of ``plan``: (kind, protein, site), from its name ``"<kind> <gene>[_<site>][_m<k>]"``."""
+    """Per reaction of ``plan``: (kind, protein, site), from its name ``"<kind> <gene>[_<site>][_m<k> | _f<k>[_f<k>]]"``."""
     genes = sorted(map(str, idx.proteins), key=len, reverse=True)
     sites = {str(g): set(map(str, idx.sites[i])) for i, g in enumerate(idx.proteins)}
     out = []
@@ -311,8 +313,8 @@ def fluxes(model: RunModel, ev: dict) -> pd.DataFrame:
     """Return the per-reaction fluxes of the SBML model (its reaction rates).
 
     Long table: time, flux (the reaction kind of the mechanism file, e.g. ``phosphorylation``, ``phospho_decay``),
-    protein, site, from_state, to_state, value. '' as from_state = a source, '' as to_state = a sink. Model 2: only
-    proteins with <= ``MAX_FLUX_STATES`` states.
+    protein, site, from_state, to_state, value. '' as from_state = a source, '' as to_state = a sink. Subsets
+    (model 2) and generated forms: only proteins with <= ``MAX_FLUX_STATES`` states.
 
     Args:
         model (RunModel): The model.
@@ -325,9 +327,10 @@ def fluxes(model: RunModel, ev: dict) -> pd.DataFrame:
     from phoskintime.networkmodel.model.forms import forms_of_plan
 
     name_of = dict(zip(plan.state_map, model.state_names))
-    by_mask = forms_of_plan(plan).by_mask  # the mechanism file's [forms] (model.forms)
+    forms = forms_of_plan(plan)  # the mechanism file's [forms] (model.forms)
+    capped = forms.by_mask or forms.is_generated  # forms that grow with the sites' combinations
     big = {str(g) for i, g in enumerate(idx.proteins)
-           if by_mask and int(idx.n_states[i]) > MAX_FLUX_STATES}
+           if capped and int(idx.n_states[i]) > MAX_FLUX_STATES}
     for g in sorted(big):
         logger.info("[TimeResolved] fluxes skipped for %s: more than %d states", g, MAX_FLUX_STATES)
     rows = []
