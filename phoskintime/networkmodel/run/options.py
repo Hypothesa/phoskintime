@@ -138,6 +138,11 @@ OPTIONS: tuple[Option, ...] = (
     _opt("mechanism", "path", "",
          "Mechanism file of the model's reactions (models/*.toml format; relative to the config file's folder, then "
          "the repository); empty = PhosKinTime's own file of default_model (models/<default_model>.toml)."),
+    _opt("bounds_table", "path", "",
+         "CSV of per-parameter bounds and fixed values over the mechanism file's (columns id, lower, upper, fix, "
+         "reason; phoskintime.networkmodel.model.bound_select): an exact id is one parameter, a glob or re:<regex> "
+         "selects by SBML id; at equal level a row wins over the file's [[bounds]]. Relative to the config file's "
+         "folder. Empty: none."),
     # --- regulators (N31, N32), moved here from config_loader / runner (same keys and defaults) -------------------
     # run_default "proxy": a finished run that did not record the option used the former default, which was removed
     # in v0.7.0; its rebuild stops with that message (phoskintime.networkmodel.data.tf_orphans) instead of silently using data_drive

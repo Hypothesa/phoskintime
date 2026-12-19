@@ -717,6 +717,11 @@ def initialize_run_contract(args: argparse.Namespace) -> argparse.Namespace:
         from phoskintime.networkmodel.model.mechanism import resolve_path
 
         args.mechanism = resolve_path(args.mechanism, getattr(args, "resolved_config_path", None))
+    if getattr(args, "bounds_table", ""):  # an absolute path, as the run records it (model.bound_select)
+        from phoskintime.networkmodel.model.mechanism import resolve_file
+
+        args.bounds_table = resolve_file(args.bounds_table, getattr(args, "resolved_config_path", None),
+                                         what="bounds_table")
     # Module file logs (setup_logger(log_dir=RESULTS_DIR)) go next to this run's own log,
     # not to the configured default folder (X11). A no-op when --output-dir is the default.
     redirect_file_logs(args.output_dir, [RESULTS_DIR])
@@ -1193,6 +1198,12 @@ def main():
         "set_by_kinopt_weight": [f"c_k[{k}]" for k in _zi["c_k_weight_set"]], "set_by_kinopt_weight_note": WEIGHT_SET_NOTE,
         "sites_without_kinase_inflow": _zi["sites_without_kinase_inflow"],
         "unused_by_mechanism": list(_unused), "held_by_mechanism": list(_held)}})
+    # [[bounds]] / bounds_table (model.bound_select): what each entry matched, and the parameters it changed
+    _ov = (problem_def.bound_record or {}).get("overrides")
+    if _ov is not None:
+        _upd_meta(args.output_dir, {"bounds_overrides": _ov})
+        for _n in _zi.get("fixed_by_bounds") or ():
+            logger.info("[Bounds] %s: fixed by [[bounds]] / bounds_table (not estimated).", _n)
     # the model's conservation laws (left null space of the stoichiometry; model.conservation): the steady-state
     # method follows them (sim.simulate_sbml.SbmlModel.steady_state)
     from phoskintime.networkmodel.sim.simulate_sbml import model_of as _model_of

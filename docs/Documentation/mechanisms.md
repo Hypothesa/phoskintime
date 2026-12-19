@@ -273,6 +273,71 @@ The shipped files carry v0.7.1's rules as text; only `C_i` differs between the f
 group. Every run compares the file's bounds with v0.7.1's `calculate_bio_bounds`, logs any difference as a warning and
 records the rules, their values and the comparison in `model_spec/spec.json` (`bounds`).
 
+## Per-parameter bounds (`[[bounds]]`)
+
+The rules of `[[parameters]]` give one box per group. `[[bounds]]` entries change the box of single parameters, or hold
+them at a value (`fix`). Every entry needs a `reason`:
+
+```toml
+[[bounds]]
+symbol = "E"                                   # the group's SBML name, or its id (E_i)
+lower = "1e-4"
+upper = "5"
+reason = "dephosphorylation faster than 5/min not plausible here"
+
+[[bounds]]
+symbol = "E"
+select = { protein = ["TP53", "MDM2"] }        # keys are AND-ed; a list is OR-ed
+upper = "2"                                    # one side only: the other is inherited
+reason = "..."
+
+[[bounds]]
+symbol = "Dp"
+select = { edge = { kinase = "AKT1" } }        # the sites AKT1 phosphorylates (an edge in the weight matrix)
+upper = "0.2"
+reason = "..."
+
+[[bounds]]
+id = "B_TP53"                                  # one parameter: its SBML id or its name (B_i[TP53])
+fix = 0.05                                     # held at 0.05: not estimated, no prior term
+reason = "..."
+```
+
+| selector | selects |
+|---|---|
+| `protein` | the parameters of these proteins (for a per-kinase group: the kinase) |
+| `site` | site parameters of these sites (`S15`, or `TP53_S15`) |
+| `kinase` | per-kinase parameters of these kinases |
+| `id` | a glob on the SBML id (`Dp_TP53_*`) |
+| `id_regex` | a regular expression on the SBML id (`^E_(TP53|MDM2)$`) |
+| `tag` | the groups with these tags |
+| `edge = { kinase = ... }` | site parameters whose site has an edge from these kinases |
+
+Values are numbers, or expressions in the bound-rule vocabulary (above) and `<group>.lower` / `<group>.upper` (the
+rule's box). For a large network the same can come from a table, `[networkmodel] bounds_table = "bounds.csv"`, with
+the columns `id, lower, upper, fix, reason`. A row whose `id` is exact names one parameter. A glob (`*`, `?`, `[`) or
+`re:<regex>` selects by SBML id.
+
+Precedence, per side: an `id` entry (instance) over a `select` entry (selector) over a `symbol`-only entry (symbol)
+over the rule. At equal level a table row wins over the file. A bound at a more specific level than a `fix` replaces
+it, and the other way round.
+
+These are errors:
+
+- an entry or row that matches no parameter;
+- two entries of the same level and source that give one parameter different values;
+- lower ≥ upper after resolution;
+- a fix that is not > 0 (θ is log / softplus);
+- a fix and bounds for one parameter at the same level.
+
+A start value outside a narrowed box is moved to its nearer edge (logged). The run records each entry and what it
+matched, the table's path and sha256, and every changed parameter in `metadata.json` (`bounds_overrides`) and in the
+problem's specification (`model_spec/spec.json`, `bounds.overrides`). A fixed parameter is listed in
+`zero_influence.fixed_by_bounds`, not among the parameters without data influence.
+
+`phoskintime bounds show <config> [--mechanism FILE] [--bounds-table FILE] [--changed] [--out bounds.csv]` prints
+the resolved table without fitting: parameter, lower, upper, fixed, level, source and reason.
+
 ## The parameter table
 
 The same `[[parameters]]` entries say what each group is. PhosKinTime reads them as the model's parameter table

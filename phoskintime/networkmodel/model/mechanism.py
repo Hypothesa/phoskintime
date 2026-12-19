@@ -84,7 +84,8 @@ SYMBOLS = {
 }
 # species symbols per scope (the rest are parameters, assignments or labels)
 SPECIES = {"R", "P", "M0", "X", "prev", "M", "M_to"}
-_TOP = {"format", "mechanism", "forms", "ptm", "reactions", "parameters", "inputs", "observables", "assignments"}
+_TOP = {"format", "mechanism", "forms", "ptm", "reactions", "parameters", "inputs", "observables", "assignments",
+        "bounds"}
 _FORMS = {"sets", "doc"}
 _PARAMETER = {"id", "per", "sbml", "unit", "tags", "label", "bounds", "bounds_without_data", "doc", "value", "prior",
               "where", "estimate"}
@@ -160,6 +161,8 @@ class Mechanism:
     assignments: tuple = ()
     #: the file's own parameter groups: group -> {"value": start value, "prior": priors-file entry}
     declared: dict = field(default_factory=dict)
+    #: model.bound_select.Entry per [[bounds]] entry: per-parameter bounds and fixed values over the rules
+    bound_entries: tuple = ()
 
     def scope(self, per: str) -> list[Reaction]:
         """The reactions of one scope, in file order."""
@@ -291,13 +294,16 @@ def load(path) -> Mechanism:
 
         assignments = parse_assignments(doc.get("assignments") or [], where,
                                         parameter_ids=[g.sbml for g in groups] if groups else ())
+        from phoskintime.networkmodel.model.bound_select import parse_entries
+
+        bound_entries = parse_entries(doc.get("bounds") or [], where)
     except (InputError, ValueError) as e:  # model.observables.ObservablesError is a ValueError
         raise MechanismError(str(e)) from None
     return Mechanism(name=str(mech.get("name") or path.stem), family=family, model_code=MODEL_CODES.get(family),
                      ptm=dict(ptm), reactions=tuple(reactions), path=str(path), sha256=hashlib.sha256(raw).hexdigest(),
                      doc=str(mech.get("doc", "")), bounds=bounds,
                      groups=groups, forms=forms, inputs=inputs, observables=observables,
-                     assignments=assignments, declared=declared)
+                     assignments=assignments, declared=declared, bound_entries=bound_entries)
 
 
 def _bounds(entries, where: str, unknown) -> dict:
@@ -489,6 +495,19 @@ def builtin(model_code: int) -> Mechanism:
         if code == int(model_code):
             return load(MODELS_DIR / f"{family}.toml")
     raise MechanismError(f"unknown model code {model_code}; supported {sorted(MODEL_CODES.values())}")
+
+
+def resolve_file(value, config_path=None, *, what: str = "file") -> str:
+    """A configured file as an absolute path, looked up like ``resolve_path`` (raises MechanismError naming ``what``)."""
+    if not value:
+        return ""
+    p = Path(value)
+    cands = [p] if p.is_absolute() else ([Path(config_path).resolve().parent / p] if config_path else []) + \
+        [Path.cwd() / p, MODELS_DIR.parent / p]
+    for c in cands:
+        if c.is_file():
+            return str(c.resolve())
+    raise MechanismError(f"{what} {value!r} not found (looked in: {', '.join(map(str, cands))})")
 
 
 def resolve_path(value, config_path=None) -> str:

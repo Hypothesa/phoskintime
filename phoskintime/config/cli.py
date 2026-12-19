@@ -293,6 +293,49 @@ def mechanism_convert(
     typer.echo(f"wrote {written}")
 
 
+bounds_app = typer.Typer(help="Parameter bounds: the bound rules, [[bounds]] and the bounds_table, resolved.")
+app.add_typer(bounds_app, name="bounds")
+
+
+@bounds_app.command("show")
+def bounds_show(
+        config: Path = typer.Argument(..., exists=True, dir_okay=False, help="The run's config.toml."),
+        mechanism: str = typer.Option("", "--mechanism", help="Mechanism file (overrides the config's)."),
+        bounds_table: str = typer.Option("", "--bounds-table", help="Bounds table (overrides the config's)."),
+        out: Path = typer.Option(None, "--out", "-o", help="Also write the table as CSV."),
+        changed: bool = typer.Option(False, "--changed", help="Only the parameters [[bounds]] or the table change."),
+):
+    """The resolved bounds of every parameter (parameter, lower, upper, fixed, level, source), without fitting.
+
+    Builds the run's problem as `phoskintime run` does up to the fit (phoskintime.networkmodel.run.api.problem); a
+    config with network preprocessing is refused there.
+    """
+    import tempfile
+
+    import pandas as pd
+
+    from phoskintime.networkmodel.model.bound_select import BoundSelectError
+    from phoskintime.networkmodel.run import api
+
+    extra = [*(["--mechanism", mechanism] if mechanism else []), *(["--bounds-table", bounds_table] if bounds_table
+                                                                   else [])]
+    try:
+        with tempfile.TemporaryDirectory() as work:
+            prob = api.problem(str(config), extra, work_dir=work)
+    except (BoundSelectError, ValueError) as e:
+        typer.echo(f"error: {e}", err=True)
+        raise typer.Exit(1)
+    rows = [r for r in prob.bound_rows if not changed or r["level"] != "rule"]
+    df = pd.DataFrame(rows, columns=["parameter", "lower", "upper", "fixed", "level", "source", "reason"])
+    df["fixed"] = df["fixed"].map(lambda v: "" if v is None or v != v else f"{v:g}")
+    if out is not None:
+        df.to_csv(out, index=False)
+    with pd.option_context("display.max_rows", None, "display.max_colwidth", 60, "display.width", 200):
+        typer.echo(df.to_string(index=False) if len(df) else "no parameter is changed by [[bounds]] or the table")
+    if out is not None:
+        typer.echo(f"wrote {out}")
+
+
 bundle_app = typer.Typer(help="Run bundles (<run>.pkt / .pkt.zip): the versioned, checksummed export of a "
                                 "network-model run that phoskintime-vis reads (contract: contracts/phoskintime/1.0).")
 app.add_typer(bundle_app, name="bundle")

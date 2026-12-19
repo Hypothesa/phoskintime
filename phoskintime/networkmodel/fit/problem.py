@@ -360,6 +360,9 @@ class Problem:
     prior_file: Any = None
     prior_record: dict = field(default_factory=dict)
     bound_record: dict = field(default_factory=dict)
+    #: every parameter's resolved bounds: parameter, sbml_id, lower, upper, fixed, level, source, reason
+    #: (model.bound_select; ``phoskintime bounds show``)
+    bound_rows: list = field(default_factory=list)
     _objectives: dict = field(default_factory=dict, repr=False)
 
     # ---- views ---------------------------------------------------------------------------------------------------
@@ -513,6 +516,53 @@ class Problem:
         return self
 
 
+def _bound_overrides(net, settings, slices, theta0, xl, xu, group_bounds, t_prot, t_rna, t_pho, log):
+    """Apply the mechanism file's ``[[bounds]]`` and the run's ``bounds_table`` (model.bound_select) to the raw
+    bounds: (theta0, xl, xu, record or None, rows). A start value outside a narrowed box is moved to its nearer edge;
+    a fixed parameter starts at its value (``build_problem`` masks it)."""
+    from phoskintime.networkmodel.model import bound_rules as br
+    from phoskintime.networkmodel.model import bound_select as bs
+    from phoskintime.networkmodel.model.parameter_table import table_of
+    from phoskintime.networkmodel.model.params import _to_phys, _to_raw
+
+    sys_obj, idx = net.sys, net.idx
+    entries = list(getattr(getattr(sys_obj, "mechanism", None), "bound_entries", ()) or ())
+    path = str((settings.get("options") or {}).get("bounds_table") or "")
+    table = None
+    if path:
+        rows, table = bs.read_table(path)
+        entries += list(rows)
+    st = getattr(sys_obj, "smoothing_targets", None)
+    W = net.W_global if st is None else (abs(st["W0"]) + abs(st["W1"]))
+    params = bs.describe(table_of(sys_obj), slices, idx, W)
+    q = br.quantities(idx, tf_mat=net.tf_mat, kin_in=net.kin_in, df_prot=net.df_prot, df_rna=net.df_rna,
+                      time_points={"protein": t_prot, "rna": t_rna, "phospho": t_pho})
+    res = bs.resolve(entries, params, group_bounds=group_bounds, quantities=q, table=table)
+    theta0, xl, xu = (np.array(a, dtype=float, copy=True) for a in (theta0, xl, xu))
+    moved = []
+    for r in res.rows:
+        j = r["index"]
+        if r["fixed"] is not None:
+            theta0[j] = _to_raw(np.array([r["fixed"]]))[0]
+        elif r["level"] != "rule":
+            xl[j], xu[j] = _to_raw(np.array([r["lower"], r["upper"]]))
+            if not xl[j] <= theta0[j] <= xu[j]:
+                start = float(_to_phys(np.array([theta0[j]]))[0])
+                theta0[j] = min(max(theta0[j], xl[j]), xu[j])
+                moved.append(f"{r['parameter']} ({start:g} -> {float(_to_phys(np.array([theta0[j]]))[0]):g})")
+    if log is not None:
+        for e in res.entries:
+            log.info(f"[Bounds] {e['entry']} ({e['level']}): {len(e['parameters'])} parameter(s); {e['reason']}")
+        if moved:
+            log.info(f"[Bounds] start values moved into their narrowed bounds: {', '.join(moved)}")
+    if not entries:
+        return theta0, xl, xu, None, res.rows
+    record = {"entries": res.entries, "table": table,
+              "parameters": [{k: v for k, v in r.items() if k != "index"} for r in res.rows if r["level"] != "rule"],
+              "start_moved": moved}
+    return theta0, xl, xu, record, res.rows
+
+
 def build_problem(net, settings: dict, *, lambdas: dict, optimizer: str, max_iter: int, tol: float = 1e-6,
                   seed: int = 0, log=None) -> Problem:
     """Build the problem of a run from its network (``build_run_system``) and settings: loss data and baselines, the
@@ -564,8 +614,20 @@ def build_problem(net, settings: dict, *, lambdas: dict, optimizer: str, max_ite
                                    edge_kinases=set(net.df_kin["kinase"]))
     if net.tf_info["driven"]:
         zi["data_driven"] = sorted(net.tf_info["driven"])
+    # [[bounds]] of the mechanism file and the bounds_table (model.bound_select): per-parameter bounds and fixes
+    theta0, xl, xu, overrides, bound_rows = _bound_overrides(net, settings, slices, theta0, xl, xu, custom_bounds,
+                                                             t_prot, t_rna, t_pho, log)
+    if overrides is not None:
+        bound_record = {**bound_record, "overrides": overrides}
     design_lower, design_upper = np.array(xl, dtype=float, copy=True), np.array(xu, dtype=float, copy=True)
     xl, xu, mask, zi_names = apply_zero_influence_mask(zi, idx, slices, theta0, xl, xu)
+    fixed_by_bounds = [r["parameter"] for r in bound_rows if r["fixed"] is not None]
+    for r in bound_rows:
+        if r["fixed"] is not None:
+            j = r["index"]
+            mask[j] = True
+            xl[j] = xu[j] = theta0[j]
+    zi["fixed_by_bounds"] = fixed_by_bounds
     # a group the mechanism file's formulas do not read (model.mechanism.unused_groups) has no effect: fixed too
     from phoskintime.networkmodel.model.mechanism import unused_groups
 
@@ -603,7 +665,7 @@ def build_problem(net, settings: dict, *, lambdas: dict, optimizer: str, max_ite
                    parameterisation=str(settings.get("parameterisation", "softplus")),
                    observation_model=str(opts.get("observation_model", getattr(sys_obj, "observation_model",
                                                                                  "linear_fc_mse"))),
-                   bound_record=bound_record)
+                   bound_record=bound_record, bound_rows=bound_rows)
 
 
 # ----------------------------------------------------------------------------------------------------------------------

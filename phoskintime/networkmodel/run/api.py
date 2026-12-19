@@ -150,6 +150,17 @@ def validate_inputs(config=None, extra_args=()) -> ValidationReport:
                 _mechanism.for_run(args.mechanism, int(args.model_code))
             except _mechanism.MechanismError as exc:
                 errors.append(f"mechanism: {exc}")
+        if getattr(args, "bounds_table", ""):
+            from phoskintime.networkmodel.model import bound_select as _bs
+            from phoskintime.networkmodel.model import mechanism as _mechanism
+
+            try:
+                args.bounds_table = _mechanism.resolve_file(args.bounds_table,
+                                                            getattr(args, "resolved_config_path", None),
+                                                            what="bounds_table")
+                _bs.read_table(args.bounds_table)
+            except (_mechanism.MechanismError, _bs.BoundSelectError) as exc:
+                errors.append(f"bounds_table: {exc}")
         rna = getattr(args, "rna", None)
         if rna and not Path(rna).is_file():
             errors.append(f"rna: file not found ({rna!r})")
@@ -233,6 +244,11 @@ def problem(config=None, extra_args=(), *, work_dir=None):
         from phoskintime.networkmodel.model.mechanism import resolve_path
 
         args.mechanism = resolve_path(args.mechanism, getattr(args, "resolved_config_path", None))
+    if getattr(args, "bounds_table", ""):  # an absolute path, as the run records it (model.bound_select)
+        from phoskintime.networkmodel.model.mechanism import resolve_file
+
+        args.bounds_table = resolve_file(args.bounds_table, getattr(args, "resolved_config_path", None),
+                                         what="bounds_table")
     log = logging.getLogger("phoskintime.networkmodel.run.api")
     settings = live_settings(args)
     net = build_run_system(args, {}, settings, log=log)

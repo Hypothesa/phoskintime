@@ -40,6 +40,7 @@ A network-model run writes into its own `output_dir` (below), its logs included;
 | `rna` | mRNA table (input3); `""` when there are no mRNA data |
 | `kinopt`, `tfopt` | KinOpt and TFOpt result workbooks (the fixed network weights α and β) |
 | `mechanism` | mechanism file of the model's reactions; empty: `models/<default_model>.toml` ([Mechanism files](mechanisms.md)) |
+| `bounds_table` | CSV of per-parameter bounds and fixed values (`id, lower, upper, fix, reason`) over the mechanism file's; empty: none ([Mechanism files](mechanisms.md#per-parameter-bounds-bounds)) |
 
 The run records every input with its sha256 in `model_spec/spec.json`; a rebuild of the run refuses changed inputs.
 
