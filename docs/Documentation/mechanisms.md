@@ -383,7 +383,7 @@ grid. The one input is the kinase drive: K_k(t) = c_k · u_k(t), which enters th
 ```toml
 [[inputs]]
 id = "kinase_drive"
-kind = "expr"                       # data | expr | table | pchip
+kind = "expr"                       # data | expr | table | pchip | kinopt_activity
 value = "1 + 2 * exp(-0.1 * t)"     # expr: an expression in t (minutes)
 grid = [0, 5, 10, 30, 60]           # expr: the times at which it is recorded
 source = "user"
@@ -395,6 +395,15 @@ source = "user"
 | `expr` | the expression; the SBML model gets the expression itself | `value`, `grid` |
 | `table` | linear between the knots, the end values held outside | `knots`, `values` |
 | `pchip` | the PCHIP cubic through the knots (as `data`) | `knots`, `values`, `extrapolate` (`hold`, `baseline`) |
+| `kinopt_activity` | PCHIP as `data`, the knots being KinOpt's β-weighted mean (β0·P(t) + Σ_s β_s·x_s(t)) / (β0 + Σ_s β_s) of the kinase's protein and own-site fold changes | `kinases` (optional) |
+
+`kinopt_activity` is the input of T1's root kinases. It reads the KinOpt workbook (kinase-level and own-site rows of
+"Beta Values") and the run's phospho data before the site filters; a site series is PCHIP-interpolated onto the
+protein grid. Without `kinases` it covers the kinases that are not proteins of the model (a modelled kinase reads
+its own states through K = c_k·act). The sums run over the series that have data. A covered kinase without site β
+reads its protein data (with a warning); one with β but no usable series, or with β that sum to 0 over its series,
+is an error; a run without a KinOpt workbook is refused. Knots below 1e-6 (signed β) are clamped at 1e-6 like the data
+drive, with a warning. Each condition builds the knots from its own rows.
 
 `values` is one list for every kinase or a table `{K1 = [...], K2 = [...]}`. `kinases = ["K2", ...]` limits the
 input to those kinases; the others read their protein data. Without `kinases`, a table input drives the kinases of

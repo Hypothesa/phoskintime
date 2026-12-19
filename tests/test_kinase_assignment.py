@@ -3,6 +3,8 @@ v0.7.1's K = c_k * PCHIP (the golden record checks the compiled SBML of the ship
 it, and ``if_protein(a, b)`` chooses per kinase when the model is compiled."""
 from __future__ import annotations
 
+import re
+
 import numpy as np
 import pytest
 
@@ -21,6 +23,7 @@ def _t1_with_own_k(tmp_path):
     text = (EXAMPLES / "site_weighted_activity.toml").read_text(encoding="utf-8")
     assert f"formula = {OWN_K}" in text  # T1 writes its own K
     path = tmp_path / "own_k.toml"
+    text = re.sub(r"\n\[\[inputs\]\]\n(?:(?!\[).*\n?)*", "\n", text)  # no data: the expression input instead
     path.write_text(text + EXPR, encoding="utf-8")
     vals = {**VALUES, "beta0": 1.0, "beta_site": 1.0}
     kin, tf = _example_edges()

@@ -468,8 +468,12 @@ def condition_system(net, condition: Condition, *, frames, times, log=None):
     drive_rows = frames["prot_raw"]
     drive_rows = drive_rows[drive_rows["protein"].isin(idx.kinases)].copy()
     mech = getattr(sys_obj, "mechanism", None)
+    from phoskintime.networkmodel.data import io as _io
+
     sys_obj.kin = KinaseInput(idx.kinases, drive_rows, grid=np.asarray(times["protein"], float),
-                              inputs=(mech.inputs.get("kinase_drive") if mech is not None else None))
+                              inputs=(mech.inputs.get("kinase_drive") if mech is not None else None),
+                              sites=frames.get("pho_raw"), kinase_beta=getattr(net, "kin_beta_map", None),
+                              site_beta=dict(_io.KINOPT_SITE_BETA), proteins=idx.proteins, log=log)
     sys_obj.kin_grid = np.ascontiguousarray(sys_obj.kin.grid, dtype=np.float64)
     sys_obj.kin_Kmat = np.ascontiguousarray(sys_obj.kin.Kmat, dtype=np.float64)
     sys_obj._sbml_model = None
@@ -533,7 +537,9 @@ class MultiConditionObjective:
         parts, self.reports = [], []
         for cond in self.conditions:
             frames = {"prot": split(net.df_prot, cond.id), "rna": split(net.df_rna, cond.id),
-                      "pho": split(net.df_pho, cond.id), "prot_raw": split(net.df_prot_raw, cond.id)}
+                      "pho": split(net.df_pho, cond.id), "prot_raw": split(net.df_prot_raw, cond.id),
+                      **({"pho_raw": split(net.df_pho_raw, cond.id)} if getattr(net, "df_pho_raw", None) is not None
+                         else {})}
             grid = axis((frames["prot"], frames["rna"], frames["pho"]),
                         dense=self._dense(problem, len(self.conditions)),
                         extra=[t for v in (getattr(net.sys, "baseline_times", None) or {}).values() for t in

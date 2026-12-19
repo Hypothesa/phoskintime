@@ -184,6 +184,68 @@ class KinaseDataError(ValueError):
     """A kinase of the network has neither protein data nor a declared input (KinaseInput)."""
 
 
+def _series_on(times, values, grid) -> np.ndarray:
+    """A measured series on ``grid``: its values where the times match, PCHIP between its own times, held outside."""
+    t, v = np.asarray(times, float), np.asarray(values, float)
+    order = np.argsort(t)
+    t, v = t[order], v[order]
+    if t.size == 1:
+        return np.full(len(grid), v[0])
+    from scipy.interpolate import PchipInterpolator
+
+    return PchipInterpolator(t, v, extrapolate=False)(np.clip(np.asarray(grid, float), t[0], t[-1]))
+
+
+def _kinopt_activity(kinases, df_fc, sites, grid, inp, kinase_beta, site_beta, proteins, log) -> dict:
+    """The knots of the kinases a ``kinopt_activity`` input covers (model.inputs): kinase -> {"values", "weights"}."""
+    if not site_beta:
+        raise KinaseDataError("[[inputs]] kinase_drive of kind 'kinopt_activity' needs KinOpt's β (the run's KinOpt "
+                              "workbook, Beta Values)")
+    kinase_beta, site_beta = dict(kinase_beta or {}), dict(site_beta or {})
+    covered = [str(k) for k in kinases
+               if (str(k) in inp.kinases if inp.kinases is not None else str(k) not in proteins)]
+    out, fallback = {}, []
+    for k in covered:
+        own = {s: float(b) for (kk, s), b in site_beta.items() if kk == k}
+        prot = df_fc[df_fc["protein"] == k] if not df_fc.empty else df_fc
+        if not own:  # no site β: the kinase reads its protein data like kind 'data' (below)
+            fallback.append(k)
+            continue
+        num, den, used = np.zeros(len(grid)), 0.0, {"protein": None, "sites": {}}
+        b0 = kinase_beta.get(k)
+        if b0 is not None and not prot.empty:
+            num += float(b0) * _series_on(prot["time"], prot["fc"], grid)
+            den += float(b0)
+            used["protein"] = float(b0)
+        rows = sites[sites["protein"] == k] if sites is not None and not sites.empty else None
+        for s, b in sorted(own.items()):
+            sub = rows[rows["psite"].astype(str).str.strip() == s] if rows is not None else None
+            if sub is None or sub.empty:
+                continue
+            num += b * _series_on(sub["time"], sub["fc"], grid)
+            den += b
+            used["sites"][s] = b
+        if not used["sites"] and used["protein"] is None:
+            raise KinaseDataError(f"kinopt_activity: kinase {k} has KinOpt β but no protein or own-site data "
+                                  "(a missing value is an error, never 1)")
+        if abs(den) < 1e-12:
+            raise KinaseDataError(f"kinopt_activity: the β of kinase {k}'s measured series sum to {den:g}; the "
+                                  "weighted mean is undefined")
+        vals = num / den
+        low = int((vals < 1e-6).sum())
+        if low and log is not None:
+            log.warning(f"[Input] kinopt_activity {k}: {low} of {vals.size} knots below 1e-6 (signed β); clamped "
+                        "at 1e-6 like the data drive")
+        out[k] = {"values": np.maximum(vals, 1e-6), "weights": used}
+    if log is not None:
+        if out:
+            log.info(f"[Input] kinopt_activity: β-weighted drive for {sorted(out)}")
+        if fallback:
+            log.warning(f"[Input] kinopt_activity: no site β in the KinOpt workbook for {sorted(fallback)}; they "
+                        "read their protein data")
+    return out
+
+
 class KinaseInput:
     """Kinase drive knots (fold change per kinase and time) and their evaluation.
 
@@ -192,7 +254,8 @@ class KinaseInput:
         Kmat (np.ndarray): Values, shape (n_kinases, len(grid)).
     """
 
-    def __init__(self, kinases, df_fc, grid=None, inputs=None):
+    def __init__(self, kinases, df_fc, grid=None, inputs=None, *, sites=None, kinase_beta=None, site_beta=None,
+                 proteins=(), log=None):
         """Build the kinase drive knots.
 
         One row per kinase, the kinase's protein fold change at each time of ``grid`` (the protein time grid of the run;
@@ -205,6 +268,12 @@ class KinaseInput:
             df_fc (pd.DataFrame): Protein data (``protein``, ``time``, ``fc``).
             grid (array-like | None): Knot times (default ``TIME_POINTS_PROTEIN``).
             inputs (model.inputs.Input | None): The ``[[inputs]] kinase_drive`` of the mechanism file.
+            sites (pd.DataFrame | None): Phospho data (``protein``, ``psite``, ``time``, ``fc``) before the site
+                filters, for a ``kinopt_activity`` input.
+            kinase_beta (dict | None): KinOpt's kinase-level β (kinase -> β), for ``kinopt_activity``.
+            site_beta (dict | None): KinOpt's own-site β ((kinase, psite) -> β), for ``kinopt_activity``.
+            proteins (iterable): The model's proteins (``kinopt_activity`` without ``kinases`` covers the others).
+            log (logging.Logger | None): Logger.
 
         Raises:
             KinaseDataError: A kinase has neither protein data nor a declared input (owner decision V52: an error,
@@ -212,9 +281,16 @@ class KinaseInput:
         """
         self.grid = TIME_POINTS_PROTEIN if grid is None else np.asarray(grid, dtype=float)
         self.Kmat = np.ones((len(kinases), len(self.grid)), float)
-        declared = inputs if inputs is not None and inputs.kind != "data" else None
+        declared = inputs if inputs is not None and inputs.kind not in ("data", "kinopt_activity") else None
         self.prescribed = [str(k) for k in kinases if declared is not None and declared.covers(str(k))]
-        flat = [str(k) for k in kinases if str(k) not in self.prescribed
+        #: kinopt_activity: kinase -> {"protein": β0 or None, "sites": {psite: β}} of the kinases it weights
+        self.kinopt_activity: dict = {}
+        weighted = {}
+        if inputs is not None and inputs.kind == "kinopt_activity":
+            weighted = _kinopt_activity(kinases, df_fc, sites, self.grid, inputs, kinase_beta, site_beta,
+                                        set(map(str, proteins)), log)
+            self.kinopt_activity = {k: v["weights"] for k, v in weighted.items()}
+        flat = [str(k) for k in kinases if str(k) not in self.prescribed and str(k) not in weighted
                 and (df_fc.empty or not (df_fc["protein"] == k).any())]
         if flat:
             raise KinaseDataError(
@@ -227,9 +303,12 @@ class KinaseInput:
             for i, k in enumerate(kinases):
                 if str(k) in self.prescribed:
                     self.Kmat[i] = levels(declared, str(k), self.grid)
+        for i, k in enumerate(kinases):
+            if str(k) in weighted:
+                self.Kmat[i] = weighted[str(k)]["values"]
         if not df_fc.empty:
             for i, k in enumerate(kinases):
-                if str(k) in self.prescribed:
+                if str(k) in self.prescribed or str(k) in weighted:
                     continue
                 sub = df_fc[df_fc["protein"] == k]
                 if not sub.empty:

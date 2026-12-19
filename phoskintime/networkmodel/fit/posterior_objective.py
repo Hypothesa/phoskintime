@@ -257,7 +257,9 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
     df_prot_kin = _conditions.split(df_prot_raw, conditions[0].id)
     df_prot_kin = df_prot_kin[df_prot_kin["protein"].isin(idx.kinases)].copy()
     kin_in = KinaseInput(idx.kinases, df_prot_kin, grid=args.time_points_protein,
-                         inputs=mechanism.inputs.get("kinase_drive"))
+                         inputs=mechanism.inputs.get("kinase_drive"),
+                         sites=_conditions.split(df_pho_unfiltered, conditions[0].id), kinase_beta=kin_beta_map,
+                         site_beta=dict(_nm_io.KINOPT_SITE_BETA), proteins=idx.proteins, log=log)
 
     weight_cfg = build_weight_functions(
         method_protein="uniform",  # the only time-point weighting (KNOWN_ISSUES N4)
@@ -356,7 +358,8 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
         sys_obj.set_initial_conditions()
 
     return SimpleNamespace(idx=idx, df_kin=df_kin, df_tf_model=df_tf_model, tf_info=tf_info, df_prot=df_prot,
-                           df_rna=df_rna, df_pho=df_pho, df_prot_raw=df_prot_raw, kin_in=kin_in, W_global=W_global,
+                           df_rna=df_rna, df_pho=df_pho, df_prot_raw=df_prot_raw,
+                           df_pho_raw=df_pho_unfiltered, kin_in=kin_in, W_global=W_global,
                            tf_mat=tf_mat, tf_deg=tf_deg, defaults=defaults, sys=sys_obj, kin_beta_map=kin_beta_map,
                            tf_beta_map=tf_beta_map, options=opts, report=report, weight_cfg=weight_cfg,
                            conditions=conditions, driven_inputs=inputs)

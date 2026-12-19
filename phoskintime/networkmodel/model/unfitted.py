@@ -183,7 +183,7 @@ def build(mechanism, kinase_edges, tf_edges=None, *, parameters: dict, provenanc
     _redirect_logs(log_dir)
     mech = mechanism if isinstance(mechanism, _m.Mechanism) else _m.load(mechanism)
     drive = mech.inputs.get("kinase_drive")
-    if drive is None or drive.kind == "data":
+    if drive is None or drive.kind in ("data", "kinopt_activity"):
         raise UnfittedError(f"{mech.path}: the kinase drive reads data (no [[inputs]] kinase_drive of kind expr, "
                             "table or pchip); a model without data needs a prescribed input")
     if initial_state not in INITIAL_STATES:

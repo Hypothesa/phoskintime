@@ -15,6 +15,13 @@ Kinds:
 - ``table``: values at given knots, linear between them; ``pchip``: values at given knots, PCHIP between them (the
   same cubic as ``data``). ``knots`` is the input's own grid; ``values`` is one list for every kinase or a table
   ``{kinase = [...]}``.
+- ``kinopt_activity`` (T1's root kinases): built from the data like ``data``, but the knot value of a kinase it
+  covers is KinOpt's β-weighted mean of the kinase's protein fold change and the fold changes of its own phosphosites
+  (the run's phospho data before the site filters), (β0·P(t) + Σ_s β_s·x_s(t)) / (β0 + Σ_s β_s), over the series
+  that have data (a site series is PCHIP-interpolated onto the protein grid). Without ``kinases`` it covers the
+  kinases that are not proteins of the model; the others read their protein data. A covered kinase without site β
+  in the workbook reads its protein data (logged); one without a usable series is an error. It needs the KinOpt
+  workbook.
 
 ``kinases`` (optional): the kinases the input drives; the other kinases read their protein data. Without it, a
 ``table``/``pchip`` with a table of values drives the kinases of its table, any other input every kinase. A kinase
@@ -36,7 +43,9 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-KINDS = ("data", "expr", "table", "pchip")
+KINDS = ("data", "expr", "table", "pchip", "kinopt_activity")
+#: kinds whose knots are built from the run's data (the SBML drive is make_plan's PCHIP through KinaseInput.Kmat)
+FROM_DATA = ("data", "kinopt_activity")
 IDS = ("kinase_drive",)
 _KEYS = {"id", "per", "kind", "value", "grid", "knots", "values", "extrapolate", "doc", "source", "kinases"}
 
@@ -134,9 +143,9 @@ def parse_inputs(entries, where: str) -> dict:
         common = dict(id=iid, per=per, kind=kind, extrapolate=ext, kinases=tuple(kin) if kin else None,
                       doc=str(e.get("doc", "")),
                       source=str(e.get("source", "")), raw=dict(e))
-        if kind == "data":
+        if kind in FROM_DATA:
             if set(e) & {"value", "grid", "knots", "values"}:
-                raise InputError(f"{what}: kind 'data' takes no value, grid, knots or values (it reads the data)")
+                raise InputError(f"{what}: kind {kind!r} takes no value, grid, knots or values (it reads the data)")
             out[iid] = Input(**common)
         elif kind == "expr":
             if not isinstance(e.get("value"), str):

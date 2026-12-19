@@ -8,6 +8,8 @@ formula on the synthetic network, as a model without data and as the example pro
 """
 from __future__ import annotations
 
+import re
+
 import numpy as np
 import pytest
 
@@ -26,7 +28,10 @@ def _rr(tmp_path, name, **values):
     from phoskintime.networkmodel.model import unfitted as U
 
     path = tmp_path / f"{name}.toml"
-    path.write_text((EXAMPLES / f"{name}.toml").read_text(encoding="utf-8") + EXPR, encoding="utf-8")
+    text = (EXAMPLES / f"{name}.toml").read_text(encoding="utf-8")
+    # no data here: the file's own kinase_drive (T1: kinopt_activity) is replaced by the expression input
+    text = re.sub(r"\n\[\[inputs\]\]\n(?:(?!\[).*\n?)*", "\n", text)
+    path.write_text(text + EXPR, encoding="utf-8")
     vals = {**VALUES, **(DECLARED.get(name) or {}), **values}
     kin, tf = _example_edges()
     model = U.build(path, kin, tf, parameters=vals, provenance={g: "user" for g in vals})

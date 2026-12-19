@@ -389,6 +389,9 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
     drive = KinaseDrive(grid, Kmat, extrapolation=drive_extrapolation, tau=drive_baseline_tau)
     plan.drive_extrapolation, plan.drive_tau = str(drive.extrapolation), float(drive.tau)
     _input = mech.inputs.get("kinase_drive")
+    if _input is not None and _input.kind == "kinopt_activity":
+        plan.notes.append("Kinase drive: PCHIP through the measured points; for the kinases of the kinopt_activity "
+                          "input the knots are KinOpt's β-weighted mean of protein and own-site fold changes.")
     if _input is None or _input.kind == "data":
         plan.notes.append(f"Kinase drive: PCHIP through the measured points; after the last knot: {drive.extrapolation}"
                           + (f" (tau = {drive.tau:g} min)" if drive.extrapolation == "baseline" else "") + ".")
@@ -396,7 +399,7 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
     from phoskintime.networkmodel.model.inputs import sbml_formula
 
     prescribed = mech.inputs.get("kinase_drive")
-    if prescribed is not None and prescribed.kind == "data":
+    if prescribed is not None and prescribed.kind in ("data", "kinopt_activity"):  # knots from the data
         prescribed = None
     if prescribed is not None:
         plan.notes.append(f"Kinase drive: the mechanism file's input ({prescribed.kind}"
