@@ -1189,6 +1189,50 @@ def plan_at(problem, theta, eff: dict):
     return plan, start, fitted
 
 
+#: the file beside a model.xml with generated forms: one row per form and site (common.bundle.build reads it)
+FORMS_FILE = "forms.tsv"
+
+
+def form_rows(plan):
+    """The forms of a plan whose forms are generated (``plan.forms``, model.form_table), one row per form and site:
+    protein, form (the species id), code, position (in the protein's block after its mRNA), name (the species' SBML
+    name), site, ptm, state, digit. A protein without sites has one row with site, ptm, state and digit empty. None
+    for a plan of a shipped form set.
+
+    Returns:
+        pd.DataFrame | None: The rows, or None.
+    """
+    import pandas as pd
+
+    forms = getattr(plan, "forms", None)
+    if forms is None or not getattr(forms, "is_generated", False):
+        return None
+    rows = []
+    for gene in plan.genes:
+        table = forms.table(gene, plan.sites[gene])
+        for pos, (form, code) in enumerate(zip(table.ids(sid), table.codes)):
+            states = table.modified(pos)
+            base = {"protein": gene, "form": form, "code": int(code), "position": pos,
+                    "name": " ".join(f"{s}:{v}" for s, v in states.items()) or "unmodified"}
+            dig = table.digits(pos)
+            rows += [{**base, "site": site, "ptm": table.ptms[k].name, "state": table.ptms[k].states[dig[k]],
+                      "digit": int(dig[k])} for k, site in enumerate(table.sites)] or \
+                [{**base, "site": None, "ptm": None, "state": None, "digit": None}]
+    out = pd.DataFrame(rows, columns=["protein", "form", "code", "position", "name", "site", "ptm", "state", "digit"])
+    return out.astype({"digit": "Int64"})
+
+
+def write_form_table(plan, folder):
+    """Write ``forms.tsv`` (``form_rows``) into ``folder`` when the plan's forms are generated; returns its path or
+    None (a shipped form set: nothing is written)."""
+    rows = form_rows(plan)
+    if rows is None:
+        return None
+    path = Path(folder) / FORMS_FILE
+    rows.to_csv(path, sep="\t", index=False)
+    return path
+
+
 def write_fitted_model(problem, theta, run_dir):
     """Write the run's fitted model to ``<run>/model/model.xml``: the SBML at θ̂ that experiments
     (``phoskintime.networkmodel.sim``) and the run bundle start from.
@@ -1209,6 +1253,7 @@ def write_fitted_model(problem, theta, run_dir):
     result = sm.write_sbml(plan, start, path, provenance={"run": run_dir.name})
     if result["errors"]:
         raise ValueError(f"{path}: {result['errors']} SBML errors")
+    write_form_table(plan, path.parent)  # generated forms only (bundle schema 1.4: the table forms)
     return path
 
 

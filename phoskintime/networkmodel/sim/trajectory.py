@@ -284,3 +284,66 @@ def simulate_and_measure(sys, idx, t_points_p, t_points_r, t_points_pho):
     return measure_trajectory(Y, idx, times, t_points_p, t_points_r, t_points_pho,
                               baseline_times=getattr(sys, "baseline_times", None),
                               params={g: getattr(sys, g) for g in groups} if groups else None)
+
+
+def pattern_name(pattern, sites) -> str:
+    """The text of a row pattern (``model.observables.row_pattern``: ((site index, (state, ...)), ...)): the
+    ``<site>:<state>`` terms joined by ``+``, a site's states joined by ``|`` (bundle schema 1.4 ``state_pattern``)."""
+    return "+".join(f"{sites[int(k)]}:{'|'.join(map(str, states))}" for k, states in pattern)
+
+
+def measure_state_series(Y, idx, times, rows, baseline_times=None, params=None) -> pd.DataFrame:
+    """The predictions of the phospho rows with a State (the MS input's State column; ``data.io``), each against the
+    forms of its pattern, with the objective's own arithmetic (``data.cache`` + ``fit.objective_np``).
+
+    Args:
+        Y (array-like): Solved trajectory, one row per entry of ``times``.
+        idx: The state index.
+        times (array-like): Times of the rows of ``Y``; every row's time must be one of them.
+        rows (pd.DataFrame): The State rows (``protein``, ``psite``, ``time``, ``fc``, ``state``; optional ``w``).
+        baseline_times (dict | None): The run's baseline times (``sys.baseline_times``).
+        params (dict | None): The observables' scale / offset groups, as ``measure_trajectory``.
+
+    Returns:
+        pd.DataFrame: ``protein``, ``psite``, ``state_pattern`` (``pattern_name``), ``time``, ``fc_obs``,
+        ``fc_pred``: one row per State row the index knows, in the order of ``rows``.
+    """
+    from types import SimpleNamespace
+
+    from phoskintime.networkmodel.data.baselines import baseline_index
+    from phoskintime.networkmodel.data.cache import prepare_fast_loss_data
+    from phoskintime.networkmodel.fit.objective_np import predict_observables
+
+    cols = ["protein", "psite", "state_pattern", "time", "fc_obs", "fc_pred"]
+    rows = rows[rows["state"].fillna("").astype(str).str.strip().ne("")] if len(rows) else rows
+    if not len(rows):
+        return pd.DataFrame(columns=cols)
+    times = np.asarray(times, dtype=np.float64)
+    ld = prepare_fast_loss_data(idx, None, None, rows.reset_index(drop=True), times)
+    ld["pho_base_idx"] = baseline_index(times, "phospho", baseline_times)
+    mode = SimpleNamespace(fit_phospho=True, fit_protein=False, fit_mrna=False)
+    pred, obs, _ = predict_observables(np.asarray(Y, dtype=np.float64), ld, mode, params)["phospho"]
+    p, s, t = (np.asarray(ld[k], dtype=np.int64) for k in ("p_pho", "s_pho", "t_pho"))
+    kinds, pats = np.asarray(ld["pattern_pho"], dtype=np.int64), ld["pho_patterns"]
+    return pd.DataFrame({
+        "protein": [str(idx.proteins[i]) for i in p],
+        "psite": [str(idx.sites[i][j]) for i, j in zip(p, s)],
+        "state_pattern": [pattern_name(pats[k], idx.sites[i]) for i, k in zip(p, kinds)],
+        "time": times[t], "fc_obs": np.asarray(obs, dtype=float), "fc_pred": np.asarray(pred, dtype=float)},
+        columns=cols)
+
+
+def simulate_state_series(sys, idx, rows, t_points_p, t_points_r, t_points_pho) -> pd.DataFrame:
+    """``measure_state_series`` on the trajectory ``simulate_and_measure`` solves (the same time union, plus the
+    State rows' times, at ``EXPORT_SOLVER_SETTINGS``); an empty table without State rows (nothing is simulated)."""
+    state = rows["state"].fillna("").astype(str).str.strip() if "state" in getattr(rows, "columns", ()) else None
+    if state is None or not state.ne("").any():
+        return pd.DataFrame(columns=["protein", "psite", "state_pattern", "time", "fc_obs", "fc_pred"])
+    rows = rows[state.ne("")]
+    times = np.unique(np.concatenate([t_points_p, t_points_r, t_points_pho,
+                                      rows["time"].to_numpy(dtype=float)]).astype(np.float64))
+    Y = simulate_trajectory(sys, times, rtol=EXPORT_SOLVER_SETTINGS["rtol"], atol=EXPORT_SOLVER_SETTINGS["atol"],
+                            max_steps=EXPORT_SOLVER_SETTINGS["max_steps"])
+    groups = getattr(getattr(idx, "observables", None), "scale_offset_groups", None) or ()
+    return measure_state_series(Y, idx, times, rows, baseline_times=getattr(sys, "baseline_times", None),
+                                params={g: getattr(sys, g) for g in groups} if groups else None)

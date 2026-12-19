@@ -24,7 +24,8 @@
         {
           "name": "layer",
           "dtype": "string",
-          "nullable": false
+          "nullable": false,
+          "description": "rna, protein or phospho (the manifest's layers[].id). Since 1.4 a layer may also be a layer id the mechanism file declares; readers show a layer they do not know by its manifest label."
         },
         {
           "name": "protein",
@@ -40,6 +41,12 @@
           "name": "state",
           "dtype": "string",
           "nullable": false
+        },
+        {
+          "name": "state_pattern",
+          "dtype": "string",
+          "nullable": true,
+          "description": "Since 1.4. The pattern of a State series (a row of the MS input with a State, fitted against the sum of the forms of its pattern): <site>:<state> terms joined by '+', each site's states in the order of its PTM type joined by '|' (K_4:me2, S_15:modified+T_18:modified). Null for a site marginal and for the rna and protein layers. A State series' state is '<protein>_<psite>|<state_pattern>', so it never collides with the marginal's '<protein>_<psite>'."
         },
         {
           "name": "time",
@@ -93,7 +100,8 @@
         {
           "name": "layer",
           "dtype": "string",
-          "nullable": false
+          "nullable": false,
+          "description": "rna, protein or phospho (the manifest's layers[].id). Since 1.4 a layer may also be a layer id the mechanism file declares; readers show a layer they do not know by its manifest label."
         },
         {
           "name": "protein",
@@ -109,6 +117,12 @@
           "name": "state",
           "dtype": "string",
           "nullable": false
+        },
+        {
+          "name": "state_pattern",
+          "dtype": "string",
+          "nullable": true,
+          "description": "Since 1.4. The pattern of a State series (a row of the MS input with a State, fitted against the sum of the forms of its pattern): <site>:<state> terms joined by '+', each site's states in the order of its PTM type joined by '|' (K_4:me2, S_15:modified+T_18:modified). Null for a site marginal and for the rna and protein layers. A State series' state is '<protein>_<psite>|<state_pattern>', so it never collides with the marginal's '<protein>_<psite>'."
         },
         {
           "name": "time",
@@ -233,7 +247,7 @@
     },
     "state_index": {
       "core": true,
-      "description": "State order of the ODE system; state_order_sha256 is computed over the state column in index order.",
+      "description": "State order of the ODE system; state_order_sha256 is computed over the state column in index order. Since 1.4 a State series (trajectories.state_pattern) has its own row.",
       "columns": [
         {
           "name": "index",
@@ -248,7 +262,8 @@
         {
           "name": "layer",
           "dtype": "string",
-          "nullable": false
+          "nullable": false,
+          "description": "rna, protein or phospho (the manifest's layers[].id). Since 1.4 a layer may also be a layer id the mechanism file declares; readers show a layer they do not know by its manifest label."
         },
         {
           "name": "protein",
@@ -259,6 +274,12 @@
           "name": "psite",
           "dtype": "string",
           "nullable": true
+        },
+        {
+          "name": "state_pattern",
+          "dtype": "string",
+          "nullable": true,
+          "description": "Since 1.4. The pattern of a State series (a row of the MS input with a State, fitted against the sum of the forms of its pattern): <site>:<state> terms joined by '+', each site's states in the order of its PTM type joined by '|' (K_4:me2, S_15:modified+T_18:modified). Null for a site marginal and for the rna and protein layers. A State series' state is '<protein>_<psite>|<state_pattern>', so it never collides with the marginal's '<protein>_<psite>'."
         }
       ]
     },
@@ -891,6 +912,67 @@
           "nullable": true
         }
       ]
+    },
+    "forms": {
+      "core": false,
+      "description": "Since 1.4. The forms of a model whose forms are generated (a mechanism file with [[site_groups]]; SBML species F_<gene>_<code>): one row per form and site, with the site's state in that form. code is the form's mixed-radix code (the first site the least significant digit; for two-state sites the bit mask of the modified sites); position is the form's place in the protein's block of the state vector after its mRNA (0 = the unmodified form). A protein without sites has one row with site, ptm, state and digit null. Listed in missing for the shipped form sets, whose ids (P_, X_, M_) name their forms.",
+      "columns": [
+        {
+          "name": "workflow",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "protein",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "form",
+          "dtype": "string",
+          "nullable": false,
+          "description": "The SBML species id (F_<gene>_<code>)."
+        },
+        {
+          "name": "code",
+          "dtype": "int64",
+          "nullable": false
+        },
+        {
+          "name": "position",
+          "dtype": "int64",
+          "nullable": false
+        },
+        {
+          "name": "name",
+          "dtype": "string",
+          "nullable": false,
+          "description": "The species' SBML name: the modified sites as <site>:<state>, or 'unmodified'."
+        },
+        {
+          "name": "site",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "ptm",
+          "dtype": "string",
+          "nullable": true,
+          "description": "The site's PTM type ([ptm.<type>])."
+        },
+        {
+          "name": "state",
+          "dtype": "string",
+          "nullable": true,
+          "description": "The site's state in the form (the first state of its PTM type is unmodified)."
+        },
+        {
+          "name": "digit",
+          "dtype": "int64",
+          "nullable": true,
+          "description": "The index of state in the site's PTM type."
+        }
+      ]
     }
   },
   "arrays": {
@@ -924,7 +1006,10 @@
     "Every file in the bundle except manifest.json is listed in manifest.files with its sha256 and size; unlisted files are errors.",
     "Every table of this contract is present or listed in manifest.missing (artifact = the table name) with a reason.",
     "Since 1.3: a bundle of a model without data (manifest fitted false) has observations 0; every trajectories row has value_obs null and role unobserved, and the fit's tables (metrics, profile_likelihood, ...) are listed in missing with the reason.",
-    "Since 1.3: the model's PEtab problem, when there is one, is carried under petab/v1/ and petab/v2/ (file kind petab)."
+    "Since 1.3: the model's PEtab problem, when there is one, is carried under petab/v1/ and petab/v2/ (file kind petab).",
+    "Since 1.4: a model with generated forms (species F_<gene>_<code>) has the table forms; a bundle of a shipped form set lists forms in missing.",
+    "Since 1.4: a State series (trajectories.state_pattern not null) is its own series with its own state; the site marginal of the same site keeps the state '<protein>_<psite>' and a null state_pattern.",
+    "Since 1.4: PhosKinTime writes 1.4 only for a model with generated forms or with State series; any other run is written as 1.3, unchanged."
   ],
   "producer": "phoskintime"
 }

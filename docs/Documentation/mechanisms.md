@@ -330,9 +330,9 @@ the code is the bit mask of the modified sites. A protein's forms are in the ord
 
 **Ids.** A generated form is the species `F_<gene>_<code>` (`F_H3_9`: K_4 in me1 and K_9 in me2 for two four-state
 lysines, 9 = 1 + 4·2). Its SBML name lists the modified sites (`K_4:me1 K_9:me2`; `unmodified` for code 0); `ExportPlan.form_states` holds
-them. The shipped sets keep `P_<gene>`, `X_<gene>_<site>` and `M_<gene>_<mask>`. A run with generated forms cannot
-be written as a run bundle yet: `phoskintime bundle create` refuses it and names bundle contract 1.4, which is not
-written yet (contract 1.3 and the Explorer know the shipped forms only).
+them. The shipped sets keep `P_<gene>`, `X_<gene>_<site>` and `M_<gene>_<mask>`. A model with generated forms writes
+`forms.tsv` beside its `model.xml` (one row per form and site: id, code, position, name, site, PTM type, state, digit),
+and its run bundle is written in contract 1.4, with that table as `forms` ([Run bundle](bundle.md)).
 
 **Initial state.** The data give each site's modified fraction at t0 (the site's marginal). `single_site` puts a
 site's mass on the form with that site alone in its first modified state (v0.7.1's rule of the singletons and
@@ -403,7 +403,9 @@ state must be a state of the file's PTM types (checked when the file is loaded).
 A row of the MS input may name a **State** (column `State`, next to `Psite`): `me2` (the row's site in me2), `K_4:me2`
 (another site) or `S_15:modified+T_18:modified` (several sites at once). That row is fitted to the sum of the forms of
 its pattern (its own series: scaled by its own first value and baseline, as every row); an empty State is the site's marginal, as before. The State rows are
-in the objective and its residual table (series `<series>|<n>`, n the number of the row's pattern); `model_trajectories.csv`, the
+in the objective and its residual table (series `<series>|<n>`, n the number of the row's pattern). `model_trajectories.csv`
+has them after the marginal rows, with their pattern in the column `state_pattern` (`K_4:me2`; the objective's own
+predictions), and the run bundle gives each its own state `<protein>_<psite>|<pattern>` (contract 1.4). The
 residual figure, the Fréchet distances and the goodness of fit cover the marginal rows only, and the State rows do
 not set the initial state.
 

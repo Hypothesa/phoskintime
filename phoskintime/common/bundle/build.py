@@ -25,7 +25,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from phoskintime.common.bundle.contract import BUNDLE_SCHEMA, load_contract, order_sha256
+from phoskintime.common.bundle.contract import BUNDLE_SCHEMA, LATEST_SCHEMA, load_contract, order_sha256
 
 REPOSITORY = "https://github.com/bibymaths/phoskintime"
 DOI = "10.5281/zenodo.15334702"  # all versions
@@ -37,7 +37,8 @@ LAYER_LABELS = {"rna": "mRNA", "protein": "Protein", "phospho": "Phosphosite"}
 PROVENANCE_FILES = ("metadata.json", "command.txt", "console.log", "config_resolved.yaml", "priors_resolved.csv",
                     "priors_laplacian.json",
                     "mode_metadata.json", "fitted_params_picked.json", "parameter_status.csv",
-                    "profiles/profile_reference.json", "profiles/profile_walk.json", "model/model.xml", "posterior/posterior_diagnostics.json",
+                    "profiles/profile_reference.json", "profiles/profile_walk.json", "model/model.xml", "model/forms.tsv",
+                    "posterior/posterior_diagnostics.json",
                     "posterior/posterior_summary.csv", "model_inputs.csv")
 #: Files of each MCMC job (mcmc/<job>/) copied to provenance/mcmc/<job>/ (plus its corner*.png).
 MCMC_FILES = ("posterior_summary.csv", "laplace_vs_mcmc.csv", "diagnostics.json", "state.json")
@@ -60,17 +61,40 @@ class BundleError(RuntimeError):
 
 #: a species id of a generated form table (model.form_table: ``F_<gene>_<code>``)
 _GENERATED_SPECIES = re.compile(r"<species\b[^>]*\bid=\"F_")
+#: the file next to model.xml that lists a generated model's forms, one row per form and site (exchange.sbml)
+FORMS_FILE = "forms.tsv"
 
 
-def refuse_generated_forms(run: Path) -> None:
-    """Refuse a run whose model has generated forms (``F_<gene>_<code>`` species; mechanism files with
-    ``[[site_groups]]``, model.form_table): contract 1.3 and its readers (the Explorer, the SBGN map, the species
-    templates) know the shipped forms P_/X_/M_ only. Their bundle needs contract 1.4."""
-    xml = Path(run) / "model" / "model.xml"
-    if xml.is_file() and _GENERATED_SPECIES.search(xml.read_text(encoding="utf-8", errors="replace")):
-        raise BundleError(f"{run}: the model has generated forms (species F_<gene>_<code>, a mechanism file with "
-                          "[[site_groups]]); bundle contract 1.3 describes the shipped forms (P_, X_, M_) only, "
-                          "so this run needs bundle contract 1.4, which is not written yet")
+def _model_xml(run: Path) -> Path | None:
+    """The run's SBML model: ``model/model.xml`` (a fitted run) or ``model.xml`` (a model without data)."""
+    return _first(Path(run), "model/model.xml", "model.xml")
+
+
+def has_generated_forms(run: Path) -> bool:
+    """True when the run's model has generated forms (``F_<gene>_<code>`` species; mechanism files with
+    ``[[site_groups]]``, model.form_table)."""
+    xml = _model_xml(run)
+    return bool(xml and _GENERATED_SPECIES.search(xml.read_text(encoding="utf-8", errors="replace")))
+
+
+def _state_patterns(df: pd.DataFrame | None) -> list:
+    """The ``state_pattern`` of each row of a run's trajectory file (None: a marginal; no column: all None)."""
+    if df is None or "state_pattern" not in df.columns:
+        return [None] * (0 if df is None else len(df))
+    return [_nullable_str(v) for v in df["state_pattern"]]
+
+
+def schema_for(run: Path) -> str:
+    """The bundle schema a run is written in: 1.4 (``LATEST_SCHEMA``) for a model with generated forms or State
+    series (``model_trajectories.csv`` rows with a ``state_pattern``), else 1.3 (``BUNDLE_SCHEMA``), unchanged."""
+    if has_generated_forms(run):
+        return LATEST_SCHEMA
+    traj = _first(Path(run), "model_trajectories.csv", "tables/model_trajectories.csv")
+    if traj is not None:
+        head = pd.read_csv(traj, nrows=0)
+        if "state_pattern" in head.columns and any(_state_patterns(pd.read_csv(traj, usecols=["state_pattern"]))):
+            return LATEST_SCHEMA
+    return BUNDLE_SCHEMA
 
 
 @dataclass
@@ -143,12 +167,12 @@ def split_parameter_name(name: str) -> dict:
     return out
 
 
-def _state(layer: str, protein: str, psite) -> str:
+def _state(layer: str, protein: str, psite, pattern=None) -> str:
     if layer == "rna":
         return f"{protein}_R"
     if layer == "protein":
         return f"{protein}_P"
-    return f"{protein}_{psite}"
+    return f"{protein}_{psite}" if pattern is None else f"{protein}_{psite}|{pattern}"
 
 
 def _nullable_str(v):
@@ -188,6 +212,10 @@ def _roles(traj: pd.DataFrame, prescribed: set) -> list:
     has_obs = "value_obs" in traj.columns
     keys = list(zip(traj["layer"], traj["protein"], [s if lay == "phospho" else None
                                                        for lay, s in zip(traj["layer"], traj["psite"])]))
+    patterns = ([_nullable_str(p) for p in traj["state_pattern"]] if "state_pattern" in traj.columns
+                else [None] * len(traj))
+    if any(p is not None for p in patterns):  # schema 1.4: a State series is a series of its own
+        keys = [k if p is None else (*k, p) for k, p in zip(keys, patterns)]
     seen = set()
     if has_obs:
         cond = traj["condition"] if "condition" in traj.columns else pd.Series([None] * len(traj), index=traj.index)
@@ -249,8 +277,11 @@ def _conditions(df: pd.DataFrame) -> list:
     return [None if pd.isna(c) else str(c) for c in df["condition"]]
 
 
-def _trajectories(run: Path, out: BuiltTables):
-    """Build ``trajectories`` and ``state_index`` from model_trajectories.csv; unknown layer types are left out."""
+def _trajectories(run: Path, out: BuiltTables, version: str = BUNDLE_SCHEMA):
+    """Build ``trajectories`` and ``state_index`` from model_trajectories.csv; unknown layer types are left out.
+
+    Schema 1.4: a row with a ``state_pattern`` (a State series, fitted against the forms of its pattern) has the
+    state ``<protein>_<psite>|<pattern>`` and its own ``state_index`` row."""
     df = _read_csv(run / "model_trajectories.csv")
     if df is None:
         df = _read_csv(run / "tables" / "model_trajectories.csv")
@@ -262,23 +293,27 @@ def _trajectories(run: Path, out: BuiltTables):
         df = df[df["type"].isin(list(LAYERS))]
     layer = df["type"].map(LAYERS)
     psite = [(_nullable_str(p) if lay == "phospho" else None) for p, lay in zip(df["psite"], layer)]
+    pattern = [(q if lay == "phospho" else None) for q, lay in zip(_state_patterns(df), layer)]
     traj = pd.DataFrame({
         "workflow": WORKFLOW, "scenario": "fit", "sample_id": "best", "layer": layer.to_numpy(),
         "protein": df["protein"].astype(str).to_numpy(), "psite": psite,
-        "state": [_state(lay, p, s) for lay, p, s in zip(layer, df["protein"].astype(str), psite)],
+        "state": [_state(lay, p, s, q) for lay, p, s, q in zip(layer, df["protein"].astype(str), psite, pattern)],
         "time": df["time"].astype(float).to_numpy(),
         "value_obs": df["fc_obs"].astype(float).to_numpy(), "value_pred": df["fc_pred"].astype(float).to_numpy()})
+    if version != BUNDLE_SCHEMA:  # schema 1.4: the State series' patterns (null: the site marginal)
+        traj.insert(traj.columns.get_loc("state") + 1, "state_pattern", pattern)
     traj["condition"] = _conditions(df)
     traj = _with_inputs(run, traj, out)
     traj["role"] = _roles(traj, _prescribed(run))
     out.tables["trajectories"] = traj
-    order = traj.drop_duplicates("state")[["state", "layer", "protein", "psite"]].reset_index(drop=True)
+    keep = ["state", "layer", "protein", "psite", *(["state_pattern"] if "state_pattern" in traj.columns else [])]
+    order = traj.drop_duplicates("state")[keep].reset_index(drop=True)
     order.insert(0, "index", np.arange(len(order), dtype=np.int64))
     out.tables["state_index"] = order
     return traj
 
 
-def _trajectories_dense(run: Path, out: BuiltTables):
+def _trajectories_dense(run: Path, out: BuiltTables, version: str = BUNDLE_SCHEMA):
     """Build ``trajectories_dense`` (schema 1.2) from model_trajectories_dense.csv, when the run wrote one."""
     df = _first(run, "model_trajectories_dense.csv", "tables/model_trajectories_dense.csv")
     if df is None:
@@ -289,11 +324,14 @@ def _trajectories_dense(run: Path, out: BuiltTables):
     df = df[df["type"].isin(list(LAYERS))]
     layer = df["type"].map(LAYERS)
     psite = [(_nullable_str(p) if lay == "phospho" else None) for p, lay in zip(df["psite"], layer)]
+    pattern = [(q if lay == "phospho" else None) for q, lay in zip(_state_patterns(df), layer)]
     dense = pd.DataFrame({
         "workflow": WORKFLOW, "scenario": "fit", "sample_id": "best", "layer": layer.to_numpy(),
         "protein": df["protein"].astype(str).to_numpy(), "psite": psite,
-        "state": [_state(lay, p, s) for lay, p, s in zip(layer, df["protein"].astype(str), psite)],
+        "state": [_state(lay, p, s, q) for lay, p, s, q in zip(layer, df["protein"].astype(str), psite, pattern)],
         "time": df["time"].astype(float).to_numpy(), "value_pred": df["fc_pred"].astype(float).to_numpy()})
+    if version != BUNDLE_SCHEMA:
+        dense.insert(dense.columns.get_loc("state") + 1, "state_pattern", pattern)
     dense["condition"] = _conditions(df)
     dense["role"] = _roles(dense, _prescribed(run))
     traj = out.tables.get("trajectories")
@@ -307,6 +345,57 @@ def _trajectories_dense(run: Path, out: BuiltTables):
         dense["role"] = ["unobserved" if r == "observed" and (st, c) in gone else r
                          for st, c, r in zip(dense["state"], dense["condition"], dense["role"])]
     out.tables["trajectories_dense"] = dense
+
+
+#: the shipped form sets' ids (schema 1.4: their bundles list the table forms in missing)
+SHIPPED_FORMS = "the shipped form sets (P_, X_, M_ species): their ids name their forms"
+_FORM_COLUMNS = ("protein", "form", "code", "position", "name", "site", "ptm", "state", "digit")
+
+
+def _forms_from_sbml(xml: Path) -> pd.DataFrame:
+    """The forms table from the SBML species of a generated model (a run written before ``forms.tsv``): each form's
+    modified sites as its name lists them (``K_4:me1 K_9:me2``); a site's PTM type and digit are not in the SBML
+    (null), and its unmodified sites are not listed."""
+    import xml.etree.ElementTree as ET
+
+    rows = []
+    seen: dict = {}
+    for el in ET.parse(xml).getroot().iter():
+        if el.tag.rsplit("}", 1)[-1] != "species":
+            continue
+        sid_ = el.get("id") or ""
+        if not sid_.startswith("F_"):
+            continue
+        gene, code = sid_[2:].rsplit("_", 1)
+        name = el.get("name") or "unmodified"
+        pos = seen[gene] = seen.get(gene, -1) + 1
+        base = {"protein": gene, "form": sid_, "code": int(code), "position": pos, "name": name}
+        terms = [t.split(":", 1) for t in name.split() if ":" in t]
+        rows += [{**base, "site": site, "ptm": None, "state": state, "digit": None} for site, state in terms] or \
+            [{**base, "site": None, "ptm": None, "state": None, "digit": None}]
+    return pd.DataFrame(rows, columns=list(_FORM_COLUMNS))
+
+
+def _forms(run: Path, out: BuiltTables) -> None:
+    """Build ``forms`` (schema 1.4) for a model with generated forms: ``forms.tsv`` next to its model.xml (written
+    with the model, exchange.sbml ``form_rows``), else the SBML species' names (warning ``forms_from_sbml``). A
+    model of a shipped form set lists the table in missing."""
+    if not has_generated_forms(run):
+        out.missing.append({"artifact": "forms", "workflow": WORKFLOW, "reason": SHIPPED_FORMS})
+        return
+    xml = _model_xml(run)
+    tsv = xml.parent / FORMS_FILE
+    if tsv.is_file():
+        df = pd.read_csv(tsv, sep="\t", dtype={"protein": str, "form": str, "name": str, "site": str, "ptm": str,
+                                               "state": str})
+        for c in ("site", "ptm", "state"):
+            df[c] = [_nullable_str(v) for v in df[c]]
+    else:
+        df = _forms_from_sbml(xml)
+        out.warnings.append({"code": "forms_from_sbml", "message": f"{xml.name} has no {FORMS_FILE} beside it; the "
+                             "table forms lists each form's modified sites from the SBML species names only"})
+    df.insert(0, "workflow", WORKFLOW)
+    out.tables["forms"] = df[["workflow", *_FORM_COLUMNS]].reset_index(drop=True)
 
 
 def _entities_of_run(run: Path):
@@ -584,8 +673,11 @@ def _fitted(run: Path) -> bool:
         return True
 
 
-def build_tables(run_dir) -> BuiltTables:
+def build_tables(run_dir, version: str | None = None) -> BuiltTables:
     """Derive the contract's tables and arrays from a finished network-model run folder (read only).
+
+    The tables are those of bundle schema ``version`` (default ``schema_for(run_dir)``: 1.4 for a model with
+    generated forms or State series, else 1.3).
 
     The folder of a model without data (``phoskintime build``, metadata ``fitted: false``) gives its predictions as
     scenario ``prediction``, sample ``given``, with no observed values; the fit's tables are listed in ``missing``.
@@ -598,9 +690,12 @@ def build_tables(run_dir) -> BuiltTables:
     """
     run = Path(run_dir)
     out = BuiltTables()
+    version = schema_for(run) if version is None else version
     fitted = _fitted(run)
-    traj = _trajectories(run, out)
-    _trajectories_dense(run, out)
+    traj = _trajectories(run, out, version)
+    _trajectories_dense(run, out, version)
+    if version != BUNDLE_SCHEMA:
+        _forms(run, out)
     best_names, _ = _parameters(run, out)
     if fitted:
         _metrics(run, traj, out)
@@ -631,7 +726,7 @@ def build_tables(run_dir) -> BuiltTables:
         "perturbation_samples": EXPERIMENTS,
         "matrix_labels": "the run has no network matrices",
     }
-    for name in load_contract()["tables"]:
+    for name in load_contract(version)["tables"]:
         if name not in out.tables and not any(m["artifact"] == name for m in out.missing + out.skipped):
             out.missing.append({"artifact": name, "reason": reasons.get(name, NOT_PRODUCED), "workflow": WORKFLOW})
     return out
@@ -870,6 +965,17 @@ def _initial_state(es: dict) -> dict:
     return {"policy": policy, "max_pho_frac": float(from_run(es)["max_pho_frac"])}
 
 
+def _forms_field(built: BuiltTables) -> dict:
+    """The manifest fields ``forms`` and ``state_patterns`` of a 1.4 bundle."""
+    forms = built.tables.get("forms")
+    traj = built.tables["trajectories"]
+    n = 0 if "state_pattern" not in traj.columns else int(traj.loc[traj["state_pattern"].notna(), "state"].nunique())
+    if forms is None:  # a shipped form set: its ids name the forms
+        return {"state_patterns": n}
+    return {"forms": {"sets": "generated", "count": int(forms["form"].nunique()), "id_scheme": "F_<gene>_<code>"},
+            "state_patterns": n}
+
+
 def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0, *, synthetic: bool = False,
                 portable: bool | None = None) -> Path:
     """Write the bundle of a finished network-model run.
@@ -914,9 +1020,9 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
     if not name.endswith(".pkt"):
         name = f"{name}.pkt"
 
-    refuse_generated_forms(run)
-    contract = load_contract()
-    built = build_tables(run)
+    schema = schema_for(run)  # 1.4 for generated forms or State series; every other run 1.3, unchanged
+    contract = load_contract(schema)
+    built = build_tables(run, schema)
     files: dict[str, tuple[bytes, dict]] = {}
     warnings = list(built.warnings)
     if synthetic:
@@ -1003,7 +1109,7 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
     pp = built.tables.get("parameter_provenance")
     provenance_of = None if pp is None else {k: int(v) for k, v in pp["provenance"].value_counts().items()}
     manifest = {
-        "bundle_schema": BUNDLE_SCHEMA,
+        "bundle_schema": schema,
         "bundle_id": "pkt-" + _sha256("".join(f["sha256"] for f in file_entries).encode())[:16],
         "created_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "run_created_utc": metadata.get("timestamp"),
@@ -1045,6 +1151,8 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
         **({"conditions": metadata["conditions"]} if isinstance(metadata.get("conditions"), list) else {}),
         # the config's [provenance] table, unchanged and uninterpreted (schema 1.2); absent without one
         **({"provenance": metadata["provenance"]} if isinstance(metadata.get("provenance"), dict) else {}),
+        # schema 1.4: the model's forms and its State series
+        **(_forms_field(built) if schema != BUNDLE_SCHEMA else {}),
     }
     manifest_bytes = (json.dumps(manifest, indent=2, ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8")
 
