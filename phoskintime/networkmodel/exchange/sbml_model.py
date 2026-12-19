@@ -54,6 +54,7 @@ SBO = {
     "phosphorylation": "SBO:0000216",
     "dephosphorylation": "SBO:0000330",
     "kinetic_constant": "SBO:0000009",
+    "complex": "SBO:0000253",         # non-covalent complex (model.templates: a kinase bound to a substrate form)
     "framework": "SBO:0000062",       # continuous framework
 }
 
@@ -229,21 +230,31 @@ def build_model(plan, sys_obj, *, model_id: str | None = None, notes: str | None
                                                  if getattr(c, "orcid", None) else "") for c in the_creators) + ".")
     ann = _annotations(plan, uniprot or {})
 
+    # the mechanism file's [[compartments]] (model.templates): the first is the home compartment of every species
+    # but the copies; without them one compartment "cell" of unit size (the presets)
+    compartments_of = dict(getattr(plan, "compartments", None) or {})
+    home = next(iter(compartments_of), "cell")
+    in_compartment = dict(getattr(plan, "species_compartments", None) or {})
+    extra_names = dict(getattr(plan, "species_names", None) or {})
     species = []
     for key, initial in plan.species.items():
         if key in kinase_species:
             label = f"TF data drive {key[4:]}" if key.startswith("TFD_") else (
                 f"input {key[2:]}" if key in (getattr(plan, "input_formulas", None) or {}) else f"kinase drive {key[2:]}")
-            species.append(Species(key, compartment="cell", initialAmount=None, hasOnlySubstanceUnits=True,
+            species.append(Species(key, compartment=home, initialAmount=None, hasOnlySubstanceUnits=True,
                                    substanceUnit=U.dimensionless, boundaryCondition=True, constant=False,
                                    sboTerm=SBO["kinase_drive"], name=label, annotations=ann.get(key)))
             continue
-        role = {"R": "mrna", "P": "protein", "X": "phospho", "M": "protein", "F": "protein"}[key.split("_", 1)[0]]
+        role = {"R": "mrna", "P": "protein", "X": "phospho", "M": "protein", "F": "protein", "Kfree": "protein",
+                "Cx": "complex"}[key.split("_", 1)[0]]
         states = (getattr(plan, "form_states", None) or {}).get(key)  # a generated form (model.form_table)
         named = {} if states is None else {
             "name": " ".join(f"{s}:{v}" for s, v in states.items()) or "unmodified"}
-        species.append(Species(key, compartment="cell", initialAmount=float(initial), hasOnlySubstanceUnits=True,
-                               substanceUnit=U.dimensionless, sboTerm=SBO[role], annotations=ann.get(key), **named))
+        if key in extra_names:  # a species of the extra block (model.templates)
+            named = {"name": extra_names[key]}
+        species.append(Species(key, compartment=in_compartment.get(key, home), initialAmount=float(initial),
+                               hasOnlySubstanceUnits=True, substanceUnit=U.dimensionless, sboTerm=SBO[role],
+                               annotations=ann.get(key), **named))
 
     parameters, rules = [], []
     dimensionless_derived = ("Ptotal_", "TFinput_", "q_")
@@ -333,7 +344,7 @@ def build_model(plan, sys_obj, *, model_id: str | None = None, notes: str | None
         reactions.append(Reaction(r.id, equation=f"{lhs} {arrow} {rhs}{mods}".strip(),
                                   formula=(_wu(formula), U.per_min), reversible=r.reversible,
                                   sboTerm=getattr(r, "sbo", None) or _REACTION_SBO.get(kind), name=r.name,
-                                  compartment="cell", annotations=go))
+                                  compartment=home, annotations=go))
 
     events = []
     for eid, trigger, assigns in plan.events:
@@ -358,8 +369,11 @@ def build_model(plan, sys_obj, *, model_id: str | None = None, notes: str | None
         units=U,
         model_units=ModelUnits(time=U.min, extent=U.dimensionless, substance=U.dimensionless,
                                length=U.dimensionless, area=U.dimensionless, volume=U.dimensionless),
-        compartments=[Compartment("cell", value=1.0, unit=U.dimensionless, spatialDimensions=3, constant=True,
-                                  name="cell (fold-change model, unit volume)")],
+        compartments=[Compartment(cid, value=float(size), unit=U.dimensionless, spatialDimensions=3, constant=True,
+                                  name=f"{cid} (size {size:g}; species are amounts)")
+                      for cid, size in compartments_of.items()] or [
+            Compartment("cell", value=1.0, unit=U.dimensionless, spatialDimensions=3, constant=True,
+                        name="cell (fold-change model, unit volume)")],
         species=species, parameters=parameters, rules=rules, rate_rules=rate_rules or None, reactions=reactions,
         events=events, assignments=initial_assignments or None, functions=functions or None,
     )

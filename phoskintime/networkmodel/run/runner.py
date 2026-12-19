@@ -607,13 +607,20 @@ def _record_pre_equilibration(output_dir, sys, idx):
     update_metadata(output_dir, {"pre_equilibration": {
         "policy": "steady_state_all", "tolerance": float(sys.steady_state_tol), "drive_time": t0,
         "at_steady_state": at_rest, "at_data_state": at_data}})
+    from phoskintime.networkmodel.model.templates import blocks_end, extras_of
+
     rows = []
+    end = blocks_end(idx) if extras_of(idx) else rest.size
     for i, protein in enumerate(idx.proteins):
         start = int(idx.offset_y[i])
-        stop = int(idx.offset_y[i + 1]) if i + 1 < len(idx.proteins) else rest.size
+        stop = int(idx.offset_y[i + 1]) if i + 1 < len(idx.proteins) else end
         for k in range(start, stop):
             rows.append({"protein": protein, "state_index": k, "block_position": k - start,
                          "data_y0": float(data[k]), "steady_state_y0": float(rest[k])})
+    for n, e in enumerate(extras_of(idx)):  # the species templates' states after the blocks (model.templates)
+        k = end + n
+        rows.append({"protein": idx.proteins[e.protein] if e.protein >= 0 else e.kinase, "state_index": k,
+                     "block_position": -1, "data_y0": float(data[k]), "steady_state_y0": float(rest[k])})
     pd.DataFrame(rows).to_csv(os.path.join(output_dir, "initial_conditions_steady_state.csv"), index=False)
     logger.info("[Model] Pre-equilibration at the fitted parameters: max |dy/dt| %.3g (data-built state: %.3g), "
                 "largest real eigenvalue %.3g.", at_rest["max_abs_rate"], at_data["max_abs_rate"],

@@ -1,0 +1,524 @@
+"""Species templates: states outside a protein's block [R, forms...] (no-hardcoding phase 3c).
+
+The state vector of v0.7.x is one block per protein, the mRNA and then the protein's forms (``model.forms``), and
+``Index.offset_y`` is where each block starts. A species template adds states that are not in such a block. They come
+after every protein's block, as one **extra block** at the end of the state vector:
+
+    [R_0, forms_0...] [R_1, forms_1...] ... [R_{N-1}, forms_{N-1}...] | extra_0, extra_1, ...
+                                                                        ^ Index.offset_c
+
+so ``offset_y``, every block's size and the ``off + 1 + k`` arithmetic of the observables, the steady state, the
+exports and the posterior stay as they are, also in a model that has extras. ``Index.offset_c`` is the first state
+after the blocks (``state_dim`` without extras), and ``Index.extras`` describes each extra state:
+
+- ``copy``: a copy of a protein's form in a second compartment (``[[compartments]]``, ``[[transport]]``);
+- ``enzyme``: the free kinase of a kinase–substrate complex template (``[[complexes]]``);
+- ``complex``: a kinase bound to a substrate form at one of its sites.
+
+A model without templates has no extras (``offset_c == state_dim``): the presets' state vector is v0.7.1's.
+
+What an observable sums: by default a protein's value is the sum over its forms in every compartment and in every
+complex that carries the form (``Fold``: each copy and each complex adds its trajectory to the column of the form it
+holds). ``fold_view`` returns that view of a trajectory, with the same columns, so the observables' positions read it
+as before. A model without extras has no ``Fold`` and its trajectories are read as they are.
+
+Entry points: ``Extra``, ``Fold``, ``fold_view``, ``blocks_end``, ``extras_of``.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+
+#: the compartment of every species of a model without [[compartments]] (the SBML compartment "cell")
+HOME = "cell"
+#: the kinds of extra state
+KINDS = ("copy", "enzyme", "complex")
+
+
+@dataclass(frozen=True)
+class Extra:
+    """One state of the extra block (see the module docstring).
+
+    Attributes:
+        kind (str): ``copy`` | ``enzyme`` | ``complex``.
+        protein (int): The protein whose form the state holds (``copy``, ``complex``); -1 for an enzyme.
+        form (int): The position (0 = the first form) of that form in the protein's table; -1 for an enzyme.
+        compartment (str): The compartment the state is in.
+        kinase (str): The kinase (``enzyme``, ``complex``); "" for a copy.
+        site (int): The site the kinase is bound at (its index in the protein's site order; ``complex``), else -1.
+        to (int): The form the catalysis makes (``complex``: the position after the site's modification), else -1.
+        template (int): The index of the template in its section of the file (``[[transport]]`` / ``[[complexes]]``).
+    """
+
+    kind: str
+    protein: int = -1
+    form: int = -1
+    compartment: str = ""
+    kinase: str = ""
+    site: int = -1
+    to: int = -1
+    template: int = 0
+
+
+@dataclass(frozen=True)
+class Fold:
+    """How the extras add to the forms an observable reads (``fold_view``).
+
+    Attributes:
+        cols (np.ndarray): State index of each extra that holds a form (copies and complexes).
+        bases (np.ndarray): State index of the form each of them holds (in its protein's block).
+        compartments (tuple[str, ...]): The compartment of each of them.
+        home (str): The compartment of the protein blocks.
+        form_cols (np.ndarray): The state indices of every form of every block (not the mRNA): what an observable
+            of another compartment than ``home`` does not read.
+    """
+
+    cols: np.ndarray
+    bases: np.ndarray
+    compartments: tuple
+    home: str
+    form_cols: np.ndarray
+
+
+def blocks_end(idx) -> int:
+    """The first state after the protein blocks (``Index.offset_c``; ``state_dim`` for an index without extras)."""
+    return int(getattr(idx, "offset_c", getattr(idx, "state_dim", 0)))
+
+
+def extras_of(idx) -> tuple:
+    """The extra states of an index (``Index.extras``; () for an index without them)."""
+    return tuple(getattr(idx, "extras", None) or ())
+
+
+def fold_view(Y, fold: Fold | None, compartment: str = ""):
+    """The trajectory ``Y`` (times × states, or one state vector) as an observable reads it.
+
+    - ``fold`` None (no extras): ``Y`` itself;
+    - ``compartment`` "" (the default): each copy and complex added to the column of the form it holds, so a form's
+      column is that form in every compartment and complex;
+    - ``compartment`` = the home compartment: the forms of the blocks and the complexes (which are in the home
+      compartment), not the copies;
+    - another compartment: only that compartment's copies, each in the column of its form (the other forms read 0).
+
+    The extra columns themselves are left as they are.
+    """
+    if fold is None:
+        return Y
+    Y = np.asarray(Y, dtype=float)
+    out = np.array(Y, dtype=float, copy=True)
+    one = out.ndim == 1
+    if one:
+        out, Y = out[None, :], Y[None, :]
+    comps = np.asarray(fold.compartments, dtype=object)
+    if not compartment:
+        take = np.ones(fold.cols.size, dtype=bool)
+    elif compartment == fold.home:
+        take = comps == fold.home
+    else:
+        out[:, fold.form_cols] = 0.0
+        take = comps == compartment
+    cols, bases = fold.cols[take], fold.bases[take]
+    for c, b in zip(cols, bases):  # in state order (deterministic sums)
+        out[:, b] += Y[:, c]
+    return out[0] if one else out
+
+
+def layer_view(Y, idx, layer: str):
+    """``fold_view`` of ``Y`` for a data layer of the index's model (its ``[[observables]] compartment``)."""
+    fold = getattr(idx, "fold", None) if extras_of(idx) else None
+    if fold is None:
+        return Y
+    obs = getattr(idx, "observables", None)
+    o = getattr(obs, "by_layer", {}).get(layer) if obs is not None else None
+    return fold_view(Y, fold, getattr(o, "compartment", "") if o is not None else "")
+
+
+def fold_columns(idx, cols, layer: str) -> list[int]:
+    """The state indices whose sum is an observable that sums the block columns ``cols`` (``fold_view`` as a list of
+    terms, for formulas: the PEtab observables). Without extras: ``cols`` itself."""
+    cols = [int(c) for c in cols]
+    fold = getattr(idx, "fold", None) if extras_of(idx) else None
+    if fold is None:
+        return cols
+    obs = getattr(idx, "observables", None)
+    o = getattr(obs, "by_layer", {}).get(layer) if obs is not None else None
+    comp = getattr(o, "compartment", "") if o is not None else ""
+    want = set(cols)
+    comps = list(fold.compartments)
+    if not comp:
+        take = [True] * len(comps)
+    elif comp == fold.home:
+        take = [c == fold.home for c in comps]
+    else:
+        take = [c == comp for c in comps]
+    form_cols = set(int(c) for c in fold.form_cols)
+    out = [c for c in cols if not comp or comp == fold.home or c not in form_cols]
+    return out + [int(c) for c, b, t in zip(fold.cols, fold.bases, take) if t and int(b) in want]
+
+
+def fold_of(idx) -> Fold | None:
+    """The Fold of an index with extras (``Index.fold``), None without them."""
+    extras = extras_of(idx)
+    if not extras:
+        return None
+    off = blocks_end(idx)
+    cols, bases, comps = [], [], []
+    for n, e in enumerate(extras):
+        if e.kind in ("copy", "complex"):
+            cols.append(off + n)
+            bases.append(int(idx.offset_y[e.protein]) + 1 + int(e.form))
+            comps.append(e.compartment)
+    form_cols = [int(idx.offset_y[i]) + 1 + k for i in range(int(idx.N))
+                 for k in range(int(idx.block(i).stop - idx.block(i).start) - 1)]
+    templates = getattr(getattr(idx, "forms", None), "templates", None)
+    home = templates.home if templates is not None else HOME
+    return Fold(np.asarray(cols, dtype=np.int64), np.asarray(bases, dtype=np.int64), tuple(comps), home,
+                np.asarray(form_cols, dtype=np.int64))
+
+
+def initial_of(idx) -> np.ndarray:
+    """The initial amounts of the extra states: 0 for copies and complexes, ``enzyme_initial`` for a free kinase."""
+    extras = extras_of(idx)
+    templates = getattr(getattr(idx, "forms", None), "templates", None)
+    out = np.zeros(len(extras), dtype=np.float64)
+    for n, e in enumerate(extras):
+        if e.kind == "enzyme":
+            out[n] = float(templates.complexes[e.template].enzyme_initial)
+    return out
+
+
+def extra_names(idx) -> list[str]:
+    """Names of the extra states in state order, for the diagnostic tables (``<protein>:copy<form>@<compartment>``,
+    ``<kinase>:free``, ``<protein>:complex<form>.<site>@<kinase>``)."""
+    out = []
+    for e in extras_of(idx):
+        if e.kind == "copy":
+            out.append(f"{idx.proteins[e.protein]}:state{e.form}@{e.compartment}")
+        elif e.kind == "enzyme":
+            out.append(f"{e.kinase}:free")
+        else:
+            out.append(f"{idx.proteins[e.protein]}:state{e.form}.{idx.sites[e.protein][e.site]}@{e.kinase}")
+    return out
+
+
+# ---- the declarations ---------------------------------------------------------------------------------------------
+class TemplateError(ValueError):
+    """A ``[[compartments]]``, ``[[transport]]`` or ``[[complexes]]`` entry the library cannot use."""
+
+
+#: which forms of a protein a transport copies
+TRANSPORT_FORMS = ("all", "unmodified", "modified")
+#: the rate-law symbols of a transport (with the ``form`` scope's and the file's own per-protein symbols)
+TRANSPORT_SYMBOLS = {"copy", "V", "V_home"}
+#: the reaction scopes whose reactions a transport may repeat on the copies (``reactions = [kinds]``)
+COPY_SCOPES = ("site", "state", "state_site", "form", "move")
+#: the rate-law symbols of a complex template (with the ``move`` scope's and the file's own symbols)
+COMPLEX_SYMBOLS = {"enzyme", "complex", "w", "K", "kinase"}
+#: the species symbols of a complex template's rates
+COMPLEX_SPECIES = {"enzyme", "complex", "from", "to", "K"}
+_COMPLEX = {"id", "edges", "bind", "unbind", "catalysis", "enzyme_initial", "sbo", "go", "doc"}
+_COMPARTMENT = {"id", "size", "doc"}
+_TRANSPORT = {"id", "to", "forms", "proteins", "import", "export", "reactions", "sbo", "go", "doc"}
+
+
+@dataclass(frozen=True)
+class Compartment:
+    """One ``[[compartments]]`` entry: an SBML compartment of that id and size (dimensionless volume)."""
+
+    id: str
+    size: float = 1.0
+    doc: str = ""
+
+
+@dataclass(frozen=True)
+class Transport:
+    """One ``[[transport]]`` entry: per protein, a copy of the chosen forms in compartment ``to``, with an import
+    (home -> ``to``) and an export (``to`` -> home) reaction per copy, and the file's reactions of the kinds
+    ``reactions`` repeated on the copies."""
+
+    id: str
+    to: str
+    import_rate: str
+    export_rate: str
+    forms: str = "all"
+    proteins: tuple | None = None
+    reactions: tuple = ()
+    sbo: str = "SBO:0000185"
+    go: str | None = None
+    doc: str = ""
+
+    def selects(self, gene) -> bool:
+        return self.proteins is None or str(gene) in self.proteins
+
+    def positions(self, table) -> list[int]:
+        """The positions of the forms the transport copies."""
+        n = int(table.n_forms)
+        return {"all": list(range(n)), "unmodified": [0], "modified": list(range(1, n))}[self.forms]
+
+
+@dataclass(frozen=True)
+class Complexes:
+    """One ``[[complexes]]`` entry: the kinase-driven modification of every site with edges in the set ``edges``
+    replaced by mass action, per edge (kinase k -> site) and modification move (form ``from`` -> ``to``):
+
+        Kfree_k + from  -> C          bind (rate ``bind``)
+        C               -> Kfree_k + from   unbind (``unbind``)
+        C               -> Kfree_k + to     catalysis (``catalysis``)
+
+    with one free-kinase species per kinase (initial amount ``enzyme_initial``) and one complex per edge and move.
+    ``pairs`` are the edges of a file's own set ((kinase, protein, site, weight), ...); None for ``site_kinases``
+    (the run's kinase network)."""
+
+    id: str
+    edges: str
+    bind: str
+    unbind: str
+    catalysis: str
+    enzyme_initial: float
+    pairs: tuple | None = None
+    sbo: str = ""
+    go: str | None = None
+    doc: str = ""
+
+    def site_kinases(self, idx, interactions) -> dict:
+        """{(protein index, site index): [kinases, sorted]} of the set's edges in the index."""
+        out: dict = {}
+        if self.pairs is None:
+            rows = [] if interactions is None else zip(interactions["protein"], interactions["psite"],
+                                                       interactions["kinase"])
+            items = [(str(k), str(p), str(s)) for p, s, k in rows if isinstance(s, str) or s == s]
+        else:
+            items = [(k, p, s) for k, p, s, _w in self.pairs]
+        for k, p, s in items:
+            i = idx.p2i.get(p)
+            if i is None or s not in idx.sites[i]:
+                continue
+            out.setdefault((i, list(idx.sites[i]).index(s)), set()).add(k)
+        return {key: sorted(v) for key, v in out.items()}
+
+    def weight(self, kinase, gene, site):
+        """The weight of an edge of a file's own set (None: the run's W, ``site_kinases``)."""
+        if self.pairs is None:
+            return None
+        return next((w for k, p, s, w in self.pairs if (k, p, s) == (kinase, gene, site)), 0.0)
+
+
+@dataclass(frozen=True)
+class Templates:
+    """The species templates of a mechanism file (``Forms.templates``; see the module docstring)."""
+
+    compartments: tuple = ()
+    transport: tuple = ()
+    complexes: tuple = ()
+
+    @property
+    def home(self) -> str:
+        """The compartment of the protein blocks: the first ``[[compartments]]`` entry (``cell`` without them)."""
+        return self.compartments[0].id if self.compartments else HOME
+
+    def size(self, compartment: str) -> float:
+        return next(c.size for c in self.compartments if c.id == compartment)
+
+    def texts(self) -> list[str]:
+        """The rate templates (what they read: ``mechanism.unused_groups``)."""
+        out = [x for t in self.transport for x in (t.import_rate, t.export_rate)]
+        return out + [x for c in self.complexes for x in (c.bind, c.unbind, c.catalysis)]
+
+    def extras(self, idx, interactions=None) -> list:
+        """The extra states of the index (``Index.extras``): per protein its copies (transport by transport, form by
+        form), then the complex templates' states (``complex_extras``)."""
+        out, seen = [], set()
+        for i, gene in enumerate(idx.proteins):
+            table = idx.table(i)
+            for n, t in enumerate(self.transport):
+                if not t.selects(gene):
+                    continue
+                for pos in t.positions(table):
+                    key = (i, pos, t.to)
+                    if key in seen:
+                        raise TemplateError(f"[[transport]] {t.id!r}: protein {gene} has a copy of its form {pos} in "
+                                            f"{t.to!r} already (two transports to one compartment share a form)")
+                    seen.add(key)
+                    out.append(Extra("copy", protein=i, form=pos, compartment=t.to, template=n))
+        return out + complex_extras(self, idx, interactions)
+
+
+def complex_extras(templates, idx, interactions) -> list:
+    """The free kinases and complexes of the ``[[complexes]]`` templates: per template its free kinases (the
+    kinases with an edge, sorted), then per protein, per modification move of its table (``FormTable.moves``
+    order) and per kinase of the move's site, one complex."""
+    out = []
+    for n, c in enumerate(templates.complexes):
+        edges = c.site_kinases(idx, interactions)
+        kinases = sorted({k for ks in edges.values() for k in ks})
+        out += [Extra("enzyme", kinase=k, compartment=templates.home, template=n) for k in kinases]
+        for i in range(int(idx.N)):
+            table = idx.table(i)
+            for mv in table.moves():
+                if mv.kind != "modify":
+                    continue
+                for k in edges.get((i, int(mv.site)), ()):
+                    out.append(Extra("complex", protein=i, form=int(mv.frm), compartment=templates.home, kinase=k,
+                                     site=int(mv.site), to=int(mv.to), template=n))
+    return out
+
+
+def _text(e: dict, key: str, what: str, *, required: bool = True) -> str:
+    v = e.get(key)
+    if v is None and not required:
+        return ""
+    if not isinstance(v, str) or not v.strip():
+        raise TemplateError(f"{what}: {key} must be a non-empty string, got {v!r}")
+    return v
+
+
+def _check_rate(text: str, allowed: set, species: set, listed: set, what: str, callable_) -> None:
+    import re
+
+    from phoskintime.networkmodel.model.formula import FormulaError, parse
+
+    try:
+        parse(text, template=True, where=what, functions=callable_)
+    except FormulaError as err:
+        raise TemplateError(str(err)) from None
+    used = set(re.findall(r"\{([A-Za-z_][A-Za-z0-9_]*)\}", text))
+    bad = sorted(used - allowed)
+    if bad:
+        raise TemplateError(f"{what}: unknown symbol(s) {bad}; allowed {sorted(allowed)}")
+    wrong = sorted((used & species) - listed)
+    if wrong:
+        raise TemplateError(f"{what}: reads the species {wrong}, which the reaction does not change (it reads "
+                            f"{sorted(listed)})")
+
+
+def parse_templates(doc: dict, where: str, *, own: dict, callable_: dict, reactions, scope_symbols: dict,
+                    species_symbols: set, ptm: dict | None = None, kinase_symbols: set = frozenset(), edges=(),
+                    crosstalk=()) -> Templates | None:
+    """The species templates of a file, or None when it declares none (``[[compartments]]``, ``[[transport]]``,
+    ``[[complexes]]``). Raises TemplateError, naming the file and the entry."""
+    comps_doc, trans_doc = doc.get("compartments") or [], doc.get("transport") or []
+    cplx_doc = doc.get("complexes") or []
+    if not (comps_doc or trans_doc or cplx_doc):
+        return None
+    for key, val in (("compartments", comps_doc), ("transport", trans_doc), ("complexes", cplx_doc)):
+        if not isinstance(val, list) or not all(isinstance(e, dict) for e in val):
+            raise TemplateError(f"{where}: [[{key}]] must be an array of tables")
+    comps = []
+    for n, e in enumerate(comps_doc, start=1):
+        what = f"{where}: [[compartments]] #{n} ({e.get('id', '?')})"
+        extra = sorted(set(e) - _COMPARTMENT)
+        if extra:
+            raise TemplateError(f"{what}: unknown key(s) {extra}; allowed {sorted(_COMPARTMENT)}")
+        cid = e.get("id")
+        if not isinstance(cid, str) or not cid.isidentifier():
+            raise TemplateError(f"{what}: id must be an identifier (the SBML compartment id), got {cid!r}")
+        if cid in {c.id for c in comps}:
+            raise TemplateError(f"{what}: compartment {cid!r} is declared twice")
+        size = e.get("size", 1.0)
+        if isinstance(size, bool) or not isinstance(size, (int, float)) or not float(size) > 0:
+            raise TemplateError(f"{what}: size must be a positive number (the compartment's volume), got {size!r}")
+        comps.append(Compartment(cid, float(size), str(e.get("doc", ""))))
+    home = comps[0].id if comps else HOME
+    kinds = {r.kind: r.per for r in reactions}
+    transports = []
+    for n, e in enumerate(trans_doc, start=1):
+        what = f"{where}: [[transport]] #{n} ({e.get('id', '?')})"
+        extra = sorted(set(e) - _TRANSPORT)
+        if extra:
+            raise TemplateError(f"{what}: unknown key(s) {extra}; allowed {sorted(_TRANSPORT)}")
+        tid = e.get("id")
+        if not isinstance(tid, str) or not tid.isidentifier():
+            raise TemplateError(f"{what}: id must be an identifier, got {tid!r}")
+        if tid in {t.id for t in transports}:
+            raise TemplateError(f"{what}: transport {tid!r} is declared twice")
+        to = e.get("to")
+        if len(comps) < 2:
+            raise TemplateError(f"{what}: a transport needs two [[compartments]] (the first is the home compartment "
+                                "of the protein blocks)")
+        if to not in {c.id for c in comps} or to == home:
+            raise TemplateError(f"{what}: to must be a declared compartment other than the home compartment "
+                                f"{home!r}, one of {[c.id for c in comps[1:]]}, got {to!r}")
+        forms = e.get("forms", "all")
+        if forms not in TRANSPORT_FORMS:
+            raise TemplateError(f"{what}: forms must be one of {list(TRANSPORT_FORMS)}, got {forms!r}")
+        proteins = e.get("proteins")
+        if proteins is not None and (not isinstance(proteins, list) or not all(isinstance(p, str) for p in proteins)):
+            raise TemplateError(f"{what}: proteins must be a list of protein names, got {proteins!r}")
+        rx_kinds = e.get("reactions", [])
+        if not isinstance(rx_kinds, list) or not all(isinstance(k, str) for k in rx_kinds):
+            raise TemplateError(f"{what}: reactions must be a list of reaction kinds, got {rx_kinds!r}")
+        bad = [k for k in rx_kinds if kinds.get(k) not in COPY_SCOPES]
+        if bad:
+            raise TemplateError(f"{what}: reactions {bad} are not reaction kinds of the file in a form or site scope "
+                                f"({sorted(k for k, p in kinds.items() if p in COPY_SCOPES)})")
+        allowed = scope_symbols["form"] | own["protein"] | TRANSPORT_SYMBOLS
+        rates = {}
+        for key, listed in (("import", {"form", "copy"}), ("export", {"form", "copy"})):
+            rates[key] = _text(e, key, what)
+            _check_rate(rates[key], allowed, species_symbols | {"copy"}, listed, f"{what}: {key}", callable_)
+        transports.append(Transport(tid, str(to), rates["import"], rates["export"], forms=str(forms),
+                                    proteins=tuple(proteins) if proteins is not None else None,
+                                    reactions=tuple(rx_kinds), sbo=str(e.get("sbo", "SBO:0000185")),
+                                    go=e.get("go"), doc=str(e.get("doc", ""))))
+    complexes = _parse_complexes(cplx_doc, where, own=own, callable_=callable_, reactions=reactions,
+                                 scope_symbols=scope_symbols, species_symbols=species_symbols, ptm=ptm or {},
+                                 kinase_symbols=kinase_symbols, edges=edges, crosstalk=crosstalk)
+    return Templates(tuple(comps), tuple(transports), tuple(complexes))
+
+
+def _parse_complexes(entries, where, *, own, callable_, reactions, scope_symbols, species_symbols, ptm,
+                     kinase_symbols, edges, crosstalk) -> list:
+    out = []
+    if len(entries) > 1:
+        raise TemplateError(f"{where}: [[complexes]]: one entry per file (the kinase-driven modification is replaced "
+                            "once)")
+    mod = ptm.get("modification")
+    for n, e in enumerate(entries, start=1):
+        what = f"{where}: [[complexes]] #{n} ({e.get('id', '?')})"
+        extra = sorted(set(e) - _COMPLEX)
+        if extra:
+            raise TemplateError(f"{what}: unknown key(s) {extra}; allowed {sorted(_COMPLEX)}")
+        cid = e.get("id")
+        if not isinstance(cid, str) or not cid.isidentifier():
+            raise TemplateError(f"{what}: id must be an identifier, got {cid!r}")
+        set_id = e.get("edges", "site_kinases")
+        pairs = None
+        if set_id != "site_kinases":
+            es = next((x for x in edges if x.id == set_id and not x.builtin), None)
+            if es is None or es.source != "kinase" or es.target != "site":
+                raise TemplateError(f"{what}: edges must be 'site_kinases' or a file's own [[edges]] set from kinases "
+                                    f"to sites, got {set_id!r}")
+            if es.estimated:
+                raise TemplateError(f"{what}: the edge set {set_id!r} fits its weights (weights = \"dirichlet\"); "
+                                    "complexes take given weights")
+            pairs = tuple((str(x.source), str(x.target[0]), str(x.target[1]), float(x.weight)) for x in es.edges)
+        elif any(x.id == "site_kinases" and x.estimated for x in edges):
+            raise TemplateError(f"{what}: site_kinases fits its weights (weights = \"dirichlet\"); complexes take given "
+                                "weights")
+        kinase_driven = [r for r in reactions if r.modifiers == "site_kinases"]
+        other = sorted({r.kind for r in kinase_driven if r.kind != mod})
+        if other:
+            raise TemplateError(f"{what}: the complexes replace the kinase-driven modification (kind {mod!r}); the "
+                                f"file has other reactions with modifiers 'site_kinases' ({other})")
+        filtered = [r.kind for r in kinase_driven if r.ptm or r.from_state or r.to_state or r.when == "bit_set"]
+        if filtered:
+            raise TemplateError(f"{what}: the modification reaction must cover every modification move (no ptm, "
+                                "from_state or to_state filter)")
+        if any(getattr(rule, "rate", "") and (getattr(rule, "kind", "") or mod) == mod
+               and getattr(rule, "move", "modify") == "modify" for rule in crosstalk):
+            raise TemplateError(f"{what}: a [[crosstalk]] rule gives a modification move its own rate; the complexes "
+                                "replace that rate (leave the rule's rate out)")
+        init = e.get("enzyme_initial")
+        if isinstance(init, bool) or not isinstance(init, (int, float)) or not float(init) > 0:
+            raise TemplateError(f"{what}: enzyme_initial must be a positive number (the free kinase's initial amount), "
+                                f"got {init!r}")
+        allowed = scope_symbols["move"] | own["protein"] | own["site"] | set(kinase_symbols) | COMPLEX_SYMBOLS
+        rates = {}
+        for key, listed in (("bind", {"enzyme", "from", "K"}), ("unbind", {"complex", "K"}),
+                            ("catalysis", {"complex", "K"})):
+            rates[key] = _text(e, key, what)
+            _check_rate(rates[key], allowed, species_symbols | COMPLEX_SPECIES, listed, f"{what}: {key}", callable_)
+        out.append(Complexes(cid, str(set_id), rates["bind"], rates["unbind"], rates["catalysis"], float(init),
+                             pairs=pairs, sbo=str(e.get("sbo", "")), go=e.get("go"), doc=str(e.get("doc", ""))))
+    return out

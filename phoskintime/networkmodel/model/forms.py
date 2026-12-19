@@ -53,6 +53,9 @@ class Forms:
     sets: str
     #: model.form_table.Spec of a generated table (``[[site_groups]]``); None for a shipped set
     spec: object = None
+    #: model.templates.Templates: the file's species templates (``[[compartments]]``, ``[[transport]]``,
+    #: ``[[complexes]]``), the states after the protein blocks (``Index.extras``); None: no templates (the presets)
+    templates: object = None
 
     @staticmethod
     def of(sets: str) -> "Forms":

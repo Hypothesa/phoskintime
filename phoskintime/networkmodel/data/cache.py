@@ -179,7 +179,7 @@ def prepare_fast_loss_data(idx, df_prot, df_rna, df_pho, time_grid):
         prot_map[i, 0] = sl.start
         prot_map[i, 1] = int(idx.n_states[i]) if idx.forms.by_mask else int(idx.n_sites[i])
 
-    return {
+    out = {
         "p_prot": p_prot, "t_prot": t_prot, "obs_prot": obs_prot, "w_prot": w_prot,
         "p_rna": p_rna, "t_rna": t_rna, "obs_rna": obs_rna, "w_rna": w_rna,
         "p_pho": p_pho, "s_pho": s_pho, "t_pho": t_pho, "obs_pho": obs_pho, "w_pho": w_pho,
@@ -203,3 +203,7 @@ def prepare_fast_loss_data(idx, df_prot, df_rna, df_pho, time_grid):
         "n_r": len(obs_rna),
         "n_ph": len(obs_pho),
     }
+    fold = getattr(idx, "fold", None) if getattr(idx, "extras", ()) else None
+    if fold is not None:  # the species templates' states (model.templates): what the observables add from them
+        out["fold"] = fold
+    return out

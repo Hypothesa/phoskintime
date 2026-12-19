@@ -266,5 +266,7 @@ def build_y0_from_data(
         # subsets) or the occupancy differences of the chain (prefixes, N20); the rest unmodified
         idx.forms.assign(y0, st, P_tot, site_mass, eps=eps, gene=gene,
                          **({"sites": sites} if idx.forms.is_generated else {}))
+    if getattr(idx, "extras", ()):  # the species templates' states after the blocks (model.templates)
+        y0[int(idx.offset_c):] = idx.extra_initial()
 
     return y0

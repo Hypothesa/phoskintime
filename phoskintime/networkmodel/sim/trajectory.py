@@ -208,17 +208,25 @@ def measure_trajectory(Y, idx, times, t_points_p, t_points_r, t_points_pho, base
             return Y[:, int(pos[0]): int(pos[0]) + pos.size]
         return Y[:, pos]
 
+    from phoskintime.networkmodel.model.templates import extras_of, layer_view
+
+    # the species templates' copies and complexes (model.templates): each layer's view of Y (Y itself without them)
+    views = {layer: layer_view(Y, idx, layer) for layer in ("mrna", "protein", "phospho")} if extras_of(idx) else None
     for i, gene in enumerate(idx.proteins):
         st = int(idx.offset_y[i])
         n_sites = int(idx.n_sites[i])
         table = table_for(idx, i)  # a generated form table (None: a shipped set)
 
+        if views is not None:
+            Y = views["mrna"]
         if obs.observed("mrna"):  # a layer the model does not observe has no series
             pos_r, _ = obs.positions("mrna", idx.forms, st, n_sites)
             R = Y[:, int(pos_r[0])]
             fc_r = _pred(("rna", gene), R, R[rna_b], _ref("mrna", st, n_sites, table=table))
             rows_r.append(pd.DataFrame({"protein": gene, "time": times, "pred_fc": fc_r}))
 
+        if views is not None:
+            Y = views["protein"]
         if obs.observed("protein"):
             pos_p, _ = obs.positions("protein", idx.forms, st, n_sites, table=table)
             if idx.forms.by_mask:
@@ -228,6 +236,8 @@ def measure_trajectory(Y, idx, times, t_points_p, t_points_r, t_points_pho, base
             fc_p = _pred(("protein", gene), tot, tot[prot_b], _ref("protein", st, n_sites, table=table))
             rows_p.append(pd.DataFrame({"protein": gene, "time": times, "pred_fc": fc_p}))
 
+        if views is not None:
+            Y = views["phospho"]
         for s_idx, psite in enumerate(idx.sites[i] if obs.observed("phospho") else ()):
             pos, mask = obs.positions("phospho", idx.forms, st, n_sites, s_idx, table=table)
             if pos is None:

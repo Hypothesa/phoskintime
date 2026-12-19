@@ -153,13 +153,19 @@ def series_formula(plan, idx, y0, modality: str, p: int, s: int, floor: float | 
     forms = _forms_of_plan(plan)  # the mechanism file's [forms] (model.forms)
     table = table_for(idx, p)  # a generated form table (None: a shipped set)
     n_sites = len(idx.sites[p])
+    from phoskintime.networkmodel.model.templates import extras_of, fold_columns
+
     if modality == "protein":
         ks = [off + 1 + k for k in observables.form_positions("protein", forms, n_sites, table=table)]
+        if extras_of(idx):  # the species templates' copies and complexes of the forms (model.templates)
+            ks = fold_columns(idx, ks, "protein")
+            return sid("obs_protein", gene), fc(f"({' + '.join(states[k] for k in ks)})", float(np.sum(y0[ks])))
         base = float(np.sum(y0[ks[0]: ks[-1] + 1]))
         return sid("obs_protein", gene), fc(f"({' + '.join(states[k] for k in ks)})", base)
     site = idx.sites[p][s]
     ks = [off + 1 + k for k in observables.form_positions("phospho", forms, n_sites, s, table=table,
                                                           pattern=pattern)]  # its forms
+    ks = fold_columns(idx, ks, "phospho")  # with the species templates' copies and complexes (model.templates)
     if pattern is not None:  # a row with a State: the forms of its pattern
         base = float(np.sum(y0[ks]))
         return state_id(gene, idx.sites[p], pattern), fc(f"({' + '.join(states[k] for k in ks)})", base)
@@ -174,7 +180,7 @@ def declared_layer(idx, modality: str) -> bool:
     return o is not None and (o.normalise != "fold_change" or o.has_scale_offset)
 
 
-def _value_sum(plan, idx, observables, value: str, p: int, s: int, pattern=None) -> str:
+def _value_sum(plan, idx, observables, value: str, p: int, s: int, pattern=None, layer=None) -> str:
     """The SBML expression of a value (``model.observables.VALUES``) of protein ``p`` (site ``s``)."""
     from phoskintime.networkmodel.model.observables import table_for
 
@@ -190,7 +196,10 @@ def _value_sum(plan, idx, observables, value: str, p: int, s: int, pattern=None)
         ks = [off + 1 + k for k in forms.forms_with_site(n_sites, s)]
     else:
         ks = [int(k) for k in pos]
-    return f"({' + '.join(plan.state_map[k] for k in ks)})"
+    from phoskintime.networkmodel.model.templates import fold_columns
+
+    layer = layer or {"sum(forms)": "protein"}.get(value, "phospho")  # its layer's compartment (model.templates)
+    return f"({' + '.join(plan.state_map[k] for k in fold_columns(idx, ks, layer))})"
 
 
 def state_id(gene, sites, pattern) -> str:
@@ -223,9 +232,9 @@ def declared_formula(plan, idx, y0, o, p: int, s: int, floor: float, pattern=Non
     if pattern is not None:
         oid = state_id(gene, idx.sites[p], pattern)
     fl = num(floor)
-    value = _value_sum(plan, idx, observables, o.value, p, s, pattern=pattern)
+    value = _value_sum(plan, idx, observables, o.value, p, s, pattern=pattern, layer=o.layer)
     if o.normalise == "relative":
-        h = f"max({value}, {fl}) / max({_value_sum(plan, idx, observables, o.reference, p, s)}, {fl})"
+        h = f"max({value}, {fl}) / max({_value_sum(plan, idx, observables, o.reference, p, s, layer=o.layer)}, {fl})"
     elif o.normalise == "fold_change":
         if o.layer == "mrna":
             h = f"max({value}, {fl}) / max({sid('R4', gene)}, {fl})"
@@ -234,6 +243,9 @@ def declared_formula(plan, idx, y0, o, p: int, s: int, floor: float, pattern=Non
 
             pos, mask = observables.positions(o.layer, _forms_of_plan(plan), int(idx.offset_y[p]), len(idx.sites[p]), s,
                                               table=table_for(idx, p), pattern=pattern)
+            from phoskintime.networkmodel.model.templates import layer_view
+
+            y0 = layer_view(y0, idx, o.layer)  # the species templates' copies and complexes (model.templates)
             base = float(np.sum(y0[pos] if mask is None else y0[pos] * mask))
             h = f"max({value}, {fl}) / {num(max(base, floor))}"
     else:  # absolute, none

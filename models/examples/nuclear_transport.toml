@@ -1,0 +1,138 @@
+# Example mechanism file (format phoskintime-mechanism/2): two compartments with nuclear import and export
+# (species templates, no-hardcoding phase 3c).
+#
+# The distributive model in the cytoplasm (the home compartment: the mRNA, the forms, the kinase drives), plus a
+# nuclear copy of every form of every protein. Per form X: import X -> X_in_nuc at k_import·X, export
+# X_in_nuc -> X at k_export·X_in_nuc (amounts per minute; the compartments' sizes are recorded in the SBML model and
+# read by a rate law only where it names them, {V} and {V_home}). In the nucleus the forms are dephosphorylated
+# (reactions = ["dephosphorylation"]); they are not phosphorylated, made or degraded there.
+#
+# The copies start at 0. What the data measure: the sum over both compartments (the default of [[observables]]);
+# `compartment = "nuc"` in an [[observables]] entry would make a layer measure the nucleus only.
+# With k_import = 0 the cytoplasm is the distributive model (tests/test_templates.py).
+#
+# Use it with [networkmodel] mechanism = "models/examples/nuclear_transport.toml".
+# Full reference: docs/Documentation/mechanisms.md (Compartments and transport).
+format = "phoskintime-mechanism/2"
+skeleton = "mrna_protein"
+
+[mechanism]
+name = "nuclear_transport"
+family = "nuclear_transport"
+doc = "distributive model with a nuclear copy of every form: import, export, dephosphorylation in the nucleus"
+
+[forms]
+sets = "singletons"
+doc = "unmodified P and one form X_<site> per site"
+
+[ptm]
+name = "phosphorylation"
+modification = "phosphorylation"
+demodification = "dephosphorylation"
+
+[[compartments]]
+id = "cyt"
+size = 1.0
+doc = "cytoplasm: the home compartment (mRNA, forms, kinase drives)"
+
+[[compartments]]
+id = "nuc"
+size = 0.25
+doc = "nucleus"
+
+[[transport]]
+id = "nuclear"
+to = "nuc"
+forms = "all"
+import = "{k_import} * {form}"
+export = "{k_export} * {copy}"
+reactions = ["dephosphorylation"]
+go = "GO:0006606"
+doc = "nuclear import and export of every form; dephosphorylation also in the nucleus"
+
+[[reactions]]
+kind = "phosphorylation"
+per = "site"
+reactants = ["P"]
+products = ["X"]
+modifiers = "site_kinases"
+rate = "{S} * {P}"
+reversible_if_signed_drive = true
+sbo = "SBO:0000216"
+go = "GO:0006468"
+
+[[reactions]]
+kind = "dephosphorylation"
+per = "site"
+reactants = ["X"]
+products = ["P"]
+rate = "{E} * {X}"
+sbo = "SBO:0000330"
+go = "GO:0006470"
+
+[[reactions]]
+kind = "phospho_decay"
+per = "site"
+reactants = ["X"]
+rate = "({D} + {Dp}) * {X}"
+sbo = "SBO:0000179"
+go = "GO:0030163"
+
+[[parameters]]
+id = "E_i"
+per = "protein"
+sbml = "E"
+unit = "per_min"
+tags = ["rate", "dephosphorylation", "nonnegative"]
+label = "dephosphorylation rate"
+bounds = { lower = "k_min_phospho", upper = "k_max_phospho" }
+
+[[parameters]]
+id = "c_k"
+per = "kinase"
+sbml = "ck"
+unit = "per_min"
+tags = ["gain", "kinase_gain"]
+label = "kinase gain"
+bounds = { lower = "k_min_phospho", upper = "if_else(var(kinase_drive) <= 0, 15, clip(0.1 / var(kinase_drive), 5, 15))" }
+bounds_without_data = { lower = "k_min_phospho", upper = "15" }
+
+[[parameters]]
+id = "tf_scale"
+per = "global"
+sbml = "tf_scale"
+unit = "dimensionless"
+tags = ["gain", "tf_gain", "nonnegative"]
+label = "TF gain"
+bounds = { lower = "if_else(tf_density < 2, 0.5, 0.1)", upper = "if_else(tf_density < 2, 5.0, 2.5)" }
+
+[[parameters]]
+id = "Dp_i"
+per = "site"
+sbml = "Dp"
+unit = "per_min"
+tags = ["rate", "decay", "phospho_decay", "nonnegative"]
+label = "decay rate of a phosphorylated form"
+bounds = { lower = "k_min_phospho", upper = "k_max_phospho" }
+
+[[parameters]]
+id = "k_import"
+per = "protein"
+sbml = "k_import"
+unit = "per_min"
+tags = ["rate", "transport", "nonnegative"]
+label = "nuclear import rate"
+bounds = { lower = "1e-4", upper = "1.0" }
+value = 0.05
+prior = { family = "lognormal", center = 0.05, width = 1.0, source = "example: a prior within the bounds; replace it with what you know" }
+
+[[parameters]]
+id = "k_export"
+per = "protein"
+sbml = "k_export"
+unit = "per_min"
+tags = ["rate", "transport", "nonnegative"]
+label = "nuclear export rate"
+bounds = { lower = "1e-4", upper = "1.0" }
+value = 0.05
+prior = { family = "lognormal", center = 0.05, width = 1.0, source = "example: a prior within the bounds; replace it with what you know" }

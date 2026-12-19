@@ -1,0 +1,144 @@
+# Example mechanism file (format phoskintime-mechanism/2): kinase–substrate complexes by mass action
+# (species templates, no-hardcoding phase 3c).
+#
+# The distributive model, with the kinase-driven phosphorylation S·P of every site replaced, per edge of the kinase
+# network (site_kinases: kinase k -> site) by mass action:
+#
+#     Kfree_k + P  <->  Cx_k_P_site  ->  Kfree_k + X_site
+#     bind kon_k·w·Kfree_k·P, unbind koff_k·Cx, catalysis kcat_k·Cx
+#
+# with one free kinase Kfree_k per kinase (initial amount enzyme_initial) and one complex per edge. w is the edge's
+# weight in the kinase network. The kinase drive does not enter these rates here; a file that wants the data drive
+# to modulate binding writes {K} into bind (the kinase's activity, then a modifier of the reaction).
+#
+# The complexes count towards their substrate's protein total (they hold P); a site's signal is its modified form.
+# Without synthesis and decay the total of each kinase (free + bound) and of each protein (forms + complexes) is
+# conserved (model.conservation finds these laws). With little kinase the phosphorylation approaches
+# Michaelis-Menten kinetics, kcat·E_T·P/(Km + P), Km = (koff + kcat)/(kon·w) (tests/test_templates.py).
+#
+# Use it with [networkmodel] mechanism = "models/examples/kinase_complex.toml".
+# Full reference: docs/Documentation/mechanisms.md (Kinase-substrate complexes).
+format = "phoskintime-mechanism/2"
+skeleton = "mrna_protein"
+
+[mechanism]
+name = "kinase_complex"
+family = "kinase_complex"
+doc = "distributive model with the kinase-driven phosphorylation by mass action through kinase-substrate complexes"
+
+[forms]
+sets = "singletons"
+doc = "unmodified P and one form X_<site> per site"
+
+[ptm]
+name = "phosphorylation"
+modification = "phosphorylation"
+demodification = "dephosphorylation"
+
+[[complexes]]
+id = "ks"
+edges = "site_kinases"
+bind = "{kon} * {w} * {enzyme} * {from}"
+unbind = "{koff} * {complex}"
+catalysis = "{kcat} * {complex}"
+enzyme_initial = 1.0
+sbo = "SBO:0000176"
+doc = "kinase + substrate form <-> complex -> kinase + modified form, per edge of the kinase network"
+
+[[reactions]]
+kind = "phosphorylation"
+per = "site"
+reactants = ["P"]
+products = ["X"]
+modifiers = "site_kinases"
+rate = "{S} * {P}"
+reversible_if_signed_drive = true
+sbo = "SBO:0000216"
+go = "GO:0006468"
+
+[[reactions]]
+kind = "dephosphorylation"
+per = "site"
+reactants = ["X"]
+products = ["P"]
+rate = "{E} * {X}"
+sbo = "SBO:0000330"
+go = "GO:0006470"
+
+[[reactions]]
+kind = "phospho_decay"
+per = "site"
+reactants = ["X"]
+rate = "({D} + {Dp}) * {X}"
+sbo = "SBO:0000179"
+go = "GO:0030163"
+
+[[parameters]]
+id = "E_i"
+per = "protein"
+sbml = "E"
+unit = "per_min"
+tags = ["rate", "dephosphorylation", "nonnegative"]
+label = "dephosphorylation rate"
+bounds = { lower = "k_min_phospho", upper = "k_max_phospho" }
+
+[[parameters]]
+id = "c_k"
+per = "kinase"
+sbml = "ck"
+unit = "per_min"
+tags = ["gain", "kinase_gain"]
+label = "kinase gain"
+bounds = { lower = "k_min_phospho", upper = "if_else(var(kinase_drive) <= 0, 15, clip(0.1 / var(kinase_drive), 5, 15))" }
+bounds_without_data = { lower = "k_min_phospho", upper = "15" }
+
+[[parameters]]
+id = "tf_scale"
+per = "global"
+sbml = "tf_scale"
+unit = "dimensionless"
+tags = ["gain", "tf_gain", "nonnegative"]
+label = "TF gain"
+bounds = { lower = "if_else(tf_density < 2, 0.5, 0.1)", upper = "if_else(tf_density < 2, 5.0, 2.5)" }
+
+[[parameters]]
+id = "Dp_i"
+per = "site"
+sbml = "Dp"
+unit = "per_min"
+tags = ["rate", "decay", "phospho_decay", "nonnegative"]
+label = "decay rate of a phosphorylated form"
+bounds = { lower = "k_min_phospho", upper = "k_max_phospho" }
+
+[[parameters]]
+id = "kon"
+per = "kinase"
+sbml = "kon"
+unit = "per_min"
+tags = ["rate", "binding", "nonnegative"]
+label = "kinase-substrate binding rate"
+bounds = { lower = "1e-3", upper = "1e3" }
+value = 1.0
+prior = { family = "lognormal", center = 1.0, width = 3.0, source = "example: a broad prior; replace it with what you know" }
+
+[[parameters]]
+id = "koff"
+per = "kinase"
+sbml = "koff"
+unit = "per_min"
+tags = ["rate", "unbinding", "nonnegative"]
+label = "kinase-substrate unbinding rate"
+bounds = { lower = "1e-3", upper = "1e3" }
+value = 1.0
+prior = { family = "lognormal", center = 1.0, width = 3.0, source = "example: a broad prior; replace it with what you know" }
+
+[[parameters]]
+id = "kcat"
+per = "kinase"
+sbml = "kcat"
+unit = "per_min"
+tags = ["rate", "catalysis", "nonnegative"]
+label = "catalytic rate of the complex"
+bounds = { lower = "1e-3", upper = "1e3" }
+value = 1.0
+prior = { family = "lognormal", center = 1.0, width = 3.0, source = "example: a broad prior; replace it with what you know" }
