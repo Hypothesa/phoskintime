@@ -241,6 +241,20 @@ Rate laws and `[[assignments]]` formulas are read by PhosKinTime's own parser
 - In templates only: `{placeholders}`, `sum(set[filter], term)` / `prod(...)` over an edge set, and `if_protein(a, b)`.
 - `log` is refused: SBML's `log(x)` is base 10 and the bound rules' `log` is natural, so a formula says `ln` or
   `log10`.
+- Named functions: the built-in `hill(x, K, n)` = x^n / (K^n + x^n), `rep_hill(x, K, n)` = K^n / (K^n + x^n) and
+  `mm(x, K)` = x / (K + x), and the file's own:
+
+```toml
+[[functions]]
+id = "sat"
+args = ["x", "K"]
+formula = "x / (K + x)"            # reads only its arguments; may call the built-in functions and those above it
+doc = "saturation"
+```
+
+A named function a formula calls is written into the SBML model as a `functionDefinition` (a `lambda`), together
+with the functions it calls; the others are not written. A function may not read `time` or a model symbol, and it may
+not call itself or a function defined below it (so there is no recursion). For analysis, SymPy expands each call.
 
 An error gives the column and a caret under the formula:
 

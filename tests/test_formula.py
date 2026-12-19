@@ -153,3 +153,70 @@ def test_every_formula_the_plan_writes_keeps_its_math(code):
     for t in texts:
         out = F.check(t)
         assert F.same_math(out, t), t
+
+
+# ---- named functions -----------------------------------------------------------------------------------------------
+def test_named_functions_parse_and_expand():
+    import sympy as sp
+
+    fns = F.parse_functions([{"id": "sat", "args": ["x", "K"], "formula": "2 * mm(x, K)", "doc": "twice mm"},
+                             {"id": "sat2", "args": ["y"], "formula": "sat(y, 1) + hill(y, 2, 3)"}], "f.toml")
+    allf = {**F.builtins(), **fns}
+    tree = F.parse("sat2(P) * k", functions=allf)
+    assert F.calls_of(tree) == {"sat2"}
+    assert [f.id for f in F.needed({"sat2"}, allf)] == ["hill", "mm", "sat", "sat2"]
+    assert F.lambda_text(fns["sat"]) == "lambda(x, K, 2 * mm(x, K))"
+    P, k = sp.symbols("P k")
+    e = F.to_sympy(tree, {"P": P, "k": k}, functions=allf)
+    want = (2 * P / (1 + P) + P ** 3 / (2 ** 3 + P ** 3)) * k
+    assert sp.simplify(e - want) == 0
+
+
+@pytest.mark.parametrize("entries, match", [
+    ([{"id": "f", "args": ["x"], "formula": "x * y"}], "unknown name 'y'"),
+    ([{"id": "f", "args": ["x"], "formula": "x * time"}], "only its arguments"),
+    ([{"id": "f", "args": ["x"], "formula": "g(x)"}, {"id": "g", "args": ["x"], "formula": "x"}], "unknown function"),
+    ([{"id": "f", "args": ["x"], "formula": "f(x)"}], "unknown function 'f'"),
+    ([{"id": "hill", "args": ["x"], "formula": "x"}], "already a function"),
+    ([{"id": "f", "args": ["x", "x"], "formula": "x"}], "distinct"),
+    ([{"id": "f", "args": ["x"], "formula": "mm(x)"}], "takes 2 argument"),
+])
+def test_function_errors(entries, match):
+    with pytest.raises((F.FormulaError, ValueError), match=match):
+        F.parse_functions(entries, "f.toml")
+
+
+def test_a_file_function_becomes_an_sbml_function_definition(tmp_path):
+    import roadrunner
+
+    from tests.test_unfitted import EXPR, VALUES, _example_edges
+
+    from phoskintime.networkmodel.model import mechanism as M
+    from phoskintime.networkmodel.model import unfitted as U
+
+    text = (M.MODELS_DIR / "distributive.toml").read_text(encoding="utf-8")
+    text = text.replace('rate = "{D} * {P}"', 'rate = "{D} * sat({P}, 2) * 3"', 1)
+    text = text.replace('name = "distributive"', 'name = "with_functions"', 1)
+    text += '\n[[functions]]\nid = "sat"\nargs = ["x", "K"]\nformula = "x / (K + x)"\ndoc = "saturation"\n'
+    path = tmp_path / "fn.toml"
+    path.write_text(text + EXPR, encoding="utf-8")
+    kin, tf = _example_edges()
+    model = U.build(path, kin, tf, parameters=VALUES, provenance={g: "user" for g in VALUES})
+    out = model.write(tmp_path / "out")
+    sbml = out.read_text(encoding="utf-8") if hasattr(out, "read_text") else open(out).read()
+    assert "<functionDefinition" in sbml and 'id="sat"' in sbml and 'id="mm"' not in sbml
+    rr = roadrunner.RoadRunner(str(out))
+    rid = next(r for r in rr.model.getReactionIds() if r.startswith("rx_protein_decay_"))
+    gene = rid[len("rx_protein_decay_"):]
+    P, D = rr[f"P_{gene}"], rr[f"D_{gene}"]
+    assert rr[rid] == pytest.approx(D * P / (2 + P) * 3, rel=1e-12)
+
+
+def test_the_shipped_sbml_has_no_function_definitions(tmp_path):
+    import roadrunner  # noqa: F401  (the export below is the shipped one)
+
+    import phoskintime.networkmodel.exchange.sbml as ex
+    from tests.test_export_petab import Sys
+
+    plan = ex.make_plan(Sys(0), Sys(0).p, model_code=0)
+    assert plan.functions == {}

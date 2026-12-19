@@ -216,7 +216,7 @@ def _fill(text: str, env: dict, formula: str) -> str:
     return _PLACEHOLDER.sub(sub, text)
 
 
-def parse_assignments(entries, where: str, *, parameter_ids=()) -> tuple:
+def parse_assignments(entries, where: str, *, parameter_ids=(), functions=None) -> tuple:
     """The assignments of a file: ``DEFAULT`` with the file's entries replacing those of the same id, then the file's
     new ids in file order. Raises AssignmentError."""
     if not entries:
@@ -245,7 +245,7 @@ def parse_assignments(entries, where: str, *, parameter_ids=()) -> tuple:
         from phoskintime.networkmodel.model.formula import FormulaError, parse as _parse_formula
 
         try:  # the formula language (model.formula): syntax and functions, with the position of an error
-            _parse_formula(formula, template=True, where=f"{what}: formula")
+            _parse_formula(formula, template=True, where=f"{what}: formula", functions=functions)
         except FormulaError as err:
             raise AssignmentError(str(err)) from None
         if aid == "K" and "{K}" in formula:

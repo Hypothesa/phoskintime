@@ -122,14 +122,15 @@ def drive_formula(times, levels, slopes, extrapolation: str = "hold", tau: float
     return f"piecewise({', '.join(terms)})"
 
 
-def _with_units(formula: str, unit: str = "dimensionless") -> str:
-    """The formula with every numeric literal carrying ``unit`` (the plan's literals are dimensionless weights)."""
+def _with_units(formula: str, unit: str = "dimensionless", *, functions=None, used: set | None = None) -> str:
+    """The formula with every numeric literal carrying ``unit`` (the plan's literals are dimensionless weights).
+    ``functions``: the named functions it may call (model.formula; None: the built-in ones); ``used`` collects them."""
     import libsbml
 
     from phoskintime.networkmodel.model.formula import check
 
     # the formula language (model.formula): parsed, and written in its order-preserving text (the same math)
-    ast = libsbml.parseL3Formula(check(formula, where="SBML formula"))
+    ast = libsbml.parseL3Formula(check(formula, where="SBML formula", functions=functions, used=used))
     if ast is None:
         raise ValueError(f"cannot parse {formula!r}: {libsbml.getLastParseL3Error()}")
 
@@ -189,6 +190,13 @@ def build_model(plan, sys_obj, *, model_id: str | None = None, notes: str | None
                                    Reaction, Species, UnitDefinition, Units)
 
     from phoskintime.networkmodel.exchange.sbml import MODEL_NAMES, sid
+    from phoskintime.networkmodel.model import formula as _formula
+
+    _fdefs = {**_formula.builtins(), **(getattr(plan, "functions", None) or {})}
+    _used: set = set()
+
+    def _wu(formula, unit="dimensionless"):
+        return _with_units(formula, unit, functions=_fdefs, used=_used)
 
     class U(Units):
         min = UnitDefinition("min", "min")
@@ -270,7 +278,7 @@ def build_model(plan, sys_obj, *, model_id: str | None = None, notes: str | None
                                     name=f"kinase activity {k}"))
         activity = (getattr(plan, "kinase_activity", None) or {}).get(sid("K", k))  # a mechanism file's own K
         rules.append(AssignmentRule(sid("Kt", k), f"{sid('ck', k)} * {sid('K', k)}" if activity is None
-                                    else _with_units(activity), unit=U.per_min))
+                                    else _wu(activity), unit=U.per_min))
     for target, expr in plan.assignments.items():
         if target in kinase_species:
             rules.append(AssignmentRule(target, drives[target], unit=U.dimensionless))
@@ -289,8 +297,8 @@ def build_model(plan, sys_obj, *, model_id: str | None = None, notes: str | None
             unit = getattr(U, explicit[target])
         else:
             unit = U.dimensionless if target.startswith(dimensionless_derived) else U.per_min
-        rules.append(AssignmentRule(target, _with_units(formula), unit=unit))
-    rate_rules = [RateRule(target, _with_units(expr), unit=U.per_min)
+        rules.append(AssignmentRule(target, _wu(formula), unit=unit))
+    rate_rules = [RateRule(target, _wu(expr), unit=U.per_min)
                   for target, expr in (getattr(plan, "rate_rules", {}) or {}).items()]
 
     reactions = []
@@ -307,7 +315,7 @@ def build_model(plan, sys_obj, *, model_id: str | None = None, notes: str | None
         # for plans without them
         go = [(_bqb().IS_VERSION_OF, f"go/{r.go}")] if getattr(r, "go", None) else _GO.get(kind)
         reactions.append(Reaction(r.id, equation=f"{lhs} {arrow} {rhs}{mods}".strip(),
-                                  formula=(_with_units(formula), U.per_min), reversible=r.reversible,
+                                  formula=(_wu(formula), U.per_min), reversible=r.reversible,
                                   sboTerm=getattr(r, "sbo", None) or _REACTION_SBO.get(kind), name=r.name,
                                   compartment="cell", annotations=go))
 
@@ -317,9 +325,13 @@ def build_model(plan, sys_obj, *, model_id: str | None = None, notes: str | None
         import re as _re
 
         trig = _re.sub(r"(?<=time, )([-+0-9.eE]+)(?=\))", r"\1 min", trigger)
-        events.append(Event(eid, trigger=trig, assignments={tgt: _with_units(f) for tgt, f in assigns},
+        events.append(Event(eid, trigger=trig, assignments={tgt: _wu(f) for tgt, f in assigns},
                             trigger_persistent=True, trigger_initialValue=False, useValuesFromTriggerTime=True))
 
+    from sbmlutils.factory import Function
+
+    functions = [Function(f.id, value=_formula.lambda_text(f), name=f.doc or f.id)
+                 for f in _formula.needed(_used, _fdefs)]  # only the named functions a formula calls
     return Model(
         sid=model_id or f"phoskintime_{family}",
         name=f"PhosKinTime network model ({family})",
@@ -333,7 +345,7 @@ def build_model(plan, sys_obj, *, model_id: str | None = None, notes: str | None
         compartments=[Compartment("cell", value=1.0, unit=U.dimensionless, spatialDimensions=3, constant=True,
                                   name="cell (fold-change model, unit volume)")],
         species=species, parameters=parameters, rules=rules, rate_rules=rate_rules or None, reactions=reactions,
-        events=events, assignments=initial_assignments or None,
+        events=events, assignments=initial_assignments or None, functions=functions or None,
     )
 
 

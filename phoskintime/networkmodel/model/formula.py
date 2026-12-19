@@ -25,12 +25,17 @@ Grammar (precedence from low to high)::
     args    := arg ("," arg)*                    (sum/prod: set ["[" compare "]"] "," expr)
 
 Functions: ``abs exp ln log10 sqrt pow min max piecewise lt leq gt geq eq neq and or not`` and the symbol ``time``;
-in templates also ``sum``/``prod`` over an edge set and ``if_protein``. ``log`` is refused: SBML's ``log(x)`` is base
+in templates also ``sum``/``prod`` over an edge set and ``if_protein``. Named functions: the built-in
+``hill(x, K, n) = x^n / (K^n + x^n)``, ``rep_hill(x, K, n) = K^n / (K^n + x^n)``, ``mm(x, K) = x / (K + x)``, and a
+mechanism file's own ``[[functions]]`` (``id``, ``args``, ``formula``, ``doc``), each of which may call the built-in
+ones and the functions above it (so no recursion) and read only its arguments. A named function a formula calls is
+written into the SBML model as a ``functionDefinition`` (``lambda``); SymPy expands it. ``log`` is refused: SBML's ``log(x)`` is base
 10 and the bound rules' ``log`` is natural, so the language has only ``ln`` and ``log10``.
 
 Errors (``FormulaError``) give the position: the column and a caret under the formula.
 
-Entry points: ``parse``, ``to_text``, ``to_sympy``, ``check`` (parse and print, for the SBML writer), ``same_math``.
+Entry points: ``parse``, ``to_text``, ``to_sympy``, ``check`` (parse and print, for the SBML writer), ``same_math``,
+``builtins`` / ``parse_functions`` / ``needed`` / ``lambda_text`` (the named functions).
 """
 from __future__ import annotations
 
@@ -124,8 +129,10 @@ def _tokens(text: str, where: str):
 
 
 class _Parser:
-    def __init__(self, text: str, *, template: bool, names, where: str):
+    def __init__(self, text: str, *, template: bool, names, where: str, functions=None, allow_time: bool = True):
         self.text, self.template, self.names, self.where = text, template, names, where
+        self.functions = builtins() if functions is None else functions
+        self.allow_time = allow_time
         self.toks, self.i = _tokens(text, where), 0
 
     def error(self, message: str, pos: int | None = None):
@@ -203,10 +210,11 @@ class _Parser:
             self.i += 1
             if self.peek("("):
                 return self.call(val, pos)
-            if val in FUNCTIONS or val in TEMPLATE_FUNCTIONS or val in AGGREGATES:
+            if val in FUNCTIONS or val in TEMPLATE_FUNCTIONS or val in AGGREGATES or val in self.functions:
                 self.error(f"{val} is a function: {val}(...)", pos)
-            if self.names is not None and val not in self.names and val != "time":
-                self.error(f"unknown name {val!r}", pos)
+            if self.names is not None and val not in self.names and not (val == "time" and self.allow_time):
+                self.error(f"unknown name {val!r}" + ("" if self.allow_time or val != "time" else
+                                                       " (a function reads only its arguments)"), pos)
             return Name(val)
         if val == "(":
             self.take("(")
@@ -238,7 +246,8 @@ class _Parser:
             body = self.compare()
             self.take(")")
             return Aggregate(name, sset, filt, body)
-        table = {**FUNCTIONS, **(TEMPLATE_FUNCTIONS if self.template else {})}
+        named = {k: (len(f.args), len(f.args)) for k, f in self.functions.items()}
+        table = {**FUNCTIONS, **named, **(TEMPLATE_FUNCTIONS if self.template else {})}
         if name not in table:
             hint = " (a template function)" if name in TEMPLATE_FUNCTIONS else ""
             self.error(f"unknown function {name!r}{hint}; the language has {sorted(table)}", pos)
@@ -257,7 +266,7 @@ class _Parser:
         return Call(name, tuple(args))
 
 
-def parse(text: str, *, template: bool = False, names=None, where: str = "") -> Node:
+def parse(text: str, *, template: bool = False, names=None, where: str = "", functions=None) -> Node:
     """The tree of a formula.
 
     Args:
@@ -265,13 +274,15 @@ def parse(text: str, *, template: bool = False, names=None, where: str = "") -> 
         template: A mechanism file's template ({placeholders}, sum/prod over edge sets, if_protein).
         names: The names a formula may read (None: any; ``time`` always).
         where: What the formula is, for the error message.
+        functions: The named functions it may call, id -> FunctionDef (None: the built-in ones).
 
     Raises:
         FormulaError: With the position.
     """
     if not isinstance(text, str):
         raise FormulaError(f"a formula is a string, got {type(text).__name__}", str(text), 0, where)
-    return _Parser(text, template=template, names=None if names is None else set(names), where=where).parse()
+    return _Parser(text, template=template, names=None if names is None else set(names), where=where,
+                   functions=functions).parse()
 
 
 # ---- the printer ----------------------------------------------------------------------------------------------------
@@ -340,21 +351,126 @@ def names_of(node) -> set[str]:
     return out
 
 
-def check(text: str, *, names=None, where: str = "") -> str:
-    """Parse an SBML formula (not a template) and return its order-preserving text (the SBML writer's input)."""
-    return to_text(parse(text, names=names, where=where))
+def calls_of(node) -> set[str]:
+    """The functions a tree calls (by name)."""
+    out = set()
+
+    def walk(n):
+        if isinstance(n, Call):
+            out.add(n.name)
+            for a in n.args:
+                walk(a)
+        elif isinstance(n, Unary):
+            walk(n.arg)
+        elif isinstance(n, Binary):
+            walk(n.left), walk(n.right)
+        elif isinstance(n, Aggregate):
+            if n.filter is not None:
+                walk(n.filter)
+            walk(n.body)
+
+    walk(node)
+    return out
+
+
+def check(text: str, *, names=None, where: str = "", functions=None, used: set | None = None) -> str:
+    """Parse an SBML formula (not a template) and return its order-preserving text (the SBML writer's input).
+    ``used`` collects the named functions it calls."""
+    tree = parse(text, names=names, where=where, functions=functions)
+    if used is not None:
+        used.update(calls_of(tree) & set(builtins() if functions is None else functions))
+    return to_text(tree)
+
+
+# ---- named functions ------------------------------------------------------------------------------------------------
+@dataclass(frozen=True)
+class FunctionDef:
+    """A named function: built-in or a file's ``[[functions]]`` entry."""
+
+    id: str
+    args: tuple
+    body: object
+    doc: str = ""
+    builtin: bool = False
+
+
+_BUILTINS = {"hill": (("x", "K", "n"), "x^n / (K^n + x^n)", "Hill activation x^n / (K^n + x^n)"),
+             "rep_hill": (("x", "K", "n"), "K^n / (K^n + x^n)", "Hill repression K^n / (K^n + x^n)"),
+             "mm": (("x", "K"), "x / (K + x)", "Michaelis-Menten saturation x / (K + x)")}
+_BUILTIN_CACHE: dict = {}
+
+
+def builtins() -> dict:
+    """The built-in named functions, id -> FunctionDef."""
+    if not _BUILTIN_CACHE:
+        for fid, (args, body, doc) in _BUILTINS.items():
+            tree = _Parser(body, template=False, names=set(args), where=fid, functions={}, allow_time=False).parse()
+            _BUILTIN_CACHE[fid] = FunctionDef(fid, args, tree, doc, builtin=True)
+    return dict(_BUILTIN_CACHE)
+
+
+_FUNCTION_KEYS = {"id", "args", "formula", "doc"}
+_RESERVED = set(FUNCTIONS) | set(TEMPLATE_FUNCTIONS) | set(AGGREGATES) | set(_REFUSED) | {"time", "lambda"}
+
+
+def parse_functions(entries, where: str) -> dict:
+    """A file's ``[[functions]]`` as id -> FunctionDef, in file order (raises FormulaError or ValueError naming the
+    entry)."""
+    if not isinstance(entries, list):
+        raise ValueError(f"{where}: [[functions]] must be an array of tables")
+    known, out = builtins(), {}
+    for n, e in enumerate(entries, start=1):
+        what = f"{where}: [[functions]] #{n} ({e.get('id', '?') if isinstance(e, dict) else '?'})"
+        if not isinstance(e, dict):
+            raise ValueError(f"{what}: must be a table")
+        extra = sorted(set(e) - _FUNCTION_KEYS)
+        if extra:
+            raise ValueError(f"{what}: unknown key(s) {extra}; allowed {sorted(_FUNCTION_KEYS)}")
+        fid, args, body = e.get("id"), e.get("args"), e.get("formula")
+        if not isinstance(fid, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", fid):
+            raise ValueError(f"{what}: id must be an identifier, got {fid!r}")
+        if fid in _RESERVED or fid in known or fid in out:
+            raise ValueError(f"{what}: {fid!r} is already a function of the language or of the file")
+        if (not isinstance(args, list) or not args or len(set(args)) != len(args)
+                or not all(isinstance(a, str) and re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", a) for a in args)):
+            raise ValueError(f"{what}: args must be a non-empty list of distinct identifiers, got {args!r}")
+        if not isinstance(body, str) or not body.strip():
+            raise ValueError(f"{what}: formula must be a non-empty string")
+        tree = _Parser(body, template=False, names=set(args), where=f"{what}: formula", functions={**known, **out},
+                       allow_time=False).parse()
+        out[fid] = FunctionDef(fid, tuple(args), tree, str(e.get("doc", "")))
+    return out
+
+
+def needed(used, functions: dict) -> list:
+    """The FunctionDefs ``used`` needs, with the ones they call, in definition order (built-ins first)."""
+    want, todo = set(), list(used)
+    while todo:
+        f = todo.pop()
+        if f in functions and f not in want:
+            want.add(f)
+            todo.extend(calls_of(functions[f].body))
+    return [functions[f] for f in functions if f in want]
+
+
+def lambda_text(f: FunctionDef) -> str:
+    """The SBML ``lambda`` of a named function."""
+    return f"lambda({', '.join(f.args)}, {to_text(f.body)})"
 
 
 # ---- SymPy (analysis only) ------------------------------------------------------------------------------------------
-def to_sympy(node, symbols: dict | None = None, *, positive: bool = False):
+def to_sympy(node, symbols: dict | None = None, *, positive: bool = False, functions: dict | None = None):
     """SymPy objects of a tree, built with ``evaluate=False`` (no reordering, no folding; analysis only).
 
     Args:
         node: A tree of ``parse`` (not a template: sum/prod and placeholders are expanded first).
         symbols: name -> sympy.Symbol to use (others are created).
         positive: Create the symbols as positive (positivity checks).
+        functions: The named functions, id -> FunctionDef (None: the built-in ones); a call is expanded.
     """
     import sympy as sp
+
+    fdefs = builtins() if functions is None else functions
 
     symbols = {} if symbols is None else symbols
     t = sp.Symbol("time", nonnegative=True)
@@ -429,6 +545,9 @@ def to_sympy(node, symbols: dict | None = None, *, positive: bool = False):
 
                 # built as is: Piecewise folds its arguments even with evaluate=False (piecewise_fold)
                 return sp.Basic.__new__(sp.Piecewise, *(sp.Basic.__new__(ExprCondPair, e, c) for e, c in pairs))
+            if f in fdefs:  # a named function: its body with the arguments in place
+                fd = fdefs[f]
+                return to_sympy(fd.body, dict(zip(fd.args, args)), positive=positive, functions=fdefs)
             raise ValueError(f"{f}(...): a template function; expand the template first")
         raise ValueError(f"{type(n).__name__}: expand the template first")
 

@@ -130,6 +130,8 @@ class ExportPlan:
     #: parameter id -> SBML formula of its initial assignment: the initial amounts a formula reads ({P0}, {R0}, {x0}:
     #: P0_<gene>, R0_<gene>, x0_<gene>_<site>), so they follow the model's actual initial state
     initial_assignments: dict = field(default_factory=dict)
+    #: the mechanism file's [[functions]]: id -> model.formula.FunctionDef (the built-in ones are always callable)
+    functions: dict = field(default_factory=dict)
     #: the conservation laws of the reactions, {species: coefficient} each (model.conservation; [] for the shipped
     #: files): the steady-state solve takes its method from them
     conservation_laws: list = field(default_factory=list)
@@ -334,6 +336,7 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
     plan = ExportPlan(genes, sites, kinases, model_code=int(model_code),
                       mechanism={"name": mech.name, "family": mech.family, "path": mech.path, "sha256": mech.sha256,
                                  "ptm": mech.ptm["name"], "forms": mech.forms.sets})
+    plan.functions = dict(getattr(mech, "functions", None) or {})  # [[functions]] (model.formula)
     grid = np.asarray(sys_obj.kin.grid, dtype=float)
     Kmat = np.asarray(sys_obj.kin.Kmat, dtype=float)
     if Kmat.shape != (len(kinases), len(grid)):

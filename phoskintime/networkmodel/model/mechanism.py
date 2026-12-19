@@ -85,7 +85,7 @@ SYMBOLS = {
 # species symbols per scope (the rest are parameters, assignments or labels)
 SPECIES = {"R", "P", "M0", "X", "prev", "M", "M_to"}
 _TOP = {"format", "mechanism", "forms", "ptm", "reactions", "parameters", "inputs", "observables", "assignments",
-        "bounds"}
+        "bounds", "functions"}
 _FORMS = {"sets", "doc"}
 _PARAMETER = {"id", "per", "sbml", "unit", "tags", "label", "bounds", "bounds_without_data", "doc", "value", "prior",
               "where", "estimate"}
@@ -163,6 +163,8 @@ class Mechanism:
     declared: dict = field(default_factory=dict)
     #: model.bound_select.Entry per [[bounds]] entry: per-parameter bounds and fixed values over the rules
     bound_entries: tuple = ()
+    #: model.formula.FunctionDef per [[functions]] entry (the file's named functions; the built-in ones not included)
+    functions: dict = field(default_factory=dict)
 
     def scope(self, per: str) -> list[Reaction]:
         """The reactions of one scope, in file order."""
@@ -224,6 +226,13 @@ def load(path) -> Mechanism:
         if not isinstance(ptm.get(key), str) or not ptm[key]:
             raise MechanismError(f"{where}: [ptm] {key} must be a non-empty string")
     own = _own_symbols(doc)  # the file's own parameter groups and assignments: rate-law symbols too
+    from phoskintime.networkmodel.model.formula import FormulaError, builtins, parse_functions
+
+    try:  # [[functions]]: named functions the formulas may call (model.formula)
+        functions = parse_functions(doc.get("functions") or [], where)
+    except (FormulaError, ValueError) as err:
+        raise MechanismError(str(err)) from None
+    callable_ = {**builtins(), **functions}
     reactions = []
     seen = set()
     for n, r in enumerate(doc.get("reactions") or [], start=1):
@@ -246,7 +255,7 @@ def load(path) -> Mechanism:
         from phoskintime.networkmodel.model.formula import FormulaError, parse as _parse_formula
 
         try:  # the formula language (model.formula): syntax and functions, with the position of an error
-            _parse_formula(rate, template=True, where=f"{where}: {what}: rate")
+            _parse_formula(rate, template=True, where=f"{where}: {what}: rate", functions=callable_)
         except FormulaError as err:
             raise MechanismError(str(err)) from None
         allowed = SYMBOLS[per] | own["protein"] | (own["site"] if per in ("site", "state_site") else set())
@@ -299,7 +308,8 @@ def load(path) -> Mechanism:
         from phoskintime.networkmodel.model.assignments import parse_assignments
 
         assignments = parse_assignments(doc.get("assignments") or [], where,
-                                        parameter_ids=[g.sbml for g in groups] if groups else ())
+                                        parameter_ids=[g.sbml for g in groups] if groups else (),
+                                        functions=callable_)
         from phoskintime.networkmodel.model.bound_select import parse_entries
 
         bound_entries = parse_entries(doc.get("bounds") or [], where)
@@ -309,7 +319,8 @@ def load(path) -> Mechanism:
                      ptm=dict(ptm), reactions=tuple(reactions), path=str(path), sha256=hashlib.sha256(raw).hexdigest(),
                      doc=str(mech.get("doc", "")), bounds=bounds,
                      groups=groups, forms=forms, inputs=inputs, observables=observables,
-                     assignments=assignments, declared=declared, bound_entries=bound_entries)
+                     assignments=assignments, declared=declared, bound_entries=bound_entries,
+                     functions=functions)
 
 
 def _bounds(entries, where: str, unknown) -> dict:
