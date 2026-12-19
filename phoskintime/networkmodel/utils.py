@@ -15,6 +15,8 @@ See Also:
 from __future__ import annotations
 
 import re
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 from numba import njit
@@ -467,6 +469,58 @@ def calculate_bio_bounds(idx, df_prot, df_rna, tf_mat, kin_in, *, time_points=No
 
     return bounds_dict
 
+
+
+def mechanism_bounds(mech, idx, df_prot, df_rna, tf_mat, kin_in, *, time_points=None, delta=None, log=None,
+                     check: bool = True):
+    """The physical bounds of every parameter group from the mechanism file's ``[[parameters]]`` rules (mechanism v2,
+    step 3; ``phoskintime.networkmodel.model.bound_rules``).
+
+    With ``check`` (the default), the result is compared with v0.7.1's `calculate_bio_bounds` on the same inputs and
+    every difference is logged as a warning and recorded (``record["check"]``): the built-in rules reproduce it exactly
+    (``tests/test_bound_rules.py``), so a difference means a file with other rules -- or a case the parity tests did
+    not cover, which the owner checks on the real inputs (B4–B7) before `calculate_bio_bounds` is removed.
+
+    Args:
+        mech: The run's Mechanism (``model.mechanism``).
+        idx, df_prot, df_rna, tf_mat, kin_in, time_points, delta: As `calculate_bio_bounds`.
+        log: Logger (default: this module's).
+        check (bool): Compare with `calculate_bio_bounds`.
+
+    Returns:
+        (dict, dict): group -> (lower, upper), and the record (``groups``: per group the rule texts and values;
+        ``mechanism``: the file; ``check``: ``{"reference": "calculate_bio_bounds", "differences": {...}}``).
+    """
+    from phoskintime.networkmodel.model import bound_rules as br
+    from phoskintime.networkmodel.model.mechanism import bound_rules_of
+
+    log = log or logger
+    rules = bound_rules_of(mech, log=log)
+    q = br.quantities(idx, tf_mat=tf_mat, kin_in=kin_in, df_prot=df_prot, df_rna=df_rna, time_points=time_points,
+                      delta=delta)
+    bounds, groups = br.evaluate(rules, q)
+    from phoskintime.networkmodel.model.mechanism import MODELS_DIR
+
+    def shown(path):  # a built-in file relative to the code root: no absolute path of this machine in a run
+        try:
+            return Path(path).resolve().relative_to(MODELS_DIR.resolve().parent).as_posix()
+        except ValueError:
+            return str(path)
+
+    record = {"mechanism": {"path": shown(mech.path), "sha256": mech.sha256,
+                            "rules_from": shown(mech.path) if mech.bounds else f"built-in {mech.family} file"},
+              "groups": groups}
+    if check:
+        ref = calculate_bio_bounds(idx, df_prot, df_rna, tf_mat, kin_in, time_points=time_points, delta=delta)
+        diff = {g: {"file": list(bounds[g]), "calculate_bio_bounds": [float(ref[g][0]), float(ref[g][1])]}
+                for g in bounds if g in ref and (bounds[g][0] != float(ref[g][0]) or bounds[g][1] != float(ref[g][1]))}
+        record["check"] = {"reference": "utils.calculate_bio_bounds", "differences": diff}
+        for g, d in diff.items():
+            log.warning("[Bounds] %s: the mechanism file's rule gives %s, v0.7.1's calculate_bio_bounds %s.",
+                        g, d["file"], d["calculate_bio_bounds"])
+        if not diff:
+            log.info("[Bounds] The mechanism file's bound rules equal calculate_bio_bounds for every group.")
+    return bounds, record
 
 # N24 (P3 decision 4): an edge weight counts as absent if |W| <= ZERO_INFLUENCE_THRESHOLD * max(1, max |W|).
 ZERO_INFLUENCE_THRESHOLD = 1e-12

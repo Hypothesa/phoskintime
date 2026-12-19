@@ -31,6 +31,11 @@ Symbols per scope (values are SBML ids):
   sites);
 - state_site: the state symbols and ``site``, ``S``, ``Dp``, ``M_to`` (the pattern with the site's bit flipped).
 
+Parameter bounds (``[[parameters]]``, mechanism v2 step 3): one entry per parameter group with ``id`` (the group,
+``PARAMETER_GROUPS``), ``bounds = { lower = "...", upper = "..." }``, optionally ``bounds_without_data`` and ``doc``;
+the rules and their vocabulary are ``phoskintime.networkmodel.model.bound_rules``. A file without the section takes the
+built-in file of its family's rules (logged); a file with it must give every group.
+
 The loader refuses unknown keys, unknown scopes or symbols, species symbols in a rate that the reaction does not list,
 and a file whose reactions do not cover the PTM's modification step. Entry points: ``load``, ``builtin``,
 ``for_run``.
@@ -40,7 +45,7 @@ from __future__ import annotations
 import hashlib
 import string
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 FORMAT = "phoskintime-mechanism/1"
@@ -71,7 +76,10 @@ SYMBOLS = {
 }
 # species symbols per scope (the rest are parameters, assignments or labels)
 SPECIES = {"R", "P", "M0", "X", "prev", "M", "M_to"}
-_TOP = {"format", "mechanism", "ptm", "reactions"}
+_TOP = {"format", "mechanism", "ptm", "reactions", "parameters"}
+_PARAMETER = {"id", "bounds", "bounds_without_data", "doc"}
+#: The parameter groups whose bounds a mechanism file gives (the groups of model.params).
+PARAMETER_GROUPS = ("A_i", "B_i", "C_i", "D_i", "E_i", "c_k", "tf_scale", "Dp_i")
 _MECH = {"name", "family", "doc"}
 _PTM = {"name", "modification", "demodification"}
 _REACTION = {"kind", "per", "when", "reactants", "products", "modifiers", "rate", "reversible_if_signed_drive", "sbo",
@@ -121,6 +129,8 @@ class Mechanism:
     path: str
     sha256: str
     doc: str = ""
+    #: group -> bound_rules.BoundRule; empty: the file has no [[parameters]] (see ``bound_rules_of``).
+    bounds: dict = field(default_factory=dict)
 
     def scope(self, per: str) -> list[Reaction]:
         """The reactions of one scope, in file order."""
@@ -225,9 +235,67 @@ def load(path) -> Mechanism:
     if not any(r.kind == ptm["modification"] and r.modifiers == "site_kinases" for r in reactions):
         raise MechanismError(f"{where}: no reaction of the modification kind {ptm['modification']!r} with modifiers "
                              "'site_kinases' (the kinases' inflow S must drive the modification)")
+    bounds = _bounds(doc.get("parameters") or [], where, unknown)
     return Mechanism(name=str(mech.get("name") or path.stem), family=family, model_code=FAMILIES[family],
                      ptm=dict(ptm), reactions=tuple(reactions), path=str(path), sha256=hashlib.sha256(raw).hexdigest(),
-                     doc=str(mech.get("doc", "")))
+                     doc=str(mech.get("doc", "")), bounds=bounds)
+
+
+def _bounds(entries, where: str, unknown) -> dict:
+    """The [[parameters]] entries as group -> BoundRule (all groups, or none)."""
+    from phoskintime.networkmodel.model import bound_rules as br
+
+    if not isinstance(entries, list):
+        raise MechanismError(f"{where}: [[parameters]] must be an array of tables")
+    rules = {}
+    for n, e in enumerate(entries, start=1):
+        what = f"[[parameters]] #{n} ({e.get('id', '?')})"
+        unknown(e, _PARAMETER, what)
+        gid = e.get("id")
+        if gid not in PARAMETER_GROUPS:
+            raise MechanismError(f"{where}: {what}: id must be one of {list(PARAMETER_GROUPS)}, got {gid!r}")
+        if gid in rules:
+            raise MechanismError(f"{where}: {what}: a second entry for {gid!r}")
+        b, free = e.get("bounds"), e.get("bounds_without_data")
+        for name, t in (("bounds", b), ("bounds_without_data", free)):
+            if t is None and name == "bounds_without_data":
+                continue
+            if not isinstance(t, dict) or set(t) != {"lower", "upper"}:
+                raise MechanismError(f"{where}: {what}: {name} must be {{ lower = ..., upper = ... }}")
+        try:
+            rules[gid] = br.rule(gid, b["lower"], b["upper"],
+                                 lower_without_data=None if free is None else free["lower"],
+                                 upper_without_data=None if free is None else free["upper"],
+                                 doc=str(e.get("doc", "")))
+        except br.BoundRuleError as err:
+            raise MechanismError(f"{where}: {what}: {err}") from None
+    if rules and set(rules) != set(PARAMETER_GROUPS):
+        raise MechanismError(f"{where}: [[parameters]] gives {sorted(rules)}; it must give every group "
+                             f"{list(PARAMETER_GROUPS)} (or none, to take the built-in rules of the family)")
+    if rules:
+        try:
+            br._order(rules, with_data=True)
+            br._order(rules, with_data=False)
+        except br.BoundRuleError as err:
+            raise MechanismError(f"{where}: [[parameters]]: {err}") from None
+    return rules
+
+
+def bound_rules_of(mech: Mechanism, *, log=None) -> dict:
+    """The bound rules of a mechanism: its own, or (a file without [[parameters]]) the built-in file of its family's.
+
+    Raises:
+        MechanismError: When neither has rules.
+    """
+    if mech.bounds:
+        return dict(mech.bounds)
+    own = load(MODELS_DIR / f"{mech.family}.toml")
+    if not own.bounds:
+        raise MechanismError(f"{own.path}: the built-in file of {mech.family!r} has no [[parameters]]")
+    if log is not None:
+        log.info("[Bounds] %s has no [[parameters]]: the bound rules of the built-in %s file are used (%s).",
+                 mech.path, mech.family, own.path)
+    return dict(own.bounds)
 
 
 def builtin(model_code: int) -> Mechanism:

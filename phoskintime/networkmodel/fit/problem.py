@@ -304,7 +304,10 @@ class Problem:
         solver_times (np.ndarray): The solve's time grid.
         data_mode: The fitted modalities (DataMode).
         slices (dict): {parameter group: slice of θ}.
-        custom_bounds (dict): The physical design bounds per group (``utils.calculate_bio_bounds``).
+        custom_bounds (dict): The physical design bounds per group: the mechanism file's ``[[parameters]]`` rules
+            (``utils.mechanism_bounds``).
+        bound_record (dict): The rules, their evaluated values and the check against v0.7.1's
+            ``utils.calculate_bio_bounds`` (``utils.mechanism_bounds``).
         design_lower (np.ndarray): Raw design bounds before the zero-influence mask (model block).
         design_upper (np.ndarray): Raw design bounds before the zero-influence mask (model block).
         lower (np.ndarray): Raw lower bounds of θ (mask applied; tails included after ``finalize``).
@@ -363,6 +366,7 @@ class Problem:
     multistart_solutions: np.ndarray | None = None
     prior_file: Any = None
     prior_record: dict = field(default_factory=dict)
+    bound_record: dict = field(default_factory=dict)
     _objectives: dict = field(default_factory=dict, repr=False)
 
     # ---- views ---------------------------------------------------------------------------------------------------
@@ -539,7 +543,7 @@ def build_problem(net, settings: dict, *, lambdas: dict, optimizer: str, max_ite
     from phoskintime.networkmodel.data.baselines import baseline_index
     from phoskintime.networkmodel.data.cache import prepare_fast_loss_data
     from phoskintime.networkmodel.model.params import init_raw_params
-    from phoskintime.networkmodel.utils import apply_zero_influence_mask, calculate_bio_bounds, zero_influence_parameters
+    from phoskintime.networkmodel.utils import apply_zero_influence_mask, mechanism_bounds, zero_influence_parameters
 
     idx, sys_obj = net.idx, net.sys
     tp = settings["time_points"]
@@ -554,8 +558,9 @@ def build_problem(net, settings: dict, *, lambdas: dict, optimizer: str, max_ite
         raise ValueError(f"this run used observable_scaling = {scaling!r}, which was removed in v0.7.0 (owner decision "
                          "2026-12-02); it cannot be rebuilt by this version.")
 
-    custom_bounds = calculate_bio_bounds(idx, net.df_prot, net.df_rna, net.tf_mat, net.kin_in,
-                                         time_points={"protein": t_prot, "rna": t_rna, "phospho": t_pho})
+    custom_bounds, bound_record = mechanism_bounds(sys_obj.mechanism, idx, net.df_prot, net.df_rna, net.tf_mat,
+                                                   net.kin_in, time_points={"protein": t_prot, "rna": t_rna,
+                                                                            "phospho": t_pho}, log=log)
     theta0, slices, xl, xu = init_raw_params(net.defaults, custom_bounds=custom_bounds)
     # N24 (P3 decision 4): parameters without data influence are fixed at their start value.
     st = getattr(sys_obj, "smoothing_targets", None)  # fitted λ: an edge counts if it has weight at λ = 0 or λ = 1
@@ -580,7 +585,8 @@ def build_problem(net, settings: dict, *, lambdas: dict, optimizer: str, max_ite
                    optimizer=str(optimizer), max_iter=int(max_iter), tol=float(tol), seed=int(seed),
                    parameterisation=str(settings.get("parameterisation", "softplus")),
                    observation_model=str(opts.get("observation_model", getattr(sys_obj, "observation_model",
-                                                                                 "linear_fc_mse"))))
+                                                                                 "linear_fc_mse"))),
+                   bound_record=bound_record)
 
 
 # ----------------------------------------------------------------------------------------------------------------------
@@ -701,6 +707,8 @@ def write_model_spec(problem: Problem, run_dir, *, inputs: dict, switches: dict,
         "model_code": eff.get("model_code"),
         "observation_model": problem.observation_model,
         "noise": noise_record(problem),
+        # the bound rules of the mechanism file, their values and the check against v0.7.1 (mechanism v2, step 3)
+        "bounds": problem.bound_record,
         "optimizer": problem.optimizer,
         "optimizer_criteria": eff.get("optimizer_criteria"),
         "lambdas": dict(problem.lambdas),

@@ -121,6 +121,49 @@ labels.
 - a file with no reaction of the `[ptm]` modification kind whose modifiers are `"site_kinases"`. The kinases' inflow S
   must drive the modification.
 
+## Parameter bounds (`[[parameters]]`)
+
+The bounds of the fitted parameter groups are declared in the file, one `[[parameters]]` entry per group
+(`A_i`, `B_i`, `C_i`, `D_i`, `E_i`, `c_k`, `tf_scale`, `Dp_i`). Each gives two expressions, evaluated once when the
+problem is built; physical units, rates in 1/min:
+
+```toml
+[[parameters]]
+id = "c_k"
+doc = "kinase gain"
+bounds = { lower = "k_min_phospho", upper = "if_else(var(kinase_drive) <= 0, 15, clip(0.1 / var(kinase_drive), 5, 15))" }
+bounds_without_data = { lower = "k_min_phospho", upper = "15" }
+
+[[parameters]]
+id = "A_i"
+bounds = { lower = "B_i.lower * R_lo / if_else(tf_edges > 0, 1.0 + tf_scale.upper / 2.0, 1.0)",
+           upper = "B_i.upper * R_hi / if_else(tf_edges > 0, 1.0 / (1.0 + tf_scale.upper), 1.0)" }
+```
+
+A rule can be a constant, read the data, or read another group's bound (`B_i.lower`, `tf_scale.upper`). These
+references must not form a cycle. The expressions are arithmetic (`+ - * / ^`), comparisons, `min`, `max`, `clip`,
+`abs`, `exp`, `log`, `sqrt`, `if_else(condition, a, b)` (only the branch taken is evaluated) and reductions of an array
+(`var`, `mean`, `amin`, `amax`, `count`). They are parsed and checked, never run as Python
+(`phoskintime.networkmodel.model.expressions`).
+
+The names a rule can read are fixed and computed by PhosKinTime (`phoskintime.networkmodel.model.bound_rules`):
+
+| name | meaning | needs data |
+|---|---|---|
+| `k_min_<grid>`, `k_max_<grid>` | sampling-design rate bounds of the `protein`, `rna` or `phospho` observation grid: k_min = -ln(1 - δ)/T, k_max = -ln(δ)/Δt_min | no |
+| `tf_edges`, `tf_density` | nonzero TF weights, and their number per protein | no |
+| `max_sites`, `n_proteins`, `n_kinases` | the most sites of one protein (at least 1), proteins, kinases | no |
+| `R_lo`, `R_hi`, `P_lo`, `P_hi` | the fold-change range of the RNA and protein data, widened by 1.5 and always containing 1; [1/5, 5] for a modality without data | yes |
+| `kinase_drive` | the kinase drive at its knots (an array, e.g. `var(kinase_drive)`) | yes |
+
+`bounds_without_data` is used when a model is built with no data. A rule that reads data with no data present is an
+error, unless the group gives `bounds_without_data`.
+
+The shipped files carry v0.7.1's rules as text; only `C_i` differs between the families. A file without
+`[[parameters]]` takes the rules of its family's shipped file (logged); a file with the section must give every
+group. Every run compares the file's bounds with v0.7.1's `calculate_bio_bounds`, logs any difference as a warning and
+records the rules, their values and the comparison in `model_spec/spec.json` (`bounds`).
+
 ## Writing your own file
 
 1. Copy the shipped file of the family you want, e.g. `models/distributive.toml`.

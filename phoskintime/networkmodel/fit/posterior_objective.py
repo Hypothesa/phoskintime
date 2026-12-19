@@ -30,7 +30,7 @@ import pandas as pd
 from phoskintime.networkmodel.model.build_matrix import build_W_parallel, build_tf_matrix
 from phoskintime.networkmodel.data.io import load_data
 from phoskintime.networkmodel.model.network import KinaseInput, System
-from phoskintime.networkmodel.utils import normalize_fc_to_t0, calculate_bio_bounds
+from phoskintime.networkmodel.utils import mechanism_bounds, normalize_fc_to_t0
 
 from phoskintime.config.logconf import setup_logger
 
@@ -243,10 +243,17 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
         "E_i": np.ones(idx.N),
         "tf_scale": 1.0,
     }
+    # the reactions and the bound rules of the model (phoskintime.networkmodel.model.mechanism): the run's file or
+    # PhosKinTime's own file of the model; loaded before the start values, which read the bound rules
+    from phoskintime.networkmodel.model import mechanism as _mechanism
+    from phoskintime.networkmodel.run.config import MODEL as _MODEL
+
+    mechanism = _mechanism.for_run(str(opts.get("mechanism", "") or ""), int(run_eff.get("model_code", _MODEL)))
     if opts["ck_prior_centre"] == "design" and len(idx.kinases):
         # c_k starts at the geometric middle of its design box (N38: KinOpt's β is a share, not a scale).
-        bounds = calculate_bio_bounds(idx, df_prot, df_rna, tf_mat, kin_in, time_points={
-            "protein": args.time_points_protein, "rna": args.time_points_rna, "phospho": args.time_points_phospho})
+        bounds, _ = mechanism_bounds(mechanism, idx, df_prot, df_rna, tf_mat, kin_in, time_points={
+            "protein": args.time_points_protein, "rna": args.time_points_rna, "phospho": args.time_points_phospho},
+            log=log, check=False)
         lo, hi = bounds["c_k"]
         defaults["c_k"] = np.full(len(idx.kinases), float(np.sqrt(lo * hi)))
     if opts["weight_smoothing_estimate"]:
@@ -264,12 +271,7 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
             if df_tf_model is not None and len(df_tf_model) else tf_mat * 0.0}
 
     # T1.2: the run's own initial-condition policy (missing = "data").
-    # the reactions of the model (phoskintime.networkmodel.model.mechanism): the run's file or PhosKinTime's own file of the model
-    from phoskintime.networkmodel.model import mechanism as _mechanism
-    from phoskintime.networkmodel.run.config import MODEL as _MODEL
-
-    sys_obj.mechanism = _mechanism.for_run(str(opts.get("mechanism", "") or ""),
-                                           int(run_eff.get("model_code", _MODEL)))
+    sys_obj.mechanism = mechanism
     sys_obj.tf_kinase_input = str(opts["tf_kinase_input"])  # V33: activity (c_k*K x 1 min) | drive (K)
     # "model_defaults" starts from the fixed default state but solves like "data" (no pre-equilibration)
     sys_obj.ic_policy = "steady_state_all" if run_eff.get("initial_condition_policy") == "steady_state_all" else "data"

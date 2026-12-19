@@ -13,6 +13,17 @@ All notable changes to this project are documented here.
 - `export_S_rates` raises when a site of the index has no site drive in the model (it used to check the row count of
   its own matrix, which can no longer disagree).
 
+### Added
+- **Parameter bounds in the mechanism file** (`[[parameters]]`): every group's lower and upper bound as an expression
+  -- constant, data-derived or coupled to another group's bound (`B_i.lower`), with optional `bounds_without_data`.
+  A fixed vocabulary computed by PhosKinTime (`model.bound_rules`: sampling-design rate bounds, network counts, the
+  data's fold-change ranges, the kinase drive) and a checked expression language that is never executed as Python
+  (`model.expressions`). The four shipped files carry v0.7.1's rules as text; they give the same bounds bit for bit
+  on every branch of `utils.calculate_bio_bounds` (`tests/test_bound_rules.py`) and on the golden record. Runs use
+  the file's rules (`utils.mechanism_bounds`), compare them with `calculate_bio_bounds`, warn on any difference and
+  record rules, values and comparison in `model_spec/spec.json` (`bounds`). `calculate_bio_bounds` stays as the
+  reference until the owner has checked the real inputs (B4–B7).
+
 ### Removed
 - `model.time_bucket.kin_eval_step`: a step interpolation of the kinase drive that no code called and that
   contradicted the PCHIP drive.
