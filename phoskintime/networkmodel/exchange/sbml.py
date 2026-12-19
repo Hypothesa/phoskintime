@@ -105,6 +105,9 @@ class ExportPlan:
     notes: list[str] = field(default_factory=list)
     raw_kinase_grid: list[float] = field(default_factory=list)
     raw_kinase_matrix: list[list[float]] = field(default_factory=list)
+    #: kinase species id -> the mechanism file's input formula u_k(t) (model.inputs, in ``time``); the SBML writer
+    #: uses it instead of the PCHIP through raw_kinase_matrix
+    kinase_formulas: dict[str, str] = field(default_factory=dict)
     counts: dict[str, int] = field(default_factory=dict)
     # VAL (final phase): the model family, the SBML species of every state index (the System's state layout), and events
     # [(id, trigger formula, [(target, formula)])] (the PEtab export stores R(t_rna_base) with one).
@@ -383,6 +386,7 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
             u = piecewise_pchip(grid, Kmat[k], drive.slopes[k], drive.extrapolation, drive.tau)
         else:  # the mechanism file's [[inputs]] kinase_drive (model.inputs): its own formula and grid
             u = sbml_formula(prescribed, str(kinase))
+            plan.kinase_formulas[kid] = u
         add_assignment(kid, f"{ckid} * ({u})")
 
     # tf_orphan_policy "data_drive" (N31): a driven protein's activity in the TF input is the PCHIP drive through its

@@ -39,6 +39,8 @@ import math
 from pathlib import Path
 from typing import Any
 
+import re
+
 import numpy as np
 
 SBO = {
@@ -150,6 +152,9 @@ def _kinase_drives(plan, sys_obj) -> dict[str, str]:
     drive = KinaseDrive(grid, Kmat, extrapolation=plan.drive_extrapolation, tau=plan.drive_tau)
     out = {sid("K", k): drive_formula(grid, Kmat[i], drive.slopes[i], drive.extrapolation, drive.tau)
            for i, k in enumerate(plan.kinases)}
+    for key, formula in (getattr(plan, "kinase_formulas", None) or {}).items():  # [[inputs]]: the formula itself
+        # numbers dimensionless, time in minutes as a dimensionless number (as in drive_formula)
+        out[key] = _with_units(re.sub(r"\btime\b", "__t__", formula)).replace("__t__", "(time / 1 min)")
     for key, (g, v, extrap, tau) in getattr(plan, "tf_drives", {}).items():  # data_drive TF activities (N31)
         tdrive = KinaseDrive(np.asarray(g, float), np.atleast_2d(np.asarray(v, float)), extrapolation=extrap, tau=tau)
         out[key] = drive_formula(g, v, tdrive.slopes[0], tdrive.extrapolation, tdrive.tau)

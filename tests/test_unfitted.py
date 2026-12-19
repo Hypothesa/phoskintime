@@ -127,6 +127,39 @@ def test_the_kinase_drive_follows_the_expression(tmp_path):
     assert formulas["K_K1"].startswith("ck_K1 * (") and "exp(" in formulas["K_K1"]
 
 
+TABLE = """
+[[inputs]]
+id = "kinase_drive"
+kind = "table"
+knots = [0, 10, 30]
+values = { K1 = [1, 3, 2], K2 = [1, 1, 1] }
+"""
+
+
+@pytest.mark.parametrize("inputs, expected", [
+    (EXPR, lambda t: 1 + 2 * np.exp(-0.1 * t)),
+    (TABLE, lambda t: np.interp(t, [0, 10, 30], [1, 3, 2])),
+])
+def test_the_sbml_model_computes_the_declared_input(tmp_path, inputs, expected):
+    """The SBML model's kinase drive is the declared input itself (not a PCHIP through its grid values)."""
+    from phoskintime.networkmodel.model import unfitted as U
+
+    kin, tf = _example_edges()
+    model = U.build(_mechanism(tmp_path, inputs=inputs), kin, tf, parameters=VALUES,
+                    provenance={g: "user" for g in VALUES})
+    xml = model.write(tmp_path / "out")
+    t = np.array([0.0, 2.5, 7.0, 13.0, 21.0, 45.0])  # between the grid points too
+    import roadrunner
+
+    rr = roadrunner.RoadRunner(str(xml))
+    k1 = []
+    for ti in t:  # the rule's value at each time (it depends on time only)
+        rr.model.setTime(float(ti))
+        k1.append(rr["K_K1"])
+    np.testing.assert_allclose(k1, expected(t), rtol=1e-12)
+    assert "exp(" in rr.getCurrentSBML() or inputs is TABLE
+
+
 def test_steady_state_initial_state(tmp_path):
     from phoskintime.networkmodel.model import unfitted as U
 
