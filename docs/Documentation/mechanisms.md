@@ -413,8 +413,10 @@ not set the initial state.
 
 The SBML and PEtab exports, the run bundle (contract 1.4), the SBGN maps (each site's state variable shows its
 state, `me2`), the time-resolved export with its fluxes, the posterior ensemble, the steady-state summaries, design
-files and the Explorer (below) all read a generated table. The steady-state summary's `P_unphos_ss` is the
-unmodified form and `P_phos_ss` every other form.
+files and the Explorer all read a generated table. The steady-state summary's `P_unphos_ss` is the
+unmodified form and `P_phos_ss` every other form. The Explorer and the exported web app list each form by its SBML
+name (`H3 K_4:me1 K_9:me2`, in the States group), and a site's curve (`Xsite_<gene>_<site>`) is the sum of the
+forms that name the site, as in the fit.
 
 ### Examples
 

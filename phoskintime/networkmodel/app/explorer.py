@@ -63,7 +63,8 @@ def _token(text: str) -> str:
     return out
 
 
-GROUPS = {"R": "mrna", "P": "protein", "X": "site", "Xsite": "site", "M": "state", "Ptotal": "total", "S": "site_drive",
+GROUPS = {"R": "mrna", "P": "protein", "X": "site", "Xsite": "site", "M": "state", "F": "state", "Ptotal": "total",
+          "S": "site_drive",
           "K": "kinase_drive", "Kt": "kinase_activity", "TFinput": "tf_input", "synth": "synthesis"}
 QUANTITIES = ("value", "fold_change", "delta", "log2_ratio")
 QUANTITY_LABELS = {"value": "Amount", "fold_change": "Fold change", "delta": "Δ vs predicted", "log2_ratio": "log₂ ratio"}
@@ -110,6 +111,9 @@ def label(var: str) -> str:
     if head == "M":
         gene, _, k = rest.rpartition("_")
         return f"{gene} state {k}" if gene else var
+    if head == "F":  # a generated form (model.form_table); var_label names it by its sites' states
+        gene, _, k = rest.rpartition("_")
+        return f"{gene} form {k}" if gene and k.isdigit() else var
     if head == "Ptotal":
         return f"{rest} total protein"
     if head == "S":
@@ -125,10 +129,54 @@ def label(var: str) -> str:
     return var
 
 
-def var_label(var: str, variables) -> str:
-    """``label``, with "(chain state)" for a raw state ``X_`` of a model whose sites are occupancies (``Xsite_``)."""
+def var_label(var: str, variables, names=None) -> str:
+    """``label``, with "(chain state)" for a raw state ``X_`` of a model whose sites are occupancies (``Xsite_``); a
+    generated form ``F_<gene>_<code>`` with its SBML name (``names``: ``form_names``), "H3 K_4:me1 K_9:me2"."""
+    if names and var in names:
+        return names[var]
     text = label(var)
     return f"{text} (chain state)" if var.startswith("X_") and f"Xsite_{var[2:]}" in variables else text
+
+
+def form_names(sbml: str) -> dict:
+    """``{F_<gene>_<code>: "<gene> <name>"}`` of a model's generated forms (model.form_table), from the species' SBML
+    names (``K_4:me1 K_9:me2``, ``unmodified``; ``exchange.sbml``); {} for a shipped form set."""
+    import libsbml
+
+    m = libsbml.readSBMLFromString(sbml).getModel()
+    if m is None:
+        return {}
+    genes = sorted((s.getId()[2:] for s in m.getListOfSpecies() if s.getId().startswith("R_")), key=len, reverse=True)
+    out = {}
+    for sp in m.getListOfSpecies():
+        key = sp.getId()
+        if not key.startswith("F_"):
+            continue
+        gene = next((g for g in genes if key.startswith(f"F_{g}_") and key[len(g) + 3:].isdigit()), None)
+        if gene is not None:
+            out[key] = f"{gene} {sp.getName() or 'form ' + key[len(gene) + 3:]}"
+    return out
+
+
+def generated_site_carriers(sbml: str) -> dict:
+    """``{(gene, site): [F_ ids]}`` of a model with generated forms: the forms whose SBML name lists the site (in any
+    modified state), in model order -- the site's marginal the fit compares with the data
+    (``sum(forms_with_site)``); {} for a shipped form set."""
+    import libsbml
+
+    m = libsbml.readSBMLFromString(sbml).getModel()
+    names = form_names(sbml)
+    out: dict = {}
+    for sp in m.getListOfSpecies() if m is not None else ():
+        key = sp.getId()
+        if key not in names:
+            continue
+        gene = names[key].split(" ", 1)[0]
+        for term in (sp.getName() or "").split():
+            site, sep, _state = term.partition(":")
+            if sep:
+                out.setdefault((gene, site), []).append(key)
+    return out
 
 
 def owner(var: str, genes) -> str | None:
@@ -436,10 +484,14 @@ def site_carriers(sbml: str) -> dict:
     reactions (``rx_phosphorylation_*``, the site from the drive ``S_<gene>_<site>`` in the rate law): the products of
     the site's reactions and every state reachable from them by further phosphorylation (a phosphorylation only adds
     sites). Distributive and saturation: the site's own state ``X_<gene>_<site>``; sequential: the chain from the site
-    to its end (KNOWN_ISSUES N20); combinatorial: every pattern ``M_<gene>_<mask>`` with the site's bit. The sum of
+    to its end (KNOWN_ISSUES N20); combinatorial: every pattern ``M_<gene>_<mask>`` with the site's bit; generated
+    forms (``F_<gene>_<code>``): the forms whose SBML name lists the site (``generated_site_carriers``). The sum of
     these states is the site occupancy the fit compares with the data (``exchange.petab.series_formula``)."""
     import libsbml
 
+    generated = generated_site_carriers(sbml)  # generated forms: the forms that name the site
+    if generated:
+        return generated
     m = libsbml.readSBMLFromString(sbml).getModel()
     genes = sorted((s.getId()[2:] for s in m.getListOfSpecies() if s.getId().startswith("R_")), key=len, reverse=True)
     onward: dict = {}  # state -> states one phosphorylation further
@@ -1070,6 +1122,7 @@ class Explorer:
             variables = variables_of(model)
             variable_set = set(variables)
             occupancy = any(v.startswith("Xsite_") for v in variables)
+            forms = form_names(model.sbml)  # generated forms F_<gene>_<code> by their SBML names
             definitions = definitions_of(model)
             uses, used_by = references(definitions, list(variables) + list(model.parameters))
             params: dict = {}
@@ -1079,7 +1132,7 @@ class Explorer:
                     params.setdefault(g, {})[pid] = val
             info = {"kinases": model.kinases, "genes": model.genes,
                     "sites": sorted(k[3:] for k in model.parameters if k.startswith("Dp_")),
-                    "variables": [{"id": v, "label": var_label(v, variable_set),
+                    "variables": [{"id": v, "label": var_label(v, variable_set, forms),
                                    "group": "state" if occupancy and v.startswith("X_") else
                                    GROUPS.get(v.partition("_")[0], "other"),
                                    "gene": owner(v, genes), "definition": definitions.get(v, ""),

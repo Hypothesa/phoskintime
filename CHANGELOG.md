@@ -127,6 +127,10 @@ All notable changes to this project are documented here.
   generated tables), the posterior ensemble's series (`state_value` reads the protein's form table and a State
   pattern), the steady-state summaries (tail report and unmodified/modified split over the table) and design files
   (the loss data carry the form tables). Tests: `tests/test_generated_consumers.py`.
+- **Explorer and web app on generated forms:** `F_<gene>_<code>` species are listed by their SBML names in the
+  States group, each site's occupancy `Xsite_<gene>_<site>` is the sum of the forms that name it, and total protein
+  counts every form. Shipped families are read as before. Tests: `tests/test_explorer_generated.py` and a browser
+  check in `tests/test_webapp_browser.py`.
 
 ### The state generator (no-hardcoding run, phase 3a; KNOWN_ISSUES V51 steps 1-7)
 - **A form table behind `Forms`** (`model.form_table`): a protein's forms, their codes (mixed radix, the first site
