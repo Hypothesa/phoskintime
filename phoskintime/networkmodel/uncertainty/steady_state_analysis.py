@@ -171,9 +171,16 @@ def plot_steady_state_all(t, Y, sys, idx, output_dir):
     plt.close()
 
     # ---- (C) kinase -> phosphorylation drive at steady state
-    # Kt: Vector of active kinase concentrations at t_last.
-    # W_global: The sparse interaction matrix (Site_i <- Kinase_k).
-    Kt = sys.kin.eval(t_last) * sys.c_k  # (n_kinases,)
+    # Kt: the kinases' activities at t_last and S_all the sites' inflows, both as the System's SBML model computes
+    # them at the final state (the mechanism file's [[assignments]] K and S; v0.7.1's: Kt = c_k * drive, S = W Kt).
+    # W_global: The sparse interaction matrix (Site_i <- Kinase_k), in the System's own index order.
+    from phoskintime.networkmodel.run.export import assignment_ids
+    from phoskintime.networkmodel.sim.simulate_sbml import values as rule_values
+
+    own = getattr(sys, "idx", None) or idx
+    kt_ids, s_ids = assignment_ids(own, "K", "kinase"), assignment_ids(own, "S", "site")
+    rule = rule_values(sys, t_last, y_last, kt_ids + s_ids)
+    Kt, S_all = rule[:len(kt_ids)], rule[len(kt_ids):]  # (n_kinases,), (total_sites,)
     W = sys.W_global.tocoo()
 
     # Calculate contribution per edge: Edge_Weight * Kinase_Concentration
@@ -345,8 +352,8 @@ def plot_steady_state_all(t, Y, sys, idx, output_dir):
     )
 
     # ---- (D) S_all distribution at steady state (site-wise phosphorylation propensity)
-    # S_all = W * Kt. Represents the total pseudo-first-order rate constant for every site.
-    S_all = sys.W_global.dot(Kt)  # (total_sites,)
+    # S_all: the SBML model's S per site at the final state (C); v0.7.1's S is W * Kt, the total pseudo-first-order
+    # rate constant of every site.
     pd.DataFrame({"S_all": S_all}).to_csv(os.path.join(summary_dir, "steady_state_S_all.csv"), index=False)
 
     plt.figure(figsize=(10, 5))

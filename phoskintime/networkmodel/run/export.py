@@ -556,11 +556,32 @@ def export_assignments(sys, ids, times) -> np.ndarray:
     return res[:, 1:]
 
 
+def assignment_ids(idx, aid: str, per: str) -> list[str]:
+    """The SBML ids of the assignment ``aid`` (model.assignments) in the index's order: per site
+    ``<aid>_<gene>_<site>`` (W's row order), per protein ``<aid>_<gene>``, per kinase ``<aid>_<kinase>`` (K: the
+    activity ``Kt_<kinase>``), global ``<aid>``."""
+    if per == "site":
+        return [sid(aid, p, str(s)) for i, p in enumerate(idx.proteins) for s in idx.sites[i]]
+    if per == "protein":
+        return [sid(aid, p) for p in idx.proteins]
+    if per == "kinase":
+        return [sid("Kt" if aid == "K" else aid, k) for k in idx.kinases]
+    return [aid]
+
+
+def exported_assignments(sys) -> list:
+    """The System's mechanism file's assignments with ``export = true`` (model.assignments; v0.7.1's: S, synth)."""
+    from phoskintime.networkmodel.model.assignments import DEFAULT
+
+    return [a for a in (getattr(getattr(sys, "mechanism", None), "assignments", None) or DEFAULT) if a.export]
+
+
 def export_S_rates(sys, idx, output_dir, filename="S_rates_picked.csv", long=True):
     """Export the phosphorylation rates S per site at the kinase knot times.
 
-    S = W · (c_k · K) at every knot, as the run's SBML model computes it: the site-drive assignment rules ``S_<gene>_<site>``
-    read by roadrunner (`export_assignments`), rows in the site order of W.
+    S at every knot as the run's SBML model computes it, the mechanism file's ``[[assignments]]`` S (v0.7.1's:
+    W · K with K = c_k times the drive): the rules ``S_<gene>_<site>`` read by roadrunner (`export_assignments`),
+    rows in the site order of W.
 
     Args:
         sys (System): The model System.
@@ -581,7 +602,7 @@ def export_S_rates(sys, idx, output_dir, filename="S_rates_picked.csv", long=Tru
     from phoskintime.networkmodel.sim.simulate_sbml import model_of
 
     times = np.asarray(sys.kin_grid, dtype=float)
-    ids = [sid("S", p, str(site)) for i, p in enumerate(idx.proteins) for site in idx.sites[i]]
+    ids = assignment_ids(idx, "S", "site")
     known = set(model_of(sys).rr.model.getGlobalParameterIds()) | set(model_of(sys).rr.model.getFloatingSpeciesIds())
     missing = [i for i in ids if i not in known]
     if missing:

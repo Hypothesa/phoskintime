@@ -192,6 +192,14 @@ class SbmlModel:
         vals = np.asarray(na, dtype=float).ravel()
         return vals[[cols.index(s) for s in self.state_map]]
 
+    def values(self, sys, t: float, y, ids) -> np.ndarray:
+        """Values of the model's assignment rules (or any symbol) ``ids`` at the state (t, y), with the System's
+        current parameters: no solve."""
+        self.set_parameters(sys)
+        self.rr.model.setTime(float(t))
+        self._set_state(y)
+        return np.array([float(self.rr[i]) for i in ids], dtype=np.float64)
+
 
 def model_of(sys) -> SbmlModel:
     """The System's SbmlModel (built once and kept on the System)."""
@@ -234,3 +242,8 @@ def rest_report(sys, t: float, y) -> dict:
 def rates(sys, t: float, y) -> np.ndarray:
     """dy/dt of the System's SBML model at (t, y) (see ``SbmlModel.rates``)."""
     return model_of(sys).rates(sys, t, y)
+
+
+def values(sys, t: float, y, ids) -> np.ndarray:
+    """Values of the System's SBML assignment rules ``ids`` at the state (t, y) (see ``SbmlModel.values``)."""
+    return model_of(sys).values(sys, t, y, ids)

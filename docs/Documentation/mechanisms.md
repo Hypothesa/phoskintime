@@ -118,8 +118,11 @@ still read `c_k` times the drive.
 
 A file that declares one of the six ids replaces it; other ids add assignments. K, S and synth must exist. The
 weight-smoothing λ (`weight_smoothing_estimate`) rewrites only v0.7.1's S and TFinput: a run that fits λ with
-another S or TFinput stops with an error. The post-run tables that recompute S from W in Python (`S_rates*.csv`,
-the steady-state and insight analyses) assume v0.7.1's S (KNOWN_ISSUES V50).
+another S or TFinput stops with an error. The post-run tables read S and K from the SBML model, so they follow
+the file's formulas: `S_rates_picked.csv` (S at the kinase knots) and the steady-state summary (`steady_state_S_all.csv`,
+the `Kt` column of `steady_state_kinase_drive.csv`). The per-edge columns of the steady-state summary
+(`phospho_drive_sum`, the dominant kinase per site) are W times the model's Kt, which is a site's inflow only for
+v0.7.1's S. The insights read W as network structure only.
 
 ## Using a file in a run
 
