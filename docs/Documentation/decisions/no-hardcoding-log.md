@@ -310,3 +310,61 @@ distributive, 25 proteins, θ 195, load average 3.6–4.1:
 | after phases 2, 4, 5 | 25942.947783888747 | 2.72 s | 3.29 s | 0.0444 s | 24.9 s |
 
 - The objective at θ_start is bit-identical. The timings are within machine noise; no speed-up is claimed.
+
+## Phase 3a: the state generator (agent, branch `nh/phase3`, merged at 0a811e6)
+
+| commit | what |
+|---|---|
+| 814de20 | benchmark phase3a-before |
+| 472a5b5 | a form table behind `Forms`; reactions and the initial state from it (V51 steps 1–4) |
+| 123b9db | the form generator: PTM types, site groups, crosstalk, caps, form/move scopes (V51 steps 5, 7) |
+| ec0a098 | MS rows with a State are fitted against their pattern (V51 step 6) |
+| 72d1a4e | docs, CHANGELOG, benchmark phase3a-after |
+
+- **Form table:** a form table (`model/form_table.py`, mixed-radix codes) now sits behind `Forms`.
+  - The presets keep their ids, order and `state_order_sha256`; the golden files are bit-identical.
+  - `tests/test_form_table.py` checks the presets against v0.7.1's closed forms (n = 0..7), and the initial state
+    byte for byte against v0.7.1's `assign`.
+- **The generator:**
+  - `[ptm.<type>]` declares PTM types (states; `star` or `chain` moves);
+  - `[[site_groups]]` declares site groups (orders exclusive, sequential, combinatorial or independent;
+    `initial = single_site | chain | independent_product`);
+  - `[[crosstalk]]` (requires, forbid, rate);
+  - the forms are the ones reachable breadth-first from the unmodified form;
+  - caps of 4096 forms per protein and 10⁵ states per model;
+  - ids `F_<gene>_<code>`.
+- **Rate templates:** the `form` and `move` scopes. Each shipped family's generator twin has the same RHS
+  (symbolic difference 0).
+- **Observables:** the pattern `sum(forms where site == <state>)`; `sum(forms_with_site)` is unchanged.
+- **The State column:** MS rows with a State are fitted against their pattern; an empty State stays bit-identical.
+  After the fit, the runner removes State rows (with a warning) from the per-series outputs.
+- **Bundle:** the writer refuses generated forms until contract 1.4 (phase 3b).
+- **Examples:** `models/examples/methylation_chain.toml`, `primed_site.toml`, `two_site_groups.toml`.
+- **Reviewed diff:** `single_site` follows v0.7.1's arithmetic for both shipped cases (singletons floor every form
+  at eps; subsets leave a site with no mass at 0). Generated models are kept apart behind `is_generated`.
+- **Agent's gates:** golden plus the phase-3a files, 155 passed, 1 skipped. New tests: form_generator 38,
+  state_column 12, form_table 7.
+- **After the merge:** golden ×3 plus the three new files, 97 passed.
+- **Benchmark** (agent, single runs, different load):
+
+| run | objective at θ_start | build | first objective | objective | Jacobian |
+|---|---|---|---|---|---|
+| phase3a before | 25942.947783888747 | 8.74 s | 4.16 s | 0.0484 s | 25.8 s |
+| phase3a after | 25942.947783888747 | 2.82 s | 3.25 s | 0.0533 s | 28.0 s |
+
+  The 8.74 s "before" build is a numba recompile, as in phase 1. No speed claim is made.
+- **Open items:**
+  - **Owner choices:** the default initial rule of `independent` groups (`single_site`), and whether State rows
+    should inform the initial state (they don't now). Presets keep v0.7.1's caps; the new defaults apply to
+    generated files only.
+  - **Outputs:** trajectories, residuals, Fréchet and goodness of fit cover the marginals only.
+  - **Not yet table-aware:** `posterior_ensemble.state_value`, SBGN, time_resolved, the steady-state plots and
+    design files (phase 3b).
+  - **Untested:** the runner's State-row filter has no unit test (it is in the post-fit path of a full run).
+  - **Patterns:** assignments don't take the `where` pattern.
+  - **Sites:** non-S/T/Y sites (K) were tested on a synthetic idx only.
+
+## Phase 3b (started)
+
+- Phase 3b runs on `nh/phase3b` from 0a811e6: contract 1.4, the table-aware consumers, the Explorer, and the species
+  templates (compartments and transport, kinase–substrate complexes, the mRNA–protein skeleton as a preset).
