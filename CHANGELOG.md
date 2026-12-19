@@ -131,6 +131,11 @@ All notable changes to this project are documented here.
   States group, each site's occupancy `Xsite_<gene>_<site>` is the sum of the forms that name it, and total protein
   counts every form. Shipped families are read as before. Tests: `tests/test_explorer_generated.py` and a browser
   check in `tests/test_webapp_browser.py`.
+- **Skeleton preset:** `skeleton = "mrna_protein"` takes the mRNA → protein skeleton (transcription, mRNA decay,
+  translation, protein decay; `A_i`..`D_i`) from `models/skeletons/mrna_protein.toml`; the file's own reaction of a
+  preset kind or group of a preset id replaces it in place, `[skeleton] without` leaves reactions out. Opt-in: the
+  four shipped files are unchanged, and written with the preset they load to the same mechanism. Example
+  `models/examples/constant_mrna.toml`. Tests: `tests/test_skeleton.py`.
 
 ### The state generator (no-hardcoding run, phase 3a; KNOWN_ISSUES V51 steps 1-7)
 - **A form table behind `Forms`** (`model.form_table`): a protein's forms, their codes (mixed radix, the first site

@@ -105,6 +105,7 @@ include = ["phoskintime", "phoskintime.*"]
 "share/phoskintime" = ["configs/config.toml", "configs/priors_lognormal.toml", "configs/priors_likelihood.toml"]
 "share/phoskintime/models" = ["models/distributive.toml", "models/sequential.toml", "models/combinatorial.toml",
                               "models/saturation.toml"]
+"share/phoskintime/models/skeletons" = ["models/skeletons/mrna_protein.toml"]
 "share/phoskintime/models/examples" = ["models/examples/acetylation_mm.toml"]
 
 [tool.setuptools.package-data]

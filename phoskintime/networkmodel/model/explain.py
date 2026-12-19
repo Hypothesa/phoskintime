@@ -119,7 +119,12 @@ def explain(path) -> str:
     out = [f"# {mech.name} ({Path(mech.path).name})", ""]
     if mech.doc:
         out += [mech.doc.strip(), ""]
-    out += [f"family label: {mech.family}", f"sha256: {mech.sha256}", ""]
+    out += [f"family label: {mech.family}", f"sha256: {mech.sha256}"]
+    sk = getattr(mech, "skeleton", None) or {}
+    if sk:  # the skeleton preset the file takes its first reactions and groups from (model.mechanism._with_skeleton)
+        out.append(f"skeleton: {sk['preset']} ({sk['path']}, sha256 {sk['sha256'][:12]})"
+                   + (f", without {', '.join(sk['without'])}" if sk.get("without") else ""))
+    out.append("")
 
     out += ["## States of a protein", "",
             f"- mRNA R, then the forms: {FORM_WORDS.get(mech.forms.sets, mech.forms.sets)} "
