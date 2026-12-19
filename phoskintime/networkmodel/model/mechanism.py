@@ -36,6 +36,14 @@ Parameter bounds (``[[parameters]]``, mechanism v2 step 3): one entry per parame
 the rules and their vocabulary are ``phoskintime.networkmodel.model.bound_rules``. A file without the section takes the
 built-in file of its family's rules (logged); a file with it must give every group.
 
+Skeleton presets (phase 3b): ``skeleton = "mrna_protein"`` takes the mRNA -> protein skeleton (transcription, mRNA
+decay, translation, protein decay and the groups A_i, B_i, C_i, D_i) from ``models/skeletons/mrna_protein.toml``; the
+file's own reaction of a skeleton kind and scope, or parameter of a skeleton id, replaces the preset's in its place,
+and ``[skeleton] without = [kinds]`` leaves preset reactions out (``_with_skeleton``). The four shipped files hold
+this skeleton written out (saturation with its own translation and C_i, combinatorial with its own translation and C_i
+and without protein_decay); written with the preset they load to the same mechanism (tests/test_skeleton.py). A file
+without ``skeleton`` lists every reaction itself, as before.
+
 The loader refuses unknown keys, unknown scopes or symbols, species symbols in a rate that the reaction does not list,
 and a file whose reactions do not cover the PTM's modification step. Entry points: ``load``, ``builtin``,
 ``for_run``.
@@ -90,7 +98,11 @@ SYMBOLS = {
 # species symbols per scope (the rest are parameters, assignments or labels)
 SPECIES = {"R", "P", "M0", "X", "prev", "M", "M_to", "form", "from", "to"}
 _TOP = {"format", "mechanism", "forms", "ptm", "reactions", "parameters", "inputs", "observables", "assignments",
-        "bounds", "functions", "edges", "site_groups", "crosstalk"}
+        "bounds", "functions", "edges", "site_groups", "crosstalk", "skeleton"}
+#: keys of a skeleton preset file (``models/skeletons/<name>.toml``) and of a file's ``[skeleton]`` table
+_SKELETON_FILE = {"format", "skeleton", "reactions", "parameters"}
+_SKELETON_META = {"name", "doc"}
+_SKELETON = {"preset", "without", "doc"}
 _FORMS = {"sets", "doc", "max_forms_per_protein", "max_states"}
 _PTM_TYPE = {"states", "moves", "doc"}
 _SITE_GROUP = {"id", "ptm", "order", "initial", "sites", "residues", "proteins", "doc"}
@@ -188,10 +200,85 @@ class Mechanism:
     derived: dict = field(default_factory=dict)
     #: model.edges.EdgeSet per edge set: the built-in two (site_kinases, regulators), then the file's own ([[edges]])
     edges: tuple = ()
+    #: the skeleton preset the file uses (``skeleton = "<name>"``): {"preset", "path", "sha256", "without"}; empty when
+    #: the file lists every reaction itself
+    skeleton: dict = field(default_factory=dict)
 
     def scope(self, per: str) -> list[Reaction]:
         """The reactions of one scope, in file order."""
         return [r for r in self.reactions if r.per == per]
+
+
+def skeletons_dir() -> Path:
+    """The folder of the skeleton presets (``models/skeletons/``)."""
+    return MODELS_DIR / "skeletons"
+
+
+def skeleton_presets() -> list[str]:
+    """The names of the skeleton presets (``models/skeletons/<name>.toml``)."""
+    d = skeletons_dir()
+    return sorted(f.stem for f in d.glob("*.toml")) if d.is_dir() else []
+
+
+def _with_skeleton(doc: dict, where: str) -> tuple[dict, dict]:
+    """``doc`` with its skeleton preset merged in, and the record of the preset ({} without ``skeleton``).
+
+    ``skeleton = "<name>"`` (or ``[skeleton] preset = "<name>"``, ``without = [kinds]``) puts the preset's
+    ``[[reactions]]`` and ``[[parameters]]`` before the file's own, in the preset's order. A file reaction of the same
+    kind and scope as a preset reaction takes its place; a file parameter of the same id takes its place; ``without``
+    leaves preset reactions out by kind. The merged lists are what a file that wrote them out would hold, so the
+    mechanism is the same (the four shipped files written with the preset: tests/test_skeleton.py)."""
+    value = doc.get("skeleton")
+    if value is None:
+        return doc, {}
+    spec = {"preset": value} if isinstance(value, str) else value
+    if not isinstance(spec, dict):
+        raise MechanismError(f"{where}: skeleton must be a preset name or a table [skeleton], got {value!r}")
+    extra = sorted(set(spec) - _SKELETON)
+    if extra:
+        raise MechanismError(f"{where}: unknown key(s) {extra} in [skeleton]; allowed {sorted(_SKELETON)}")
+    name = spec.get("preset")
+    presets = skeleton_presets()
+    if not isinstance(name, str) or name not in presets:
+        raise MechanismError(f"{where}: skeleton preset {name!r} is not one of {presets} (models/skeletons/)")
+    path = skeletons_dir() / f"{name}.toml"
+    raw = path.read_bytes()
+    pre = tomllib.loads(raw.decode("utf-8"))
+    bad = sorted(set(pre) - _SKELETON_FILE)
+    if bad or pre.get("format") != FORMAT or sorted(set(pre.get("skeleton") or {}) - _SKELETON_META):
+        raise MechanismError(f"{path}: a skeleton preset holds format = {FORMAT!r}, [skeleton] name/doc, "
+                             f"[[reactions]] and [[parameters]] only")
+    without = spec.get("without", [])
+    kinds = [r.get("kind") for r in pre.get("reactions") or []]
+    if not isinstance(without, list) or any(k not in kinds for k in without):
+        raise MechanismError(f"{where}: [skeleton] without must list reaction kinds of the preset {name!r} "
+                             f"({kinds}), got {without!r}")
+    own_rx = list(doc.get("reactions") or [])
+    reactions = []
+    for r in pre.get("reactions") or []:
+        if r.get("kind") in without:
+            continue
+        same = [o for o in own_rx if o.get("kind") == r.get("kind") and o.get("per") == r.get("per")]
+        if same:  # the file's own reaction of this kind and scope, in the preset's place
+            own_rx.remove(same[0])
+            reactions.append(same[0])
+        else:
+            reactions.append(dict(r))
+    own_par = list(doc.get("parameters") or [])
+    parameters = []
+    for g in pre.get("parameters") or []:
+        same = [o for o in own_par if o.get("id") == g.get("id")]
+        if same:
+            own_par.remove(same[0])
+            parameters.append(same[0])
+        else:
+            parameters.append(dict(g))
+    out = {k: v for k, v in doc.items() if k != "skeleton"}
+    out["reactions"] = reactions + own_rx
+    if parameters or own_par:
+        out["parameters"] = parameters + own_par
+    return out, {"preset": name, "path": f"models/skeletons/{name}.toml", "sha256": hashlib.sha256(raw).hexdigest(),
+                 "without": list(without)}
 
 
 def _fields(template: str) -> set[str]:
@@ -258,6 +345,7 @@ def _load(path) -> Mechanism:
     unknown(doc, _TOP, "the file")
     if doc.get("format") != FORMAT:
         raise MechanismError(f"{where}: format must be {FORMAT!r}, got {doc.get('format')!r}")
+    doc, skeleton = _with_skeleton(doc, where)
     mech = doc.get("mechanism") or {}
     unknown(mech, _MECH, "[mechanism]")
     family = str(mech.get("family") or mech.get("name") or path.stem)
@@ -397,7 +485,7 @@ def _load(path) -> Mechanism:
                      doc=str(mech.get("doc", "")), bounds=bounds,
                      groups=groups, forms=forms, inputs=inputs, observables=observables,
                      assignments=assignments, declared=declared, bound_entries=bound_entries,
-                     functions=functions, derived=derived, edges=edges)
+                     functions=functions, derived=derived, edges=edges, skeleton=skeleton)
 
 
 def _check_pattern_states(where: str, observables, forms) -> None:

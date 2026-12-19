@@ -13,6 +13,8 @@ Two maps per model, built from the reaction plan of ``phoskintime.networkmodel.e
   protein form ``P``/``X``/``M``    macromolecule "<gene>" with one state variable per site ("P" modified, empty
                                     unmodified; distributive and saturation: the form's own site only; sequential:
                                     the first j sites of the chain; combinatorial: the pattern's bits)
+  generated form ``F``              macromolecule "<gene>" with one state variable per site: the site's state in the
+                                    form (``me2``; empty unmodified; model.form_table)
   kinase drive ``K_<kinase>``       macromolecule "<kinase>", unit of information "ct:kinase drive"
   TF data drive ``TFD_<name>``      macromolecule "<name>", unit of information "ct:data drive"
   reaction                          process (two ports); reactants by consumption arcs, products by production
@@ -93,11 +95,20 @@ def _species_roles(plan) -> dict[str, dict[str, Any]]:
         roles.setdefault(key, {"kind": "tf_drive", "name": key[len("TFD_"):] if key.startswith("TFD_") else key})
     from phoskintime.networkmodel.model.forms import forms_of_plan
 
-    forms = forms_of_plan(plan)  # the mechanism file's [forms] (model.forms)
+    # a generated table's forms F_<gene>_<code> and their modified sites (ExportPlan.form_states, or the SBML names of
+    # a model read back: app.sbgn); otherwise the mechanism file's [forms] (model.forms)
+    generated = dict(getattr(plan, "form_states", None) or {})
+    forms = None if generated else forms_of_plan(plan)
     for gene in plan.genes:
         sites = list(plan.sites.get(gene, []))
         roles[sid("R", gene)] = {"kind": "mrna", "gene": gene}
-        if forms.by_mask:
+        if forms is None:  # generated forms (model.form_table): each site's state by name, "" unmodified
+            prefix = sid("F", gene) + "_"
+            for key, states in generated.items():
+                if key.startswith(prefix) and key[len(prefix):].isdigit():
+                    roles[key] = {"kind": "protein", "gene": gene,
+                                  "state": {**{site: "" for site in sites}, **{k: str(v) for k, v in states.items()}}}
+        elif forms.by_mask:
             for m in range(1 << len(sites)):
                 roles[sid("M", gene, m)] = {"kind": "protein", "gene": gene,
                                             "state": {s: bool(m & (1 << j)) for j, s in enumerate(sites)}}
@@ -113,6 +124,14 @@ def _species_roles(plan) -> dict[str, dict[str, Any]]:
     for key in missing:  # anything the layout above does not know (kept, as an unspecified macromolecule)
         roles[key] = {"kind": "other", "name": key}
     return roles
+
+
+def _state_value(mod) -> str:
+    """The value of a site's state variable: "P" for a modified site of a shipped set (``True``), "" unmodified, a
+    generated form's state name (``me2``)."""
+    if isinstance(mod, str):
+        return mod
+    return "P" if mod else ""
 
 
 def _bbox(L, x, y, w, h):
@@ -184,7 +203,7 @@ def pd_map(plan, map_id: str = "pd"):
                 sx = x + (j % 3) * (_SV_W + 2)
                 sy = y + _EPN_H - _SV_H / 2 if j < 3 else y - _SV_H / 2
                 g.glyph.append(L.Glyph(id=f"{gid[s]}_sv{j}", class_value=L.GlyphClass.STATE_VARIABLE,
-                                       state=L.Glyph.State(value="P" if mod else "", variable=str(site)),
+                                       state=L.Glyph.State(value=_state_value(mod), variable=str(site)),
                                        bbox=_bbox(L, sx, sy, _SV_W, _SV_H)))
         else:
             label = role.get("name", s)

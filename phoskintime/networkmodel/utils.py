@@ -518,7 +518,8 @@ def mechanism_bounds(mech, idx, df_prot, df_rna, tf_mat, kin_in, *, time_points=
             return str(path)
 
     record = {"mechanism": {"path": shown(mech.path), "sha256": mech.sha256,
-                            "rules_from": shown(mech.path) if mech.bounds else f"built-in {mech.family} file"},
+                            "rules_from": shown(mech.path) if mech.bounds else f"built-in {mech.family} file",
+                            **({"skeleton": dict(mech.skeleton)} if getattr(mech, "skeleton", None) else {})},
               "groups": groups}
     if check:
         ref = calculate_bio_bounds(idx, df_prot, df_rna, tf_mat, kin_in, time_points=time_points, delta=delta)

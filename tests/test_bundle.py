@@ -132,7 +132,7 @@ def test_schema_violations_are_reported(run, tmp_path):
 
 
 def test_published_contract_copies_are_identical_and_docs_in_sync():
-    for version in ("1.0", "1.1", BUNDLE_SCHEMA):  # the earlier versions stay published, unchanged
+    for version in ("1.0", "1.1", BUNDLE_SCHEMA, "1.4"):  # the earlier versions stay published, unchanged
         src = ROOT / "phoskintime" / "common" / "bundle" / "contract" / version
         for name in ("manifest.schema.json", "tables.json"):
             assert (ROOT / "contracts" / "phoskintime" / version / name).read_bytes() == (src / name).read_bytes()

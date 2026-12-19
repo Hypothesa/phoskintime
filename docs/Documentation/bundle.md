@@ -1,4 +1,18 @@
-# Run bundle (schema 1.3)
+# Run bundle (schema 1.3 and 1.4)
+
+Schema 1.4 (mechanism format 2, generated forms) describes models whose forms are generated (`[[site_groups]]`,
+species `F_<gene>_<code>`) and State series (rows of the MS input with a `State`, fitted against the forms of a
+pattern). It adds the optional table `forms` (one row per form and site: `form` the species id, `code` the
+mixed-radix code, `position` in the protein's block after its mRNA, `name` the SBML name, `site`, `ptm`, `state`,
+`digit`), the nullable column `state_pattern` of `trajectories`, `trajectories_dense` and `state_index` (a State
+series has the state `<protein>_<psite>|<state_pattern>`, so it never collides with the site marginal
+`<protein>_<psite>`), and the manifest fields `forms` (`sets`, `count`, `id_scheme`; generated forms only) and
+`state_patterns` (the number of State series). PhosKinTime writes 1.4 **only** for a model with generated forms or
+State series; every other run is written as 1.3, byte for byte as before. A bundle of a shipped form set with State
+series lists `forms` in `missing` (its ids `P_`, `X_`, `M_` name its forms). A 1.4 bundle passes the 1.3 contract
+with `bundle_schema` set to `"1.3"` (the table `forms` is then an unknown table: a warning, not an error).
+`bundle verify` checks 1.0 to 1.4 bundles. The `layer` column may, from 1.4 on, name a layer id of the mechanism
+file; PhosKinTime still writes `rna`, `protein` and `phospho` (declared formula layers are not written yet).
 
 Schema 1.3 (PhosKinTime 0.7.2, mechanism format 2) adds the required manifest fields `fitted` and `observations`,
 the optional fields `model_inputs` (the mechanism file's prescribed inputs, role `input`, never observed) and
@@ -113,8 +127,9 @@ KinOpt and TFOpt. This page is the reference for developers of readers.
 
 | table / array | from the run folder | notes |
 |---|---|---|
-| `trajectories` | `model_trajectories.csv` | `scenario = "fit"`, `sample_id = "best"`; `state` names the observable (`<protein>_R`, `<protein>_P`, `<protein>_<psite>`), not an internal ODE state (those depend on the model family) |
+| `trajectories` | `model_trajectories.csv` | `scenario = "fit"`, `sample_id = "best"`; `state` names the observable (`<protein>_R`, `<protein>_P`, `<protein>_<psite>`, a State series (1.4) `<protein>_<psite>\|<state_pattern>`), not an internal ODE state (those depend on the model family) |
 | `state_index` | the observables of `trajectories`, in order | |
+| `forms` (1.4) | `model/forms.tsv` (beside the run's `model.xml`), else the SBML species' names | generated forms only; listed in `missing` for a shipped form set |
 | `parameters` | `parameter_status.csv` (best fit) and `optimization/multistart_parameters.csv` (`scenario = "multistart"`, `sample_id = "start<N>"`) | extra columns `identifiability_label`, `status`, `value_data_only`, `profile_lower`, `profile_upper` |
 | `metrics` | computed from `trajectories` (rmse, mae, n_obs overall, per layer and per protein); `scalar_objective.csv`; `profiles/profile_reference.json` | |
 | `multistart` | `optimization/multistart_summary.csv` | `converged` = convergence status "converged"; extra columns `convergence_status`, `accepted`, `kkt_residual`, … |
@@ -147,6 +162,7 @@ Observed and predicted values per state over time. value_obs and value_pred are 
 | `protein` | string | no |  |
 | `psite` | string | yes |  |
 | `state` | string | no |  |
+| `state_pattern` | string | yes |  |
 | `time` | float64 | no | from manifest |
 | `value_obs` | float64 | yes |  |
 | `value_pred` | float64 | yes |  |
@@ -166,6 +182,7 @@ Since 1.2. The fitted model's predicted values on a dense time grid (config key 
 | `protein` | string | no |  |
 | `psite` | string | yes |  |
 | `state` | string | no |  |
+| `state_pattern` | string | yes |  |
 | `time` | float64 | no | from manifest |
 | `value_pred` | float64 | yes |  |
 | `condition` | string | yes |  |
@@ -198,7 +215,7 @@ Fitted parameter values. name is the key; label/group/unit are copied from the m
 
 ### `state_index` (core)
 
-State order of the ODE system; state_order_sha256 is computed over the state column in index order.
+State order of the ODE system; state_order_sha256 is computed over the state column in index order. Since 1.4 a State series (trajectories.state_pattern) has its own row.
 
 | column | dtype | nullable | unit |
 |---|---|---|---|
@@ -207,6 +224,7 @@ State order of the ODE system; state_order_sha256 is computed over the state col
 | `layer` | string | no |  |
 | `protein` | string | no |  |
 | `psite` | string | yes |  |
+| `state_pattern` | string | yes |  |
 
 ### `metrics` (core)
 
@@ -409,6 +427,23 @@ Parameter values of each sensitivity/perturbation sample and its RMSE (protwise 
 | `parameter` | string | no |  |
 | `value` | float64 | no |  |
 | `rmse` | float64 | yes |  |
+
+### `forms`
+
+Since 1.4. The forms of a model whose forms are generated (a mechanism file with [[site_groups]]; SBML species F_<gene>_<code>): one row per form and site, with the site's state in that form. code is the form's mixed-radix code (the first site the least significant digit; for two-state sites the bit mask of the modified sites); position is the form's place in the protein's block of the state vector after its mRNA (0 = the unmodified form). A protein without sites has one row with site, ptm, state and digit null. Listed in missing for the shipped form sets, whose ids (P_, X_, M_) name their forms.
+
+| column | dtype | nullable | unit |
+|---|---|---|---|
+| `workflow` | string | no |  |
+| `protein` | string | no |  |
+| `form` | string | no |  |
+| `code` | int64 | no |  |
+| `position` | int64 | no |  |
+| `name` | string | no |  |
+| `site` | string | yes |  |
+| `ptm` | string | yes |  |
+| `state` | string | yes |  |
+| `digit` | int64 | yes |  |
 
 ### Arrays
 

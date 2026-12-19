@@ -375,6 +375,34 @@ def annotate_parameter_tables(output_dir, param_status, sites_by_protein=None):
         df.to_csv(path, index=False)
 
 
+def trajectory_table(df_prot_obs, df_rna_obs, df_phos_obs, df_pred_p, df_pred_r, df_pred_ph, state_series=None):
+    """The rows of model_trajectories.csv (``export_results``): observed and predicted fold changes, outer-joined per
+    type, sorted by type, protein, psite and time; the State series (``state_series``, when it has rows) follow with
+    their ``state_pattern``."""
+    def _merge_traj(obs_df, pred_df, on_cols, traj_type):
+        obs = obs_df.rename(columns={"fc": "fc_obs"}).copy()
+        pred = pred_df.rename(columns={"pred_fc": "fc_pred"}).copy()
+        merged = obs.merge(pred, on=on_cols, how="outer")
+        merged["type"] = traj_type
+        if "psite" not in merged.columns:
+            merged["psite"] = np.nan
+        return merged
+
+    merged_p = _merge_traj(df_prot_obs, df_pred_p, on_cols=["protein", "time"], traj_type="Protein")
+    merged_r = _merge_traj(df_rna_obs, df_pred_r, on_cols=["protein", "time"], traj_type="RNA")
+    merged_ph = _merge_traj(df_phos_obs, df_pred_ph, on_cols=["protein", "psite", "time"], traj_type="Phosphorylation")
+
+    full_traj = pd.concat([merged_p, merged_r, merged_ph], ignore_index=True)
+    full_traj = full_traj[["type", "protein", "psite", "time", "fc_obs", "fc_pred"]]
+    full_traj = full_traj.sort_values(["type", "protein", "psite", "time"])
+    if state_series is not None and len(state_series):  # bundle schema 1.4: the State series, after the marginals
+        st = state_series.assign(type="Phosphorylation").sort_values(["protein", "psite", "state_pattern", "time"])
+        full_traj = pd.concat([full_traj.assign(state_pattern=np.nan),
+                               st[["type", "protein", "psite", "time", "fc_obs", "fc_pred", "state_pattern"]]],
+                              ignore_index=True)
+    return full_traj
+
+
 def export_results(
         sys,
         idx,
@@ -386,6 +414,7 @@ def export_results(
         df_pred_ph,
         output_dir,
         param_status=None,
+        state_series=None,
 ):
     """Export fitted trajectories and the parameter tables.
 
@@ -404,27 +433,16 @@ def export_results(
         df_pred_ph (pd.DataFrame): Predicted phospho data.
         output_dir (str): Output folder (created).
         param_status (pd.DataFrame | None): Parameter status for the annotation.
+        state_series (pd.DataFrame | None): The State series (``sim.trajectory.measure_state_series``: rows of the
+            MS input with a State, each predicted from the forms of its pattern). When it has rows they follow the
+            marginal rows in model_trajectories.csv as type Phosphorylation with their ``state_pattern`` (a column
+            that is empty for every other row); otherwise the file is as before, without that column.
     """
     os.makedirs(output_dir, exist_ok=True)
 
-    def _merge_traj(obs_df, pred_df, on_cols, traj_type):
-        obs = obs_df.rename(columns={"fc": "fc_obs"}).copy()
-        pred = pred_df.rename(columns={"pred_fc": "fc_pred"}).copy()
-        merged = obs.merge(pred, on=on_cols, how="outer")
-        merged["type"] = traj_type
-        if "psite" not in merged.columns:
-            merged["psite"] = np.nan
-        return merged
-
     logger.info("[Output] Exporting Trajectories...")
-
-    merged_p = _merge_traj(df_prot_obs, df_pred_p, on_cols=["protein", "time"], traj_type="Protein")
-    merged_r = _merge_traj(df_rna_obs, df_pred_r, on_cols=["protein", "time"], traj_type="RNA")
-    merged_ph = _merge_traj(df_phos_obs, df_pred_ph, on_cols=["protein", "psite", "time"], traj_type="Phosphorylation")
-
-    full_traj = pd.concat([merged_p, merged_r, merged_ph], ignore_index=True)
-    full_traj = full_traj[["type", "protein", "psite", "time", "fc_obs", "fc_pred"]]
-    full_traj = full_traj.sort_values(["type", "protein", "psite", "time"])
+    full_traj = trajectory_table(df_prot_obs, df_rna_obs, df_phos_obs, df_pred_p, df_pred_r, df_pred_ph,
+                                 state_series=state_series)
 
     full_traj.to_csv(os.path.join(output_dir, "model_trajectories.csv"), index=False)
 

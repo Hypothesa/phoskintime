@@ -87,6 +87,9 @@ class Unfitted:
         res = sm.write_sbml(self.plan, self.sys, xml)
         if res["errors"]:
             raise UnfittedError(f"the SBML model has {res['errors']} errors: {res['messages']}")
+        from phoskintime.networkmodel.exchange.sbml import write_form_table
+
+        write_form_table(self.plan, out)  # generated forms only: forms.tsv (bundle schema 1.4, the table forms)
         rows = parameter_rows(self)
         rows.to_csv(out / "parameters.tsv", sep="\t", index=False)
         table = ParameterTable.of(self.mechanism)

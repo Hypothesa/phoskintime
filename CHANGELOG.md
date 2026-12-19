@@ -108,6 +108,35 @@ All notable changes to this project are documented here.
   `sensitivity_matrix.solve` and `experiment_design.design_rows_function` take an optional `hook` (default none).
 - Examples: `tests/fixtures/conditions_example/` (an input conditions table and a three-condition design).
 
+### Ids, bundle contract 1.4, consumers and species templates (no-hardcoding run, phase 3b; V51 step 8)
+- **Bundle contract 1.4** (`contracts/phoskintime/1.4`, published by `pixi run build-contract`): the table `forms`
+  (one row per generated form and site: species id `F_<gene>_<code>`, code, position, SBML name, site, PTM type,
+  state, digit), the nullable column `state_pattern` of `trajectories`, `trajectories_dense` and `state_index` (a
+  State series has the state `<protein>_<psite>|<pattern>`), and the manifest fields `forms` and `state_patterns`.
+  The writer writes 1.4 only for a model with generated forms or State series; every other run is written as 1.3,
+  exactly as before. Phase 3a's refusal is lifted. A 1.4 bundle relabelled 1.3 still checks.
+- A model with generated forms writes `forms.tsv` beside its `model.xml` (the run's `model/` folder, a model
+  without data's folder); the bundle reads it, or the SBML species' names for a folder without it (warning
+  `forms_from_sbml`).
+- `model_trajectories.csv` carries the State series after the marginal rows, with a `state_pattern` column, when
+  the data have State rows; the predictions are the objective's own (`sim.trajectory.measure_state_series`). The
+  marginal rows and a file without State rows are unchanged. Residuals, Fréchet distances and the goodness of fit
+  still cover the marginals only.
+- **Generated forms in the consumers:** the SBGN maps (a state variable per site with its state, `me2`; from a plan
+  or from the SBML read back by the app), the time-resolved export (the move reactions' sites, the flux cap for
+  generated tables), the posterior ensemble's series (`state_value` reads the protein's form table and a State
+  pattern), the steady-state summaries (tail report and unmodified/modified split over the table) and design files
+  (the loss data carry the form tables). Tests: `tests/test_generated_consumers.py`.
+- **Explorer and web app on generated forms:** `F_<gene>_<code>` species are listed by their SBML names in the
+  States group, each site's occupancy `Xsite_<gene>_<site>` is the sum of the forms that name it, and total protein
+  counts every form. Shipped families are read as before. Tests: `tests/test_explorer_generated.py` and a browser
+  check in `tests/test_webapp_browser.py`.
+- **Skeleton preset:** `skeleton = "mrna_protein"` takes the mRNA → protein skeleton (transcription, mRNA decay,
+  translation, protein decay; `A_i`..`D_i`) from `models/skeletons/mrna_protein.toml`; the file's own reaction of a
+  preset kind or group of a preset id replaces it in place, `[skeleton] without` leaves reactions out. Opt-in: the
+  four shipped files are unchanged, and written with the preset they load to the same mechanism. Example
+  `models/examples/constant_mrna.toml`. Tests: `tests/test_skeleton.py`.
+
 ### The state generator (no-hardcoding run, phase 3a; KNOWN_ISSUES V51 steps 1-7)
 - **A form table behind `Forms`** (`model.form_table`): a protein's forms, their codes (mixed radix, the first site
   the lowest digit) and the moves between them. The shipped sets are tables of this kind with v0.7.1's ids
@@ -132,7 +161,7 @@ All notable changes to this project are documented here.
   table, PEtab observable `obs_state_*`). An empty State is the site's marginal, bit-identical. The State rows do
   not set the initial state; the trajectory, residual, Fréchet and goodness-of-fit outputs cover the marginal
   rows only.
-- `phoskintime bundle create` refuses a run with generated forms and names bundle contract 1.4 (not written yet).
+- `phoskintime bundle create` refused a run with generated forms (lifted in phase 3b: contract 1.4).
 - Examples: `models/examples/methylation_chain.toml`, `primed_site.toml`, `two_site_groups.toml`; docs: Mechanism
   files, "Generated forms". Tests: `tests/test_form_table.py`, `tests/test_form_generator.py`,
   `tests/test_state_column.py`.

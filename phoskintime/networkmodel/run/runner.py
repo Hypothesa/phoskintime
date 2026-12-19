@@ -1445,12 +1445,16 @@ def main():
     # Rows of one state (the MS input's State column, data.io) are fitted against their pattern (data.cache) and are
     # in the objective's residual table; the per-series outputs below pair an observation with the site's marginal
     # prediction by (protein, psite, time), so they read the marginal rows only (state series: bundle contract 1.4).
+    # model_trajectories.csv carries them as series of their own (sim.trajectory.measure_state_series, the objective's
+    # arithmetic; the column state_pattern), after the marginal rows, which are unchanged.
+    df_pho_states = df_pho.iloc[0:0]
     if "state" in df_pho.columns:
         _state_rows = df_pho["state"].fillna("").astype(str).str.strip().ne("")
         if _state_rows.any():
-            logger.warning("[Output] %d phospho rows with a State are fitted; model_trajectories.csv, the residuals, "
-                           "the Fréchet distances and the goodness of fit cover the site marginals only.",
-                           int(_state_rows.sum()))
+            logger.warning("[Output] %d phospho rows with a State are fitted; the residuals, the Fréchet distances and "
+                           "the goodness of fit cover the site marginals only (model_trajectories.csv has the State "
+                           "series too, with their state_pattern).", int(_state_rows.sum()))
+        df_pho_states = df_pho[_state_rows].reset_index(drop=True)
         df_pho = df_pho[~_state_rows].drop(columns=["state"]).reset_index(drop=True)
 
     # 11) Fréchet distances of the kept fit (fit_sbmlsim keeps the start with the lowest PhosKinTime objective; there
@@ -1692,8 +1696,12 @@ def main():
         )
 
     if dfp is not None and dfr is not None and dfph is not None:
+        from phoskintime.networkmodel.sim.trajectory import simulate_state_series
+
+        state_series = simulate_state_series(sys, idx, df_pho_states, args.time_points_protein,
+                                             args.time_points_rna, args.time_points_phospho)
         export_results(sys, idx, df_prot, df_rna, df_pho, dfp, dfr, dfph, args.output_dir,
-                       param_status=param_status)
+                       param_status=param_status, state_series=state_series)
     if int(getattr(args, "dense_trajectory_points", 0) or 0) > 0:
         write_dense_trajectory(sys, idx, args, int(args.dense_trajectory_points))
     # the data the data-driven TFs read, beside the drive's value: not observations (they left the loss), so not in

@@ -8,6 +8,8 @@ tolerances, ``STEADY_STATE_SOLVER_SETTINGS``, N5), `steady_state_tail_report` (p
 
 import os
 import numpy as np
+
+from phoskintime.networkmodel.model.observables import table_for
 import matplotlib.pyplot as plt
 import pandas as pd
 
@@ -77,7 +79,8 @@ def steady_state_tail_report(Y, idx, window=10, tol=1e-4):
     report = []
     for i, protein in enumerate(idx.proteins):
         st = int(idx.offset_y[i])
-        n_prot = idx.forms.n_forms(int(idx.n_sites[i]))  # the protein's forms (model.forms)
+        table = table_for(idx, i)  # a generated form table (model.form_table); None: a shipped set
+        n_prot = table.n_forms if table is not None else idx.forms.n_forms(int(idx.n_sites[i]))  # the protein's forms
         tail = Y[-w:, st: st + 1 + n_prot]
         rel = float(np.max((tail.max(axis=0) - tail.min(axis=0)) / (np.abs(tail[-1]) + 1e-12)))
         report.append({"protein": protein, "reached": rel < tol, "rel_tail_change": rel,
@@ -146,7 +149,10 @@ def plot_steady_state_all(t, Y, sys, idx, output_dir):
         R = y_last[st]
         P0 = y_last[st + 1]
         ns = int(idx.n_sites[i]) if hasattr(idx, "n_sites") else 0
-        if ns > 0:
+        table = table_for(idx, i)
+        if table is not None:  # a generated table: every form after the unmodified one carries a modification
+            Pph = float(np.sum(y_last[st + 2: st + 1 + table.n_forms]))
+        elif ns > 0:
             Pph = float(np.sum(y_last[st + 2: st + 2 + ns]))
         else:
             Pph = 0.0

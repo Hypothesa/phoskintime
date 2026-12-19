@@ -68,9 +68,9 @@ def baseline_values(model) -> dict:
     own_state = site_is_its_own_state(carriers)
     for (gene, site), states in carriers.items():
         out[occupancy_id(gene, site, own_state=own_state)] = sum(amount.get(s, 0.0) for s in states)
-    for gene in model.genes:  # total protein: the unmodified form and every modified one
+    for gene in model.genes:  # total protein: the unmodified form and every modified one (F_: generated forms)
         total = sum(v for sid, v in amount.items()
-                    if sid == f"P_{gene}" or sid.startswith((f"X_{gene}_", f"M_{gene}_")))
+                    if sid == f"P_{gene}" or sid.startswith((f"X_{gene}_", f"M_{gene}_", f"F_{gene}_")))
         if total:
             out[f"Ptotal_{gene}"] = total
     return out

@@ -22,6 +22,7 @@ a file of your own. The ODE system of each shipped family, generated from its SB
 | `models/examples/saturating_drive.toml` | `singletons` | `distributive` (0) | example T2: non-negative drive Σ₊/(1+Σ₋), saturating P/(1+ρP) and E·X/(1+σX) |
 | `models/examples/activator_repressor.toml` | `singletons` | `distributive` (0) | example T3: synth = A(1+ρ Σ_act)/(1+Σ_act+Σ_rep), no abs()/piecewise, n = 1, A computed at t0 |
 | `models/examples/activator_repressor_n2.toml` | `singletons` | `distributive` (0) | example T3 with n = 2: Σ (w/deg)(x/Kd_tf)², one Kd per TF |
+| `models/examples/constant_mrna.toml` | `singletons` | `constant_mrna` | example: the skeleton preset without transcription and mRNA decay (R constant) |
 
 The three T examples are the brief's expressiveness targets, not defaults: each declares its own parameter groups
 with priors (below) and its header says how it differs from the brief and how it reduces to the distributive model.
@@ -30,6 +31,41 @@ with priors (below) and its header says how it differs from the brief and how it
 the observables are read from them. A protein's total is the sum of its forms, and a site's signal is the sum of the
 forms that carry the site. The file fixes the reactions between those species and their rate laws. The family label
 is a name for the records (`model_code` in the run settings and the bundle, the SBML model id). No code branches on it.
+
+## Skeleton presets (`skeleton`)
+
+The mRNA → protein skeleton every shipped file declares (transcription of R at `{synth}`, mRNA decay `B·R`,
+translation `C·R` into P, protein decay `D·P`, and the groups `A_i`, `B_i`, `C_i`, `D_i` with their bounds) is also a
+named preset, `models/skeletons/mrna_protein.toml`. A file takes it with one line instead of writing it out:
+
+```toml
+format = "phoskintime-mechanism/2"
+skeleton = "mrna_protein"
+```
+
+or, to leave reactions of the preset out:
+
+```toml
+[skeleton]
+preset = "mrna_protein"
+without = ["transcription", "mrna_decay"]   # reaction kinds of the preset
+```
+
+The preset's reactions and groups come first, in the preset's order, then the file's own. A reaction of the file with
+the same kind and scope as a preset reaction takes that reaction's place (saturation's `C·R/(1+R)` translation), and a
+`[[parameters]]` entry with the same id takes that group's place, so the θ order is the preset's. A file without
+`skeleton` lists every reaction itself, as before.
+
+The four shipped files hold the skeleton written out, unchanged. Written with the preset they load to the same
+mechanism (`tests/test_skeleton.py` checks all four, and for distributive the reactions and the symbolic right-hand
+side): distributive and sequential use it as it is, saturation and combinatorial redeclare `translation` and `C_i`,
+and combinatorial leaves out `protein_decay` (its decay is per form).
+
+`phoskintime mechanism explain` names a file's preset and its sha256, and the run's bounds record
+(`mechanism.skeleton`) does too. Error messages count `[[reactions]] #n` over the merged list, the preset's reactions
+first. Example: `models/examples/constant_mrna.toml`, the distributive model without transcription and mRNA decay, so
+each R stays at its initial amount and the stoichiometry has one conservation law per protein (`{R_<gene>: 1}`);
+`B_i` is then read by nothing and `phoskintime mechanism check` warns about it.
 
 ## What the file does not declare
 
@@ -330,9 +366,9 @@ the code is the bit mask of the modified sites. A protein's forms are in the ord
 
 **Ids.** A generated form is the species `F_<gene>_<code>` (`F_H3_9`: K_4 in me1 and K_9 in me2 for two four-state
 lysines, 9 = 1 + 4·2). Its SBML name lists the modified sites (`K_4:me1 K_9:me2`; `unmodified` for code 0); `ExportPlan.form_states` holds
-them. The shipped sets keep `P_<gene>`, `X_<gene>_<site>` and `M_<gene>_<mask>`. A run with generated forms cannot
-be written as a run bundle yet: `phoskintime bundle create` refuses it and names bundle contract 1.4, which is not
-written yet (contract 1.3 and the Explorer know the shipped forms only).
+them. The shipped sets keep `P_<gene>`, `X_<gene>_<site>` and `M_<gene>_<mask>`. A model with generated forms writes
+`forms.tsv` beside its `model.xml` (one row per form and site: id, code, position, name, site, PTM type, state, digit),
+and its run bundle is written in contract 1.4, with that table as `forms` ([Run bundle](bundle.md)).
 
 **Initial state.** The data give each site's modified fraction at t0 (the site's marginal). `single_site` puts a
 site's mass on the form with that site alone in its first modified state (v0.7.1's rule of the singletons and
@@ -403,9 +439,20 @@ state must be a state of the file's PTM types (checked when the file is loaded).
 A row of the MS input may name a **State** (column `State`, next to `Psite`): `me2` (the row's site in me2), `K_4:me2`
 (another site) or `S_15:modified+T_18:modified` (several sites at once). That row is fitted to the sum of the forms of
 its pattern (its own series: scaled by its own first value and baseline, as every row); an empty State is the site's marginal, as before. The State rows are
-in the objective and its residual table (series `<series>|<n>`, n the number of the row's pattern); `model_trajectories.csv`, the
+in the objective and its residual table (series `<series>|<n>`, n the number of the row's pattern). `model_trajectories.csv`
+has them after the marginal rows, with their pattern in the column `state_pattern` (`K_4:me2`; the objective's own
+predictions), and the run bundle gives each its own state `<protein>_<psite>|<pattern>` (contract 1.4). The
 residual figure, the Fréchet distances and the goodness of fit cover the marginal rows only, and the State rows do
 not set the initial state.
+
+### What reads generated forms
+
+The SBML and PEtab exports, the run bundle (contract 1.4), the SBGN maps (each site's state variable shows its
+state, `me2`), the time-resolved export with its fluxes, the posterior ensemble, the steady-state summaries, design
+files and the Explorer all read a generated table. The steady-state summary's `P_unphos_ss` is the
+unmodified form and `P_phos_ss` every other form. The Explorer and the exported web app list each form by its SBML
+name (`H3 K_4:me1 K_9:me2`, in the States group), and a site's curve (`Xsite_<gene>_<site>`) is the sum of the
+forms that name the site, as in the fit.
 
 ### Examples
 

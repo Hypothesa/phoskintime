@@ -390,21 +390,24 @@ def test_the_model_state_cap(tmp_path):
         Index(kin, forms=mech.forms)
 
 
-def test_the_bundle_writer_refuses_generated_forms_under_contract_1_3(tmp_path):
+def test_the_bundle_writer_writes_generated_forms_as_contract_1_4(tmp_path):
+    """Phase 3a refused generated forms under contract 1.3; contract 1.4 (phase 3b) describes them."""
     pytest.importorskip("pyarrow")
-    from phoskintime.common.bundle import BundleError, make_bundle
+    import json
+
+    from phoskintime.common.bundle import check_bundle, make_bundle
     from phoskintime.common.bundle.synthetic import write_synthetic_run
 
     run = write_synthetic_run(tmp_path / "run", git_commit="a" * 40)
     (run / "model").mkdir(exist_ok=True)
-    (run / "model" / "model.xml").write_text('<sbml><model><listOfSpecies><species id="F_A_3" compartment="c"/>'
-                                             '</listOfSpecies></model></sbml>', encoding="utf-8")
-    with pytest.raises(BundleError, match="bundle contract 1.4"):
-        make_bundle(run, out=tmp_path / "b.pkt")
-    assert not (tmp_path / "b.pkt").exists()
+    (run / "model" / "model.xml").write_text('<sbml><model><listOfSpecies><species id="F_A_3" compartment="c" '
+                                             'name="S_1:p S_2:p"/></listOfSpecies></model></sbml>', encoding="utf-8")
+    out = make_bundle(run, out=tmp_path / "b.pkt")
+    assert json.loads((out / "manifest.json").read_text())["bundle_schema"] == "1.4" and check_bundle(out).ok
     (run / "model" / "model.xml").write_text('<sbml><model><listOfSpecies><species id="X_A_S_1" compartment="c"/>'
                                              '</listOfSpecies></model></sbml>', encoding="utf-8")
-    assert make_bundle(run, out=tmp_path / "c.pkt").is_dir()  # the shipped forms: written as before
+    out = make_bundle(run, out=tmp_path / "c.pkt")  # the shipped forms: written as before
+    assert json.loads((out / "manifest.json").read_text())["bundle_schema"] == "1.3"
 
 
 def test_the_petab_observable_of_a_state_row():

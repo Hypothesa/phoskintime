@@ -245,3 +245,25 @@ def test_the_experiment_view_follows_the_chosen_gene_in_a_real_browser(exported)
     assert steps["reload"]["diagram"] is True, "the Experiment view drew no diagram"
     assert steps["reload"]["tabs"] == 0, "the pages are still tab buttons"
     assert steps["egfr"]["panels"] == ["experiment_inhibit__EGFR"] and steps["egfr"]["drawn"], steps
+
+
+@pytest.fixture(scope="module")
+def exported_generated(tmp_path_factory):
+    """The exported web app of a model with generated forms (models/examples/methylation_chain.toml, built without
+    data): the F_<gene>_<code> species, the sites' occupancies as the sums of the forms that name them."""
+    from phoskintime.networkmodel.sim import panels_bundle
+    from phoskintime.networkmodel.sim.model import FittedModel
+    from tests.test_bundle_1_4 import _unfitted
+
+    tmp = tmp_path_factory.mktemp("webapp-generated")
+    folder, _ = _unfitted(tmp)
+    model = FittedModel.from_sbml((folder / "model.xml").read_text(), "model.xml")
+    report = panels_bundle.build(None, tmp / "export", model=model, points=20, data=False)
+    out = Path(report["path"])
+    assert (out / "index.html").is_file(), sorted(p.name for p in out.iterdir())
+    return out
+
+
+def test_the_exported_app_of_generated_forms_draws_in_a_real_browser(exported_generated):
+    """The same check as for the toy model, on a model whose forms are generated (phase 3b)."""
+    test_the_exported_app_draws_in_a_real_browser(exported_generated)

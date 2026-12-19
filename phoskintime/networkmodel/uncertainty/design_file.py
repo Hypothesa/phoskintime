@@ -244,7 +244,9 @@ class _Unfitted:
             prot_map[i, 1] = int(idx.n_states[i]) if idx.forms.by_mask else int(idx.n_sites[i])
         self.loss_data = {"prot_map": prot_map, "n_sites": np.asarray(idx.n_sites, dtype=np.int32),
                           "state_layout": idx.forms.layout, "forms": idx.forms,
-                          "observables": getattr(idx, "observables", None)}
+                          "observables": getattr(idx, "observables", None),
+                          # a generated form table per protein (model.form_table; None for a shipped set), as data.cache
+                          "form_tables": list(idx.tables) if getattr(idx, "tables", None) is not None else None}
         self.names = [n for g in table.groups for n in table.names_of(g, idx)]
         self.derived = set(getattr(model.mechanism, "derived", None) or ())
 
