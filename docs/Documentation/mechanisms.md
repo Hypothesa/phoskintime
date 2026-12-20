@@ -994,8 +994,7 @@ shares of each gene the same way, with its own κ (θ group `kappa_regulators`):
 [[edges]]
 id = "regulators"
 weights = "dirichlet"
-kappa = { start = 20.0, lower = 1.0, upper = 1000.0,
-          prior = { family = "lognormal", center = 20.0, width = 1.5, source = "..." } }
+kappa = { start = 20.0, lower = 1.0, upper = 1000.0, prior = { family = "lognormal", center = 20.0, width = 1.5, source = "..." } }
 weight_bounds = [0.0001, 10.0]
 floor = 0.001
 ```

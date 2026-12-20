@@ -670,7 +670,10 @@ go = "GO:0006468"
 
 
 def _examples_tools():
-    sys.path.insert(0, str(ROOT / "tools"))
+    # once: every call used to prepend tools/ again; thousands of copies on sys.path broke the next multiprocessing
+    # forkserver of the same process (its child gets the parent's sys.path and died: BrokenPipeError)
+    if str(ROOT / "tools") not in sys.path:
+        sys.path.insert(0, str(ROOT / "tools"))
     import docs_examples
 
     return docs_examples

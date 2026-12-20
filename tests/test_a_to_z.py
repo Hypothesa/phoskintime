@@ -309,3 +309,11 @@ def test_a_bundle_example_reads_the_table(tool, tmp_path):
         else:  # not in a synthetic run: declared missing by the bundle, or a table of generated forms only
             assert e.key in missing or e.key == "forms", e.key
     assert read >= 10
+
+
+def test_building_twice_puts_tools_on_the_path_once(tool):
+    """tools/ goes on sys.path once however often the page is built: thousands of copies broke the next
+    multiprocessing forkserver of the process (test_dirichlet_weights after this file: BrokenPipeError)."""
+    tool.entries()
+    tool.entries()
+    assert sys.path.count(str(tool.ROOT / "tools")) <= 1
