@@ -612,3 +612,32 @@ own branch from c68487b, `nh2/<part>`, and is merged here with the same gates.
   multi-condition input set (KNOWN_ISSUES V49).
 - Phase 5 added the multi-condition PEtab export, but the runner still refused.
 - So the objective existed, and the fit through `phoskintime run` did not. `nh2/multicond` closes that gap.
+
+### Round 2: λ option 4 on the TF network (agent, branch `nh2/tfdir`, merged)
+
+| commit | what |
+|---|---|
+| 27d8e73 | λ option 4 on the TF network (`regulators`): signs kept, own κ |
+| 52e8255 | docs (mechanisms, A–Z, CHANGELOG) |
+
+- **The design:**
+  - per target gene, a simplex over |w| of its incoming TF edges, each edge's sign fixed from w0;
+  - Dirichlet(κ_tf·w0) on ln v with its own `kappa_regulators`;
+  - the row total s = Σ|w| (the TF degree) is kept, so the TF input's normalisation is unchanged;
+  - an edge of weight 0 and a gene with a single TF are not fitted;
+  - both networks together give one κ and one Dirichlet term each.
+- **Tests:**
+  - the density against scipy, rel 1e-12;
+  - at large κ_tf the MAP is pinned to the signed shares;
+  - signs never flip (200 random v);
+  - kinase-only λ option 4 bit-identical to c68487b (`float.hex`);
+  - PEtab, its fits and models without data refuse the TF case by name.
+  - Example: `models/examples/dirichlet_tf_weights.toml`.
+- **Reviewed:** the TF path in `System.update` runs only when `v_regulators` is fitted, a file's own sets are still
+  refused, and the presets take the old path.
+- **Merge gate:** golden ×3 plus Dirichlet, edge sets, named parameters, A–Z, tutorial tables, `__main__` blocks and
+  the stable API: 233 passed.
+- **Open items:**
+  - λ option 4 on a file's own edge sets: these need their own row and entity mapping and an SBML path;
+  - **new:** `remove_edge` on a fitted edge (kinase or TF) leaves an unused `w` assignment and a stale Σv
+    denominator, and for TF a stale `tf_deg`. The kinase case had the same gap before.
