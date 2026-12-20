@@ -296,10 +296,11 @@ All notable changes to this project are documented here.
   Where a recorded sha256 is read: a run's bounds record and `phoskintime mechanism explain` show it (informational),
   and the SBML notes carry its first 12 characters. A run on the shipped file without `--mechanism` records no
   mechanism input, so it rebuilds as before. A run started with `--mechanism models/<family>.toml` recorded the file
-  as an input: loading it (`fit.problem.load_problem`) refuses the file as changed, and a bundle made from it
-  references the file by its recorded sha256 instead of copying it (warning `input_changed`); give the run the
-  file it recorded to rebuild it (its sha256 names it; the written-out files are in the history, e.g.
-  `git show 1693900:models/distributive.toml`). Bundles already made are unaffected (`bundle verify` checks their own
+  as an input: loading it (`fit.problem.load_problem`) accepts the new file for the old sha256 of the table above
+  (`fit.problem.SHIPPED_FILE_SHA256`; the two compile to the same model, and the rebuild still checks the objective
+  at θ̂ against `fit.json`; `tests/test_shipped_file_sha.py`). Any other change is refused as before. A bundle made
+  from such a run references the file by its recorded sha256 instead of copying it (warning `input_changed`); the
+  written-out files are in the history, e.g. `git show 1693900:models/distributive.toml`. Bundles already made are unaffected (`bundle verify` checks their own
   copies). The conformance files in `phoskintime/networkmodel/sim/golden/` keep the old sha256 in their notes.
 
 ### Fixed (no-hardcoding run)
