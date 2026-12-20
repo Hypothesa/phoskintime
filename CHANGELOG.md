@@ -260,6 +260,15 @@ All notable changes to this project are documented here.
   to add. The Python API (`model.form_table.SiteGroup.initial_rule`) has no default for it either. The other orders
   keep the shipped sets' rules, so the presets are unchanged; `models/examples/two_site_groups.toml` now states
   `initial = "single_site"` (the rule it had by default), and `methylation_chain.toml` already did.
+- **`[protein_total]`, required with `[[compartments]]`** (owner decision: no defaults). A file with compartments
+  states which of them a protein's total reads: `compartment = "<home>"` (the forms of the protein blocks, the model
+  before this key), `"all"` (each form and its copies) or another compartment (its copies only). It sets the forms of
+  `Ptotal`, of every `sum(forms, ...)` of an assignment and of `Ptotal0`, and so the TF activity of a TF and the
+  transcription's modifiers. A file with compartments and without the table is refused at its first
+  `[[compartments]]` entry with the table to add and the allowed values; a file without compartments must not have
+  it. `models/examples/nuclear_transport.toml` states `compartment = "cyt"`: its SBML model is unchanged (compared
+  with the code before this change; only the commit line differs). The presets and every file without compartments
+  are unchanged. `tests/test_templates.py`.
 
 ### Fixed (no-hardcoding run)
 - A group's own `parameterisation` belongs to its problem. Before, building a second problem in the same process

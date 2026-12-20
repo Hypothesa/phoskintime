@@ -325,6 +325,7 @@ def mechanism_tables() -> dict:
         "crosstalk": ("[[crosstalk]]", ("Crosstalk (`[[crosstalk]]`)",), m._CROSSTALK),
         "skeleton": ("[skeleton]", ("Skeleton presets (`skeleton`)",), m._SKELETON),
         "compartments": ("[[compartments]]", ("Compartments and transport",), templates._COMPARTMENT),
+        "protein_total": ("[protein_total]", ("Compartments and transport",), templates._PROTEIN_TOTAL),
         "transport": ("[[transport]]", ("Compartments and transport",), templates._TRANSPORT),
         "complexes": ("[[complexes]]", ("Kinase–substrate complexes",), templates._COMPLEX),
     }
@@ -472,6 +473,10 @@ DESCRIPTIONS = {
     ("skeleton", "doc"): _DOC,
     ("skeleton", "preset"): "the preset's name (`mrna_protein`, `models/skeletons/<name>.toml`)",
     ("skeleton", "without"): "reaction kinds of the preset to leave out",
+    ("table", "protein_total"): "which compartments a protein's total (Ptotal, the TF activity) reads; required with "
+                                "compartments",
+    ("protein_total", "compartment"): "`all` or a compartment id: the forms `Ptotal` and every `sum(forms, ...)` read",
+    ("protein_total", "doc"): _DOC,
     ("compartments", "doc"): _DOC,
     ("compartments", "id"): "the compartment's id; the first one declared is home",
     ("compartments", "size"): "the compartment's size",

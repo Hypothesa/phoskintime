@@ -1060,6 +1060,24 @@ prior like any group). `reactions` lists the reaction kinds of form or site scop
 reaction whose ends are not both copied is left out. Nothing else happens in the second compartment: no synthesis,
 no decay, no kinase drive unless listed.
 
+**The protein total (`[protein_total]`, required with `[[compartments]]`).** A file with compartments states which
+of them a protein's total reads: `Ptotal`, every per-protein or per-site `sum(forms, ...)` of an `[[assignments]]`
+entry, and so the TF activity of a TF (its `Ptotal`). There is no default (owner decision); a file without the table
+is refused at its first `[[compartments]]` entry, with the table to add and the allowed values:
+
+```toml
+[protein_total]
+compartment = "cyt"     # the home compartment's forms only (the protein blocks, as before this key)
+# compartment = "all"   # each form summed over every compartment: the forms and their copies
+# compartment = "nuc"   # the copies in that compartment only (a TF active in the nucleus)
+```
+
+The values are those of `[[observables]] compartment`, with `all` written out for the sum over every compartment
+(the observables' default `""`), since this key has no default. With the home compartment the SBML model is the one
+before the key (tested on the example); with `all` or another compartment the sums, `Ptotal0` and the
+transcription's modifiers name the copies (`tests/test_templates.py`). A file without `[[compartments]]` must not
+have the table.
+
 The SBML model has one compartment per entry with its size; every species is an amount
 (`hasOnlySubstanceUnits`). Each observable layer sums a form over every compartment by default. An
 `[[observables]]` entry may set `compartment`: the home compartment (the protein blocks and the complexes) or
@@ -1135,8 +1153,9 @@ Example: `models/examples/kinase_complex.toml`. Its rates do not read the kinase
   their SBML names; a copy as its form's label with "in <compartment>"; a site's occupancy sums its form over the
   compartments, as the fit does.
 
-Not covered yet: copies of the mRNA, copies that start at a value other than 0, a transport of complexes, a free
-kinase total as a fitted parameter, and the TF activity and `Ptotal` assignments, which read the home forms only.
+Not covered yet: copies of the mRNA, copies that start at a value other than 0, a transport of complexes, and a free
+kinase total as a fitted parameter. The TF activity and `Ptotal` read the compartments `[protein_total]` names; the
+Explorer's panels still sum the home forms for their `Ptotal`.
 
 ## Conservation laws and steady states
 

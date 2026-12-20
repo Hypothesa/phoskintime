@@ -99,7 +99,7 @@ SYMBOLS = {
 SPECIES = {"R", "P", "M0", "X", "prev", "M", "M_to", "form", "from", "to"}
 _TOP = {"format", "mechanism", "forms", "ptm", "reactions", "parameters", "inputs", "observables", "assignments",
         "bounds", "functions", "edges", "site_groups", "crosstalk", "skeleton", "compartments", "transport",
-        "complexes"}
+        "complexes", "protein_total"}
 #: keys of a skeleton preset file (``models/skeletons/<name>.toml``) and of a file's ``[skeleton]`` table
 _SKELETON_FILE = {"format", "skeleton", "reactions", "parameters"}
 _SKELETON_META = {"name", "doc"}
