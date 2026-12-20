@@ -25,7 +25,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from phoskintime.common.bundle.contract import BUNDLE_SCHEMA, LATEST_SCHEMA, load_contract, order_sha256
+from phoskintime.common.bundle.contract import BUNDLE_SCHEMA, CONDITIONS_SCHEMA, LATEST_SCHEMA, load_contract, \
+    order_sha256
 
 REPOSITORY = "https://github.com/bibymaths/phoskintime"
 DOI = "10.5281/zenodo.15334702"  # all versions
@@ -85,9 +86,23 @@ def _state_patterns(df: pd.DataFrame | None) -> list:
     return [_nullable_str(v) for v in df["state_pattern"]]
 
 
+def condition_folders(run: Path) -> dict:
+    """``{condition id: its folder}`` of a run over several experimental conditions (``metadata.json``
+    ``conditions_run``: ids and folders, written by ``networkmodel.run.conditions_run.record``); empty for any other
+    run."""
+    rec = _run_meta(Path(run)).get("conditions_run")
+    if not isinstance(rec, dict) or int(rec.get("n", 0) or 0) < 2:
+        return {}
+    folders = rec.get("folders") or {}
+    return {str(c): Path(run) / str(folders.get(c, f"{CONDITIONS_FOLDER}/{c}")) for c in rec.get("ids", [])}
+
+
 def schema_for(run: Path) -> str:
-    """The bundle schema a run is written in: 1.4 (``LATEST_SCHEMA``) for a model with generated forms or State
-    series (``model_trajectories.csv`` rows with a ``state_pattern``), else 1.3 (``BUNDLE_SCHEMA``), unchanged."""
+    """The bundle schema a run is written in: 1.5 (``CONDITIONS_SCHEMA``) for a run over several experimental
+    conditions (``condition_folders``), 1.4 (``LATEST_SCHEMA``) for a model with generated forms or State series
+    (``model_trajectories.csv`` rows with a ``state_pattern``), else 1.3 (``BUNDLE_SCHEMA``), unchanged."""
+    if condition_folders(run):
+        return CONDITIONS_SCHEMA
     if has_generated_forms(run):
         return LATEST_SCHEMA
     traj = _first(Path(run), "model_trajectories.csv", "tables/model_trajectories.csv")
@@ -557,8 +572,34 @@ def _per_condition(run: Path, rel: str) -> str | None:
             f"{rel}); this table has no condition column")
 
 
-def _kinase_activity(run: Path, out: BuiltTables):
-    """Build ``kinase_activity`` (long form) from diagnostics/dense_kinase_drive.csv, or record it as missing."""
+def _by_condition(run: Path, rel: str, version: str) -> list:
+    """Schema 1.5: ``[(condition id, path)]`` of a multi-condition run's per-condition files ``conditions/<id>/<rel>``
+    (the conditions without one left out); empty for an earlier schema or any other run."""
+    if version != CONDITIONS_SCHEMA:
+        return []
+    return [(c, folder / rel) for c, folder in condition_folders(run).items() if (folder / rel).is_file()]
+
+
+def _kinase_activity_rows(path: Path, condition) -> pd.DataFrame:
+    wide = pd.read_csv(path)
+    long = wide.melt(id_vars="time", var_name="kinase", value_name="value")
+    rows = {"workflow": WORKFLOW, "kinase": long["kinase"].astype(str)}
+    if condition is not None:  # schema 1.5
+        rows["condition"] = str(condition)
+    return pd.DataFrame({**rows, "time": long["time"].astype(float), "value": long["value"].astype(float),
+                         "representation": "rhs_pchip"})
+
+
+def _kinase_activity(run: Path, out: BuiltTables, version: str = BUNDLE_SCHEMA):
+    """Build ``kinase_activity`` (long form) from diagnostics/dense_kinase_drive.csv, or record it as missing.
+
+    Schema 1.5 (a run over several conditions): from each condition's ``conditions/<id>/diagnostics/
+    dense_kinase_drive.csv``, each row with its ``condition``."""
+    rel = "diagnostics/dense_kinase_drive.csv"
+    per = _by_condition(run, rel, version)
+    if per:
+        out.tables["kinase_activity"] = pd.concat([_kinase_activity_rows(p, c) for c, p in per], ignore_index=True)
+        return
     p = _first(run, "diagnostics/dense_kinase_drive.csv")
     if p is None:
         out.missing.append({"artifact": "kinase_activity",
@@ -628,8 +669,9 @@ def _run_meta(run: Path) -> dict:
 def _sensitivity(run: Path, metadata: dict, out: BuiltTables):
     p = _first(run, "sensitivity_indices.csv", "sensitivity/sensitivity_indices.csv")
     if p is None:
-        out.missing.append({"artifact": "sensitivity", "reason": "the sensitivity analysis was not run for this run "
-                            "(sensitivity = true / --sensitivity)", "workflow": WORKFLOW})
+        out.missing.append({"artifact": "sensitivity", "reason": _per_condition(run, "sensitivity_indices.csv")
+                            or "the sensitivity analysis was not run for this run (sensitivity = true / "
+                               "--sensitivity)", "workflow": WORKFLOW})
         return
     s = pd.read_csv(p)
     metric = ((metadata.get("effective_settings") or {}).get("sensitivity_metric")) or "total_signal"
@@ -664,7 +706,28 @@ def _parameter_provenance(run: Path, out: BuiltTables):
     out.tables["parameter_provenance"] = tab
 
 
-def _steady_state(run: Path, out: BuiltTables):
+def _steady_state_rows(path: Path, condition) -> list | None:
+    """The ``steady_state`` rows of one steady-state summary (None: the summary has no time column)."""
+    s = pd.read_csv(path)
+    if "time" not in s:
+        return None
+    own = {} if condition is None else {"condition": str(condition)}  # schema 1.5
+    return [{"workflow": WORKFLOW, "protein": str(r["protein"]), **own, "state": state, "time": float(r["time"]),
+             "value": float(r[col]) if pd.notna(r[col]) else None, "dydt_abs": None}
+            for _, r in s.iterrows() for col, state in STEADY_STATES.items() if col in s]
+
+
+def _steady_state(run: Path, out: BuiltTables, version: str = BUNDLE_SCHEMA):
+    """Build ``steady_state`` from steady_state_summary/steady_state_protein_summary.csv, or record it as missing.
+
+    Schema 1.5 (a run over several conditions): from each condition's own summary, each row with its
+    ``condition``."""
+    per = _by_condition(run, "steady_state_summary/steady_state_protein_summary.csv", version)
+    if per:
+        rows = [_steady_state_rows(p, c) for c, p in per]
+        if all(r is not None for r in rows):
+            out.tables["steady_state"] = pd.DataFrame([r for part in rows for r in part])
+            return
     p = _first(run, "steady_state_summary/steady_state_protein_summary.csv")
     if p is None:
         out.missing.append({"artifact": "steady_state",
@@ -693,8 +756,8 @@ def _fitted(run: Path) -> bool:
 def build_tables(run_dir, version: str | None = None) -> BuiltTables:
     """Derive the contract's tables and arrays from a finished network-model run folder (read only).
 
-    The tables are those of bundle schema ``version`` (default ``schema_for(run_dir)``: 1.4 for a model with
-    generated forms or State series, else 1.3).
+    The tables are those of bundle schema ``version`` (default ``schema_for(run_dir)``: 1.5 for a run over several
+    experimental conditions, 1.4 for a model with generated forms or State series, else 1.3).
 
     The folder of a model without data (``phoskintime build``, metadata ``fitted: false``) gives its predictions as
     scenario ``prediction``, sample ``given``, with no observed values; the fit's tables are listed in ``missing``.
@@ -718,12 +781,12 @@ def build_tables(run_dir, version: str | None = None) -> BuiltTables:
         _metrics(run, traj, out)
     _multistart(run, out)
     _profiles(run, out)
-    _kinase_activity(run, out)
+    _kinase_activity(run, out, version)
     _matrices(run, out)
     _posterior(run, best_names, out)
     meta_path = run / "metadata.json"
     _sensitivity(run, json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.is_file() else {}, out)
-    _steady_state(run, out)
+    _steady_state(run, out, version)
     _parameter_provenance(run, out)
     if out.matrix_labels:
         out.tables["matrix_labels"] = pd.DataFrame(out.matrix_labels)
@@ -1037,7 +1100,7 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
     if not name.endswith(".pkt"):
         name = f"{name}.pkt"
 
-    schema = schema_for(run)  # 1.4 for generated forms or State series; every other run 1.3, unchanged
+    schema = schema_for(run)  # 1.5 several conditions; 1.4 generated forms or State series; else 1.3, unchanged
     contract = load_contract(schema)
     built = build_tables(run, schema)
     files: dict[str, tuple[bytes, dict]] = {}
