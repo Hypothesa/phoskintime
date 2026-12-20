@@ -122,10 +122,7 @@ def apply_orphan_policy(df_tf, df_kin, df_prot, df_pho, df_rna, *, policy: str =
         model = model[~model["tf"].isin(without)].copy()
         driven = {tf: v for tf, v in driven.items() if tf in set(model["tf"])}
         if driven:
-            grid = np.unique(np.concatenate([series[tf].index.to_numpy(float) for tf in driven]))
-            for tf in driven:
-                s = series[tf]
-                values[tf] = np.maximum(np.interp(grid, s.index.to_numpy(float), s.to_numpy(float)), 1e-6)
+            grid, values = drive_knots({tf: series[tf] for tf in driven})
 
     keep = [c for c in model.columns if c in ("tf", "target", "alpha", "sign")]  # sign: tf_sign_source network/none
     model = model[keep].drop_duplicates()
@@ -134,6 +131,55 @@ def apply_orphan_policy(df_tf, df_kin, df_prot, df_pho, df_rna, *, policy: str =
     log.info("[TF] tf_orphan_policy %s: %d edges in, %d in the model; %d orphan TFs %s; %d edges dropped", policy,
              len(df_tf), len(model), len(orphans), orphans, len(dropped))
     return model, info
+
+
+def drive_knots(series: dict):
+    """The knots of the data drives: the union of the series' times, each series (mean fc per time) linearly
+    interpolated onto it and floored at 1e-6 (``apply_orphan_policy``).
+
+    Args:
+        series (dict): TF -> pd.Series of fc indexed by time (sorted).
+
+    Returns:
+        tuple: ``(grid, {TF: values})``.
+    """
+    grid = np.unique(np.concatenate([s.index.to_numpy(float) for s in series.values()]))
+    values = {tf: np.maximum(np.interp(grid, s.index.to_numpy(float), s.to_numpy(float)), 1e-6)
+              for tf, s in series.items()}
+    return grid, values
+
+
+def condition_drive(info, frames: dict, *, condition: str) -> dict:
+    """The drive of the data-driven TFs in one experimental condition: the same rule as ``apply_orphan_policy``
+    (mean fc per time, the union of the times, linear interpolation, floor 1e-6) on that condition's own rows
+    (KNOWN_ISSUES V58: pooled, the drive averaged every condition's data at each time).
+
+    Args:
+        info (dict): Info from `prepare_regulators` (``driven``: which TFs, from which layer and sites).
+        frames (dict): The condition's rows before `drop_driven_observations`: ``mrna``, ``protein``, ``phospho``
+            (the phospho rows before the kinase-net site filter).
+        condition (str): The condition, named in the error.
+
+    Returns:
+        dict: ``info`` with ``drive_grid`` and ``drive_values`` of the condition.
+
+    Raises:
+        ValueError: A driven TF without data of its layer in this condition (its drive would be undefined there).
+    """
+    series = {}
+    for tf, how in sorted((info.get("driven") or {}).items()):
+        source = frames.get(how["measurement"])
+        sub = source[source["protein"] == tf].dropna(subset=["time", "fc"]) if source is not None else None
+        if sub is None or sub.empty:
+            raise ValueError(f"condition {condition!r}: the data-driven TF {tf} (tf_orphan_policy = \"data_drive\") "
+                             f"has no {how['measurement']} data in this condition, so its drive is undefined there; "
+                             "give the condition that TF's data, or give the TF a protein with phosphosites in the "
+                             "network")
+        series[tf] = sub.groupby("time")["fc"].mean().sort_index()
+    if not series:
+        return dict(info)
+    grid, values = drive_knots(series)
+    return {**info, "drive_grid": grid, "drive_values": values}
 
 
 SIGNED_MODES = ("exclude", "magnitude")

@@ -4,6 +4,34 @@ All notable changes to this project are documented here.
 
 ## [Unreleased] - mechanism format 2 (target 0.7.2)
 
+### Multi-condition runs after the fit (no-hardcoding round 3)
+
+- **Every step after the fit runs with several experimental conditions** (KNOWN_ISSUES V58, owner decision "finish
+  multi-condition after the fit"). The kinetics are shared, so profiles, the Laplace posterior, MCMC and
+  empirical-Bayes pooling run on the joint objective, the sum over the conditions the fit minimised (no condition is
+  fitted on its own); the sensitivity analysis, the time-resolved export and the exports after the run run per
+  condition, each with that condition's drive, initial state and perturbations at θ̂, into `conditions/<id>/`.
+  `normalize_fc_steady` divides each condition's series by its own t = 0 value, and a data-driven TF follows each
+  condition's own data (`model_inputs.csv` gets a `condition` column; a condition without the TF's data is refused
+  at build, naming it). `initial_condition_policy = "steady_state_all"` is still refused before the fit, by name
+  (new KNOWN_ISSUES V62: the PEtab problem has no pre-equilibration per condition). A single-condition run is
+  unchanged, file for file.
+- **Bundle contract 1.5**: `kinase_activity` and `steady_state` have a nullable `condition` column. Only a run over
+  several conditions is written as 1.5 (its rows carry their condition); every other run is written as 1.3 or 1.4,
+  byte-identical. `bundle verify` and `api.read_bundle` read 1.0 to 1.5. Published by `pixi run build-contract`.
+- **The State-reference check (V55) runs for every condition at build** (KNOWN_ISSUES V59): each condition's State
+  rows against its own data initial state; the error starts with the condition's id.
+- **A condition's `remove_edge` has `phoskintime simulate`'s meaning** (KNOWN_ISSUES V61, owner decision): the
+  removed edge's contribution is lost and a TF input keeps its degree (before, a condition recomputed the degree, so
+  the remaining TFs took over the removed one's share); `renormalise = true` is accepted in a condition with the
+  experiment's meaning (refused on a λ-4 fitted row). Under λ option 4 a parameter update no longer writes a removed
+  edge back. This changes the objective of a multi-condition fit whose conditions remove a TF edge (new in this
+  branch, in no release).
+- New library entry points: `sim.time_resolved.load_run_conditions`, `run.conditions_run.sensitivity`,
+  `data.tf_orphans.condition_drive`, `data.conditions.per_condition`,
+  `fit.problem.refuse_unreferenced_state_rows_per_condition`; `uncertainty.sensitivity.run_sensitivity_analysis`
+  takes `hook=None` (today's behaviour when omitted).
+
 ### Removing an interaction: lost or taken over (no-hardcoding round 3; KNOWN_ISSUES V56 fixed)
 
 - **`remove_edge` keeps its meaning, and says so** (owner decision, 2026-12-20): by default the removed kinase's

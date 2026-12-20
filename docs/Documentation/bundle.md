@@ -328,6 +328,7 @@ Kinase activity. representation says how it is defined between knots: 'rhs_pchip
 |---|---|---|---|
 | `workflow` | string | no |  |
 | `kinase` | string | no |  |
+| `condition` | string | yes |  |
 | `time` | float64 | no |  |
 | `value` | float64 | yes |  |
 | `representation` | string | no |  |
@@ -361,6 +362,7 @@ Kinase activity. representation says how it is defined between knots: 'rhs_pchip
 |---|---|---|---|
 | `workflow` | string | no |  |
 | `protein` | string | no |  |
+| `condition` | string | yes |  |
 | `state` | string | no |  |
 | `time` | float64 | no |  |
 | `value` | float64 | yes |  |

@@ -3,7 +3,8 @@
 
 Source: ``phoskintime/common/bundle/contract/<version>/{manifest.schema.json, tables.json}`` (the packaged contract the bundle
 writer and checker use), for each version in ``VERSIONS`` (the writer writes 1.3 for shipped forms without State
-series and 1.4 otherwise, so both are published). Written from it:
+series, 1.4 for generated forms or State series and 1.5 for a run over several experimental conditions, so all three
+are published). Written from it:
 
 - ``contracts/phoskintime/<version>/`` (both files): the published contract, the same layout as KinOpt's and TFOpt's;
 - ``phoskintime/common/bundle/schema/manifest-<version>.schema.json``: the path phoskintime-vis's ``npm run sync-contracts``
@@ -21,7 +22,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSIONS = ("1.3", "1.4")
+VERSIONS = ("1.3", "1.4", "1.5")
 VERSION = VERSIONS[-1]
 SOURCE = ROOT / "phoskintime" / "common" / "bundle" / "contract" / VERSION
 DOC = ROOT / "docs" / "Documentation" / "bundle.md"

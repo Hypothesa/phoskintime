@@ -12,7 +12,9 @@ through the multi-condition PEtab export, every kinetic parameter shared, and
 - every output of one trajectory is per condition (``conditions/<id>/``; ``condition`` columns in
   model_trajectories.csv and model_trajectories_dense.csv), and the run's bundle passes ``bundle verify`` and
   carries the conditions;
-- the steps that have no per-condition form are refused before the fit, each naming the setting to turn off.
+- the one setting without a per-condition form (``steady_state_all``, KNOWN_ISSUES V62) is refused before the
+  fit, naming the setting to turn off; every other step after the fit runs per condition
+  (tests/test_multicondition_steps.py).
 
 The runs need ``PHOSKINTIME_E2E=1`` (as tests/test_fit_sbmlsim_runner.py); the pyPESTO run also needs the amici
 environment. A single-condition run is unchanged: tests/test_golden_*.py and the e2e tests of the single-condition
@@ -218,21 +220,22 @@ def test_the_bundle_verifies_and_carries_the_conditions(run, tmp_path):
     by = n_obs.dropna(subset=["condition"]).set_index("condition")["value"]
     assert set(by.index) == {"ctrl", "inh"}
     assert float(n_obs[n_obs["condition"].isna()]["value"].iloc[0]) == by.sum()
-    missing = {e["artifact"]: e["reason"] for e in m["missing"]}
-    for table in ("kinase_activity", "steady_state"):  # no condition column: per condition in the run folder
-        assert "per condition" in missing[table], (table, missing.get(table))
+    # contract 1.5 (KNOWN_ISSUES V58): both tables carry the condition of each row
+    assert m["bundle_schema"] == "1.5"
+    missing = {e["artifact"] for e in m["missing"]}
+    for table in ("kinase_activity", "steady_state"):
+        assert table not in missing, table
+        assert set(pd.read_parquet(bundle / "tables" / f"{table}.parquet")["condition"]) == {"ctrl", "inh"}, table
     assert (bundle / "provenance" / "model" / "conditions.tsv").is_file()
 
 
 @e2e
 def test_a_step_without_a_per_condition_form_is_refused_before_the_fit(tmp_path):
-    r = _run(tmp_path, flags=["--sensitivity", "--posterior-method", "laplace", "--observation-model",
-                              "log_fc_gaussian", "--prior-file",
-                              str(Path(__file__).resolve().parents[1] / "configs" / "priors_likelihood.toml")])
+    r = _run(tmp_path, flags=["--initial-condition-policy", "steady_state_all"])
     assert r.rc != 0
     log = r.log.read_text(encoding="utf-8")
-    assert "2 experimental conditions" in log
-    assert "set sensitivity_analysis = false" in log and 'set method = "none"' in log
+    assert "This run has 2 experimental conditions (ctrl, inh), and these settings cannot run per condition: " in log
+    assert 'set initial_condition_policy = "data"' in log and "KNOWN_ISSUES V62" in log
     assert not (r.out / "optimization" / "multistart_summary.csv").exists()
 
 
@@ -240,6 +243,8 @@ def test_a_step_without_a_per_condition_form_is_refused_before_the_fit(tmp_path)
 # the refusals, without a run
 # --------------------------------------------------------------------------------------------------------------------
 def test_each_refused_step_names_the_setting_to_turn_off():
+    """Every step after the fit runs per condition (KNOWN_ISSUES V58) except a start at each condition's rest point
+    (KNOWN_ISSUES V62), which is refused by name with the setting to turn off."""
     from phoskintime.networkmodel.run.conditions_run import refused_steps
 
     multi = SimpleNamespace(conditions=(SimpleNamespace(id="a"), SimpleNamespace(id="b")),
@@ -249,16 +254,14 @@ def test_each_refused_step_names_the_setting_to_turn_off():
                            export_time_resolved=True, exports="all", normalize_fc_steady=True,
                            initial_condition_policy="steady_state_all")
     why = refused_steps(args, multi, prior)
-    for setting in ("set profile_likelihood = false", 'set method = "none"', 'pooling "none"',
-                    "set sensitivity_analysis = false", "--export-time-resolved", 'set exports = "none"',
-                    "set normalize_fc_steady = false", 'set initial_condition_policy = "data"', "data-driven TFs"):
-        assert any(setting in line for line in why), setting
-    assert len(why) == 9
-    calm = SimpleNamespace(profile_likelihood=False, profile_indices="", posterior_method="none", sensitivity=False,
-                           export_time_resolved=False, exports="none", normalize_fc_steady=False,
-                           initial_condition_policy="data")
-    assert refused_steps(calm, SimpleNamespace(conditions=multi.conditions, sys=SimpleNamespace()), None) == []
+    assert why == [
+        'initial_condition_policy = "steady_state_all": every condition would start from its own rest point, which '
+        "needs a pre-equilibration per condition in the run's PEtab problem (the problem both engines fit), and the "
+        "multi-condition PEtab export writes none (KNOWN_ISSUES V62); set initial_condition_policy = \"data\""]
+    args.initial_condition_policy = "data"
+    assert refused_steps(args, multi, prior) == []  # every other step runs per condition
     one = SimpleNamespace(conditions=(SimpleNamespace(id="default"),), sys=multi.sys)
+    args.initial_condition_policy = "steady_state_all"
     assert refused_steps(args, one, prior) == []  # one condition: the runner's own path, nothing refused
 
 

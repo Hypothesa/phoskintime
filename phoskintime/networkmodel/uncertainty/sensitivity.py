@@ -320,7 +320,8 @@ def _worker_simulation(task_args):
         times_ph,
         metric,
         keep_trajectory,
-    ) = task_args
+    ) = task_args[:10]
+    hook = task_args[10] if len(task_args) > 10 else None  # only a multi-condition run's tasks carry one
 
     p_new = _reconstruct_params(param_vector, original_shapes)
 
@@ -330,6 +331,8 @@ def _worker_simulation(task_args):
     # rebuilt the SBML model and the RoadRunner instance for every sample.
     sys_local = _thread_system(sys_obj)
     sys_local.update(**p_new)
+    if hook is not None:  # a condition's declared parameter changes, on top of the sample (KNOWN_ISSUES V58)
+        hook(sys_local)
 
     dfp, dfr, dfph = simulate_and_measure(
         sys_local,
@@ -372,6 +375,7 @@ def _make_task(
         idx_obj,
         metric,
         keep_trajectory=True,
+        hook=None,
 ):
     """Return the argument tuple of `_worker_simulation` for one sample (with the configured time grids)."""
     return (
@@ -385,10 +389,11 @@ def _make_task(
         TIME_POINTS_PHOSPHO,
         metric,
         bool(keep_trajectory),
+        *(() if hook is None else (hook,)),
     )
 
 
-def run_sensitivity_analysis(sys, idx, fitted_params, output_dir, metric="l2_norm", seed=None):
+def run_sensitivity_analysis(sys, idx, fitted_params, output_dir, metric="l2_norm", seed=None, hook=None):
     """Run Morris perturbation sensitivity analysis.
 
     Samples ``SENSITIVITY_TRAJECTORIES`` Morris trajectories with ``SENSITIVITY_LEVELS`` levels in the bounds of
@@ -405,6 +410,9 @@ def run_sensitivity_analysis(sys, idx, fitted_params, output_dir, metric="l2_nor
         output_dir (str | Path): Output folder (created).
         metric (str): Scalar response metric (see `_compute_scalar_metric`).
         seed (int | None): Seed for Morris sampling and the bootstrap confidence intervals (default ``SEED``).
+        hook (Callable | None): Called with each thread's System right after a sample is set, before it is
+            simulated: a condition's declared parameter changes of a multi-condition run (KNOWN_ISSUES V58), so
+            every sample is simulated in that condition. None (the default): nothing is applied.
 
     Returns:
         pd.DataFrame: Morris sensitivity indices (Parameter, mu, mu_star, sigma, mu_star_conf) sorted by mu_star.
@@ -478,6 +486,7 @@ def run_sensitivity_analysis(sys, idx, fitted_params, output_dir, metric="l2_nor
             idx_obj=idx,
             metric=metric,
             keep_trajectory=True,
+            hook=hook,
         )
         for i in range(len(param_values))
     ]

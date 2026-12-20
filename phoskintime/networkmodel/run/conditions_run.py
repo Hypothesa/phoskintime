@@ -4,8 +4,12 @@ The fit itself needs nothing here: both engines fit the run's PEtab problem, whi
 writes with one conditions-table row per condition (``exchange.petab_conditions``), and they score every repeat with
 the problem's own objective, which for several conditions is
 ``phoskintime.networkmodel.data.conditions.MultiConditionObjective`` (every kinetic parameter shared). This module is
-what comes after: every step of the runner either works per condition or is refused before the fit, so that nothing
-treats several conditions as one trajectory.
+what comes after. The kinetics are shared, so a step after the fit is one of two kinds (KNOWN_ISSUES V58):
+
+- a **parameter step** runs on the joint objective, the sum over the conditions that the fit minimised, through the
+  run's multi-condition PEtab problem; no condition is fitted on its own;
+- a **prediction step** runs per condition, with that condition's own System at θ̂ (its drive, initial state and
+  declared perturbations: ``system_at``), into ``conditions/<id>/``.
 
 =====================================  ===============================================================================
 step after the fit                     with several conditions
@@ -18,22 +22,29 @@ model_trajectories_dense.csv           one block per condition, column ``conditi
 metrics (bundle)                       pooled and per condition, from the ``condition`` column
 Fréchet distances                      per condition (``conditions/frechet_by_condition.csv``); the selection row of
                                        ``optimization/frechet_selection.csv`` is their sum
-residuals, goodness of fit,            per condition, in ``conditions/<id>/`` (the condition's own System, drive,
-kinase activities, dense drive,        initial state and perturbations at θ̂)
+residuals, goodness of fit,            per condition, in ``conditions/<id>/``
+kinase activities, dense drive,
 S rates, trajectory features,
 initial state, kinase inputs,
 network diagnostics
-steady state (14 days)                 per condition, ``conditions/<id>/steady_state_summary/``; the bundle's
-                                       ``steady_state`` and ``kinase_activity`` tables have no condition column, so
-                                       a multi-condition bundle lists them in ``missing``
+steady state (14 days)                 per condition, ``conditions/<id>/steady_state_summary/``
 parameter tables, parameter status     the shared θ̂ (unchanged)
 fitted model (model/model.xml)         the merged SBML of the PEtab export at θ̂, with ``model/conditions.tsv``
-the bundle                             condition columns and manifest ``conditions`` (contract ≥ 1.3)
-profiles, Laplace, MCMC, empirical     refused (``refused_steps``): each names the setting to turn off
-Bayes, sensitivity, time-resolved
-export, standards/web-app exports,
-normalize_fc_steady, data-driven TFs,
-steady_state_all
+the bundle                             contract 1.5: condition columns (``kinase_activity`` and ``steady_state``
+                                       too) and manifest ``conditions``
+profiles, Laplace, MCMC, empirical     parameter steps: the joint objective (the run's PEtab problem, the problem's
+Bayes                                  ``value``); their outputs are of the shared θ
+sensitivity (and by observable)        per condition, ``conditions/<id>/sensitivity_*`` (``sensitivity``: the
+                                       condition's perturbations on top of every sample)
+time-resolved export                   per condition, ``conditions/<id>/time_resolved/``
+                                       (``sim.time_resolved.load_run_conditions``)
+exports after the run                  per condition, ``conditions/<id>/standards/`` and ``conditions/<id>/webapp/``
+normalize_fc_steady                    each condition's series by its own t = 0 value, at build
+                                       (``data.conditions.per_condition``)
+data-driven TFs                        each condition's drive from its own rows, at build
+                                       (``data.tf_orphans.condition_drive``); ``model_inputs.csv`` per condition
+steady_state_all                       refused (``refused_steps``, KNOWN_ISSUES V62): no pre-equilibration per
+                                       condition in the PEtab problem
 =====================================  ===============================================================================
 
 With one condition nothing here runs: ``is_multi`` is False and the runner takes its single-condition path, which is
@@ -62,52 +73,59 @@ def is_multi(problem_def) -> bool:
 def refused_steps(args, problem_def, prior=None) -> list[str]:
     """The steps a multi-condition run cannot take, each with the setting that turns it off (empty: it runs).
 
-    These steps read one trajectory, one System or one pooled table, so with several conditions they would treat
-    the conditions as one; they are refused instead (KNOWN_ISSUES V49).
+    Every other step runs with several conditions (KNOWN_ISSUES V58; the table of the module docstring). What is
+    left reads one start state that this run cannot give per condition yet; it is refused before the fit.
 
     Args:
         args (argparse.Namespace): The run's settings.
         problem_def: The run's ``Problem`` (its conditions and System).
-        prior: The run's prior (``fit.priors.Prior``) after ``fit_prior``, for empirical-Bayes pooling.
+        prior: The run's prior (``fit.priors.Prior``) after ``fit_prior``; unused, kept for the callers.
 
     Returns:
         list[str]: One reason per refused step.
     """
     if not is_multi(problem_def):
         return []
-    from phoskintime.networkmodel.run.runner import _run_exports
-
     why = []
-    if bool(getattr(args, "profile_likelihood", False)) and str(getattr(args, "profile_indices", "")).strip():
-        why.append("profile likelihoods (profile_likelihood = true): they refit through one condition's residual "
-                   "table; set profile_likelihood = false")
-    if str(getattr(args, "posterior_method", "none")) != "none":
-        why.append(f"the posterior ([networkmodel.posterior] method = \"{args.posterior_method}\"): the Laplace "
-                   "posterior and MCMC rebuild one trajectory; set method = \"none\" (--posterior-method none)")
-    if prior is not None and prior.pools("empirical_bayes"):
-        why.append("empirical-Bayes pooling (pooling = \"empirical_bayes\" in the priors file): its inner fits score "
-                   "one condition's objective; use pooling \"none\" or \"fixed_tau\"")
-    if bool(getattr(args, "sensitivity", False)):
-        why.append("the sensitivity analysis (sensitivity_analysis = true, --sensitivity): it perturbs one System; "
-                   "set sensitivity_analysis = false")
-    if bool(getattr(args, "export_time_resolved", False)):
-        why.append("the time-resolved export (--export-time-resolved): it rebuilds one trajectory; leave it off")
-    exports = _run_exports(args)
-    if exports:
-        why.append(f"the exports after the run (exports = \"{getattr(args, 'exports', 'all')}\": "
-                   f"{', '.join(label for _n, label in exports)}): they simulate one model; set exports = \"none\"")
-    if bool(getattr(args, "normalize_fc_steady", False)):
-        why.append("normalize_fc_steady = true: it divides each series by its t = 0 value across all conditions; "
-                   "set normalize_fc_steady = false")
     if str(getattr(args, "initial_condition_policy", "data")) == "steady_state_all":
-        why.append("initial_condition_policy = \"steady_state_all\": a pre-equilibration per condition is not "
-                   "written yet; set initial_condition_policy = \"data\"")
-    drive = getattr(getattr(problem_def, "sys", None), "tf_drive", None)
-    if drive is not None and len(getattr(drive, "names", ()) or ()):
-        why.append(f"data-driven TFs ({', '.join(map(str, drive.names))}; tf_orphan_policy = \"data_drive\"): "
-                   "their drive is built from the data of every condition together; give each such TF a protein "
-                   "with phosphosites in the network or leave its edges out of the TF network")
+        why.append("initial_condition_policy = \"steady_state_all\": every condition would start from its own rest "
+                   "point, which needs a pre-equilibration per condition in the run's PEtab problem (the problem "
+                   "both engines fit), and the multi-condition PEtab export writes none (KNOWN_ISSUES V62); set "
+                   "initial_condition_policy = \"data\"")
     return why
+
+
+def sensitivity(args, problem_def, theta, params, *, run, by_observable=None) -> dict:
+    """The sensitivity analysis of every condition, into ``conditions/<id>/`` (KNOWN_ISSUES V58).
+
+    Each condition's analysis perturbs that condition's own System at θ̂ (its drive and initial state); the samples
+    are drawn around the shared fitted parameters, and the condition's declared parameter changes are applied on top
+    of every sample (``data.conditions.apply_overrides``), as the condition's objective applies them on top of θ.
+
+    Args:
+        args (argparse.Namespace): The run's settings (``output_dir``, ``sensitivity_metric``, ``seed``).
+        problem_def: The run's ``Problem``.
+        theta (array-like): Raw θ̂.
+        params (dict): The fitted parameters by group (what the samples are drawn around).
+        run (Callable): ``uncertainty.sensitivity.run_sensitivity_analysis``.
+        by_observable (Callable | None): ``(System, output_dir) -> None``, the opt-in analysis per observable.
+
+    Returns:
+        dict: Condition id -> its folder.
+    """
+    from phoskintime.networkmodel.data.conditions import apply_overrides
+
+    out = {}
+    for cond, part, overrides in parts(problem_def):
+        folder = condition_dir(args.output_dir, cond.id)
+        sys_c = system_at(part, theta)
+        hook = (lambda own, ov=tuple(overrides): apply_overrides(own, ov)) if overrides else None
+        run(sys=sys_c, idx=problem_def.idx, fitted_params=params, output_dir=str(folder),
+            metric=args.sensitivity_metric, seed=args.seed, hook=hook)
+        if by_observable is not None:
+            by_observable(sys_c, str(folder))
+        out[str(cond.id)] = str(folder)
+    return out
 
 
 def condition_dir(output_dir, condition_id) -> Path:

@@ -88,8 +88,10 @@ A TF edge is written `{"kind": "remove_edge", "tf": "MYC", "gene": "ABL2", "reno
 experiment bundle's `spec.json`, records `renormalise` when it is true; a perturbation without it is the default.
 `renormalise` is an option of the in-silico experiments: the Explorer offers it as "others take over" beside each
 removed interaction, and `phoskintime export webapp --remove-edge` takes it as a `renormalise:` prefix
-(`renormalise:MAPK1->EGFR_T_693`, `renormalise:tf:MYC->ABL2`). A condition of a multi-condition fit refuses it (its
-`remove_edge` removes the edge from the network matrices, KNOWN_ISSUES V61).
+(`renormalise:MAPK1->EGFR_T_693`, `renormalise:tf:MYC->ABL2`). A condition of a multi-condition fit (its
+`perturbation` cell) has the same `remove_edge`: by default the knockout, the other weights and the TF degree kept,
+and with `renormalise` the other edges of the row take over its share; a condition refuses `renormalise` on a row
+whose weights are fitted under λ option 4 (KNOWN_ISSUES V61).
 
 ## Presets
 

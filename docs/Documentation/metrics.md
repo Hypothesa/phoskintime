@@ -186,9 +186,19 @@ row per condition), with every kinetic parameter shared, and score every repeat 
 set without a conditions table takes the single-condition path, which is unchanged: same export, same fit, same
 outputs (the golden tests and the single-condition e2e tests).
 
-Every step after the fit either works per condition or is refused **before the fit**, with a message that names the
-setting to turn off (`phoskintime.networkmodel.run.conditions_run`). Nothing treats several conditions as one
-trajectory:
+The kinetic parameters are shared and each condition has its own data, drive, initial state and perturbations, so a
+step after the fit is one of two kinds (KNOWN_ISSUES V58, fixed; `phoskintime.networkmodel.run.conditions_run`):
+
+- a **parameter step** (profile likelihoods, the Laplace posterior, MCMC, empirical-Bayes pooling) runs on the
+  **joint objective**, the sum over the conditions that the fit minimised, through the run's multi-condition PEtab
+  problem. No condition is fitted on its own: these steps describe the one shared θ;
+- a **prediction step** (the sensitivity analysis, the time-resolved export, the exports after the run,
+  `normalize_fc_steady`, the data-driven TF drives) runs **per condition**, with that condition's own drive, initial
+  state and declared perturbations at θ̂, and writes into `conditions/<id>/`.
+
+One setting has no per-condition form and is refused **before the fit**, with a message that names the setting to
+turn off: `initial_condition_policy = "steady_state_all"` (KNOWN_ISSUES V62). Nothing treats several conditions as
+one trajectory:
 
 | Step | With several conditions |
 |---|---|
@@ -204,23 +214,28 @@ trajectory:
 | parameter tables, `parameter_status.csv`, `fitted_params_picked.json`, identifiability labels | the shared θ̂, as before |
 | fitted model `model/model.xml` | the merged SBML of the PEtab export at θ̂ (`condition_index` selects a condition's drives and edges) and `model/conditions.tsv`, the values that set each condition |
 | PEtab problems (`problem/petab_v1`, `petab_v2`) | one conditions-table row per condition (above) |
-| the run bundle | `trajectories`, `trajectories_dense` and `metrics` with their `condition` column and the manifest's `conditions` (contract ≥ 1.3); `kinase_activity` and `steady_state` have no condition column and are listed in `missing` with the per-condition files named; `provenance/model/conditions.tsv` |
-| profile likelihoods | refused: set `profile_likelihood = false` |
-| Laplace posterior, MCMC | refused: set `[networkmodel.posterior] method = "none"` |
-| empirical-Bayes pooling | refused: use pooling `"none"` or `"fixed_tau"` in the priors file |
-| sensitivity analysis (and `sensitivity_by_observable`) | refused: set `sensitivity_analysis = false` |
-| time-resolved export | refused: leave `--export-time-resolved` off |
-| exports after the run (COMBINE archive, web app) | refused: set `exports = "none"` |
-| `normalize_fc_steady = true` | refused (it divides each series by its t = 0 value across the conditions): set it to `false` |
-| `initial_condition_policy = "steady_state_all"` | refused (a pre-equilibration per condition is not written yet): set `"data"` |
-| data-driven TFs (`tf_orphan_policy = "data_drive"`) | refused: their drive is built from every condition's data together |
+| the run bundle | contract **1.5**: `trajectories`, `trajectories_dense`, `metrics`, `kinase_activity` and `steady_state` with their `condition` column, and the manifest's `conditions`; `provenance/model/conditions.tsv`. A run with one condition is written as 1.3 or 1.4, as before |
+| profile likelihoods | the joint objective (parameter step); `profiles/` as before. With `n_eff_rule = "autocorrelation"` every condition's residual series counts as a series of its own |
+| Laplace posterior, MCMC | the joint objective (parameter step); `posterior/`, `mcmc/<protein>/` as before |
+| empirical-Bayes pooling | the joint objective (parameter step): its inner fits fit the run's multi-condition PEtab problem |
+| sensitivity analysis (and `sensitivity_by_observable`) | per condition, `conditions/<id>/sensitivity_*`: the samples are drawn around the shared θ̂ and the condition's perturbations are applied on top of every sample; the bundle lists `sensitivity` in `missing` with the per-condition files named |
+| time-resolved export (`--export-time-resolved`) | per condition, `conditions/<id>/time_resolved/` (`sim.time_resolved.load_run_conditions`); each checks itself against its condition's own solve |
+| exports after the run (COMBINE archive, web app) | per condition, `conditions/<id>/standards/` and `conditions/<id>/webapp/`, each of the condition's model at θ̂ |
+| `normalize_fc_steady = true` | each condition's series divided by its **own** t = 0 value, at build |
+| data-driven TFs (`tf_orphan_policy = "data_drive"`) | each condition's drive from **its own** rows, by the same rule (mean fold change per time, floored at 1e-6); the PEtab problem selects it by `condition_index`; `model_inputs.csv` has a `condition` column. A condition without the TF's data is refused at build, naming the condition |
+| `initial_condition_policy = "steady_state_all"` | refused (KNOWN_ISSUES V62: the PEtab problem has no pre-equilibration per condition): set `"data"` |
+| the State-reference check (V55) | per condition at build (KNOWN_ISSUES V59): each condition's State rows against its own initial state; the error names the condition |
 | plots | the goodness-of-fit, residual, kinase-activity and S-rate figures are per condition (above); the run writes no other figure of a trajectory |
 
 On the synthetic two-condition input set, the objective the run reports at θ̂ (`fit.json`, the selected repeat) and at
 θ_start (`phoskintime_reference.json`) is the multi-condition objective of the same problem built again, and
 sbmlsim's −log likelihood of the run's own PEtab problem is that objective's data term times `data_term_factor` plus
 `constant_offset`, relative 1e-7 or better at both points; the run's bundle passes `bundle verify` and carries the
-conditions (`tests/test_multicondition_run.py`, `PHOSKINTIME_E2E=1`).
+conditions (`tests/test_multicondition_run.py`, `PHOSKINTIME_E2E=1`). One run that takes every step at once
+(profiles, Laplace, MCMC, empirical Bayes, sensitivity, the time-resolved export) checks each against the joint
+objective or the condition's own model (`tests/test_multicondition_steps.py`, which also checks
+`normalize_fc_steady` and a data-driven TF per condition at build, and the PEtab export of the TF drives to 1e-7);
+the exports after the run are checked per condition in `tests/test_multicondition_exports.py`.
 
 ---
 
