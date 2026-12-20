@@ -212,6 +212,26 @@ All notable changes to this project are documented here.
   files, "Generated forms". Tests: `tests/test_form_table.py`, `tests/test_form_generator.py`,
   `tests/test_state_column.py`.
 
+### Documentation and tutorials (no-hardcoding run)
+- **Tutorials 13 and 14** (`notebooks/13_model_structure.ipynb`, `notebooks/14_observation_parameters_conditions.ipynb`),
+  on the synthetic example and `models/examples/`. 13 covers model structure: the skeleton preset, generated forms
+  with their PTM types, site groups, per-form and per-move reactions, crosstalk and observing a state, then bundle 1.4
+  with `forms.tsv`, SBGN and Explorer read-back, compartments and transport, complexes and conservation laws, edge
+  sets, global inputs and a drive without gain, all as models without data. 14 covers observation, parameters and
+  conditions on `api.problem`: the parameter table, per-group coordinates and priors, `fc_floor` and
+  `rna_reference_time`, noise models, normalisation with scale and offset, optional layers, `State` rows, the weight
+  adapter, Dirichlet weights, and the PEtab export and a design file with several conditions.
+- **Tutorials tab and tables:** the site uses `navigation.tabs`, so each top-level nav entry is a tab, Tutorials
+  included. The tutorials overview has two tables, rendered by `tools/build_tutorials.py` through
+  `tools/tutorial_tables.py` from `notebooks/tutorials.toml`. The first lists every tutorial; the second maps every
+  feature of this run to its tutorial section, example file and docs section. `tests/test_tutorial_tables.py` checks
+  each row against the notebooks, the CHANGELOG, `models/examples/` and the docs.
+- **A–Z index** (`docs/Documentation/a_to_z.md`, linked from the nav and the home page): every concept, config key
+  (the `[networkmodel]` registry and loader), mechanism-file table and key, command and bundle table, with one line
+  and a link each. `tools/build_a_to_z.py` generates it from the code, and `tests/test_a_to_z.py` fails when the
+  page is stale, a key is missing or a link names no heading. The Command line page gains a row for
+  `phoskintime build`.
+
 ### Fixed (no-hardcoding run)
 - A group's own `parameterisation` belongs to its problem. Before, building a second problem in the same process
   (another mechanism file, other per-group coordinates) changed the value of an objective built earlier at the

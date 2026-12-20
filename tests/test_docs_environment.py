@@ -33,9 +33,24 @@ def _docs_environment_packages() -> set:
     return {re.sub(r"[-_.]+", "-", n.lower()) for n in names}
 
 
+def _builder_imports() -> set:
+    """The third-party imports of the builder and of the tools/ modules it imports (tutorial_tables, build_a_to_z)."""
+    tools = {p.stem for p in (ROOT / "tools").glob("*.py")}
+    seen, todo, out = set(), ["build_tutorials"], set()
+    while todo:
+        name = todo.pop()
+        if name in seen:
+            continue
+        seen.add(name)
+        found = _imports(ROOT / "tools" / f"{name}.py")
+        todo += sorted(found & tools)
+        out |= found - tools
+    return out
+
+
 def test_the_tutorial_builder_imports_only_packages_of_the_docs_environment():
     declared = _docs_environment_packages()
-    missing = sorted(m for m in _imports(ROOT / "tools" / "build_tutorials.py") if DIST.get(m, m).lower() not in declared)
+    missing = sorted(m for m in _builder_imports() if DIST.get(m, m).lower() not in declared)
     assert missing == []
 
 

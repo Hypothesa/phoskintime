@@ -80,7 +80,7 @@ pixi run phoskintime validate --conf my-project/config.toml   # what a run would
 pixi run phoskintime run --conf my-project/config.toml        # one network-model run
 ```
 
-Then follow the [tutorials](tutorials/index.md) (00–12), which go through the model step by step on the same
+Then follow the [tutorials](tutorials/index.md) (00–14), which go through the model step by step on the same
 synthetic example.
 
 ## Three ways to use it
@@ -177,6 +177,7 @@ Standards, methods and the full reference list: [Cite](Documentation/cite.md).
 |---|---|
 | start from zero | [Learn: the beginner path](Learn/index.md) |
 | learn the model step by step | [Tutorials](tutorials/index.md) |
+| look up a term, key or command | [A–Z index](Documentation/a_to_z.md) |
 | configure a run | [Configuration reference](Documentation/configuration.md) · [Network model options](Documentation/global/options_v0_7.md) |
 | understand the biology and the equations | [Global network model](Documentation/global/README.md) · [Model equations](Documentation/equations/index.md) |
 | write a mechanism | [Mechanism files](Documentation/mechanisms.md) |
