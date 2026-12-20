@@ -585,7 +585,8 @@ class System:
         keep their values. A scalar group is set to a float, an array group is written in place (``self.A_i[:] = ...``).
 
         With λ option 4 (``dirichlet``, fit.dirichlet) and ``v_site_kinases`` given, ``W_global`` is rebuilt at the
-        fitted shares (the row totals and signs of the given network kept).
+        fitted shares (the row totals and signs of the given network kept); with ``v_regulators`` given, ``tf_mat``
+        is (``tf_deg`` is unchanged: the rows keep their Σ|w|).
 
         When the System has ``smoothing_targets`` (weight_smoothing_estimate, LK-1) and a λ is given, ``W_global`` (and
         ``tf_mat`` with its ``tf_deg``) are rebuilt as W0 + λ (W1 − W0) and the cached export RHS is cleared.
@@ -620,6 +621,15 @@ class System:
             for (r, c), w in weights_of(dirichlet["site_kinases"], self.v_site_kinases).items():
                 W[r, c] = w
             self.W_global = W
+        if dirichlet and "v_regulators" in values:
+            # λ option 4 on the TF network: the TF matrix at the fitted shares, each edge with its given sign. A row
+            # keeps its total Σ|w|, so tf_deg (the row's Σ|w|) is unchanged
+            from phoskintime.networkmodel.fit.dirichlet import weights_of
+
+            TF = self.tf_mat.tocsr(copy=True)
+            for (r, c), w in weights_of(dirichlet["regulators"], self.v_regulators).items():
+                TF[r, c] = w
+            self.tf_mat = TF
         targets = getattr(self, "smoothing_targets", None)
         if targets is not None and (lambda_kin is not None or lambda_tf is not None):
             # weight_smoothing_estimate (LK-1): the network at the fitted λ, for every consumer that reads the

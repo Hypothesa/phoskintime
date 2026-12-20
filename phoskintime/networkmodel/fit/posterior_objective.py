@@ -85,13 +85,28 @@ def kinase_network_for_rebuild(df_kin, cfg: dict):
     return pd.read_csv(path)
 
 
-def dirichlet_rows(mechanism, idx, W_global, *, weight_smoothing: bool = False) -> dict:
+def dirichlet_rows(mechanism, idx, W_global, *, weight_smoothing: bool = False, tf_mat=None) -> dict:
     """λ option 4 (``fit.dirichlet``): edge set -> its fitted rows (``fit.dirichlet.prepare``), and the edge entities
     of the parameter table on ``idx.edge_entities``. {} when the mechanism fits no network weights.
 
-    Only the built-in ``site_kinases`` (the kinase network W) takes ``weights = "dirichlet"`` in a run so far; the
-    TF network and a file's own sets are refused (open item of phase 4), as is weight_smoothing_estimate (λ option 1
-    fits the same weights another way)."""
+    The built-in sets take ``weights = "dirichlet"``: ``site_kinases`` (the kinase network W: rows the sites, entities
+    (``<protein>_<site>``, kinase)) and ``regulators`` (the TF network ``tf_mat``: rows the target proteins, entities
+    (target, TF); the shares are of |w|, each edge keeps the sign of the given weight). A file's own sets are refused
+    (open item of phase 4), as is weight_smoothing_estimate (λ option 1 fits the same weights another way).
+
+    Args:
+        mechanism: The run's Mechanism.
+        idx: The network index (``proteins``, ``sites``, ``kinases``); ``edge_entities`` is set on it.
+        W_global: The kinase network (sites × kinases).
+        weight_smoothing (bool): weight_smoothing_estimate is on (refused with λ option 4).
+        tf_mat: The TF network (targets × TFs, both indexed like ``idx.proteins``); needed for ``regulators``.
+
+    Returns:
+        dict: edge set -> ``fit.dirichlet.prepare``'s result.
+
+    Raises:
+        ValueError: A file's own set, weight_smoothing_estimate, or ``regulators`` without ``tf_mat``.
+    """
     from phoskintime.networkmodel.fit.dirichlet import prepare
     from phoskintime.networkmodel.model import edges as _edges
 
@@ -99,21 +114,29 @@ def dirichlet_rows(mechanism, idx, W_global, *, weight_smoothing: bool = False) 
     idx.edge_entities = {}
     if not sets:
         return {}
-    other = [s.id for s in sets if s.id != "site_kinases"]
+    other = [s.id for s in sets if s.id not in ("site_kinases", "regulators")]
     if other:
-        raise ValueError(f"weights = \"dirichlet\" (λ option 4) on {other}: a run fits the weights of site_kinases "
-                         "(the kinase network) only, so far")
+        raise ValueError(f"weights = \"dirichlet\" (λ option 4) on {other}: a run fits the weights of the built-in "
+                         "sets site_kinases (the kinase network) and regulators (the TF network) only, so far")
     if weight_smoothing:
         raise ValueError("weights = \"dirichlet\" (λ option 4) and weight_smoothing_estimate (λ option 1) both fit "
-                         "the kinase network's weights: use one")
-    rows = []
-    for i, p in enumerate(idx.proteins):
-        rows.extend(f"{p}_{site}" for site in idx.sites[i])
-    kinases = list(idx.kinases)
-    s = _edges.get(mechanism, "site_kinases")
-    prep = prepare(W_global, lambda r, c: (rows[r], str(kinases[c])), s.dirichlet.floor)
-    idx.edge_entities = {"site_kinases": list(prep["entities"])}
-    return {"site_kinases": prep}
+                         "the network weights: use one")
+    out = {}
+    for s in sets:
+        if s.id == "site_kinases":
+            rows = []
+            for i, p in enumerate(idx.proteins):
+                rows.extend(f"{p}_{site}" for site in idx.sites[i])
+            kinases = list(idx.kinases)
+            prep = prepare(W_global, lambda r, c: (rows[r], str(kinases[c])), s.dirichlet.floor)
+        else:  # regulators: targets × TFs, both in the order of idx.proteins (model.build_matrix.build_tf_matrix)
+            if tf_mat is None:
+                raise ValueError("weights = \"dirichlet\" (λ option 4) on regulators needs the TF network")
+            proteins = [str(p) for p in idx.proteins]
+            prep = prepare(tf_mat, lambda r, c: (proteins[r], proteins[c]), s.dirichlet.floor)
+        out[s.id] = prep
+    idx.edge_entities = {eid: list(prep["entities"]) for eid, prep in out.items()}
+    return out
 
 
 def declared_from_kinopt(g, entities, kinase_beta: dict, site_beta: dict, *, held: bool, log=None) -> np.ndarray:
@@ -353,7 +376,8 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
         defaults["lambda_kin"] = max(float(opts["weight_smoothing_kin"]), LAMBDA_START_MIN)
         defaults["lambda_tf"] = max(float(opts["weight_smoothing_tf"]), LAMBDA_START_MIN)
 
-    dirichlet = dirichlet_rows(mechanism, idx, W_global, weight_smoothing=bool(opts["weight_smoothing_estimate"]))
+    dirichlet = dirichlet_rows(mechanism, idx, W_global, weight_smoothing=bool(opts["weight_smoothing_estimate"]),
+                               tf_mat=tf_mat)
     for eid, prep in dirichlet.items():  # λ option 4: v starts at the centre shares, κ at the file's start
         from phoskintime.networkmodel.model import edges as _edges
 
