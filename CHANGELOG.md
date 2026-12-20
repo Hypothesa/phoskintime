@@ -19,6 +19,16 @@ All notable changes to this project are documented here.
   simulation of it, would change in the last digits: up to 4.5e-12 relative on the predicted observables of the
   golden records, 2.4e-13 on the objective. `exchange.sbml_model.write_sbml` keeps the libSBML path
   (`sbmlutils.native.use_python`), so the exports stay bit-identical.
+- **Open, the owner's decision: sbmlsim-core 0.94 changes the course of a fit.** CVODES's first automatic step no
+  longer depends on the output grid (sbmlsim-core 0.94.0; sbmlsim 0.82 says it "can change simulated values and
+  derived fit statistics within the integration error"). On the shared synthetic fit of the tests
+  (`tests/cov_analysis_helpers.synthetic_run`: `log_fc_gaussian`, `priors_likelihood.toml`, seed 3, two repeats),
+  repeat 1 stopped at RelativeParamTolerance after 802 evaluations with cost -152.2013926817 and now runs into
+  the 3300-evaluation limit with cost -152.2013611420 (2.1e-7 relative); repeat 0 ends at the limit, as before, with
+  -109.6901096209 instead of -109.6901075298 (1.9e-8 relative). Both repeats now count as failed, so that run
+  stops with "All 2 sbmlsim repeats failed" and the tests built on it error. Every sbmlsim-core from 0.94.0 to
+  0.99.0 gives the same numbers; sbmlsim 0.84 needs sbmlsim-core 0.95 or later and sbmlutils 0.28 needs 0.99, so
+  the latest releases cannot keep 0.93. Nothing was re-recorded.
 - **libRoadRunner's full Jacobian changes where a state is zero.** Its 4th-order finite differences used the
   absolute step 0.02 when the state is zero; the new build (roadrunner PR #1495/#1496) uses a small near-zero step.
   On the combinatorial golden record, the one entry of that kind, ∂(dR_B/dt)/∂M_A_3 at M_A_3 = 0, moves from
