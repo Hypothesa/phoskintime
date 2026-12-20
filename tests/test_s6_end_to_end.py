@@ -100,16 +100,24 @@ def test_fit_objective_under_pre_equilibration_is_the_loss_at_rest(tmp_path):
     meta = json.loads((out / "metadata.json").read_text())
     assert meta["effective_settings"]["initial_condition_policy"] == "steady_state_all"
     pe = meta["pre_equilibration"]
-    assert pe["at_steady_state"]["max_abs_rate"] <= pe["tolerance"]
+    rest = pe["at_steady_state"]
+    assert rest["max_abs_rate"] <= pe["tolerance"]
+    # The rest point is accepted at max |dy/dt| <= steady_state_tol (the default method simulates to rest, V57), so
+    # it lies about max_abs_rate / |slowest eigenvalue| from the exact one, and a solve from it drifts by up to that
+    # (8.8e-9 / 0.008 = 1.1e-6 here; Newton, v0.7.x's method, landed within ~1e-14). Twice that bound, at least 1e-6.
+    assert rest["max_real_eigenvalue"] < 0
+    drift = max(1e-6, 2.0 * rest["max_abs_rate"] / abs(rest["max_real_eigenvalue"]))
     picked = json.loads((out / "picked_objectives.json").read_text())
     traj = pd.read_csv(out / "model_trajectories.csv")
     for modality, key, layer in (("protein", "protein", "Protein"), ("rna", "mrna", "RNA"),
                                  ("phospho", "phospho", "Phosphorylation")):
         p = traj[traj["type"] == layer]
         assert len(p)
-        np.testing.assert_allclose(p["fc_pred"], 1.0, rtol=0, atol=1e-6)
+        np.testing.assert_allclose(p["fc_pred"], 1.0, rtol=0, atol=drift)
         y = pd.read_csv(out / "observations_scaled" / f"{modality}.csv")["fc"].to_numpy(float)
-        assert picked[key] == pytest.approx(np.mean((y - 1.0) ** 2), rel=1e-6)
+        # predictions within `drift` of 1 move mean((y - 1)^2) by at most 2 mean|y - 1| drift + drift^2
+        bound = 2.0 * np.mean(np.abs(y - 1.0)) * drift + drift ** 2
+        assert picked[key] == pytest.approx(np.mean((y - 1.0) ** 2), rel=1e-6, abs=bound)
 
 
 def test_saturation_model_runs_end_to_end(tmp_path):

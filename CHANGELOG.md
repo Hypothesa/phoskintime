@@ -134,6 +134,21 @@ All notable changes to this project are documented here.
   refuse it with a message that names the default `"simulation"` and `"simulation+newton"`.
   `tests/test_steady_state_v65.py`.
 
+### Round-3 fixes from the full suite (KNOWN_ISSUES V67, V68, V69 fixed)
+
+- **A fitted weight-smoothing λ acts in the run** (V67). Since the runner reads the model's conservation laws before
+  the first parameter update, the SBML model it kept had no λ parameter, so `weight_smoothing_estimate` fitted with
+  the unsmoothed weights and the rebuild (which applied λ) disagreed. λ is now in the model whenever the smoothing
+  targets are, 0 until the first update. Fits with `weight_smoothing_estimate` change; no release had the bug.
+  `tests/test_smoothing_model_order.py`.
+- **Models built in threads keep the process's locale** (V68). libSBML and roadrunner switch to the C locale while
+  they build; two threads building at once (the sensitivity pool) could leave the process in it, so later text was
+  decoded as ASCII. Every build in `sim.simulate_sbml` holds one lock. `tests/test_sbml_build_locale.py`.
+- A test asked a solve from the rest point to stay within 1e-6 of it, Newton's precision (V69). Under the default
+  `steady_state_method = "simulation"` the rest point is accepted at max |dy/dt| <= `steady_state_tol`, about
+  1.1e-6 from the exact one on that network; `tests/test_s6_end_to_end.py` now takes the bound from the run's own
+  record. The library is unchanged.
+
 ### SBML ecosystem update (no-hardcoding round 2)
 
 - **The SBML ecosystem moves to its latest releases** (PyPI and the roadrunner-wheels index, 2026-12-20), in
