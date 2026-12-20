@@ -1,0 +1,200 @@
+{
+  "label": "validation-after",
+  "note": "validation, busy machine",
+  "shape_name": "custom",
+  "model": "distributive",
+  "seed": 0,
+  "knobs": {
+    "n_proteins": 6
+  },
+  "library": {
+    "file": "/home/abhinav/Documents/phoskintime/.claude/worktrees/mechanism-v2/.claude/wt/r2-bench/phoskintime/__init__.py",
+    "version": "0.7.1",
+    "git": "c686663dcafd"
+  },
+  "tool": {
+    "file": "/home/abhinav/Documents/phoskintime/.claude/worktrees/mechanism-v2/.claude/wt/r2-bench/tools/bench_network.py",
+    "git": "c686663dcafd"
+  },
+  "api_paths": {
+    "layout": "Problem.layout",
+    "effective_settings": "api._problem_settings",
+    "jacobian_fit": "OptimizationProblem._fit_handle(cores).optimizer_jacobian"
+  },
+  "config": {
+    "n_starts": 20,
+    "cores": 0,
+    "seed": 42,
+    "fit_engine": "sbmlsim",
+    "fit_tolerance": 1e-12,
+    "cores_resolved": 2,
+    "start_timeout": null
+  },
+  "shape": {
+    "proteins": 6,
+    "kinases": 2,
+    "kinase_only": 0,
+    "tfs": 1,
+    "sites": 18,
+    "kinase_edges": 28,
+    "tf_edges": 5,
+    "graph_nodes": 6,
+    "proteins_plus_sites": 24,
+    "series": {
+      "protein": 6,
+      "phospho": 18,
+      "rna": 6,
+      "kinase_drive": 0
+    },
+    "points": {
+      "protein": 84,
+      "phospho": 252,
+      "rna": 54,
+      "kinase_drive": 0,
+      "model": 390
+    },
+    "time_points": {
+      "protein": 14,
+      "rna": 9
+    },
+    "theta": 51,
+    "theta_model": 51,
+    "theta_free": 51,
+    "theta_groups": {
+      "A_i": 6,
+      "B_i": 6,
+      "C_i": 6,
+      "D_i": 6,
+      "E_i": 6,
+      "c_k": 2,
+      "tf_scale": 1,
+      "Dp_i": 18
+    },
+    "states": 30,
+    "observables": {
+      "protein": 84,
+      "rna": 54,
+      "phospho": 252,
+      "total": 390
+    }
+  },
+  "objective_at_start": 35288.48013524794,
+  "seconds": {
+    "generate": 0.1422,
+    "build": 14.2534,
+    "sbml_compile": 1.1969,
+    "objective_first": 0.0232,
+    "objective": 0.0164,
+    "jacobian_central": 2.4115,
+    "petab_export": 3.6254,
+    "sbmlsim_load": 0.2146,
+    "sbmlsim_initialize": 0.7135,
+    "sbmlsim_residuals_first": 0.0019,
+    "sbmlsim_residuals": 0.0018,
+    "sbmlsim_fit_handle": 0.3088,
+    "jacobian_fit": 0.084,
+    "jacobian_sensitivities": 0.154,
+    "start": 90.3314,
+    "start_engine": 90.0731
+  },
+  "counts": {
+    "sbml_compiled_in_build": false,
+    "observable_function_rows": 360,
+    "jacobian_central_columns": 51,
+    "jacobian_central_finite": true,
+    "sbmlsim_parameters": 51,
+    "sbmlsim_residual_rows": 771,
+    "sbmlsim_cost_at_start": 17885182.03292139,
+    "sensitivities_refused_because": null,
+    "start_values_sha256": "32498b9a0c8cc90e",
+    "jacobian_fit_shape": [
+      771,
+      51
+    ],
+    "jacobian_fit_finite": true,
+    "jacobian_sensitivities_of": "sensitivities",
+    "jacobian_sensitivities_shape": [
+      720,
+      51
+    ]
+  },
+  "start": {
+    "index": 0,
+    "size": 20,
+    "seed": 42,
+    "cores": 2,
+    "objective": "posterior",
+    "algorithm": "LEAST_SQUARE",
+    "sampling": "LOGUNIFORM_LHS",
+    "optimizer_arguments": {
+      "ftol": 1e-12,
+      "xtol": 1e-12,
+      "gtol": 1e-12
+    },
+    "timeout": null,
+    "as_shipped": false,
+    "show_progress": false,
+    "status": "RelativeCostTolerance",
+    "message": "RelativeCostTolerance",
+    "success": true,
+    "cost": 1245.1612395552245,
+    "duration": 90.073119182,
+    "nfev": 1381,
+    "njev": null,
+    "jacobian_of": "difference_quotient",
+    "optimizer_kwargs": {
+      "method": "trf",
+      "jac": "2-point",
+      "loss": "linear",
+      "x_scale": 1.0,
+      "max_nfev": 5100,
+      "ftol": 1e-12,
+      "xtol": 1e-12,
+      "gtol": 1e-12,
+      "jacobian": "difference_quotient"
+    },
+    "phoskintime_objective_after": 0.16387272370800046
+  },
+  "machine": {
+    "python": "3.14.10",
+    "cpu": "x86_64",
+    "cpus": 48,
+    "load_at_start": [
+      8.59130859375,
+      8.0361328125,
+      8.4619140625
+    ],
+    "load_at_end": [
+      8.48779296875,
+      8.216796875,
+      8.4794921875
+    ],
+    "threads": {
+      "env": {
+        "OMP_NUM_THREADS": "1",
+        "OPENBLAS_NUM_THREADS": "1",
+        "MKL_NUM_THREADS": "1",
+        "NUMEXPR_NUM_THREADS": "1",
+        "RAYON_NUM_THREADS": null,
+        "NUMBA_NUM_THREADS": null,
+        "VECLIB_MAXIMUM_THREADS": "1"
+      },
+      "cpus_available": 48,
+      "sbmlsim_core_threads": 48,
+      "threadpools": [
+        {
+          "internal_api": "openblas",
+          "num_threads": 48
+        }
+      ]
+    }
+  },
+  "versions": {
+    "libroadrunner": "2.12.0.dev757",
+    "sbmlsim": "0.81.0",
+    "sbmlsim-core": "0.93.0",
+    "sbmlutils": "0.24.0",
+    "numpy": "2.5.5",
+    "scipy": "1.18.1"
+  }
+}
