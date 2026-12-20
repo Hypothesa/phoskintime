@@ -452,6 +452,10 @@ All notable changes to this project are documented here.
 
 ### Fixed (no-hardcoding run)
 
+- The docs deploy installed the latest pixi (`pixi-version: latest`), which warns that `[system-requirements]` is
+  deprecated and that the lock file has an older format. It now pins v0.67.2, like the test and publish workflows and
+  `docs/Learn/install.md`; `tests/test_ci_pixi.py` keeps every workflow on one pinned pixi. Moving to a newer pixi
+  (the `platforms` syntax, lock format v7) is a separate step for all workflows at once.
 - **A pyPESTO fit of a PEtab that fixes parameters failed at its first start** ("The dimension of individual
   x_guesses must be dim_full"): the starts are drawn for the free parameters, and `set_x_guesses` takes full
   vectors. `fit.fit_pypesto.full_guesses` fills `x_free_indices` with each start and the fixed parameters with their
