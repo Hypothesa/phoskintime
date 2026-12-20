@@ -248,9 +248,15 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
                  ", ".join(c.id for c in conditions))
 
     if args.normalize_fc_steady:
-        df_prot = normalize_fc_to_t0(df_prot)
-        df_pho = normalize_fc_to_t0(df_pho)
-        log.info("[Data] Normalized protein and phospho FC to t=0.")
+        if len(conditions) > 1:  # each condition's series by its own t = 0 value (KNOWN_ISSUES V58)
+            df_prot = _conditions.per_condition(df_prot, normalize_fc_to_t0)
+            df_pho = _conditions.per_condition(df_pho, normalize_fc_to_t0)
+            log.info("[Data] Normalized protein and phospho FC to t=0, per condition (%d conditions).",
+                     len(conditions))
+        else:
+            df_prot = normalize_fc_to_t0(df_prot)
+            df_pho = normalize_fc_to_t0(df_pho)
+            log.info("[Data] Normalized protein and phospho FC to t=0.")
 
     df_prot_raw = df_prot.copy()
 
@@ -296,6 +302,11 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
     # model_inputs.csv: what the driven TFs read -- for "phospho" the sites before the mechanistic site filter, which
     # drops an orphan TF's own sites (not in the kinase network) but is not what the drive is built from (drive_pho)
     inputs = driven_inputs(tf_info, df_prot, df_rna, df_pho_unfiltered)
+    tf_drives = {}
+    if len(conditions) > 1 and tf_info.get("driven"):
+        # KNOWN_ISSUES V58: with several conditions each condition's data-driven TFs follow that condition's own data
+        # (the same rule on its own rows); pooled, every condition would read the mean over all of them
+        inputs = _condition_tf_drives(tf_info, conditions, df_prot, df_rna, df_pho_unfiltered, tf_drives)
     df_prot, df_rna, df_pho = drop_driven_observations(tf_info, df_prot, df_rna, df_pho, log=log)
 
     n_counts = (len(df_prot), len(df_rna), len(df_pho))
@@ -397,7 +408,8 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
         sys_obj.value_tools["kinopt_beta"] = weights.provenance("site_kinases")
     for gid, vals in held.items():
         setattr(sys_obj, gid, vals)
-    attach_tf_drive(sys_obj, idx, tf_info)
+    # the shared System's drives are the first condition's (kinase and TF alike); with one condition all of the data
+    attach_tf_drive(sys_obj, idx, tf_drives.get(conditions[0].id, tf_info))
     if opts["weight_smoothing_estimate"]:  # LK-1: W(λ), TF(λ) blended in the RHS
         tg = tf_info["smoothing"]["targets"]
         sys_obj.smoothing_targets = {
@@ -469,7 +481,40 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
                            df_pho_raw=df_pho_unfiltered, kin_in=kin_in, W_global=W_global,
                            tf_mat=tf_mat, tf_deg=tf_deg, defaults=defaults, sys=sys_obj, kin_beta_map=kin_beta_map,
                            tf_beta_map=tf_beta_map, options=opts, report=report, weight_cfg=weight_cfg,
-                           conditions=conditions, driven_inputs=inputs, weights=weights)
+                           conditions=conditions, driven_inputs=inputs, weights=weights,
+                           **({"tf_drives": tf_drives} if tf_drives else {}))
+
+
+def _condition_tf_drives(tf_info, conditions, df_prot, df_rna, df_pho, out: dict):
+    """Every condition's drive of the data-driven TFs (``data.tf_orphans.condition_drive``) into ``out`` (condition
+    id -> info), and the rows of ``model_inputs.csv`` with a last column ``condition``.
+
+    Args:
+        tf_info (dict): ``prepare_regulators``' info (which TFs are driven, from which layer).
+        conditions (tuple): The run's conditions.
+        df_prot, df_rna, df_pho (pd.DataFrame): The observations before ``drop_driven_observations`` (phospho before
+            the kinase-net site filter).
+        out (dict): Filled in place.
+
+    Returns:
+        pd.DataFrame | None: The rows of every condition.
+
+    Raises:
+        ValueError: A condition without the data of a driven TF.
+    """
+    import pandas as pd
+
+    from phoskintime.networkmodel.data.conditions import split
+    from phoskintime.networkmodel.data.tf_orphans import condition_drive, driven_inputs
+
+    rows = []
+    for cond in conditions:
+        own = {"protein": split(df_prot, cond.id), "mrna": split(df_rna, cond.id), "phospho": split(df_pho, cond.id)}
+        out[cond.id] = condition_drive(tf_info, own, condition=cond.id)
+        r = driven_inputs(out[cond.id], own["protein"], own["mrna"], own["phospho"])
+        if r is not None:
+            rows.append(r.assign(condition=cond.id))
+    return pd.concat(rows, ignore_index=True) if rows else None
 
 
 LAMBDA_START_MIN = 1e-3  # weight_smoothing_estimate: λ starts at max(configured λ, 1e-3) (positive coordinate)

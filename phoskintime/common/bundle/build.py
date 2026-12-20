@@ -277,7 +277,9 @@ def _with_inputs(run: Path, traj: pd.DataFrame, out: BuiltTables) -> pd.DataFram
         "workflow": WORKFLOW, "scenario": "fit", "sample_id": "best", "layer": layer.to_numpy(),
         "protein": inputs["protein"].astype(str).to_numpy(), "psite": psite, "state": states,
         "time": inputs["time"].astype(float).to_numpy(), "value_obs": inputs["fc_obs"].astype(float).to_numpy(),
-        "value_pred": inputs["fc_input"].astype(float).to_numpy(), "condition": None})[keep]
+        "value_pred": inputs["fc_input"].astype(float).to_numpy(),
+        # a multi-condition run's inputs are per condition (KNOWN_ISSUES V58): the column model_inputs.csv carries
+        "condition": (inputs["condition"].astype(str).to_numpy() if "condition" in inputs.columns else None)})[keep]
     if rows.empty:
         return traj
     replaced = traj["state"].isin(set(rows["state"]))

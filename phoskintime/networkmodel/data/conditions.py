@@ -248,6 +248,29 @@ def split(df, condition: str):
     return out.reset_index(drop=True)
 
 
+def per_condition(df, transform):
+    """``transform`` applied to each condition's rows on their own, the rows back in their original order.
+
+    For a step that reads a series across its rows (``normalize_fc_steady`` divides each series by its value at
+    t = 0): with several conditions each condition's series is its own. A table without a ``condition`` column, or
+    with one condition, is ``transform(df)`` itself.
+
+    Args:
+        df (pd.DataFrame | None): An observation table.
+        transform (Callable): Table -> table; it may drop rows and must keep the index of the rows it keeps.
+
+    Returns:
+        pd.DataFrame | None: The transformed rows.
+    """
+    import pandas as pd
+
+    if df is None or "condition" not in df.columns or df["condition"].astype(str).nunique() < 2:
+        return df if df is None else transform(df)
+    keys = df["condition"].astype(str)
+    parts = [transform(df[keys == c]) for c in dict.fromkeys(keys)]
+    return pd.concat(parts).sort_index(kind="stable")
+
+
 def axis(frames, *, dense=(), extra=()) -> np.ndarray:
     """The time axis a condition is solved on: the union of its observation times and the dense output points.
 
@@ -477,6 +500,11 @@ def condition_system(net, condition: Condition, *, frames, times, log=None):
     sys_obj.kin_grid = np.ascontiguousarray(sys_obj.kin.grid, dtype=np.float64)
     sys_obj.kin_Kmat = np.ascontiguousarray(sys_obj.kin.Kmat, dtype=np.float64)
     sys_obj._sbml_model = None
+    drives = getattr(net, "tf_drives", None) or {}
+    if condition.id in drives:  # the condition's own data-driven TFs (KNOWN_ISSUES V58; several conditions only)
+        from phoskintime.networkmodel.data.tf_orphans import attach_tf_drive
+
+        attach_tf_drive(sys_obj, idx, drives[condition.id])
     report = structural_setup(sys_obj, condition.perturbations)
     report["pulses"] = pulse_drive(sys_obj, condition.perturbations)
     sys_obj._ic_data = None  # a private System carries the fit's; this condition attaches its own rows
