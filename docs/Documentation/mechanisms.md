@@ -56,10 +56,14 @@ the same kind and scope as a preset reaction takes that reaction's place (satura
 `[[parameters]]` entry with the same id takes that group's place, so the θ order is the preset's. A file without
 `skeleton` lists every reaction itself, as before.
 
-The four shipped files hold the skeleton written out, unchanged. Written with the preset they load to the same
-mechanism (`tests/test_skeleton.py` checks all four, and for distributive the reactions and the symbolic right-hand
-side): distributive and sequential use it as it is, saturation and combinatorial redeclare `translation` and `C_i`,
-and combinatorial leaves out `protein_decay` (its decay is per form).
+The four shipped files take the preset: distributive and sequential use it as it is, saturation and combinatorial
+redeclare `translation` and `C_i`, and combinatorial leaves out `protein_decay` (its decay is per form). Before
+this change they held the skeleton written out; the switch changed no model. Each family compiles from its file and
+from its written-out form to the same SBML math, state order, parameter table, right-hand side and Jacobian
+(`tests/test_skeleton_equivalence.py`, on the synthetic example's network and a 12-protein invented one), and loads
+to the same mechanism (`tests/test_skeleton.py`). The files' sha256 changed, so a run recorded with
+`--mechanism models/<family>.toml` before the switch names a changed file (see the changelog). An error in one of
+the file's own entries points at its line; one in a preset entry points at the `skeleton` line.
 
 `phoskintime mechanism explain` names a file's preset and its sha256, and the run's bounds record
 (`mechanism.skeleton`) does too. Error messages count `[[reactions]] #n` over the merged list, the preset's reactions
@@ -349,7 +353,7 @@ id = "lysines"
 ptm = "methyl"          # a PTM type of the file; default: binary
 residues = ["K"]        # or sites = ["K_4", "K_9"]; neither: the sites no other group takes
 order = "independent"   # exclusive | sequential | combinatorial | independent
-initial = "single_site" # single_site | chain | independent_product; default by order (below)
+initial = "single_site" # single_site | chain | independent_product; default by order (below), required for independent
 ```
 
 Every site of a protein belongs to exactly one group (`proteins = [...]` limits a group to some proteins). The
@@ -360,7 +364,7 @@ order says which forms of the group's sites exist:
 | `exclusive` | at most one site modified | `singletons` (distributive, saturation) | `single_site` |
 | `sequential` | a site moves only when the sites before it are at their last state and the ones after it unmodified | `prefixes` (sequential) | `chain` |
 | `combinatorial` | every combination; crosstalk may link the sites | `subsets` (combinatorial) | `single_site` |
-| `independent` | every combination; no crosstalk rule reads two sites of the group (checked) | – | `single_site` |
+| `independent` | every combination; no crosstalk rule reads two sites of the group (checked) | – | none: the group must state `initial` |
 
 A protein's forms are the product of its groups' forms. Each form is a digit per site (the index of its state), and
 its **code** is the mixed-radix number of the digits, the first site the least significant digit; for binary sites
@@ -376,7 +380,9 @@ and its run bundle is written in contract 1.4, with that table as `forms` ([Run 
 site's mass on the form with that site alone in its first modified state (v0.7.1's rule of the singletons and
 subsets families); `chain` is the sequential
 family's rule (binary sites only); `independent_product` multiplies the sites' fractions (`combinatorial` and
-`independent` only). Several groups on one protein: the product of the groups' fractions.
+`independent` only). Several groups on one protein: the product of the groups' fractions. An `independent` group has
+no default rule: a file whose independent group does not state `initial` is refused, at the line of its `order`,
+with the allowed values and the line to add (owner decision; the example files state it).
 
 **Size.** At most `[forms] max_forms_per_protein` forms per protein (default 4096) and `max_states` states per model
 (default 100000). The error names the protein, the group and an order that would shrink it.
@@ -446,6 +452,42 @@ has them after the marginal rows, with their pattern in the column `state_patter
 predictions), and the run bundle gives each its own state `<protein>_<psite>|<pattern>` (contract 1.4). The
 residual figure, the Fréchet distances and the goodness of fit cover the marginal rows only, and the State rows do
 not set the initial state.
+
+#### A State with no mass at its reference (`[[observables.states]]`)
+
+A State row is a fold change of its pattern over the phospho baseline time. When the data initial state gives the
+pattern no mass there (`me2` under `initial = "single_site"`, which puts a site's initial mass on me1), the
+denominator would be `fc_floor` and the row would predict about 10¹⁰ times the model value. Such rows are refused
+when the problem is built (KNOWN_ISSUES V55, owner decision): the error lists every offending protein, site, State
+and pattern with the reference time, and the fixes. There is no warning-only path and no default other reference.
+The check reads the data initial state, so it applies when the phospho baseline is the first time (the default)
+and under `initial_condition_policy = "data"`; under `steady_state_all` the start is the rest point of θ.
+
+The fix the file can state: give the rows of that State another reference, under the phospho `[[observables]]`
+entry:
+
+```toml
+[[observables]]
+layer = "phospho"
+value = "sum(forms_with_site)"
+normalise = "fold_change"            # the marginal rows, and every State without an entry, as before
+
+[[observables.states]]
+state = "me2"                        # the State as the MS input writes it (me2, K_4:me2, S_15:modified+T_18:modified)
+normalise = "relative"               # relative | absolute | none
+reference = "sum(forms)"             # relative only: sum(forms) (the protein) or R (the mRNA), at the same time
+```
+
+An entry applies to the rows whose pattern it names: `me2` covers a row `me2` at any site and a row `K_4:me2` at
+K_4. `relative` is the pattern over another layer's value at the same time (both floored, as a layer's `relative`);
+`absolute` and `none` are the value itself (`absolute` needs unscaled data, as for a layer). The keys and checks are
+the layer's `normalise` and `reference`; a reference time per State is not offered, because the data of a State are
+scaled to their own first value (`scaling_method = "fc_start"`), so another time would contradict them (the rule of
+a layer's `baseline`). Only a plain fold change leaves its baseline rows out of the likelihood, so these rows all
+count. The objective, the residual table, the State series of `model_trajectories.csv` and the PEtab export read
+the entry (`tests/test_state_reference.py`); the posterior ensemble's series are the marginal ones, as before, and
+a model without data has no State rows. The other fixes: an initial rule that seeds the state
+(`[[site_groups]] initial`), or removing the rows.
 
 ### What reads generated forms
 
@@ -600,7 +642,7 @@ names the line:
 
 ```text
 my_model.toml:45: [[reactions]] #3 (translation): rate reads {C} (C_i), a parameter group the file does not
-declare; add its [[parameters]] entry (copy it from models/distributive.toml) or change the rate
+declare; add its [[parameters]] entry (copy it from models/skeletons/mrna_protein.toml) or change the rate
 ```
 
 Parameters are named `<group>[<entity>]` (`A_i[EGFR]`, `Dp_i[EGFR_Y_1068]`), or by the group's id for a global
@@ -1069,6 +1111,24 @@ prior like any group). `reactions` lists the reaction kinds of form or site scop
 reaction whose ends are not both copied is left out. Nothing else happens in the second compartment: no synthesis,
 no decay, no kinase drive unless listed.
 
+**The protein total (`[protein_total]`, required with `[[compartments]]`).** A file with compartments states which
+of them a protein's total reads: `Ptotal`, every per-protein or per-site `sum(forms, ...)` of an `[[assignments]]`
+entry, and so the TF activity of a TF (its `Ptotal`). There is no default (owner decision); a file without the table
+is refused at its first `[[compartments]]` entry, with the table to add and the allowed values:
+
+```toml
+[protein_total]
+compartment = "cyt"     # the home compartment's forms only (the protein blocks, as before this key)
+# compartment = "all"   # each form summed over every compartment: the forms and their copies
+# compartment = "nuc"   # the copies in that compartment only (a TF active in the nucleus)
+```
+
+The values are those of `[[observables]] compartment`, with `all` written out for the sum over every compartment
+(the observables' default `""`), since this key has no default. With the home compartment the SBML model is the one
+before the key (tested on the example); with `all` or another compartment the sums, `Ptotal0` and the
+transcription's modifiers name the copies (`tests/test_templates.py`). A file without `[[compartments]]` must not
+have the table.
+
 The SBML model has one compartment per entry with its size; every species is an amount
 (`hasOnlySubstanceUnits`). Each observable layer sums a form over every compartment by default. An
 `[[observables]]` entry may set `compartment`: the home compartment (the protein blocks and the complexes) or
@@ -1144,8 +1204,9 @@ Example: `models/examples/kinase_complex.toml`. Its rates do not read the kinase
   their SBML names; a copy as its form's label with "in <compartment>"; a site's occupancy sums its form over the
   compartments, as the fit does.
 
-Not covered yet: copies of the mRNA, copies that start at a value other than 0, a transport of complexes, a free
-kinase total as a fitted parameter, and the TF activity and `Ptotal` assignments, which read the home forms only.
+Not covered yet: copies of the mRNA, copies that start at a value other than 0, a transport of complexes, and a free
+kinase total as a fitted parameter. The TF activity and `Ptotal` read the compartments `[protein_total]` names; the
+Explorer's panels still sum the home forms for their `Ptotal`.
 
 ## Conservation laws and steady states
 
@@ -1327,7 +1388,9 @@ comments, and it loads the result before writing it. A family that is not one of
 
 ## Writing your own file
 
-1. Copy the shipped file of the family you want, e.g. `models/distributive.toml`.
+1. Copy the shipped file of the family you want, e.g. `models/distributive.toml`. It takes the mRNA → protein
+   reactions and `A_i`..`D_i` from the skeleton preset (`skeleton = "mrna_protein"`); to change one of them, add your
+   own entry of the same kind and scope, or the same id, which takes the preset's place (see Skeleton presets).
 2. Change `[mechanism] name`, and `[ptm]` for another modification type. Rename the modification and demodification
    reactions' `kind` to match.
 3. Change the rate laws. Each rate may use only the symbols of its scope, and every species it uses must be listed in

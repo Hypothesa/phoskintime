@@ -19,6 +19,7 @@ from phoskintime.networkmodel.model import theta_v07 as V
 from phoskintime.networkmodel.model.parameter_table import ParameterTable
 from phoskintime.networkmodel.model.params import (PRESET_GROUPS, Layout, SlicesDeprecationWarning, init_raw_params,
                                                    theta_order, unpack_params)
+from tests.mechanism_files import written_out
 
 EXAMPLES = M.MODELS_DIR / "examples"
 IDX = SimpleNamespace(proteins=["A", "B", "K1"], sites=[["S_1", "S_2"], ["Y_4"], ["T_3"]], kinases=["K1", "K2"],
@@ -145,7 +146,7 @@ def test_a_file_declares_any_subset_of_groups(tmp_path):
 
 
 def test_a_file_that_reads_a_group_it_does_not_declare_is_refused(tmp_path):
-    text = _drop_entry((M.MODELS_DIR / "distributive.toml").read_text(encoding="utf-8"), "tf_scale")
+    text = _drop_entry(written_out("distributive"), "tf_scale")  # A_i written out: its bounds are edited below
     bad = tmp_path / "no_tf_scale.toml"
     # A's bounds read tf_scale.upper: replace by the value the rule evaluates to, so only the synthesis reads it
     bad.write_text(text.replace("tf_scale.upper", "(if_else(tf_density < 2, 5.0, 2.5))"), encoding="utf-8")

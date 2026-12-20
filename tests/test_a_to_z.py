@@ -183,7 +183,8 @@ def _parsed_in(table: str, key, text: str, doc: dict, D) -> bool:
         entry = {k: v for k, v in entry.items()}
     elif "." in table:
         top, sub = table.split(".")
-        entry = shown[top][0][sub]
+        # [[bounds]] select = {...} shows an array entry; [[observables.states]] shows the nested array alone
+        entry = shown[top][0][sub] if isinstance(shown[top], list) else shown[top][sub][0]
     else:
         entry = shown[table][0] if isinstance(shown[table], list) else shown[table]
     return any(all(e.get(k) == v for k, v in entry.items()) for e in D.entries(doc, table))

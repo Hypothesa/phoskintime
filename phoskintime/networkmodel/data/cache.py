@@ -82,6 +82,10 @@ def prepare_fast_loss_data(idx, df_prot, df_rna, df_pho, time_grid):
     # rows with a State: pattern -> its number (the order of first appearance), and each phospho row's (-1: none)
     patterns: dict = {}
     kinds: list = []
+    # per row with a State: its text, and its [[observables.states]] entry (-1: the layer's reference; KNOWN_ISSUES V55)
+    texts: list = []
+    refs: list = []
+    pho_obs = getattr(getattr(idx, "observables", None), "by_layer", {}).get("phospho")
 
     # --- Phospho data needs site-specific indices ---
     # Build a lookup for every protein: Site Name -> Local Index (0..n_sites-1)
@@ -128,8 +132,16 @@ def prepare_fast_loss_data(idx, df_prot, df_rna, df_pho, time_grid):
 
                 pat = row_pattern(state, idx.sites[pi], site_maps[pi][s])
                 kinds.append(patterns.setdefault(pat, len(patterns)))
+                if pho_obs is not None and pho_obs.states:
+                    from phoskintime.networkmodel.model.observables import state_entry
+
+                    refs.append(state_entry(pho_obs, pat, idx.sites[pi]))
+                else:
+                    refs.append(-1)
             else:
                 kinds.append(-1)
+                refs.append(-1)
+            texts.append(state)
 
         return (
             np.asarray(p_idxs, dtype=np.int32),
@@ -203,6 +215,10 @@ def prepare_fast_loss_data(idx, df_prot, df_rna, df_pho, time_grid):
         "n_r": len(obs_rna),
         "n_ph": len(obs_pho),
     }
+    if patterns:  # the phospho rows' State texts ("" for a marginal row; the build's check, KNOWN_ISSUES V55)
+        out["state_pho"] = list(texts)
+        if any(r >= 0 for r in refs):  # each row's [[observables.states]] entry (-1: the layer's reference)
+            out["state_ref_pho"] = np.asarray(refs, dtype=np.int64)
     fold = getattr(idx, "fold", None) if getattr(idx, "extras", ()) else None
     if fold is not None:  # the species templates' states (model.templates): what the observables add from them
         out["fold"] = fold

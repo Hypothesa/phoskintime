@@ -8,7 +8,8 @@
 # (reactions = ["dephosphorylation"]); they are not phosphorylated, made or degraded there.
 #
 # The copies start at 0. What the data measure: the sum over both compartments (the default of [[observables]]);
-# `compartment = "nuc"` in an [[observables]] entry would make a layer measure the nucleus only.
+# `compartment = "nuc"` in an [[observables]] entry would make a layer measure the nucleus only. The protein total
+# (Ptotal, which a TF's activity reads) is the cytoplasm's forms ([protein_total], below the compartments).
 # With k_import = 0 the cytoplasm is the distributive model (tests/test_templates.py).
 #
 # Use it with [networkmodel] mechanism = "models/examples/nuclear_transport.toml".
@@ -39,6 +40,12 @@ doc = "cytoplasm: the home compartment (mRNA, forms, kinase drives)"
 id = "nuc"
 size = 0.25
 doc = "nucleus"
+
+# Which compartments a protein's total reads: Ptotal, every sum(forms, ...) of an assignment, and so the TF activity
+# of a TF (required with [[compartments]]: there is no default). "cyt": the forms of the home compartment only;
+# "all" would add each form's nuclear copy.
+[protein_total]
+compartment = "cyt"
 
 [[transport]]
 id = "nuclear"

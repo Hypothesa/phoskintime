@@ -260,6 +260,9 @@ id = "cyt"
 id = "nuc"
 size = 0.25
 
+[protein_total]
+compartment = "cyt"
+
 [[transport]]
 id = "nuclear"
 to = "nuc"
@@ -308,6 +311,78 @@ def test_a_transport_needs_two_compartments(tmp_path):
     path.write_text(text, encoding="utf-8")
     with pytest.raises(M.MechanismError, match="needs two"):
         M.load(path)
+
+
+# ---- [protein_total]: which compartments a protein's total reads (owner decision: no default) ----------------------
+_TOTAL = '[protein_total]\ncompartment = "cyt"\n'
+
+
+def _rules(xml):
+    import libsbml
+
+    doc = libsbml.readSBMLFromFile(str(xml))
+    assert doc.getNumErrors(libsbml.LIBSBML_SEV_ERROR) == 0
+    m = doc.getModel()
+    return {r.getVariable(): libsbml.formulaToL3String(r.getMath()) for r in m.getListOfRules()}, m
+
+
+def test_a_file_with_compartments_must_state_the_protein_total(tmp_path):
+    text = (EXAMPLES / "nuclear_transport.toml").read_text(encoding="utf-8")
+    edited = text.replace(_TOTAL, "")
+    assert edited != text
+    path = tmp_path / "m.toml"
+    path.write_text(edited, encoding="utf-8")
+    with pytest.raises(M.MechanismError) as err:
+        M.load(path)
+    line = edited.splitlines().index("[[compartments]]") + 1
+    assert str(err.value) == (
+        f"{path}:{line}: [[compartments]] #1 (cyt): a file with compartments must state which of them a protein's "
+        "total reads (Ptotal, every sum(forms, ...) of an assignment, and so the TF activity of a TF): add\n"
+        "    [protein_total]\n"
+        '    compartment = "cyt"   # the home compartment\'s forms only (the model before this key)\n'
+        '    # compartment = "all"  # each form summed over every compartment (its copies too)\n'
+        "(allowed values of compartment: ['all', 'cyt', 'nuc'])")
+
+
+@pytest.mark.parametrize("edit, match", [
+    ('compartment = "golgi"', r"compartment must be one of \['all', 'cyt', 'nuc'\], got 'golgi'"),
+    ('compartment = "cyt"\nsize = 2', r"unknown key\(s\) \['size'\]"),
+])
+def test_bad_protein_totals_are_refused(tmp_path, edit, match):
+    text = (EXAMPLES / "nuclear_transport.toml").read_text(encoding="utf-8").replace('compartment = "cyt"', edit, 1)
+    path = tmp_path / "m.toml"
+    path.write_text(text, encoding="utf-8")
+    with pytest.raises(M.MechanismError, match=match):
+        M.load(path)
+
+
+def test_a_protein_total_without_compartments_is_refused(tmp_path):
+    path = tmp_path / "d.toml"
+    path.write_text((M.MODELS_DIR / "distributive.toml").read_text(encoding="utf-8") + "\n" + _TOTAL, encoding="utf-8")
+    with pytest.raises(M.MechanismError, match="declares none"):
+        M.load(path)
+
+
+def test_the_home_total_reads_the_home_forms_and_all_reads_the_copies(tmp_path):
+    """``cyt``: Ptotal is the sum of the protein's own forms, as before the key (the SBML of the example is the one before
+    the key but for the commit line, checked when the key was added); ``all``: the copies too, and a TF's activity
+    (here A, a TF of B) reads them."""
+    home = _unfitted(tmp_path / "home", "nuclear_transport", {"k_import": 0.05, "k_export": 0.1})
+    text = (EXAMPLES / "nuclear_transport.toml").read_text(encoding="utf-8").replace(
+        'compartment = "cyt"', 'compartment = "all"', 1)
+    both = _unfitted(tmp_path / "all", text, {"k_import": 0.05, "k_export": 0.1})
+    assert both.mechanism.forms.templates.total_compartments() == ("cyt", "nuc")
+    r_home, _ = _rules(home.write(tmp_path / "home" / "out"))
+    r_all, m = _rules(both.write(tmp_path / "all" / "out"))
+    assert r_home["Ptotal_A"] == "P_A + X_A_S_1 + X_A_S_2"
+    assert r_all["Ptotal_A"] == "P_A + X_A_S_1 + X_A_S_2 + P_A_in_nuc + X_A_S_1_in_nuc + X_A_S_2_in_nuc"
+    assert "Ptotal_A" in r_all["TFinput_B"] and "Ptotal_A" in r_home["TFinput_B"]  # A's TF activity is its total
+    mods = {x.getSpecies() for x in m.getReaction("rx_transcription_B").getListOfModifiers()}
+    assert {"P_A_in_nuc", "X_A_S_1_in_nuc"} <= mods
+    nuc = _unfitted(tmp_path / "nuc", text.replace('compartment = "all"', 'compartment = "nuc"', 1),
+                    {"k_import": 0.05, "k_export": 0.1})
+    r_nuc, _ = _rules(nuc.write(tmp_path / "nuc" / "out"))
+    assert r_nuc["Ptotal_A"] == "P_A_in_nuc + X_A_S_1_in_nuc + X_A_S_2_in_nuc"
 
 
 # ---- step 3: kinase–substrate complexes -----------------------------------------------------------------------------

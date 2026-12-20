@@ -88,6 +88,36 @@ def steady_state_tail_report(Y, idx, window=10, tol=1e-4):
     return report
 
 
+def phospho_positions(idx, i: int) -> np.ndarray:
+    """Positions (0 = the unmodified form) of protein ``i``'s forms in which at least one site is modified: the
+    union over its sites of the forms that carry the site (``FormTable.with_site``), in state order.
+
+    This is the phospho total of the steady-state summary (``P_phos_ss``). For ``singletons`` and ``prefixes`` it is
+    forms 1 .. ns, as before; for ``subsets`` every mask 1 .. 2^ns - 1 (KNOWN_ISSUES V54: v0.7.x summed masks 1 .. ns
+    only); for a generated table every form after the unmodified one.
+
+    Args:
+        idx (Index): Network index (``table``, ``n_sites``).
+        i (int): The protein.
+
+    Returns:
+        np.ndarray: Sorted int positions into the protein's forms.
+    """
+    ns = int(idx.n_sites[i]) if hasattr(idx, "n_sites") else 0
+    if ns == 0:
+        return np.zeros(0, dtype=np.int64)
+    if hasattr(idx, "table"):
+        table = idx.table(i)
+    else:  # an index-like object without its own forms: the run's (model.forms.forms_of)
+        from phoskintime.networkmodel.model.forms import forms_of
+
+        table = forms_of(idx).table(idx.proteins[i], idx.sites[i])
+    carried = set()
+    for s in range(table.n_sites):
+        carried.update(table.with_site(s))
+    return np.asarray(sorted(carried), dtype=np.int64)
+
+
 def plot_steady_state_all(t, Y, sys, idx, output_dir):
     """Write steady-state diagnostic plots and tables.
 
@@ -149,13 +179,8 @@ def plot_steady_state_all(t, Y, sys, idx, output_dir):
         R = y_last[st]
         P0 = y_last[st + 1]
         ns = int(idx.n_sites[i]) if hasattr(idx, "n_sites") else 0
-        table = table_for(idx, i)
-        if table is not None:  # a generated table: every form after the unmodified one carries a modification
-            Pph = float(np.sum(y_last[st + 2: st + 1 + table.n_forms]))
-        elif ns > 0:
-            Pph = float(np.sum(y_last[st + 2: st + 2 + ns]))
-        else:
-            Pph = 0.0
+        pos = phospho_positions(idx, i)
+        Pph = float(np.sum(y_last[st + 1 + pos])) if pos.size else 0.0
         Ptot = float(P0 + Pph)
         frac = Pph / (Ptot + eps)
         rows.append((p, R, P0, Pph, Ptot, frac, ns))
