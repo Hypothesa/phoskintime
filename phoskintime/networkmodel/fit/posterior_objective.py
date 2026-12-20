@@ -421,6 +421,9 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
     # "model_defaults" starts from the fixed default state but solves like "data" (no pre-equilibration)
     sys_obj.ic_policy = "steady_state_all" if run_eff.get("initial_condition_policy") == "steady_state_all" else "data"
     sys_obj.steady_state_tol = float(run_eff.get("steady_state_tol", 1e-8))
+    # how its steady states are computed (sim.steady; a run made before these options: roadrunner's Newton solver)
+    sys_obj.steady_state_options = {k: opts[k] for k in ("steady_state_method", "steady_state_max_time",
+                                                         "steady_state_wall_time")}
     sys_obj.observable_reference = str(opts["observable_reference"])
     _options.check_combinations(opts, scaling_method=run_eff["scaling_method"],
                                 initial_condition_policy=sys_obj.ic_policy)

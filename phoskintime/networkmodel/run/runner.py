@@ -599,14 +599,15 @@ def _record_pre_equilibration(output_dir, sys, idx):
     """T1.2: write the fitted steady state and how far it and the data-built state are from rest (metadata
     "pre_equilibration"; initial_conditions_steady_state.csv). ``sys`` holds the picked parameters."""
     from phoskintime.common.results import update_metadata
-    from phoskintime.networkmodel.sim.simulate_sbml import rest_report
+    from phoskintime.networkmodel.sim.simulate_sbml import model_of, rest_report
 
     rest, data = sys.y0(), sys.data_y0()
+    method = dict(model_of(sys).last_steady_state)  # how the rest point was computed (sim.steady; V57)
     t0 = float(sys.kin.grid[0])
     at_rest, at_data = rest_report(sys, t0, rest), rest_report(sys, t0, data)
     update_metadata(output_dir, {"pre_equilibration": {
         "policy": "steady_state_all", "tolerance": float(sys.steady_state_tol), "drive_time": t0,
-        "at_steady_state": at_rest, "at_data_state": at_data}})
+        "steady_state": method, "at_steady_state": at_rest, "at_data_state": at_data}})
     from phoskintime.networkmodel.model.templates import blocks_end, extras_of
 
     rows = []
@@ -622,9 +623,10 @@ def _record_pre_equilibration(output_dir, sys, idx):
         rows.append({"protein": idx.proteins[e.protein] if e.protein >= 0 else e.kinase, "state_index": k,
                      "block_position": -1, "data_y0": float(data[k]), "steady_state_y0": float(rest[k])})
     pd.DataFrame(rows).to_csv(os.path.join(output_dir, "initial_conditions_steady_state.csv"), index=False)
-    logger.info("[Model] Pre-equilibration at the fitted parameters: max |dy/dt| %.3g (data-built state: %.3g), "
-                "largest real eigenvalue %.3g.", at_rest["max_abs_rate"], at_data["max_abs_rate"],
-                at_rest["max_real_eigenvalue"])
+    _lam = at_rest["max_real_eigenvalue"]
+    logger.info("[Model] Pre-equilibration at the fitted parameters (%s): max |dy/dt| %.3g (data-built state: %.3g), "
+                "largest real eigenvalue %s.", method.get("method_label", "?"), at_rest["max_abs_rate"],
+                at_data["max_abs_rate"], f"{_lam:.3g}" if _lam is not None else at_rest.get("eigenvalues"))
 
 
 def _sensitivity_by_observable(args, sys, idx) -> None:
@@ -1447,11 +1449,11 @@ def main():
     # the model's conservation laws (left null space of the stoichiometry; model.conservation): the steady-state
     # method follows them (sim.simulate_sbml.SbmlModel.steady_state)
     from phoskintime.networkmodel.sim.simulate_sbml import model_of as _model_of
+    from phoskintime.networkmodel.sim.steady import SteadyStateOptions as _SSO, label as _ss_label
 
     _laws = _model_of(problem_def.sys).conservation_laws
-    _upd_meta(args.output_dir, {"model": {"conservation_laws": _laws, "steady_state_method": (
-        "newton, moiety-reduced (conserved totals from the initial state)" if _laws
-        else "newton, full system (no conservation laws)")}})
+    _upd_meta(args.output_dir, {"model": {"conservation_laws": _laws, "steady_state_method": _ss_label(
+        _SSO.of(problem_def.sys).method, len(_laws))}})
     logger.info("[Model] %d conservation law(s)%s", len(_laws),
                 "; steady states keep the totals of the initial state" if _laws else "")
 
