@@ -51,7 +51,7 @@ def write_config(path: Path, *, model: str = "distributive", n_starts: int = 2, 
 def run_networkmodel(folder: Path, *, flags=(), model: str = "distributive", flat_kinases: bool = False,
                      until_payload: bool = False, timeout: int = 3000, cores: int = 1, profile: bool = False,
                      settings: dict | None = None,
-                     rerun: bool = False):
+                     rerun: bool = False, inputs: dict | None = None):
     """Run the networkmodel runner on the synthetic inputs in a fresh process; returns (output dir, config path,
     return code). Small settings: 2 starts.
 
@@ -64,7 +64,8 @@ def run_networkmodel(folder: Path, *, flags=(), model: str = "distributive", fla
     ``profile`` runs the profiles of parameter 0 to the end; ``settings``: further
     config.toml values (``write_config``). ``rerun``: run the same command again on the inputs and configuration
     already in ``folder`` (not rewritten: their bytes, which the model specification records, stay the same; the log
-    goes to run_rerun.log)."""
+    goes to run_rerun.log). ``inputs``: the input files to run on ({kinase_net, tf_net, ms, rna, kinopt, tfopt}: paths,
+    e.g. the two-condition set of tests/test_multicondition.py) instead of the synthetic example's."""
     import os
     import signal
     import subprocess
@@ -77,7 +78,7 @@ def run_networkmodel(folder: Path, *, flags=(), model: str = "distributive", fla
         p = {k: folder / "in" / v for k, v in names.items()}
         conf = folder / "config.toml"
     else:
-        p = write_inputs(folder / "in", flat_kinases=flat_kinases)
+        p = dict(inputs) if inputs is not None else write_inputs(folder / "in", flat_kinases=flat_kinases)
         conf = write_config(folder / "config.toml", model=model, profile=until_payload or profile,
                             settings=settings)
     out = folder / "out"

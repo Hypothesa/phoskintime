@@ -38,6 +38,7 @@ PROVENANCE_FILES = ("metadata.json", "command.txt", "console.log", "config_resol
                     "priors_laplacian.json",
                     "mode_metadata.json", "fitted_params_picked.json", "parameter_status.csv",
                     "profiles/profile_reference.json", "profiles/profile_walk.json", "model/model.xml", "model/forms.tsv",
+                    "model/conditions.tsv",
                     "posterior/posterior_diagnostics.json",
                     "posterior/posterior_summary.csv", "model_inputs.csv")
 #: Files of each MCMC job (mcmc/<job>/) copied to provenance/mcmc/<job>/ (plus its corner*.png).
@@ -542,12 +543,27 @@ def _profiles(run: Path, out: BuiltTables):
     out.tables["profile_likelihood"] = out.tables["profile_likelihood"].dropna(subset=["grid_value"])
 
 
+#: a run over several conditions writes its per-condition outputs here (networkmodel.run.conditions_run.FOLDER)
+CONDITIONS_FOLDER = "conditions"
+
+
+def _per_condition(run: Path, rel: str) -> str | None:
+    """The reason a table without a ``condition`` column is missing from a multi-condition run's bundle (the run
+    writes it per condition, ``conditions/<id>/<rel>``), or None for any other run."""
+    folder = Path(run) / CONDITIONS_FOLDER
+    if not folder.is_dir() or not any((d / rel).is_file() for d in folder.iterdir() if d.is_dir()):
+        return None
+    return (f"the run has several experimental conditions and writes it per condition ({CONDITIONS_FOLDER}/<id>/"
+            f"{rel}); this table has no condition column")
+
+
 def _kinase_activity(run: Path, out: BuiltTables):
     """Build ``kinase_activity`` (long form) from diagnostics/dense_kinase_drive.csv, or record it as missing."""
     p = _first(run, "diagnostics/dense_kinase_drive.csv")
     if p is None:
-        out.missing.append({"artifact": "kinase_activity", "reason": "the run has no diagnostics/dense_kinase_drive.csv",
-                            "workflow": WORKFLOW})
+        out.missing.append({"artifact": "kinase_activity",
+                            "reason": _per_condition(run, "diagnostics/dense_kinase_drive.csv")
+                            or "the run has no diagnostics/dense_kinase_drive.csv", "workflow": WORKFLOW})
         return
     wide = pd.read_csv(p)
     long = wide.melt(id_vars="time", var_name="kinase", value_name="value")
@@ -651,8 +667,9 @@ def _parameter_provenance(run: Path, out: BuiltTables):
 def _steady_state(run: Path, out: BuiltTables):
     p = _first(run, "steady_state_summary/steady_state_protein_summary.csv")
     if p is None:
-        out.missing.append({"artifact": "steady_state", "reason": "the run has no steady-state summary",
-                            "workflow": WORKFLOW})
+        out.missing.append({"artifact": "steady_state",
+                            "reason": _per_condition(run, "steady_state_summary/steady_state_protein_summary.csv")
+                            or "the run has no steady-state summary", "workflow": WORKFLOW})
         return
     s = pd.read_csv(p)
     if "time" not in s:

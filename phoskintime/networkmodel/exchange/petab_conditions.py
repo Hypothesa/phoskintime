@@ -82,7 +82,7 @@ def refused_conditions(eff: dict, conditions) -> list[str]:
     why = []
     if str((eff or {}).get("initial_condition_policy", "data")) == "steady_state_all":
         why.append(f"initial_condition_policy steady_state_all with {len(tuple(conditions))} conditions (a "
-                   "pre-equilibration per condition is not written yet)")
+                   "pre-equilibration per condition is not written yet; set initial_condition_policy = \"data\")")
     return why
 
 
