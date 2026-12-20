@@ -263,7 +263,20 @@ OPTIONS: tuple[Option, ...] = (
          "sites' starting values are scaled so their sum is at most max_pho_frac of the protein "
          "(model.initial_conditions.build_y0_from_data). 0.3 (legacy) limits one site's fold change to about "
          "1/0.3 = 3.3.", low=1e-6, high=1.0),
-    # --- what a run records (bundle schema 1.2) -------------------------------------------------------------------
+    # --- how a steady state is computed (KNOWN_ISSUES V57, owner decision 2026-12-20; sim.steady) ---------------
+    _opt("steady_state_method", "choice", "simulation",
+         "How a steady state is computed (initial_condition_policy steady_state_all, a model without data that "
+         "starts at its steady state): simulation (default; the model held at t0 integrated until max |dy/dt| <= "
+         "steady_state_tol) | simulation+newton (then a Newton polish, kept only if it lowers max |dy/dt|) | newton "
+         "(roadrunner's Newton solver alone, v0.7.x; runs made before the option used it).",
+         choices=("simulation", "simulation+newton", "newton"), run_default="newton"),
+    _opt("steady_state_max_time", "float", 1e7,
+         "Simulated-time limit of a steady-state simulation, minutes of model time after t0; past it the steady "
+         "state is refused with an error naming the time reached and the last max |dy/dt|.", low=1e-12),
+    _opt("steady_state_wall_time", "float", 60.0,
+         "Wall-time limit of one steady state, seconds (the simulation, the Newton polish and the stability "
+         "check); past it the steady state is refused with an error instead of a stall.", low=1e-12),
+    # --- what a run records (bundle schema 1.2)-------------------------------------------------------------------
     _opt("prescribed", "str", "",
          "Rows that are model inputs the user prescribes, not observations: comma-separated protein:<gene>, "
          "rna:<gene> or phospho:<gene>:<site>. They are still read as they always were (the fit is unchanged); the "

@@ -244,6 +244,15 @@ def test_steady_state_simulation_and_reports(tmp_path, fitted):
     summary = pd.read_csv(d / "steady_state_protein_summary.csv").set_index("protein")
     assert summary.loc["A", "P_total_ss"] == pytest.approx(rep[0]["final_total_protein"])
     assert summary.loc["T2", "phos_fraction"] == 0 and (summary["time"] == t[-1]).all()
+    # the method of this steady state (KNOWN_ISSUES V57): a column and the record beside the summary
+    assert (summary["method"] == "simulation").all()
+    import json
+
+    rec = json.loads((d / "steady_state_method.json").read_text())
+    assert rec["method_label"] == "simulation, fixed horizon of 500 min (the fitted drive)"
+    assert rec["time_reached"] == pytest.approx(500) and rec["wall_time_s"] > 0 and rec["tolerance"] == 1e-8
+    assert rec["max_abs_rate"] == pytest.approx(float(np.max(np.abs(rhs_value(sys_, float(t[-1]), Y[-1])))))
+    assert rec["converged"] == (rec["max_abs_rate"] <= 1e-8)
     dy = pd.read_csv(d / "steady_state_top_dy.csv")
     assert len(dy) == idx.state_dim and np.all(np.diff(dy["abs_dy"]) <= 0)
     assert np.allclose(dy.sort_values("state_index")["dy"], rhs_value(sys_, float(t[-1]), Y[-1]))

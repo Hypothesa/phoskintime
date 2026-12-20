@@ -40,6 +40,42 @@ All notable changes to this project are documented here.
   benchmark): 25 proteins 0.050 → 0.013 s (`tools/bench_network.py --shape B`), 100 proteins 0.22 → 0.058 s; the
   simulation is now most of it. The sbmlsim fit does not use this objective.
 
+### Steady states by simulation to rest (no-hardcoding round 3; KNOWN_ISSUES V57 fixed)
+
+- **A steady state is now simulated to rest by default** (owner decision 2026-12-20). Under
+  `initial_condition_policy = "steady_state_all"` (and for a model without data that starts at its steady state)
+  the SBML model, held at t0, is integrated forward until max |dy/dt| <= `steady_state_tol` (the absolute maximum
+  norm of the right-hand side, the acceptance rule of v0.7.x, default 1e-8, unchanged). New `[networkmodel]` keys,
+  each with a command-line flag; none is in `config.toml`:
+  - `steady_state_method`: `simulation` (default) | `simulation+newton` (then a Newton polish on the
+    conservation-reduced system, kept only if it lowers max |dy/dt|, stays non-negative and keeps the conserved
+    totals) | `newton` (roadrunner's Newton solver alone, v0.7.x). A finished run that did not record the key is
+    rebuilt with `newton`, as it ran.
+  - `steady_state_max_time` (default 1e7 min of model time) and `steady_state_wall_time` (default 60 s): a model
+    that does not come to rest is refused with an error naming the model, the method, the limit, the time reached,
+    the last max |dy/dt| and the key to raise, instead of stalling. `System.steady_state_y0` raises
+    `SteadyStateError` (a `RuntimeError`) with that message.
+- **No call of roadrunner's full Jacobian.** The stability check of a steady state and the rest report
+  (`metadata.json` `pre_equilibration`) use a central-difference Jacobian of the SBML rates, of the
+  conservation-reduced system with conservation laws, up to 1000 states and within the wall-time limit; past either
+  it is skipped and the record says so (`eigenvalues`). `getFullJacobian` did not return within 4 minutes on the
+  116-state combinatorial benchmark model with libroadrunner 2.12.0.dev757; with the current 2.12.0.post0.dev793 it
+  returned in under a second on the same model.
+- **The method of each steady state is recorded:** `SbmlModel.last_steady_state` (method in words, final max
+  |dy/dt|, model time reached, wall time, steps, the polish, the stability check), `metadata.json`
+  `pre_equilibration.steady_state`, `model.steady_state_method` (now the configured method, for example
+  `simulation, full system (no conservation laws)`), and the run log (INFO at a model's first steady state and when
+  the method changes). The steady-state summary has a `method` column in `steady_state_protein_summary.csv` and its
+  record in `steady_state_summary/steady_state_method.json`, with the convergence check of the 14-day simulation's
+  end against `steady_state_tol`.
+- **What moved:** on the synthetic example under `steady_state_all` at θ_start, the rest point moved by at most
+  1.8e-7 (saturation; 1.4e-8 to 5.9e-8 for the other families) and the objective by at most 3.2e-9 relative. Every
+  golden test is unchanged (none of them computes a steady state).
+- New module `phoskintime.networkmodel.sim.steady`; tests `tests/test_steady_state_v57.py` (a 116-state
+  combinatorial model under each method, the time limits on a model that never comes to rest, the polish on and off,
+  the record, the options) and the conserved-pool tests of `tests/test_conservation.py` (every method; a naive
+  Newton step is singular there).
+
 ### SBML ecosystem update (no-hardcoding round 2)
 
 - **The SBML ecosystem moves to its latest releases** (PyPI and the roadrunner-wheels index, 2026-12-20), in

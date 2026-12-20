@@ -714,24 +714,32 @@ class System:
     def steady_state_y0(self) -> np.ndarray:
         """Return the rest point under the drive's first-knot value for the CURRENT parameters (T1.2).
 
-        Computed on the System's SBML model (``phoskintime.networkmodel.sim.simulate_sbml.steady_state``: roadrunner's Newton solver
-        with time held at the first knot, accepted with PhosKinTime's residual, positivity and stability rule) from the
-        data-built state.
+        Computed on the System's SBML model (``phoskintime.networkmodel.sim.simulate_sbml.steady_state``) from the
+        data-built state, with the model held at the first knot: by default a simulation to rest (max |dy/dt| <=
+        ``steady_state_tol``) within the limits ``steady_state_max_time`` and ``steady_state_wall_time``, optionally
+        polished by Newton (``steady_state_method``; ``phoskintime.networkmodel.sim.steady``), accepted with
+        PhosKinTime's residual, positivity and stability rule.
 
         Returns:
             np.ndarray: The steady state.
 
         Raises:
-            RuntimeError: No accepted steady state for these parameters.
+            phoskintime.networkmodel.sim.steady.SteadyStateError: No accepted steady state for these parameters (a
+                RuntimeError); the message names the model, the method, the limit, the model time reached and the
+                last max |dy/dt|, and how to raise the limit.
         """
         from phoskintime.common.initial_conditions import STEADY_STATE_TOL
-        from phoskintime.networkmodel.sim.simulate_sbml import steady_state
+        from phoskintime.networkmodel.sim.simulate_sbml import model_of
+        from phoskintime.networkmodel.sim.steady import SteadyStateError
 
         tol = STEADY_STATE_TOL if getattr(self, "steady_state_tol", None) is None else float(self.steady_state_tol)
-        rest = steady_state(self, t0=float(self.kin.grid[0]), guess=self.data_y0(), tol=tol)
+        model = model_of(self)
+        rest = model.steady_state(self, t0=float(self.kin.grid[0]), guess=self.data_y0(), tol=tol)
         if rest is None:
-            raise RuntimeError("No accepted steady state (residual, positivity or stability) for these parameters; "
-                               "initial_condition_policy = 'steady_state_all'.")
+            rec = model.last_steady_state
+            raise SteadyStateError("No accepted steady state (residual, positivity or stability) for these parameters; "
+                                   f"initial_condition_policy = 'steady_state_all'. {rec.get('error', '')}".rstrip(),
+                                   rec)
         return rest
 
     def data_y0(self) -> np.ndarray:
