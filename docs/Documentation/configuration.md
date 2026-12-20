@@ -140,6 +140,20 @@ leaves them at their defaults (`softplus`, `1e-8`). The loss is the weighted mea
 time-point weighting is uniform (KNOWN_ISSUES N3, N4); a fold-change series whose baseline is below 1e-12 in
 magnitude is skipped and counted. These are not configurable.
 
+#### Steady states
+
+How a steady state is computed under `steady_state_all` (and for a model without data that starts at its steady
+state). None of these keys is in `config.toml`; the defaults apply. How the methods work, the error and the record:
+[Run settings: Initial state](global/README.md#initial-state-initial_condition_policy).
+
+| key | default | meaning |
+|---|---|---|
+| `steady_state_method` | `simulation` | `simulation`: the model held at t0 integrated forward until max \|dy/dt\| ≤ `steady_state_tol` \| `simulation+newton`: the same, then a Newton polish on the conservation-reduced system, kept only if it lowers max \|dy/dt\| \| `newton`: roadrunner's Newton solver alone (v0.7.x; a finished run that did not record the key is rebuilt with it) |
+| `steady_state_max_time` | `1e7` | simulated-time limit, minutes of model time after t0 (about 19 years) |
+| `steady_state_wall_time` | `60` | wall-time limit of one steady state, seconds: the simulation, the polish and the stability check together |
+
+Each has a command-line flag: `--steady-state-method`, `--steady-state-max-time`, `--steady-state-wall-time`.
+
 ### Bundle and result files (v0.7.1)
 
 | key | default | meaning |

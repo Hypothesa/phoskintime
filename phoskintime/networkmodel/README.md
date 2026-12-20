@@ -309,15 +309,69 @@ Reproducibility:
   value, protein and phosphosites from the t = 0 data. It does not depend on the parameters and is generally not a
   rest point of the model.
 - `"steady_state_all"`: pre-equilibration. Every state starts at the steady state of the current parameters under the
-  pre-stimulus kinase drive (its first knot, held): f(t₀, y*, θ) = 0, solved by roadrunner's steady-state solver
-  (Newton, NLEQ2) on the run's SBML model from the data-built state. A rest point is accepted only if max |f| ≤
-  `steady_state_tol` (default 1e-8), no state is below −`steady_state_tol` and all eigenvalues of ∂f/∂y have negative
-  real part; otherwise the evaluation is non-finite. The measured t = 0 values then become model predictions. A site
-  without kinase inflow rests at 0, so its predicted fold change stays 1. The run records the policy, the rest point
-  (`initial_conditions_steady_state.csv`) and |f| at both states (`metadata.json` `pre_equilibration`); rebuilds use
-  the run's own policy.
+  pre-stimulus kinase drive (its first knot, held): f(t₀, y*, θ) = 0, computed on the run's SBML model from the
+  data-built state (see [How a steady state is computed](#how-a-steady-state-is-computed)). A rest point is accepted
+  only if max |f| ≤ `steady_state_tol` (default 1e-8), no state is below −`steady_state_tol` and all eigenvalues of
+  ∂f/∂y have negative real part; otherwise the evaluation is non-finite. The measured t = 0 values then become model
+  predictions. A site without kinase inflow rests at 0, so its predicted fold change stays 1. The run records the
+  policy, the rest point (`initial_conditions_steady_state.csv`), |f| at both states and the method record of the
+  rest point (`metadata.json` `pre_equilibration`, `steady_state`); rebuilds use the run's own policy and method.
 - `"model_defaults"`: the fixed default state (mRNA and the unmodified protein 1.0, every other state 0.01) instead of
   the data; formerly `use_initial_condition_from_data = false`.
+
+### How a steady state is computed
+
+`[networkmodel] steady_state_method` (`--steady-state-method`) selects the method (owner decision 2026-12-20,
+KNOWN_ISSUES V57; `phoskintime.networkmodel.sim.steady`):
+
+- `"simulation"` (default): the model is held at t₀ (every reference to time in its rules, rate laws and events reads
+  t₀; the drives keep their t₀ value) and integrated forward from the data-built state with CVODE at the run's
+  `[networkmodel.solver]` tolerances, one step at a time, until **max |f| ≤ `steady_state_tol`**. The norm is the
+  absolute maximum norm of the right-hand side, not scaled by the state; it is the acceptance rule above, unchanged.
+  A model with conservation laws keeps the conserved totals of the initial state during the simulation.
+- `"simulation+newton"`: the same, then Newton steps from the simulated point, with a central-difference Jacobian of
+  the SBML rates, on the conservation-reduced system (the directions orthogonal to the conservation laws, so a
+  conserved pool does not make the step singular). The polished point is kept only if it lowers max |f|, stays
+  ≥ −`steady_state_tol` and keeps every conserved total; otherwise the simulated point is kept and the record says
+  why.
+- `"newton"`: roadrunner's Newton solver (NLEQ2) alone, v0.7.x's method (on the moiety-reduced system with
+  conservation laws). A finished run that did not record `steady_state_method` is rebuilt with it. roadrunner's
+  solver resets the model time to 0, so it solves under the inputs at time 0: the same as at t₀ for the drives of a
+  run (they hold their first value before the first knot), but not for an input that changes before t₀; the
+  acceptance check at t₀ then refuses the point.
+
+**Limits.** A simulation stops at `steady_state_max_time` minutes of model time after t₀ (default 1e7, about 19
+years) or after `steady_state_wall_time` seconds (default 60; one budget for the simulation, the polish and the
+stability check). Both are checked after every integrator step, so a model that does not come to rest returns
+within one step of the limit instead of stalling. The steady state is then refused with an error such as:
+
+```text
+steady state of model 'phoskintime_distributive' (16 states): simulation, full system (no conservation laws) did
+not reach max |dy/dt| <= 1e-08 within the wall-time limit of 60 s (reached 1.2e+04 min of model time after t0 in
+60 s; last max |dy/dt| = 3.1e-05). Raise [networkmodel] steady_state_wall_time (command line --steady-state-wall-time).
+```
+
+Under `steady_state_all` an evaluation of PhosKinTime's objective (profiles, Laplace, the rebuild check) is then
+non-finite, as for any refused rest point; building the initial state on its own (`System.steady_state_y0`, the
+exports) raises `SteadyStateError` with this message. (The sbmlsim fit pre-equilibrates through the PEtab problem,
+with sbmlsim's own steady-state method.)
+
+**Stability** is checked on the eigenvalues of the central-difference Jacobian (of the conservation-reduced system
+with conservation laws), computed for at most 1000 states and within the wall-time budget; otherwise it is skipped,
+and the record and the log say so. roadrunner's full Jacobian is not used (it did not return within minutes on a
+116-state combinatorial model with an earlier libroadrunner; KNOWN_ISSUES V57). The rest report of
+`metadata.json` (`max_real_eigenvalue`) follows the same rule and says in `eigenvalues` which system it used or why
+it was skipped.
+
+**Record.** Each steady state's method record (`SbmlModel.last_steady_state`) has the method in words (for example
+`simulation, full system (no conservation laws)`, `simulation + newton, conservation-reduced (6 laws, conserved
+totals from the initial state)`), the final max |f|, the model time reached, the wall time, the integrator steps, the
+polish (kept or not, and why) and the stability check. The run log names the method at the first steady state of a
+model and whenever it changes (the steady states of a fit's evaluations repeat at debug level); a refused steady
+state is a warning with the error. The steady-state summary (`steady_state_summary/`, the end of the 14-day
+simulation with the fitted drive) has the column `method` in `steady_state_protein_summary.csv` and its record in
+`steady_state_method.json`: max |f| at the final time against `steady_state_tol` (`converged`), the time reached and
+the wall time.
 
 ## Observables
 

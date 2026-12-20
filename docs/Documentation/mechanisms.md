@@ -1213,21 +1213,24 @@ Explorer's panels still sum the home forms for their `Ptotal`.
 When the model is compiled, PhosKinTime computes its conservation laws: the left null space of the stoichiometry
 matrix (`phoskintime.networkmodel.model.conservation`), exact for up to 400 species. The run records them in
 `metadata.json` (`model.conservation_laws`, one `{species: coefficient}` per law, and
-`model.steady_state_method`), and the bundle manifest carries the same two fields (schema 1.3). The steady-state
-solve (`initial_condition_policy = "steady_state_all"`, pre-equilibration, the steady-state analyses) takes its
-method from them:
+`model.steady_state_method`), and the bundle manifest carries the same two fields (schema 1.3). The steady state
+(`initial_condition_policy = "steady_state_all"`, pre-equilibration, a model without data that starts at rest)
+follows them with every method ([How a steady state is computed](global/README.md#how-a-steady-state-is-computed)):
 
-- **No conservation laws** (every shipped file, where each species is made and degraded): Newton on the full
-  system, with roadrunner's moiety analysis off. All models without laws use this method.
+- **No conservation laws** (every shipped file, where each species is made and degraded): the simulation, the Newton
+  polish and the stability check work on the full system.
 - **Conservation laws** (for example a file without translation and protein decay, where each protein's forms are a
-  pool): Newton on the moiety-reduced system. Each conserved total is set explicitly from the actual initial state
-  after the reduced model is built, and stability is judged on the reduced Jacobian. The rest point keeps the totals
-  of the initial state (the data's), not those of the SBML file.
+  pool): the simulation to rest (the default method) keeps the conserved totals of the initial state, the data's,
+  not those of the SBML file. The Newton polish and the stability check work on the conservation-reduced system:
+  the directions orthogonal to the laws, an orthonormal basis of the null space of the conservation matrix. A
+  Newton step on the full system would be singular there (one zero eigenvalue per law). v0.7.x's method
+  (`steady_state_method = "newton"`) solves on roadrunner's moiety-reduced system, each conserved total set
+  explicitly from the actual initial state after the reduced model is built.
 
 roadrunner's own `auto_moiety_analysis` in the steady-state solver is never used. It rebuilds the model and resets
 the initial amounts and initial assignments to the file's values, so the totals would be the file's
-(`tests/test_conservation.py` reproduces this). If a solve fails, the run log names the method and the step returns
-no steady state; no other method is tried.
+(`tests/test_conservation.py` reproduces this). A refused steady state is a warning in the run log with its method
+and the reason; the step returns no steady state, and no other method is tried.
 
 ## A model without data
 
