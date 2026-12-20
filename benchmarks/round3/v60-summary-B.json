@@ -1,0 +1,138 @@
+{
+ "B-after": {
+  "runs": 5,
+  "load_at_start": [
+   2.43,
+   3.07,
+   2.95,
+   3.0,
+   3.11
+  ],
+  "objective_at_start": [
+   25942.947783880638
+  ],
+  "generate": {
+   "median": 0.1081,
+   "min": 0.1057,
+   "max": 0.1101
+  },
+  "build": {
+   "median": 16.438,
+   "min": 16.2417,
+   "max": 16.9591
+  },
+  "sbml_compile": {
+   "median": 2.7393,
+   "min": 2.7283,
+   "max": 2.8228
+  },
+  "objective_first": {
+   "median": 0.0522,
+   "min": 0.0482,
+   "max": 0.0556
+  },
+  "objective": {
+   "median": 0.0129,
+   "min": 0.0128,
+   "max": 0.013
+  },
+  "petab_export": {
+   "median": 11.4847,
+   "min": 11.3305,
+   "max": 11.5173
+  },
+  "sbmlsim_load": {
+   "median": 1.0565,
+   "min": 1.0386,
+   "max": 1.0731
+  },
+  "sbmlsim_initialize": {
+   "median": 2.9295,
+   "min": 2.9105,
+   "max": 2.9457
+  },
+  "sbmlsim_residuals_first": {
+   "median": 0.0052,
+   "min": 0.0041,
+   "max": 0.0055
+  },
+  "sbmlsim_residuals": {
+   "median": 0.005,
+   "min": 0.004,
+   "max": 0.0054
+  },
+  "sbmlsim_fit_handle": {
+   "median": 1.1402,
+   "min": 1.1295,
+   "max": 1.1403
+  }
+ },
+ "B-before": {
+  "runs": 5,
+  "load_at_start": [
+   1.9,
+   2.6,
+   2.75,
+   3.2,
+   3.37
+  ],
+  "objective_at_start": [
+   25942.947783880638
+  ],
+  "generate": {
+   "median": 0.1073,
+   "min": 0.1063,
+   "max": 0.1224
+  },
+  "build": {
+   "median": 16.1443,
+   "min": 11.0758,
+   "max": 16.4867
+  },
+  "sbml_compile": {
+   "median": 2.7386,
+   "min": 2.7342,
+   "max": 2.7436
+  },
+  "objective_first": {
+   "median": 0.0606,
+   "min": 0.0601,
+   "max": 0.0636
+  },
+  "objective": {
+   "median": 0.0501,
+   "min": 0.05,
+   "max": 0.0534
+  },
+  "petab_export": {
+   "median": 11.4516,
+   "min": 11.4202,
+   "max": 11.5259
+  },
+  "sbmlsim_load": {
+   "median": 1.0478,
+   "min": 1.0448,
+   "max": 1.0765
+  },
+  "sbmlsim_initialize": {
+   "median": 2.9267,
+   "min": 2.9043,
+   "max": 2.936
+  },
+  "sbmlsim_residuals_first": {
+   "median": 0.0055,
+   "min": 0.0041,
+   "max": 0.0057
+  },
+  "sbmlsim_residuals": {
+   "median": 0.005,
+   "min": 0.004,
+   "max": 0.0058
+  },
+  "sbmlsim_fit_handle": {
+   "median": 1.1381,
+   "min": 1.1298,
+   "max": 1.1391
+  }
+ }
+}

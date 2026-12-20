@@ -1134,3 +1134,42 @@ four-way Jacobian benchmark at 100 proteins (no default change).
   its bundle examples leave out the `condition` column, which only a multi-condition bundle has.
 - Gates: goldens, PEtab export, the five multi-condition files, docs examples, CLI equivalence 209 passed before the
   A–Z fix; `tests/test_a_to_z.py` 18 passed after it; the new E2E tests (steady run, webapp command) passed.
+
+### Round 3: V63–V65 (agent, branch `nh3/fixes`, merged at a538f10)
+
+- **V63, cause:** zeus 2.5 takes no random generator; its `DifferentialMove` picks walker pairs with Python's
+  `random.sample`, which nothing seeded (the run seeded `np.random` only). Each chain now seeds numpy's and Python's
+  global streams from its own generator (seed + 1000 k + rank, plus the saved step count, so a resumed chain draws
+  new numbers) and restores both after the chain. Ruled out: Python sets on the posterior path (membership tests
+  only), the pool (`pool.map` keeps walker order), BLAS threads (1 and 4 threads give the same chain hashes).
+  `tests/test_mcmc_reproducible.py`: the same seed twice gives identical chains, both move sets; it failed before.
+- **V64:** `PriorPlan` (`fit/priors.py`) built once per prior, recomputed on a replaced row or a new prior.
+  Bit-identical (`float.hex`) at 22 θ for 14 prior variants (penalty, likelihood, none, mixed families,
+  hierarchical, fixed rows, empirical-Bayes pools before and after an update, fixed_tau, laplacian), record captured
+  before the edit. Prior term 1.89 → 0.24 ms at 100 proteins (about 3 % of an evaluation, not 10 %).
+- **V65:** `steady_state_method = "newton"` is refused for a new run (config key, `--steady-state-method`, library),
+  naming `"simulation"` and `"simulation+newton"`; a finished run without the key rebuilds with it
+  (`tests/test_steady_state_v65.py`, with a real run whose record is removed).
+- After the merge: the fixes' tests, the steady-state tests, the goldens, the objective rows and the
+  multi-condition PEtab file, 146 passed.
+
+### Round 3: the V60 benchmark
+
+Shape B (25 proteins, 64 sites, 1471 points, θ 195), five separate runs per side, alternating, idle machine (load
+1.9–3.4 at the starts, 48 cores). "Before" is the library at 9818788 (worktree `r3-jac`, whose library is unchanged),
+"after" a538f10. Median (min–max) of the five runs, seconds; the objective at θ_start is 25942.947783880638 in all
+ten.
+
+| step | before | after |
+|---|---|---|
+| `Problem.value` (median of 5 in each run) | 0.0501 (0.0500–0.0534) | 0.0129 (0.0128–0.0130) |
+| first `Problem.value` after the compile | 0.0606 (0.0601–0.0636) | 0.0522 (0.0482–0.0556) |
+| build | 16.1 (11.1–16.5) | 16.4 (16.2–17.0) |
+| SBML compile | 2.74 (2.73–2.74) | 2.74 (2.73–2.82) |
+| sbmlsim residuals (the fit's objective) | 0.0050 (0.0040–0.0058) | 0.0050 (0.0040–0.0054) |
+| PEtab export | 11.45 (11.42–11.53) | 11.48 (11.33–11.52) |
+
+PhosKinTime's own objective (profiles, Laplace, MCMC, the rebuild check) is 3.9× faster; the fit's own objective
+(sbmlsim) does not use it and is unchanged. Shape A (100 proteins) and the four-way Jacobian comparison were removed
+from the round by the owner (2026-12-20); the Jacobian tool is merged and not measured at 100 proteins (KNOWN_ISSUES
+V66).

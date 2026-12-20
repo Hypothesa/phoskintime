@@ -137,3 +137,9 @@ converged, and its time is then only a lower bound.
   the start capped at 600 s): 2e702d3 in its own environment against the no-hardcoding branch with the new SBML
   releases. The table and the findings are in `docs/Documentation/decisions/no-hardcoding-log.md` ("Round 2: the
   benchmark at the owner's network size") and KNOWN_ISSUES V60.
+- `round3/v60-{before,after}-B-{1..5}.json` and `round3/v60-summary-B.json`: KNOWN_ISSUES V60 before and after
+  (2026-12-20), shape B (25 proteins), five separate runs per side, alternating before and after, with the
+  central Jacobian, the fit Jacobian and the start skipped. "Before" is the library at 9818788, "after" the
+  no-hardcoding branch at a538f10. The summary gives the median and the range (min, max) of the five runs, and the
+  load at the start of each. Shape A (100 proteins) and the four-way Jacobian comparison
+  (`tools/bench_jacobian.py`) were removed from the round by the owner and are not measured.
