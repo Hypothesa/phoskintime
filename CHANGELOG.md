@@ -13,32 +13,45 @@ All notable changes to this project are documented here.
   0.20.0 and defusedxml 0.7.1 (sbmlutils); libsbgnpy uses httpx2 instead of requests. The other pins (libSBML
   5.22.0, libSEDML 2.0.34, pymetadata 0.10.0, sbmlode 0.3.4, libCellML 0.7.2, PEtab 0.11.0, pyPESTO 0.8.0, fides
   0.8.2) were already the latest.
-- **The exported SBML is written by libSBML, as before.** From sbmlutils 0.26 on (with sbmlsim-core 0.97 or later)
-  `create_model` writes through sbmlsim-core's Rust writer, which writes each number with its shortest round-trip
-  representation (0.10000000000000002) where libSBML writes 15 significant digits (0.1). Every model, and every
-  simulation of it, would change in the last digits: up to 4.5e-12 relative on the predicted observables of the
-  golden records, 2.4e-13 on the objective. `exchange.sbml_model.write_sbml` keeps the libSBML path
-  (`sbmlutils.native.use_python`), so the exports stay bit-identical.
-- **Open, the owner's decision: sbmlsim-core 0.94 changes the course of a fit.** CVODES's first automatic step no
-  longer depends on the output grid (sbmlsim-core 0.94.0; sbmlsim 0.82 says it "can change simulated values and
-  derived fit statistics within the integration error"). On the shared synthetic fit of the tests
-  (`tests/cov_analysis_helpers.synthetic_run`: `log_fc_gaussian`, `priors_likelihood.toml`, seed 3, two repeats),
-  repeat 1 stopped at RelativeParamTolerance after 802 evaluations with cost -152.2013926817 and now runs into
-  the 3300-evaluation limit with cost -152.2013611420 (2.1e-7 relative); repeat 0 ends at the limit, as before, with
-  -109.6901096209 instead of -109.6901075298 (1.9e-8 relative). Both repeats now count as failed, so that run
-  stops with "All 2 sbmlsim repeats failed" and the tests built on it error. Every sbmlsim-core from 0.94.0 to
-  0.99.0 gives the same numbers; sbmlsim 0.84 needs sbmlsim-core 0.95 or later and sbmlutils 0.28 needs 0.99, so
-  the latest releases cannot keep 0.93. Nothing was re-recorded.
-- **libRoadRunner's full Jacobian changes where a state is zero.** Its 4th-order finite differences used the
-  absolute step 0.02 when the state is zero; the new build (roadrunner PR #1495/#1496) uses a small near-zero step.
-  On the combinatorial golden record, the one entry of that kind, ∂(dR_B/dt)/∂M_A_3 at M_A_3 = 0, moves from
-  -0.40444424768 to -0.40444443843 (4.7e-7 relative); a converged central difference gives -0.40444444444, so the
-  new value is 33 times closer. PhosKinTime reads that Jacobian for the stability of steady states and in the
-  golden record; it is not used by the fit.
+- **The exported SBML is written by sbmlsim-core's Rust writer** (owner decision, 2026-12-20). From sbmlutils 0.26
+  on (with sbmlsim-core 0.97 or later) `create_model` writes through it: each number is written with its shortest
+  round-trip representation (0.10000000000000002, 0.009999999999999998), where libSBML wrote 15 significant digits
+  (0.1, 0.01). Every model, and every simulation of it, changes in the last digits; no text changes. The golden
+  records were re-recorded with `python -m tests.golden.capture`, `capture_exports` and `capture_likelihood` (two
+  captures byte-identical). Largest relative difference, old → new, over the four families:
+
+  | Golden record | Changed | Max relative difference |
+  |---|---|---|
+  | `v0_7_1/*/sbml.json` (parameter values read back from the SBML) | 17 of ~780 numbers per family | 1.7e-16 |
+  | `v0_7_1/*/rhs.json` (y, dy/dt, Jacobian) | y, dy/dt and the Jacobian | 5.2e-15, 5.9e-14, 1.4e-12 |
+  | `v0_7_1/*/objective.json` | 10 of 88 | 9.3e-14 |
+  | `v0_7_1/*/observables.json` | 114–125 of 432 | 4.5e-12 |
+  | `exports/*/petab.json`: `model.xml` | 17 (linear) and 22 (log) numbers | 1.9e-15 |
+  | `exports/*/petab.json`: `phoskintime_reference.tsv` | 114–125 of 483 | 4.5e-12 |
+  | `exports/*/petab.json`: `phoskintime_reference.json` | objective, data term, breakdown | 9.3e-14; `rhs_check.max_abs_rhs_error` 2.2e-16 → 0 |
+  | `likelihood/*/likelihood_*.json` | objective and breakdown at both θ, and the PEtab files as above | 2.4e-13 (objective), 4.5e-12 (files) |
+
+  Unchanged: `bounds.json`, `s_rates.json`, and the PEtab tables, YAML and conditions. The sim conformance records
+  (`phoskintime/networkmodel/sim/golden`) pass unchanged and were not re-recorded.
+- **sbmlsim-core 0.94 changed the course of the shared synthetic test fit; the writer change brings it back.**
+  CVODES's first automatic step no longer depends on the output grid (sbmlsim-core 0.94.0). With libSBML's numbers,
+  both repeats of `tests/cov_analysis_helpers.synthetic_run` (`log_fc_gaussian`, `priors_likelihood.toml`, seed 3)
+  ran into sbmlsim's 3300-evaluation limit (100 per parameter, sbmlsim's default) and the run stopped with "All 2
+  sbmlsim repeats failed" (62 setup errors in the suite). With the Rust writer's numbers both converge, at the
+  default limit: repeat 0 RelativeParamTolerance after 151 evaluations, cost -109.6893721907; repeat 1
+  RelativeCostTolerance after 205, cost -152.2013634081 (sbmlsim-core 0.93 with libSBML's numbers: MaxEvaluations at
+  3300, -109.6901075298; RelativeParamTolerance after 802, -152.2013926817). The test helper is unchanged; limits of
+  5000, 10000 and 20000 give the same repeats. Such fits turn on the last digits of the model's numbers.
+- **libRoadRunner's full Jacobian changes where a state is zero; the combinatorial golden is re-recorded** (owner
+  decision, 2026-12-20). Its 4th-order finite differences used the absolute step 0.02 when the state is zero; the
+  new build (roadrunner PRs #1495/#1496) uses a small near-zero step. In `v0_7_1/combinatorial/rhs.json`, the one
+  entry of that kind, J[5][4] = ∂(dR_B/dt)/∂M_A_3 at M_A_3 = 0, moves from -0.4044442476816235 to
+  -0.4044444384337315 (4.7e-7 relative); a converged central difference gives -0.40444444444472555, so the new value
+  is 33 times closer. PhosKinTime reads that Jacobian for the stability of steady states and in the golden record;
+  the fit does not use it.
 - The `amici` environment installs conda's `binutils` on linux-64: CMake takes `ar` and `ranlib` from the
   compiler's folder before the system's, and AMICI 1.3.0 did not build with a system whose `/usr/bin/ranlib` does
-  not run. AMICI 1.3.0 builds in `pixi install -e amici`, and the PEtab-export check of a two-condition pyPESTO
-  fit (`tests/test_multicondition_run.py`, `PHOSKINTIME_E2E=1`) passes.
+  not run. AMICI 1.3.0 builds in `pixi install -e amici`.
 - The Explorer's scenario check (`app.explorer`) asks sbmlutils for libSBML's full verdict
   (`ValidationOptions(backend="libsbml")`): sbmlutils 0.27 made a partial Rust check the default.
 - Tutorial 12 counts the model's elements with `sbmlutils.native.inspect_document` (`sbmlutils.report` was removed
@@ -419,6 +432,10 @@ All notable changes to this project are documented here.
 
 ### Fixed (no-hardcoding run)
 
+- **A pyPESTO fit of a PEtab that fixes parameters failed at its first start** ("The dimension of individual
+  x_guesses must be dim_full"): the starts are drawn for the free parameters, and `set_x_guesses` takes full
+  vectors. `fit.fit_pypesto.full_guesses` fills `x_free_indices` with each start and the fixed parameters with their
+  values (owner decision, 2026-12-20); `tests/test_fit_pypesto.py` checks it where pyPESTO is installed.
 - IPython, which `phoskintime.common.utils.display.show_table` imports for a notebook cell, is declared: the new
   optional extra `notebooks` (`pip install "phoskintime[notebooks]"`); `markdown_table` needs nothing extra.
 - `tests/test_cli_equivalence.py::test_mechanism_check_of_a_broken_file` broke a rate line the skeleton-form
