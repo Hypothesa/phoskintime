@@ -175,7 +175,9 @@ its λ stops with an error (the λ would have no effect):
 id = "S"
 per = "site"
 formula = "sum(site_kinases, ({w0} + {lambda_kin} * ({w1} - {w0})) * {K})"
-``` The post-run tables read S and K from the SBML model, so they follow
+```
+
+The post-run tables read S and K from the SBML model, so they follow
 the file's formulas: `S_rates_picked.csv` (S at the kinase knots) and the steady-state summary (`steady_state_S_all.csv`,
 the `Kt` column of `steady_state_kinase_drive.csv`). The per-edge columns of the steady-state summary
 (`phospho_drive_sum`, the dominant kinase per site) are W times the model's Kt, which is a site's inflow only for
@@ -480,8 +482,10 @@ bounds_without_data = { lower = "k_min_phospho", upper = "15" }
 
 [[parameters]]
 id = "A_i"
-bounds = { lower = "B_i.lower * R_lo / if_else(tf_edges > 0, 1.0 + tf_scale.upper / 2.0, 1.0)",
-           upper = "B_i.upper * R_hi / if_else(tf_edges > 0, 1.0 / (1.0 + tf_scale.upper), 1.0)" }
+
+[parameters.bounds]   # the same as bounds = { lower = ..., upper = ... }, which TOML keeps on one line
+lower = "B_i.lower * R_lo / if_else(tf_edges > 0, 1.0 + tf_scale.upper / 2.0, 1.0)"
+upper = "B_i.upper * R_hi / if_else(tf_edges > 0, 1.0 / (1.0 + tf_scale.upper), 1.0)"
 ```
 
 A rule can be a constant, read the data, or read another group's bound (`B_i.lower`, `tf_scale.upper`). These
@@ -626,6 +630,8 @@ unit = "dimensionless"
 parameterisation = "logit"      # k = a + (b - a) / (1 + exp(-θ))
 interval = [0.0, 200.0]         # its bounds must lie strictly inside, so the raw bounds are finite
 bounds = { lower = "1e-8", upper = "1e2" }
+value = 1.0                     # the start of the fit (a file's own group needs one, and a prior)
+prior = { family = "lognormal", center = 1.0, width = 2.0, source = "where the prior comes from" }
 ```
 
 The coordinate changes only how the optimiser moves. The model, the bounds and the priors are in physical values,
@@ -948,10 +954,14 @@ Dirichlet prior is centred on the given weights, and its concentration κ is fit
 [[edges]]
 id = "site_kinases"
 weights = "dirichlet"
-kappa = { start = 20.0, lower = 1.0, upper = 1000.0,
-          prior = { family = "lognormal", center = 20.0, width = 1.5, source = "..." } }
 weight_bounds = [0.0001, 10.0]
 floor = 0.001
+
+[edges.kappa]   # kappa = { start = ..., ... } on one line is the same
+start = 20.0
+lower = 1.0
+upper = 1000.0
+prior = { family = "lognormal", center = 20.0, width = 1.5, source = "..." }
 ```
 
 For a site with two or more kinases, each edge gets a positive parameter v (θ group `v_site_kinases`, named
