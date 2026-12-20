@@ -40,12 +40,61 @@ def _blocks(text: str) -> list[tuple[int, int, str]]:
 
 
 def _skeleton_form(family: str) -> str:
-    """The shipped file of ``family`` written with ``skeleton = "mrna_protein"``: its blocks equal to the preset's
-    dropped (the others stay, as overrides), the preset's reactions it lacks named in ``without``."""
+    """The file of ``family`` written with ``skeleton = "mrna_protein"``: the shipped file, or ``_skeleton_form_of``
+    it when it is written out."""
+    text = (M.MODELS_DIR / f"{family}.toml").read_text()
+    return text if "skeleton" in tomllib.loads(text) else _skeleton_form_of(text)
+
+
+def _written_out(family: str) -> str:
+    """The file of ``family`` with the skeleton written out: the shipped file, or ``_written_out_of`` it when it
+    takes the preset."""
+    text = (M.MODELS_DIR / f"{family}.toml").read_text()
+    return _written_out_of(text) if "skeleton" in tomllib.loads(text) else text
+
+
+def _written_out_of(text: str) -> str:
+    """``text`` (a file with ``skeleton = "mrna_protein"`` or ``[skeleton] preset/without``) with the preset's
+    blocks written out, the inverse of ``_skeleton_form_of``: the ``skeleton`` lines dropped, and each preset block
+    the file lacks inserted in the preset's order, after the file's block of the preset entry before it (the first
+    before the file's first block of that kind)."""
+    doc = tomllib.loads(text)
+    spec = doc["skeleton"] if isinstance(doc["skeleton"], dict) else {"preset": doc["skeleton"]}
+    assert spec["preset"] == "mrna_protein"
+    without = set(spec.get("without", []))
+    pre_text = PRESET.read_text()
+    pre_lines = pre_text.splitlines(keepends=True)
+    pre_blocks = [(tomllib.loads("".join(pre_lines[s + 1:e])), "".join(pre_lines[s:e]), h)
+                  for s, e, h in _blocks(pre_text)]
+    head = re.compile(r'^skeleton = "mrna_protein"\n|^\[skeleton\]\npreset = "mrna_protein"\n(without = \[[^\n]*\]\n)?',
+                      re.M)
+    text = head.sub("", text, count=1)
+    for header, key in (("[[reactions]]", lambda d: (d.get("kind"), d.get("per"))),
+                        ("[[parameters]]", lambda d: d.get("id"))):
+        lines = text.splitlines(keepends=True)
+        own = [(key(tomllib.loads("".join(lines[s + 1:e]))), s, e) for s, e, h in _blocks(text) if h == header]
+        at = own[0][1] if own else None
+        inserts = []  # (line, text)
+        for d, block, h in pre_blocks:
+            if h != header or (header == "[[reactions]]" and d["kind"] in without):
+                continue
+            mine = [x for x in own if x[0] == key(d)]
+            if mine:
+                at = mine[0][2] + 1  # after the file's own block and its blank line
+            else:
+                inserts.append((at, block + "\n"))
+        for line, block in reversed(inserts):
+            lines.insert(line, block)
+        text = "".join(lines)
+    return text
+
+
+def _skeleton_form_of(text: str) -> str:
+    """``text`` (a family file written out) written with ``skeleton = "mrna_protein"``: its blocks equal to the
+    preset's dropped (the others stay, as overrides), the preset's reactions it lacks named in ``without``."""
     pre = tomllib.loads(PRESET.read_text())
     rx = {(r["kind"], r["per"]): r for r in pre["reactions"]}
     par = {p["id"]: p for p in pre["parameters"]}
-    text = (M.MODELS_DIR / f"{family}.toml").read_text()
     lines = text.splitlines(keepends=True)
     drop, kinds = set(), set()
     for s, e, header in _blocks(text):
