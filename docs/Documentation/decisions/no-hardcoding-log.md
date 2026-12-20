@@ -994,3 +994,24 @@ objective at θ_start (A: equal to 13 digits; B: 3.1e-16 relative, the new SBML 
 - **The build at shape A** is 18 → 24 s (single runs; the build's share for the mechanism's forms and observables
   is not separated).
 - No speed-up is claimed.
+
+## Round 3 (owner's list of 2026-12-20)
+
+Agents `nh3/{perf,multi,steady,edge,valid,jac}`, cut from 9818788. Owner decisions: V60 (cache the structure-only
+positions), V58 (multi-condition after the fit: parameter steps on the joint objective with per-condition outputs,
+prediction steps per condition; single-condition runs and bundles byte-identical, contract 1.5 only for several
+conditions; confirmed), V59, V57 (steady state by simulation), V56 (`remove_edge` keeps the knockout meaning;
+`renormalise = true` option), `validation/petab/` on amici 1.3.0, the CITATION.cff text for the owner, and a
+four-way Jacobian benchmark at 100 proteins (no default change).
+
+### Round 3: `validation/petab/` (agent, branch `nh3/valid`, merged)
+
+- Moved to the main environment's AMICI versions: amici 1.3.0, petab 0.11.0, python-libsbml 5.22.0 (pyPESTO 0.8.0,
+  fides 0.8.2; Python 3.12 kept), with conda binutils 2.46.1. The old lock's amici 1.2.0 can no longer build a model
+  here (the broken /usr/bin/ranlib). No script change was needed.
+- Smoke test: the 2026-11-28 numbers (status 0, max |y − analytic| 1.2e-8, f −12.4608; k1 differs in the 10th digit
+  from pyPESTO's unseeded start).
+- Cross-check of the synthetic example run's PEtab export, before (1.2.0, scratch env with binutils) and after:
+  forward check 1.02e-7 (tolerance 1e-6) and objective at θ̂ 4.9e-9, identical to every digit in both; pyPESTO
+  found no point below θ̂ in either; both profiles flat to their bounds.
+- Integrator: the CHANGELOG's `J[5][4]` put in code (the docs build's extra autoref warning).

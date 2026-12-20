@@ -65,7 +65,7 @@ All notable changes to this project are documented here.
 - **libRoadRunner's full Jacobian changes where a state is zero; the combinatorial golden is re-recorded** (owner
   decision, 2026-12-20). Its 4th-order finite differences used the absolute step 0.02 when the state is zero; the
   new build (roadrunner PRs #1495/#1496) uses a small near-zero step. In `v0_7_1/combinatorial/rhs.json`, the one
-  entry of that kind, J[5][4] = ∂(dR_B/dt)/∂M_A_3 at M_A_3 = 0, moves from -0.4044442476816235 to
+  entry of that kind, `J[5][4]` = ∂(dR_B/dt)/∂M_A_3 at M_A_3 = 0, moves from -0.4044442476816235 to
   -0.4044444384337315 (4.7e-7 relative); a converged central difference gives -0.40444444444472555, so the new value
   is 33 times closer. PhosKinTime reads that Jacobian for the stability of steady states and in the golden record;
   the fit does not use it.
