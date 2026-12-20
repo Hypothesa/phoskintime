@@ -641,3 +641,38 @@ own branch from c68487b, `nh2/<part>`, and is merged here with the same gates.
   - λ option 4 on a file's own edge sets: these need their own row and entity mapping and an SBML path;
   - **new:** `remove_edge` on a fitted edge (kinase or TF) leaves an unused `w` assignment and a stale Σv
     denominator, and for TF a stale `tf_deg`. The kinase case had the same gap before.
+
+### Round 2: the API (agent, branch `nh2/api`, merged)
+
+| commit | what |
+|---|---|
+| f4d3d02 | a function for every command, `CLI_EQUIVALENTS`, and the equivalence test |
+| 3cd7398 | the DOIs the code cites, verified, in `docs/references.toml` |
+| 84c3938 | `templates.py` names the saturation family's rate form exactly |
+| 9310e92 | Library page: the new functions, the command table, what phoskintime-models needs |
+| 5f45636 | the pinned releases of the sbmlsim tools cited; CHANGELOG |
+| ccc0f86 | (integrator) `sim.bundle._parent` resolves a relative `model/model.xml` instead of raising IndexError (found by the agent) |
+
+- **CLI equivalence:**
+  - every command, subcommand, analysis, export format and `simulate` subcommand has a function in `run.api`, or a
+    recorded reason (`app`, `prep`, `clean`);
+  - `tests/test_cli_equivalence.py` fails on a gap, and compares the CLI and the API outputs for 19 commands, plus
+    `run` under `PHOSKINTIME_E2E=1` (591 s on a busy machine).
+- **References:**
+  - 69 DOIs resolved exactly in OpenAlex (release records checked in DataCite). The stale release DOIs were moved to
+    the pinned versions, which leaves 65 works.
+  - `tests/test_references.py` guards the set; the page is `docs/Documentation/references.md`.
+  - **Not verifiable:** Michaelis & Menten 1913 (no DOI; the 2011 translation is cited with one), Dugas et al. 2000
+    (no DOI), sbmlsim-core and libSEDML (no DOI published).
+- **Saturation family:** described as rectangular hyperbolas S·P/(1+P) with the half-saturation fixed at 1; not
+  Michaelis–Menten with its own Km.
+- **Reviewed:** an AST comparison with docstrings stripped shows that only `run/api.py` changes code. Three DOIs were
+  re-resolved by the integrator.
+- **Merge gate:** golden ×3 plus CLI equivalence, references, the stable API, the API examples, sim, the
+  `_parent` test, Dirichlet, templates and credits: 214 passed, 2 skipped.
+- **Open items:**
+  - the nav entry for the References page and the sbmlode DOI in `tools/build_equations.py` (passed to the docs
+    agent);
+  - `exchange/credits.py` names sbmlsim-core 0.58.0 (`REFERENCES`) and 0.93.0 (`TOOLS`): the owner's call;
+  - phoskintime-models needs: `api.versions()`, a defined `source_bundle_sha256`, a home for the public-registration
+    rule, resolved literature references, a typed web-app export, and `run` returning objects.
