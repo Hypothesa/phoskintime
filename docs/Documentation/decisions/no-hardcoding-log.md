@@ -1072,3 +1072,17 @@ four-way Jacobian benchmark at 100 proteins (no default change).
   dev757. v0.7.x's Newton solves at time 0, not t0 (V65; no shipped run affected).
 - Gates (agent): 59 files, 662 passed, 42 skipped. After both merges: steady state, conservation, objective
   bit-identity, goldens, sim and A–Z, 166 passed, 1 skipped.
+
+### Round 3: the fit's Jacobian four ways (agent, then the integrator; tool merged at eb21ad0)
+
+- `tools/bench_jacobian.py` (the tool only; the fit's default is unchanged). Way 1: the fit's own forward
+  differences (sbmlsim-core, one simulation per parameter, step 1e-3 × max(1, |x|), backward near a bound). Way 2: way
+  1 at 1 to `cores` threads. Way 3: grouped forward differences, the structure from the PEtab SBML model's dependency
+  graph, columns grouped by greedy CPR colouring. Way 4: AMICI forward sensitivities in the `amici` environment
+  (`pixi run -e amici python tools/bench_jacobian.py amici <json>`). Also sbmlsim-core's own sensitivities and
+  converged central differences of a few columns as a reference.
+- Validation at shape B (busy machine, not results): the structure is a superset of the exact sensitivities' nonzeros
+  (0 misses); 30 colour groups for 195 parameters; way 3 agrees with way 1 to 2.7e-8 (θ_start) and 4e-5 (θ_mid).
+  Inside a fit, one run's Jacobian is close to serial (the engine spreads a multistart's runs over its threads).
+- `tests/test_bench_jacobian.py`: 9 passed, 1 skipped (the AMICI part needs its environment). The shape-A numbers
+  are measured on an idle machine at the end.
