@@ -739,7 +739,7 @@ def toml_line(key, value) -> str:
 
 
 #: one invocation per command of the command line (tests/test_a_to_z.py parses each against the command and runs
-#: its --help; a group shows its --help)
+#: its --help; a group, and a command not listed here, shows its --help)
 COMMAND_EXAMPLES = {
     "analyze": "phoskintime analyze ensemble --run results --conf config.toml",
     "app": "phoskintime app results",
@@ -847,7 +847,7 @@ def _cli_entries() -> list:
         hit = find_row(secs, cmd, prefix=True)
         sec = hit[0] if hit else secs[1]  # the page itself
         out.append(Entry(f"`phoskintime {cmd}`", cmd, "command", one_line(help_.replace("\n", " ")), link(sec),
-                         where(sec), Example(COMMAND_EXAMPLES[cmd], "command")))
+                         where(sec), Example(COMMAND_EXAMPLES.get(cmd, f"phoskintime {cmd} --help"), "command")))
     return out
 
 
