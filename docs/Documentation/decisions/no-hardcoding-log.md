@@ -913,7 +913,7 @@ libcellml 0.7.2, petab 0.11.0, pypesto 0.8.0 and fides 0.8.2.
     (observables); the CHANGELOG has the table per golden file. Three objective pins were re-recorded for the same
     reason (each bit-identical under libSBML's writer): the multi-condition record 7.2e-14, Dirichlet 1.1e-14,
     State reference 1.7e-14. The sim conformance records pass unchanged.
-  - **The combinatorial `rhs.json`** was re-recorded for libroadrunner's Jacobian at a zero state: J[5][4]
+  - **The combinatorial `rhs.json`** was re-recorded for libroadrunner's Jacobian at a zero state: `J[5][4]`
     −0.4044442477 → −0.4044444384 (4.7e-7; converged value −0.4044444444; upstream PRs #1495/#1496).
   - **The synthetic test fit:** under sbmlsim-core ≥ 0.94 with libSBML's writer, both repeats ran into sbmlsim's
     default evaluation limit, and 62 test setups errored. With the new writer they converge (151 and 205
