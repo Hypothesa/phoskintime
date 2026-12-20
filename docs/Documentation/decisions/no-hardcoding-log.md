@@ -560,3 +560,32 @@ distributive, 25 proteins, θ 195, load average 3.6–4.1:
 - Docs build (`pixi run -e docs zensical build`): exit 0, 11 warning lines (the baseline).
 - Notebooks (`pytest --nbmake --nbmake-timeout=900`, all of 00–14 except 09): 14 passed, 0 failed (12 min 22 s).
   Notebook 09: see above.
+
+## Owner checks on real data (none were run here: hard rule 5)
+
+Collected from the phase reports. "Old" means the same config run with v0.7.1 (or develop 2e702d3).
+
+| # | phase | command | expected | tolerance |
+|---|---|---|---|---|
+| 1 | all | `pixi run phoskintime run --conf <your config>`, unchanged, against the old run folder | `picked_objectives.json`, θ̂, `parameter_names`, `state_order_sha256` and `model_trajectories.csv` equal to the old run | exact (rtol 0) |
+| 2 | 1 | `api.load_problem(<old v0.7.x run>)`, then the objective at its saved θ̂ | the run loads through the θ mapping by name, and the objective equals the old run's | exact |
+| 3 | 3b | `pixi run phoskintime bundle create <old run> /tmp/x.pkt && pixi run phoskintime bundle verify /tmp/x.pkt` | `bundle_schema` 1.3, no `forms` or `state_patterns` in the manifest, tables byte-identical to a bundle from 0a811e6 (except `created` and `bundle_id`) | byte-identical |
+| 4 | 4 | a preset on the real inputs, here and at d3cc50b: `θ_start`, `parameter_names`, `sys.W_global`, `sys.tf_mat`, `Problem.value(θ_start)` | equal: only the code path that reads β changed | exact |
+| 5 | 2 | `pixi run phoskintime run --conf <config> --observation-model likelihood --prior-file configs/priors_likelihood.toml` against the same with `--observation-model log_fc_gaussian` | the same objective at θ̂ (the default noise is normal on log) | rel ≤ 1e-12 |
+| 6 | 2 | export run 5 to PEtab; sbmlsim's `log_likelihood` against −objective − `likelihood_offset` (from the reference json) | equal | rel ≤ 1e-6 |
+| 7 | 5 | a multi-condition input set: `api.problem`, then `petab.export_problem(problem, problem.theta_start, out, eff=...)`; −log-likelihood against `data_term_factor·data_term + constant_offset` (steps in `tests/test_multicondition_petab.py::_sbmlsim_nllh`) | equal | rel ≤ 1e-7 |
+| 8 | 3b | a run whose MS input has a State column | marginal rows of `model_trajectories.csv` equal to 0a811e6, the State rows after them; the bundle is 1.4 and passes `bundle verify` | exact |
+| 9 | app | `pixi run phoskintime app <real run folder>` | the Explorer simulates, the labels and site curves are as before, and **Web app ↗** opens (about a minute the first time for a few hundred genes) | by eye |
+
+Optional runs. These are not validations, and their example values are illustrations:
+
+- **λ option 4:** `api.problem(config, ["--mechanism", "models/examples/dirichlet_weights.toml", "--prior-file",
+  "configs/priors_likelihood.toml", "--observation-model", "log_fc_gaussian"])`. Check that the rows and edges
+  fitted are the ones expected and that `prob.value` is finite. Choose κ's prior and box, `weight_bounds` and
+  `floor` before any MCMC.
+- **Observation options:** `--mechanism models/examples/observation_scale.toml` and `no_mrna_layer.toml`. Look at
+  the fitted `occ_scale` and `occ_offset`.
+- **Generated forms:** `models/examples/two_site_groups.toml` on data with K sites. The build succeeds, and since
+  phase 3b the bundle is 1.4.
+- **Species templates:** `models/examples/nuclear_transport.toml`, then `kinase_complex.toml`. Check that the PEtab
+  export's `observable_self_check_max_rel` ≤ 1e-10, and that `bundle create` and `bundle verify` pass.
