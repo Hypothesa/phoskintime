@@ -13,7 +13,7 @@ Every concept, `[networkmodel]` config key, mechanism-file key, command and run-
 | activity | concept | how strongly an enzyme works right now; here approximated from protein curves | [Glossary](../Learn/glossary.md) |
 | AMICI | concept | a tool that simulates SBML models with fast derivatives | [Glossary](../Learn/glossary.md) |
 | `phoskintime analyze` | command | Post-run analyses: phoskintime analyze <name> <options>; phoskintime analyze --list lists them and phoskintime analyze <name> --help shows an analysis's options. | [Command line](cli.md) |
-| `phoskintime app` | command | The guided app in the browser: set up and validate a project, run and monitor the network model, browse runs, run the analyses and download the bundle for phoskintime-vis. | [Command line](cli.md) |
+| `phoskintime app` | command | A finished run in the browser: the Experiment Explorer (experiments on the fitted model, plots of any variable) and the run as a web app (sbmlsim-web). | [Command line](cli.md) |
 | `args` | mechanism file, `[[functions]]` | the names of the function's arguments | [Mechanism files: The formula language](mechanisms.md#the-formula-language) |
 | assignment | concept | a derived quantity (S, Ptotal, TFinput, q, synth or a file's own) written as an SBML assignment rule | [Mechanism files: Derived quantities (`[[assignments]]`)](mechanisms.md#derived-quantities-assignments) |
 | `[[assignments]]` | mechanism file, top-level | derived quantities, written as SBML assignment rules | [Mechanism files: Derived quantities (`[[assignments]]`)](mechanisms.md#derived-quantities-assignments) |
