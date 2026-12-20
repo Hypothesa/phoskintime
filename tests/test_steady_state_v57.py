@@ -27,6 +27,13 @@ from tests.mechanism_files import _written_out
 from tests.small_systems import _make_sys, _random_params
 
 
+def _opts(method):
+    """The options of ``method``; v0.7.x's "newton" only as a finished run's (KNOWN_ISSUES V65)."""
+    from phoskintime.networkmodel.sim.steady import SteadyStateOptions
+
+    return SteadyStateOptions(method=method, finished_run=method == "newton")
+
+
 def _small(model_id=0, seed=7):
     """tests/test_pre_equilibration.py's System of one family (data initial state: all ones)."""
     from phoskintime.networkmodel.sim.simulate_sbml import PARAM_KEYS, SbmlModel
@@ -174,7 +181,7 @@ def test_the_methods_agree_and_the_polish_lowers_the_norm(model_id):
     g = np.ones(sys_.idx.state_dim)
     out, recs = {}, {}
     for method in ("simulation", "simulation+newton", "newton"):
-        out[method] = sm.steady_state(sys_, t0=0.0, guess=g, tol=1e-8, options=SteadyStateOptions(method=method))
+        out[method] = sm.steady_state(sys_, t0=0.0, guess=g, tol=1e-8, options=_opts(method))
         recs[method] = dict(sm.last_steady_state)
         assert out[method] is not None, recs[method]
         assert recs[method]["accepted"] and recs[method]["max_abs_rate"] <= 1e-8
@@ -308,7 +315,8 @@ def test_the_116_state_combinatorial_model_within_the_stated_time(bench116, meth
     t0 = 0.0 if method == "newton" else 10.0
     start = time.perf_counter()
     y = sm.steady_state(sys_, t0=t0, guess=guess, tol=1e-8,
-                        options=SteadyStateOptions(method=method, wall_time=BENCH_SECONDS))
+                        options=SteadyStateOptions(method=method, wall_time=BENCH_SECONDS,
+                                                    finished_run=method == "newton"))
     took = time.perf_counter() - start
     rec = sm.last_steady_state
     assert y is not None, rec

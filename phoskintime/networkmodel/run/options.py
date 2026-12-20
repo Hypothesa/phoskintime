@@ -267,9 +267,10 @@ OPTIONS: tuple[Option, ...] = (
     _opt("steady_state_method", "choice", "simulation",
          "How a steady state is computed (initial_condition_policy steady_state_all, a model without data that "
          "starts at its steady state): simulation (default; the model held at t0 integrated until max |dy/dt| <= "
-         "steady_state_tol) | simulation+newton (then a Newton polish, kept only if it lowers max |dy/dt|) | newton "
-         "(roadrunner's Newton solver alone, v0.7.x; runs made before the option used it).",
-         choices=("simulation", "simulation+newton", "newton"), run_default="newton"),
+         "steady_state_tol) | simulation+newton (then a Newton polish, kept only if it lowers max |dy/dt|). newton "
+         "(roadrunner's Newton solver alone, v0.7.x) is refused for a new run; runs made before the option are "
+         "rebuilt with it (V65).",
+         choices=("simulation", "simulation+newton"), run_default="newton"),
     _opt("steady_state_max_time", "float", 1e7,
          "Simulated-time limit of a steady-state simulation, minutes of model time after t0; past it the steady "
          "state is refused with an error naming the time reached and the last max |dy/dt|.", low=1e-12),
@@ -300,6 +301,14 @@ BY_KEY = {o.key: o for o in OPTIONS}
 RENAMED = {"sigma_prior_sd": "bayes_sigma_prior_sd"}
 
 
+def _removed_choices() -> dict:
+    """{option key: {value: message}}: values a finished run may hold (its rebuild uses them) but a new run cannot
+    select; the config key and the command-line flag refuse them with the message."""
+    from phoskintime.networkmodel.sim.steady import LEGACY_METHOD, LEGACY_REFUSAL
+
+    return {"steady_state_method": {LEGACY_METHOD: LEGACY_REFUSAL}}
+
+
 class OptionError(ValueError):
     """An option value or a combination of option values that cannot be used."""
 
@@ -327,6 +336,9 @@ def coerce(opt: Option, value):
         return opt.default
     if opt.kind == "choice":
         v = str(value).strip().lower()
+        removed = _removed_choices().get(opt.key, {})
+        if v in removed:
+            raise OptionError(f"[networkmodel] {removed[v]}")
         if v not in opt.choices:
             raise OptionError(f"[networkmodel] {opt.key} must be one of {opt.choices}, got {value!r}.")
         return v
@@ -441,7 +453,10 @@ def add_arguments(parser, defaults: dict) -> None:
     """
     for o in OPTIONS:
         d = defaults.get(o.key, o.default)
-        if o.kind == "choice":
+        if o.kind == "choice" and o.key in _removed_choices():  # a removed value: refused with its message
+            parser.add_argument(o.flag, dest=o.key, default=d, type=lambda s, _o=o: _choice_flag(_o, s),
+                                metavar="{" + ",".join(o.choices) + "}", help=o.help)
+        elif o.kind == "choice":
             parser.add_argument(o.flag, dest=o.key, choices=list(o.choices), default=d, help=o.help)
         elif o.kind == "bool":
             parser.add_argument(o.flag, dest=o.key, default=d, type=lambda s, _o=o: coerce(_o, s), help=o.help)
@@ -453,6 +468,16 @@ def add_arguments(parser, defaults: dict) -> None:
             parser.add_argument(o.flag, dest=o.key, default=d, help=o.help)
 
 
+def _choice_flag(opt: Option, value):
+    """A choice flag's value, refused (argparse's error, with ``coerce``'s message) when not allowed."""
+    import argparse
+
+    try:
+        return coerce(opt, value)
+    except OptionError as err:
+        raise argparse.ArgumentTypeError(str(err)) from None
+
+
 def effective(args) -> dict:
     """The options as a run uses them (for metadata.json ``effective_settings["options"]``).
 
@@ -462,7 +487,11 @@ def effective(args) -> dict:
     Returns:
         dict: {option key: value}; the option's default where ``args`` lacks the key.
     """
-    return {o.key: getattr(args, o.key, o.default) for o in OPTIONS}
+    out = {o.key: getattr(args, o.key, o.default) for o in OPTIONS}
+    for key, removed in _removed_choices().items():  # a live run with a removed value (V65)
+        if str(out.get(key, "")).strip().lower() in removed:
+            raise OptionError(f"[networkmodel] {removed[str(out[key]).strip().lower()]}")
+    return out
 
 
 def from_run(eff: dict) -> dict:

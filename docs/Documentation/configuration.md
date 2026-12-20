@@ -148,7 +148,7 @@ state). None of these keys is in `config.toml`; the defaults apply. How the meth
 
 | key | default | meaning |
 |---|---|---|
-| `steady_state_method` | `simulation` | `simulation`: the model held at t0 integrated forward until max \|dy/dt\| ≤ `steady_state_tol` \| `simulation+newton`: the same, then a Newton polish on the conservation-reduced system, kept only if it lowers max \|dy/dt\| \| `newton`: roadrunner's Newton solver alone (v0.7.x; a finished run that did not record the key is rebuilt with it) |
+| `steady_state_method` | `simulation` | `simulation`: the model held at t0 integrated forward until max \|dy/dt\| ≤ `steady_state_tol` \| `simulation+newton`: the same, then a Newton polish on the conservation-reduced system, kept only if it lowers max \|dy/dt\| \| `newton` (v0.7.x's roadrunner Newton solver alone) is not accepted for a new run: a finished run that did not record the key is rebuilt with it, exactly as it ran (KNOWN_ISSUES V65) |
 | `steady_state_max_time` | `1e7` | simulated-time limit, minutes of model time after t0 (about 19 years) |
 | `steady_state_wall_time` | `60` | wall-time limit of one steady state, seconds: the simulation, the polish and the stability check together |
 
