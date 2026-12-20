@@ -1508,10 +1508,6 @@ def main(argv=None) -> int:
     return 0
 
 
-if __name__ == "__main__":
-    raise SystemExit(main())
-
-
 def dirichlet_weights(plan, sys_obj, ptable, fitted, add_group_param, add_param, add_assignment) -> dict:
     """λ option 4 (``fit.dirichlet``): the fitted weights of the kinase network as SBML. Per fitted edge the parameter
     ``v_site_kinases_<protein>_<site>_<kinase>`` (θ) and the assignment ``w_site_kinases_<protein>_<site>_<kinase> =
@@ -1608,3 +1604,7 @@ def smoothing_expressions(plan, sys_obj, fitted: dict, assignments=None) -> None
                 dterms.append(f"abs{wexpr}")
             deg = " + ".join(dterms)
             plan.assignments[sid("TFinput", gene)] = f"({' + '.join(terms)}) / piecewise(1, lt({deg}, 1e-12), {deg})"
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
