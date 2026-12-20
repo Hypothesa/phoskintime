@@ -1,6 +1,6 @@
-// Record the title cards and the script and command-line segments of the video tutorial from the pages.json written by
-// tools/video_capture.py (real command output): a local HTML page that looks like a terminal, drawn and recorded with
-// Playwright. Maintainer tool; see tools/record_app_video.cjs for the whole recipe.
+// Record the title cards and the console card of the video tutorial from the pages.json written by
+// tools/record_app_video.cjs (the app's real console output): a local HTML page that looks like a terminal, drawn and
+// recorded with Playwright. Maintainer tool; see tools/record_app_video.cjs for the whole recipe.
 //
 //   PLAYWRIGHT=/path/to/node_modules/playwright node tools/video_terminal.cjs <work>/pages.json <work>
 // writes <work>/seg-<segment>.webm for every segment of pages.json.
