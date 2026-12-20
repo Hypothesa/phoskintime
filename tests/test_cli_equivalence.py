@@ -389,6 +389,34 @@ def test_simulate_run_and_show(tmp_path, fitted_run):
     pd.testing.assert_frame_equal(cli_b["bands"], api_b["bands"])
 
 
+def test_simulate_remove_edge_renormalise(tmp_path):
+    """``remove_edge`` with and without ``renormalise`` (KNOWN_ISSUES V56): the command line reads it from the spec
+    file, the library from the same experiments; the bundles agree, and their spec records the option."""
+    from phoskintime.networkmodel import sim
+
+    edge = {"kind": "remove_edge", "kinase": "MAPK1", "site": "EGFR_T_693"}
+    spec = [{"format": sim.experiments.SPEC_FORMAT, "name": name, "times": [0.0, 10.0, 60.0],
+             "perturbations": [{**edge, **extra}]}
+            for name, extra in (("lost", {}), ("taken_over", {"renormalise": True}))]
+    (tmp_path / "spec.json").write_text(json.dumps(spec), encoding="utf-8")
+    invoke(["simulate", "run", "--model", GOLDEN, "--spec", tmp_path / "spec.json", "--out", tmp_path / "cli.pke.zip",
+            "--write-spec", tmp_path / "cli.json"])
+    experiments = api.read_experiments(tmp_path / "spec.json")
+    assert [e.perturbations[0].renormalise for e in experiments] == [False, True]
+    result = api.simulate(GOLDEN, experiments, out=tmp_path / "api.pke.zip")
+    api.write_experiments(experiments, tmp_path / "api.json")
+    assert (tmp_path / "cli.json").read_bytes() == (tmp_path / "api.json").read_bytes()
+    cli_b, api_b = (api.read_experiment_bundle(tmp_path / f"{w}.pke.zip") for w in ("cli", "api"))
+    pd.testing.assert_frame_equal(cli_b["results"], api_b["results"])
+    pd.testing.assert_frame_equal(api_b["results"], result.trajectories, check_dtype=False)
+    assert cli_b["experiments"] == api_b["experiments"] == experiments
+    recorded = [e["perturbations"][0] for e in json.loads((tmp_path / "cli.json").read_text())]
+    assert "renormalise" not in recorded[0] and recorded[1]["renormalise"] is True
+    r = result.trajectories
+    pick = lambda s: r[(r.scenario == s) & (r.variable == "X_EGFR_T_693") & (r.time > 0)]["value"].to_numpy()  # noqa: E731
+    assert not np.allclose(pick("lost"), pick("taken_over"))
+
+
 def test_simulate_show(tmp_path, capfd):
     api.simulate(GOLDEN, preset="timecourse", times=(0.0, 5.0), out=tmp_path / "x.pke.zip")
     capfd.readouterr()

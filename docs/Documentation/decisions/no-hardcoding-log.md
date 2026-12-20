@@ -994,3 +994,45 @@ objective at θ_start (A: equal to 13 digits; B: 3.1e-16 relative, the new SBML 
 - **The build at shape A** is 18 → 24 s (single runs; the build's share for the mechanism's forms and observables
   is not separated).
 - No speed-up is claimed.
+
+## Round 3 (owner's list of 2026-12-20)
+
+Agents `nh3/{perf,multi,steady,edge,valid,jac}`, cut from 9818788. Owner decisions: V60 (cache the structure-only
+positions), V58 (multi-condition after the fit: parameter steps on the joint objective with per-condition outputs,
+prediction steps per condition; single-condition runs and bundles byte-identical, contract 1.5 only for several
+conditions; confirmed), V59, V57 (steady state by simulation), V56 (`remove_edge` keeps the knockout meaning;
+`renormalise = true` option), `validation/petab/` on amici 1.3.0, the CITATION.cff text for the owner, and a
+four-way Jacobian benchmark at 100 proteins (no default change).
+
+### Round 3: `validation/petab/` (agent, branch `nh3/valid`, merged)
+
+- Moved to the main environment's AMICI versions: amici 1.3.0, petab 0.11.0, python-libsbml 5.22.0 (pyPESTO 0.8.0,
+  fides 0.8.2; Python 3.12 kept), with conda binutils 2.46.1. The old lock's amici 1.2.0 can no longer build a model
+  here (the broken /usr/bin/ranlib). No script change was needed.
+- Smoke test: the 2026-11-28 numbers (status 0, max |y − analytic| 1.2e-8, f −12.4608; k1 differs in the 10th digit
+  from pyPESTO's unseeded start).
+- Cross-check of the synthetic example run's PEtab export, before (1.2.0, scratch env with binutils) and after:
+  forward check 1.02e-7 (tolerance 1e-6) and objective at θ̂ 4.9e-9, identical to every digit in both; pyPESTO
+  found no point below θ̂ in either; both profiles flat to their bounds.
+- Integrator: the CHANGELOG's `J[5][4]` put in code (the docs build's extra autoref warning).
+
+### Round 3: V56, `remove_edge` (agent, branch `nh3/edge`, merged)
+
+- **Default unchanged, and it is the knockout meaning:** the removed driver is zeroed and the other edges keep their
+  weights, for plain and λ-4 weights and for kinase and TF edges (under λ-4 the Σv denominator still counting the
+  removed v is what keeps the others at their fitted values). The default SBML text equals the old algorithm's
+  (checked against a copy of it and against the golden output's sha256).
+- **`renormalise = true`:** each remaining weight of the row times Σ_row|w| / Σ_rest|w| (signs kept, the row total
+  kept: the TF degree; under λ-4 the scale s), as an assignment rule over the weights' own expressions, so it follows
+  posterior draws. Refused: the only edge of its row, or one whose other edges all weigh 0. In the spec JSON (written
+  only when true, so older specs read and write back unchanged), `phoskintime simulate run --spec`, `api.simulate`,
+  `sim.Perturbation`, the Explorer ("others take over") and the web-app variant syntax.
+- Docs: `docs/Documentation/experiments.md`, both meanings with a tested JSON example each
+  (`tests/test_remove_edge_renormalise.py`).
+- **New finding, KNOWN_ISSUES V61 (owner's decision):** a *condition's* TF `remove_edge` (`data/conditions.py`)
+  recomputes `tf_deg`, which is the renormalised meaning, not the knockout one; and by code reading, under λ-4
+  `System.update` may put a removed edge back at the next parameter update. Not changed (it would move a default
+  result).
+- Gates (agent): golden ×3, sim and the new tests 140 passed, 1 skipped; app, panels, multicondition, explorer,
+  design, Dirichlet, docs examples, A–Z, API 349 passed, 1 skipped, 1 xfailed; CLI equivalence for `simulate` 7
+  passed; the app browser test 2 passed. After the merge: 31 passed (the new tests and the export goldens).

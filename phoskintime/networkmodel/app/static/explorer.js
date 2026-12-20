@@ -250,7 +250,11 @@
       if (!value) return;
       const [a, b] = JSON.parse(value);
       const obj = kind === 'k' ? { kinase: a, site: b } : { tf: a, gene: b };
+      // renormalise (sim.experiments): unticked, the edge's contribution is lost; ticked, the row's other edges
+      // (the site's kinases, the gene's TFs) take over its share
       edges.append(el('li', { 'data-edge': JSON.stringify(obj) }, `${a} → ${b} `,
+        el('label', { title: 'the other edges of its row take over its share (unticked: its contribution is lost)' },
+          el('input', { type: 'checkbox', class: 'xp-renorm' }), ' others take over '),
         el('button', { type: 'button', onclick: (ev) => ev.target.parentElement.remove() }, 'remove')));
     };
     const kSel = select('xp-ks', [['', `kinase → site (${ks.length})`], ...ks.map((e) => [JSON.stringify(e), `${e[0]} → ${e[1]}`])], '');
@@ -319,7 +323,10 @@
       const ton = $('.xp-ton', d).value, toff = $('.xp-toff', d).value;
       s.controls.push({ control: key, targets, scale, t_on: ton === '' ? null : Number(ton), t_off: toff === '' ? null : Number(toff) });
     }
-    s.edges = [...document.querySelectorAll('#xp-edges li')].map((li) => JSON.parse(li.dataset.edge));
+    s.edges = [...document.querySelectorAll('#xp-edges li')].map((li) => {
+      const e = JSON.parse(li.dataset.edge), r = $('.xp-renorm', li);
+      return r && r.checked ? { ...e, renormalise: true } : e;
+    });
     return s;
   }
 

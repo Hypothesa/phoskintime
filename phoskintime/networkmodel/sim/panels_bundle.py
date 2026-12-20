@@ -290,6 +290,7 @@ def structural_spec(text) -> tuple:
     | ``MAPK1->EGFR_T_693`` | the kinase MAPK1 leaves the inflow of the site ``EGFR_T_693`` (``<kinase>-><gene>_<site>``) |
     | ``tf:MYC->ABL2`` | the transcription factor MYC leaves the TF input of the gene ABL2 |
     | ``pulse:EGFR@30`` | the stimulus of the kinase EGFR is withdrawn at 30 min (``@<t_off>[/<tau>]``, tau 60) |
+    | ``renormalise:MAPK1->EGFR_T_693``, ``renormalise:tf:MYC->ABL2`` | the interaction removed with ``renormalise``: the other edges of its row take over its share (`experiments`) |
 
     The ids are the model's own names, as a perturbation of `experiments` takes them; a target the model does not
     have is skipped where the variant is written (`structural_variants`), not here.
@@ -324,22 +325,26 @@ def structural_spec(text) -> tuple:
             out.append((vid, f"{kinase.strip()} withdrawn at {off:g} min",
                         [Perturbation("pulse", kinase.strip(), t_off=off, tau=relax)]))
             continue
+        renorm = entry.lower().startswith("renormalise:")
+        if renorm:
+            entry = entry.split(":", 1)[1].strip()
         is_tf = entry.lower().startswith("tf:")
         body = entry.split(":", 1)[1].strip() if is_tf else entry
         source, sep, target = (s.strip() for s in body.partition("->"))
         if not sep or not source or not target:
             raise ValueError(f"{entry!r}: an interaction is '<kinase>-><gene>_<site>', 'tf:<tf>-><gene>' or "
-                             f"'pulse:<kinase>@<t_off>'")
+                             f"'pulse:<kinase>@<t_off>', each optionally after 'renormalise:'")
+        vid, also = ("_renormalised", ", the others take over") if renorm else ("", "")
         if is_tf:
-            out.append((f"no_tf_{sbml_id(source)}_{sbml_id(target)}", f"without {source} on {target}",
-                        [Perturbation("remove_edge", tf=source, gene=target)]))
+            out.append((f"no_tf_{sbml_id(source)}_{sbml_id(target)}{vid}", f"without {source} on {target}{also}",
+                        [Perturbation("remove_edge", tf=source, gene=target, renormalise=renorm)]))
         else:
             import re
 
             # '<gene>_<residue>_<position>' reads as '<gene> <residue><position>' in the picker
             shown = re.sub(r"_([A-Za-z])_(\d+)$", r" \1\2", target).replace("_", " ")
-            out.append((f"no_{sbml_id(source)}_{sbml_id(target)}", f"without {source} on {shown}",
-                        [Perturbation("remove_edge", kinase=source, site=target)]))
+            out.append((f"no_{sbml_id(source)}_{sbml_id(target)}{vid}", f"without {source} on {shown}{also}",
+                        [Perturbation("remove_edge", kinase=source, site=target, renormalise=renorm)]))
     return tuple(out)
 
 

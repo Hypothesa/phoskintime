@@ -197,7 +197,7 @@ step after the fit is one of two kinds (KNOWN_ISSUES V58, fixed; `phoskintime.ne
   state and declared perturbations at θ̂, and writes into `conditions/<id>/`.
 
 One setting has no per-condition form and is refused **before the fit**, with a message that names the setting to
-turn off: `initial_condition_policy = "steady_state_all"` (KNOWN_ISSUES V61). Nothing treats several conditions as
+turn off: `initial_condition_policy = "steady_state_all"` (KNOWN_ISSUES V62). Nothing treats several conditions as
 one trajectory:
 
 | Step | With several conditions |
@@ -223,7 +223,7 @@ one trajectory:
 | exports after the run (COMBINE archive, web app) | per condition, `conditions/<id>/standards/` and `conditions/<id>/webapp/`, each of the condition's model at θ̂ |
 | `normalize_fc_steady = true` | each condition's series divided by its **own** t = 0 value, at build |
 | data-driven TFs (`tf_orphan_policy = "data_drive"`) | each condition's drive from **its own** rows, by the same rule (mean fold change per time, floored at 1e-6); the PEtab problem selects it by `condition_index`; `model_inputs.csv` has a `condition` column. A condition without the TF's data is refused at build, naming the condition |
-| `initial_condition_policy = "steady_state_all"` | refused (KNOWN_ISSUES V61: the PEtab problem has no pre-equilibration per condition): set `"data"` |
+| `initial_condition_policy = "steady_state_all"` | refused (KNOWN_ISSUES V62: the PEtab problem has no pre-equilibration per condition): set `"data"` |
 | the State-reference check (V55) | per condition at build (KNOWN_ISSUES V59): each condition's State rows against its own initial state; the error names the condition |
 | plots | the goodness-of-fit, residual, kinase-activity and S-rate figures are per condition (above); the run writes no other figure of a trajectory |
 

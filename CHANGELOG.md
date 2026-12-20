@@ -14,7 +14,7 @@ All notable changes to this project are documented here.
   `normalize_fc_steady` divides each condition's series by its own t = 0 value, and a data-driven TF follows each
   condition's own data (`model_inputs.csv` gets a `condition` column; a condition without the TF's data is refused
   at build, naming it). `initial_condition_policy = "steady_state_all"` is still refused before the fit, by name
-  (new KNOWN_ISSUES V61: the PEtab problem has no pre-equilibration per condition). A single-condition run is
+  (new KNOWN_ISSUES V62: the PEtab problem has no pre-equilibration per condition). A single-condition run is
   unchanged, file for file.
 - **Bundle contract 1.5**: `kinase_activity` and `steady_state` have a nullable `condition` column. Only a run over
   several conditions is written as 1.5 (its rows carry their condition); every other run is written as 1.3 or 1.4,
@@ -25,6 +25,25 @@ All notable changes to this project are documented here.
   `data.tf_orphans.condition_drive`, `data.conditions.per_condition`,
   `fit.problem.refuse_unreferenced_state_rows_per_condition`; `uncertainty.sensitivity.run_sensitivity_analysis`
   takes `hook=None` (today's behaviour when omitted).
+
+### Removing an interaction: lost or taken over (no-hardcoding round 3; KNOWN_ISSUES V56 fixed)
+
+- **`remove_edge` keeps its meaning, and says so** (owner decision, 2026-12-20): by default the removed kinase's
+  (or TF's) contribution is lost, the knockout meaning. The other edges of the row keep their weights exactly as the
+  model has them, under λ option 4 too (their `v / Σ_row v` still counts the removed edge's v, which keeps them at
+  their fitted values), and a TF input keeps its degree. Unchanged results: the default SBML is the text the code
+  wrote before, bit for bit (`tests/test_remove_edge_renormalise.py`).
+- **New option `renormalise = true`** (`Perturbation("remove_edge", ..., renormalise=True)`, `"renormalise": true`
+  in an experiment spec): the other edges of the row (the site's kinases, the gene's TFs) take over the removed
+  edge's share. Each remaining weight is multiplied by `Σ_row |w| / Σ_rest |w|` (signs kept), so the row keeps its
+  total Σ|w| (a TF input's degree; under λ option 4 the row's scale s, i.e. the shares renormalised over the edges
+  that remain). The factor is an assignment rule of its own (`renormalise_<rule>`), so it follows posterior draws.
+  An edge that is the only one of its row (or whose other edges all have weight 0) is refused with renormalise.
+  Available in the spec file (`phoskintime simulate run --spec`), the library (`sim.experiments`,
+  `api.simulate`), the Explorer (an "others take over" box beside each removed interaction) and the web app's
+  structural variants (`--remove-edge renormalise:K->site`, `renormalise:tf:T->gene`). The spec and the experiment
+  bundle record it when it is true; a spec written before reads and writes back to the same text. A condition of a
+  multi-condition fit refuses it (KNOWN_ISSUES V61). Docs: [In-silico experiments](docs/Documentation/experiments.md).
 
 ### SBML ecosystem update (no-hardcoding round 2)
 
@@ -87,13 +106,22 @@ All notable changes to this project are documented here.
 - **libRoadRunner's full Jacobian changes where a state is zero; the combinatorial golden is re-recorded** (owner
   decision, 2026-12-20). Its 4th-order finite differences used the absolute step 0.02 when the state is zero; the
   new build (roadrunner PRs #1495/#1496) uses a small near-zero step. In `v0_7_1/combinatorial/rhs.json`, the one
-  entry of that kind, J[5][4] = ∂(dR_B/dt)/∂M_A_3 at M_A_3 = 0, moves from -0.4044442476816235 to
+  entry of that kind, `J[5][4]` = ∂(dR_B/dt)/∂M_A_3 at M_A_3 = 0, moves from -0.4044442476816235 to
   -0.4044444384337315 (4.7e-7 relative); a converged central difference gives -0.40444444444472555, so the new value
   is 33 times closer. PhosKinTime reads that Jacobian for the stability of steady states and in the golden record;
   the fit does not use it.
 - The `amici` environment installs conda's `binutils` on linux-64: CMake takes `ar` and `ranlib` from the
   compiler's folder before the system's, and AMICI 1.3.0 did not build with a system whose `/usr/bin/ranlib` does
   not run. AMICI 1.3.0 builds in `pixi install -e amici`.
+- **`validation/petab/` moves to the main environment's AMICI versions** (owner decision, 2026-12-20; no-hardcoding
+  round 3): amici 1.2.0 → 1.3.0, petab 0.10.0 → 0.11.0, python-libsbml 5.21.2 → 5.22.0 (now pinned there),
+  pyPESTO 0.8.0 and fides 0.8.2 unchanged, Python 3.12 kept; conda `binutils ==2.46.1` added on linux-64, as in
+  the `amici` feature (amici 1.2.0 from the old lock could not build a model on a machine whose `/usr/bin/ranlib`
+  does not run). Its lock was regenerated; no other package changed. `smoke_test.py` and `compare_amici.py` needed
+  no change. The smoke test gives the 2026-11-28 numbers (status 0, max |y − analytic| 1.2071007970959613e-08,
+  f −12.460762442095907; k1 0.30000000151, from a random start). On a synthetic example run, the compare's forward
+  check (max relative difference 1.02e-7) and objective at θ̂ (difference 4.9e-9 to PhosKinTime's data term) are
+  identical to every digit under amici 1.2.0 and 1.3.0; README and `smoke_test_result.json` updated.
 - The Explorer's scenario check (`app.explorer`) asks sbmlutils for libSBML's full verdict
   (`ValidationOptions(backend="libsbml")`): sbmlutils 0.27 made a partial Rust check the default.
 - Tutorial 12 counts the model's elements with `sbmlutils.native.inspect_document` (`sbmlutils.report` was removed
