@@ -248,8 +248,20 @@ All notable changes to this project are documented here.
   `primed_site`, and Kd of `activator_repressor_n2` at their start values, and `mechanism check` warned about them.
   The shipped files were not affected. `tests/test_unused_groups.py` pins the result for every shipped and example
   file. Found by the docs agent.
+- The Explorer's toolbar showed the word "null" before the quantity when a run had one scenario, and the changepoint
+  table showed it under the table when no curve changed: `replaceChildren` writes a null child as text. Both now
+  leave the absent element out (in v0.7.1 too). Found by the app video's recording; `tests/test_app_browser.py`
+  checks it.
 
 ### Changed
+- **The app video was re-recorded with the reduced app** (`docs/assets/video/phoskintime-app.{webm,mp4}`): the app
+  started without a run, a run bundle dragged onto the page, the Explorer's features (presets, the uncertain drives'
+  band, variables, changepoints, observed points, a LaTeX formula, a plot covering the window, the SBGN map, a PDF
+  figure, a knockout and its impact panels) and the web app, on the synthetic example only.
+  `tools/record_app_video.cjs` records it and writes the title, console and closing cards that
+  `tools/video_terminal.cjs` draws; `tools/video_assemble.py` joins intro, app and outro. The library and
+  command-line parts of the earlier video went with `tools/video_capture.py` and `docs/assets/video/example_library.py`
+  (they showed the removed panels and ran a fit through `phoskintime run`).
 - **The app is the Experiment Explorer and the web app of one finished run** (`phoskintime app RUN_FOLDER` or
   `phoskintime app RUN.pkt.zip`; a bundle can also be dropped on the page). Started without a run, the page says how
   to open one and lists the commands for everything else (`app.backend.CLI_COMMANDS`). The Explorer reads the run
@@ -357,10 +369,18 @@ All notable changes to this project are documented here.
   With them went their routes (`/api/project`, `/api/project/input`, `/api/upload`, `/api/settings`, `/api/config`,
   `/api/validate`, `/api/run`, `/api/stop`, `/api/runs`, `/api/job`, `/api/results`, `/api/bundle`,
   `/api/analysis`, `/api/experiment`, `/api/experiments`, `/api/experiment-bundle`; now 404), the workspace
-  projects, `app.help`, `app.validate`, the `Session` methods behind them (`create_example`, `create_project`,
-  `set_input`, `save_upload`, `update_settings`, `validate`, `start_run`, `start_analysis`, `start_experiment`,
-  `results`, `make_bundle`, `stop`, `stop_all`, ...), `backend.settings_schema`, `RUN_ANALYSES`, `analysis_argv`,
-  the steps bar, the `--max-upload-mb` option of `python -m phoskintime.networkmodel.app`, and their tests.
+  projects, `app.help`, `app.validate`, every `Session` method behind them (`resolve`, `project_dir`, `run_dir`,
+  `projects`, `project`, `create_example`, `create_project`, `set_input`, `check_upload`, `save_upload`,
+  `update_settings`, `config_text`, `validate`, `start_run`, `start_analysis`, `analyses`, `experiments`,
+  `start_experiment`, `experiment_bundle`, `stop`, `stop_all`, `job_status`, `runs`, `results`, `make_bundle`,
+  `bundle_path`) and `Session(max_upload_bytes=)`, the backend's `runner_command`, `module_command`,
+  `subprocess_env`, `validation_report`, `settings_schema`, `write_settings`, `RUN_ANALYSES`, `analysis_argv`,
+  `INPUT_ROLES`, `INPUT_LABELS`, `REQUIRED_INPUTS`, `MAIN_SETTINGS`, `MODELS`, `DEFAULT_MAX_UPLOAD_BYTES`, `CONSOLE`,
+  `RUN_RECORD`, `JOB_RECORD`, `EXPERIMENT_JOB`, `server.VIS_URL` and `serve(max_upload_bytes=)`, `/api/state`'s
+  project, settings and input fields, the steps bar with its ☰ toggle and the project and run chips, the runs list
+  that chose the Explorer's run (now `phoskintime app RUN_FOLDER`, or a bundle dropped on the page), the
+  `--max-upload-mb` option of `python -m phoskintime.networkmodel.app`, and their tests. Not removed: every control,
+  plot and export of the Explorer and the web app (`tests/test_app_browser.py` exercises them).
 - `model.time_bucket.kin_eval_step`: a step interpolation of the kinase drive that no code called and that
   contradicted the PCHIP drive.
 - The numba right-hand-side kernels of the four families (`model.models`: `distributive_rhs`, `sequential_rhs`,
@@ -373,9 +393,15 @@ All notable changes to this project are documented here.
 - `model.mechanism.FAMILIES` (now the records-only `MODEL_CODES`) and its copy in `app.sbgn`.
 
 ### Tests
-- `tests/test_app_browser.py`: the app's own server in headless Firefox: the page without a run, the Explorer on a
-  run folder (a simulation drawn by uPlot) and the web app its button opens (curves drawn by sbmlsim-web), with no
-  page error. `tests/test_app.py` and `tests/test_cov_fit_app.py`: the page's commands are commands of the CLI, the
+- `tests/test_app_browser.py`: the app's own server in headless Firefox, with no page error:
+  - a run bundle dropped on the page (`dragover` and `drop` events whose `DataTransfer` holds the bundle file) opens
+    in the Explorer and simulates; a file that is not a zip is refused with a message; another bundle from the file
+    chooser replaces it;
+  - on a run folder, the Explorer's top features: Ctrl+K, presets, the uncertain drives' band, changepoints
+    (`cpdust.wasm`), a variable added from the search, observed points, a formula typeset with KaTeX and its
+    clickable symbols, a plot covering the window, saving CSV, PDF, SBML and SBGN, the SBGN map in the page, a
+    knockout with posterior bands and the impact panels, the theme, and the web app its button opens (curves drawn by
+    sbmlsim-web). `tests/test_app.py` and `tests/test_cov_fit_app.py`: the page's commands are commands of the CLI, the
   removed routes answer 404, a run folder is opened from the command line only.
 - `tests/test_golden_mechanism.py` with `tests/golden/v0_7_1/`: v0.7.1's record of the four families on the
   synthetic network (SBML math, dy/dt and Jacobian, objective, observables, bounds, S rates); text identical,
