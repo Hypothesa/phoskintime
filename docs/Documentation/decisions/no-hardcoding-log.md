@@ -1036,3 +1036,53 @@ four-way Jacobian benchmark at 100 proteins (no default change).
 - Gates (agent): golden ×3, sim and the new tests 140 passed, 1 skipped; app, panels, multicondition, explorer,
   design, Dirichlet, docs examples, A–Z, API 349 passed, 1 skipped, 1 xfailed; CLI equivalence for `simulate` 7
   passed; the app browser test 2 passed. After the merge: 31 passed (the new tests and the export goldens).
+
+### Round 3: V60, the objective's rows (agent, branch `nh3/perf`, merged at 4e0e189)
+
+- `fit.objective_np.RowPlan`: each data row's state positions, mask, reference and normalisation are computed at
+  the objective's first evaluation and reused (per condition in a multi-condition objective), and computed again
+  when the loss data's structure changes. The arithmetic is the same operations in the same order.
+- **Bit-identical** (`float.hex` or `==`): objective, terms, breakdown and predictions at 22 θ for 10 cases (four
+  families, State pattern, `[[observables.states]]`, scale/offset, templates, two conditions; records captured at
+  9818788); the goldens; and on a run folder made at 9818788 a profile walk (16 points), the Laplace posterior files,
+  the MCMC target at 700 chain points and the rebuild check.
+- A seeded MCMC chain itself differs from run to run on unchanged code, so no chain pin is possible (V63). The
+  prior's group structure is rebuilt per evaluation (V64).
+- Check timing (busy machine): one evaluation 0.052 → 0.013 s at 25 proteins, 0.22 → 0.058 s at 100. The release
+  numbers are measured on an idle machine at the end.
+
+### Round 3: V57, steady states (agent, branch `nh3/steady`, merged at 4cf0ab3)
+
+- Default `steady_state_method = "simulation"`: the model held at t0 is integrated until max |dy/dt| ≤
+  `steady_state_tol` (the v0.7.x acceptance rule and key, 1e-8, unchanged). `simulation+newton` adds a polish on the
+  conservation-reduced system, kept only if it lowers the norm, stays non-negative and keeps the conserved totals.
+  `newton` is v0.7.x's, and old runs that did not record the key rebuild with it.
+- Limits `steady_state_max_time` (1e7 min) and `steady_state_wall_time` (60 s) end in an error naming model, method,
+  limit, time reached and last norm; tested on a model that never comes to rest (stops under 1 s at a 0.5 s limit).
+- `getFullJacobian` is no longer called: the stability check and the rest report use a bounded central-difference
+  Jacobian (reduced with conservation laws, up to 1000 states, within the wall budget), and say when skipped.
+- Conservation: laws from the structure, totals from the actual initial state, tested on a pool model with 6 laws
+  (the full Jacobian has rank n − 6, the reduced one is regular).
+- The method of each steady state: the run log, `metadata.json` (`pre_equilibration.steady_state`,
+  `model.steady_state_method`), a `method` column and `steady_state_method.json` in the steady-state summary.
+- What moved: under `steady_state_all` at θ_start on the synthetic example, rest points by at most 1.8e-7 and
+  objectives by at most 3.2e-9 relative. No golden moved. The 116-state combinatorial model's steady state takes
+  about 2.6 s (busy machine).
+- The original stall does not reproduce with libroadrunner 2.12.0.post0.dev793 (0.3–0.65 s); it was seen with
+  dev757. v0.7.x's Newton solves at time 0, not t0 (V65; no shipped run affected).
+- Gates (agent): 59 files, 662 passed, 42 skipped. After both merges: steady state, conservation, objective
+  bit-identity, goldens, sim and A–Z, 166 passed, 1 skipped.
+
+### Round 3: the fit's Jacobian four ways (agent, then the integrator; tool merged at eb21ad0)
+
+- `tools/bench_jacobian.py` (the tool only; the fit's default is unchanged). Way 1: the fit's own forward
+  differences (sbmlsim-core, one simulation per parameter, step 1e-3 × max(1, |x|), backward near a bound). Way 2: way
+  1 at 1 to `cores` threads. Way 3: grouped forward differences, the structure from the PEtab SBML model's dependency
+  graph, columns grouped by greedy CPR colouring. Way 4: AMICI forward sensitivities in the `amici` environment
+  (`pixi run -e amici python tools/bench_jacobian.py amici <json>`). Also sbmlsim-core's own sensitivities and
+  converged central differences of a few columns as a reference.
+- Validation at shape B (busy machine, not results): the structure is a superset of the exact sensitivities' nonzeros
+  (0 misses); 30 colour groups for 195 parameters; way 3 agrees with way 1 to 2.7e-8 (θ_start) and 4e-5 (θ_mid).
+  Inside a fit, one run's Jacobian is close to serial (the engine spreads a multistart's runs over its threads).
+- `tests/test_bench_jacobian.py`: 9 passed, 1 skipped (the AMICI part needs its environment). The shape-A numbers
+  are measured on an idle machine at the end.
