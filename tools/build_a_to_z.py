@@ -558,6 +558,21 @@ def config_default(key: str):
 #: mechanism-file examples for the keys no model file and no example of the Mechanism files page uses:
 #: (fragment, {file name: text}); each fragment loads merged into one of the model files (docs_examples.check_fragment)
 EXTRA_MECHANISM_EXAMPLES = [
+    ('''[[observables]]
+layer = "phospho"
+value = "sum(forms_with_site)"
+normalise = "fold_change"
+
+[[observables.states]]
+state = "me2"
+normalise = "relative"
+reference = "sum(forms)"
+doc = "me2 has no mass at the first time under initial = single_site (KNOWN_ISSUES V55)"
+''', {}),
+    ('''[protein_total]
+compartment = "all"
+doc = "the TF activity reads the protein in every compartment"
+''', {}),
     ('''[forms]
 max_states = 100000
 ''', {}),
@@ -726,6 +741,8 @@ def _table_snippet(table: str, entry: dict, doc: dict) -> str:
     elif table in ("bounds.select", "edges.kappa"):
         top, sub = table.split(".")
         return f"[[{top}]]\n" + D.toml_line(sub, entry)
+    elif table == "observables.states":
+        header = "[[observables.states]]"
     elif isinstance(doc.get(table), list):
         header = f"[[{table}]]"
     else:

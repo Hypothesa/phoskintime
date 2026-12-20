@@ -228,7 +228,13 @@ def entries(doc: dict, table: str) -> list:
         top, sub = table.split(".", 1)
         if top == "ptm":
             return [v for v in (doc.get("ptm") or {}).values() if isinstance(v, dict)]
-        return [e[sub] for e in (doc.get(top) or []) if isinstance(e, dict) and isinstance(e.get(sub), dict)]
+        out = []
+        for e in (doc.get(top) or []):
+            v = e.get(sub) if isinstance(e, dict) else None
+            # a sub-table (bounds.select) or an array of them inside each entry (observables.states)
+            out.extend([v] if isinstance(v, dict) else [x for x in (v or []) if isinstance(x, dict)]
+                       if isinstance(v, list) else [])
+        return out
     value = doc.get(table)
     if value is None:
         return []
