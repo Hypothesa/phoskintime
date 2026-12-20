@@ -143,6 +143,10 @@ def load_run(run_dir) -> RunModel:
 
     run = Path(run_dir)
     _plan, _start, fitted, problem = fitted_plan(run)
+    if len(tuple(getattr(problem, "conditions", ()) or ())) > 1:
+        raise ValueError(f"{run} is a run over {len(problem.conditions)} experimental conditions "
+                         f"({', '.join(str(c.id) for c in problem.conditions)}): each has its own model; use "
+                         "load_run_conditions (export_time_resolved writes conditions/<id>/time_resolved/)")
     eff = load_run_settings(run)
     model_id = int(eff.get("model_code", 0))
     if model_id not in MODEL_NAMES:
@@ -170,6 +174,71 @@ def load_run(run_dir) -> RunModel:
         obs_times={m: [float(x) for x in v] for m, v in obs.items()},
         status=pd.read_csv(status_csv) if status_csv.is_file() else None,
         metadata=meta, sbml=model_of(sys), fit_reference=(np.asarray(t_fit, dtype=float), np.asarray(Y_fit)))
+
+
+def load_run_conditions(run_dir) -> dict:
+    """The fitted model of every experimental condition of a multi-condition run (KNOWN_ISSUES V58), each a
+    ``RunModel`` as ``load_run`` builds it, from that condition's own System at θ̂: its drive, initial state and
+    declared perturbations (``run.conditions_run.system_at``). θ̂ is shared; the parameter values are the condition's
+    (a perturbation that scales a parameter scales it here). The reference trajectory is the condition's own solve
+    (``MultiConditionObjective.parts``), and the observation times are the condition's own
+    (``run.conditions_run.condition_times``).
+
+    Args:
+        run_dir (str | Path): The run folder.
+
+    Returns:
+        dict: Condition id -> RunModel, in the conditions' order.
+
+    Raises:
+        ValueError: A run with one condition (use ``load_run``), or a condition whose solve at θ̂ is not finite.
+    """
+    from phoskintime.networkmodel.model.parameter_table import table_of
+
+    from phoskintime.networkmodel.exchange.sbml import fitted_plan
+    from phoskintime.networkmodel.run import conditions_run as C
+    from phoskintime.networkmodel.run.run_settings import load_run_settings
+    from phoskintime.networkmodel.sim.simulate_sbml import model_of
+
+    run = Path(run_dir)
+    _plan, _start, _fitted, problem = fitted_plan(run)
+    if not C.is_multi(problem):
+        raise ValueError(f"{run} has one experimental condition: use load_run")
+    eff = load_run_settings(run)
+    model_id = int(eff.get("model_code", 0))
+    if model_id not in MODEL_NAMES:
+        raise ValueError(f"Unknown model_code {model_id} of {run}.")
+    meta = json.loads((run / "metadata.json").read_text(encoding="utf-8")) if (run / "metadata.json").is_file() else {}
+    status_csv = run / "parameter_status.csv"
+    tp = eff.get("time_points") or {}
+    grids = (eff.get("time_points_protein", tp.get("protein", [])), eff.get("time_points_rna", tp.get("rna", [])),
+             eff.get("time_points_phospho", tp.get("phospho_protein", tp.get("phospho", []))))
+    theta = np.asarray(problem.theta_hat, dtype=float)
+    net = problem.net
+    out = {}
+    for cond, part, _overrides in C.parts(problem):
+        t_fit, Y_fit = part.trajectory(theta)
+        if not np.all(np.isfinite(Y_fit)):
+            raise ValueError(f"{run}: condition {cond.id!r}: the fit's own solve at θ̂ is not finite; nothing to export.")
+        sys = C.system_at(part, theta)  # the condition's parameters stay on its System
+        idx = sys.idx
+        own = C.frames(cond.id, net.df_prot, net.df_rna, net.df_pho)
+        obs = dict(zip(("protein", "rna", "phospho"),
+                       C.condition_times(grids, own, getattr(sys, "baseline_times", None))))
+        out[cond.id] = RunModel(
+            run_dir=run, sys=sys, model_id=model_id,
+            params={k: np.atleast_1d(np.asarray(getattr(sys, k), dtype=np.float64)).copy()
+                    for k in table_of(sys).ids if hasattr(sys, k)},
+            y0=np.asarray(Y_fit[0], dtype=np.float64), state_names=state_names_of(idx),
+            site_labels=[(str(p), str(s_)) for i, p in enumerate(idx.proteins) for s_ in idx.sites[i]],
+            solver={k: part.tol[k] for k in ("rtol", "atol", "max_steps")},
+            drive_extrapolation=str(eff.get("drive_extrapolation", getattr(sys.kin, "extrapolation", "hold"))),
+            drive_tau=float(eff.get("drive_baseline_tau", getattr(sys.kin, "tau", 60.0))),
+            obs_times={m: [float(x) for x in np.asarray(v, float)] for m, v in obs.items()},
+            status=pd.read_csv(status_csv) if status_csv.is_file() else None,
+            metadata={**meta, "condition": str(cond.id)}, sbml=model_of(sys),
+            fit_reference=(np.asarray(t_fit, dtype=float), np.asarray(Y_fit)))
+    return out
 
 
 def time_sets(knots, obs_times: dict, t_end=None, n_log: int = N_LOG, n_lin: int = N_LIN):
@@ -521,9 +590,28 @@ def export_time_resolved(run_dir, out_dir=None, t_end=None, export_fluxes: bool 
     Returns:
         Path: The output folder.
     """
+    if _is_multi_run(run_dir):
+        # several conditions (KNOWN_ISSUES V58): one export per condition, <out>/<id>/ (default
+        # <run>/conditions/<id>/time_resolved/), each from that condition's own model at θ̂
+        from phoskintime.networkmodel.run.conditions_run import condition_dir
+
+        for cid, model in load_run_conditions(run_dir).items():
+            own = condition_dir(run_dir, cid)
+            folder = Path(out_dir) / own.name if out_dir is not None else own / "time_resolved"
+            export_model(model, folder, t_end=t_end, export_fluxes=export_fluxes, n_log=n_log, n_lin=n_lin)
+        return Path(out_dir) if out_dir is not None else Path(run_dir) / "conditions"
     model = load_run(run_dir)
     out = Path(out_dir) if out_dir is not None else Path(run_dir) / "time_resolved"
     return export_model(model, out, t_end=t_end, export_fluxes=export_fluxes, n_log=n_log, n_lin=n_lin)
+
+
+def _is_multi_run(run_dir) -> bool:
+    """True when the run's metadata records several experimental conditions (``conditions_run``)."""
+    f = Path(run_dir) / "metadata.json"
+    if not f.is_file():
+        return False
+    rec = (json.loads(f.read_text(encoding="utf-8")) or {}).get("conditions_run") or {}
+    return int(rec.get("n", 1) or 1) > 1
 
 
 def export_model(model: RunModel, out, t_end=None, export_fluxes: bool = False,

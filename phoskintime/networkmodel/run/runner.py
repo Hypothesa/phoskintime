@@ -627,7 +627,7 @@ def _record_pre_equilibration(output_dir, sys, idx):
                 at_rest["max_real_eigenvalue"])
 
 
-def _sensitivity_by_observable(args, sys, idx) -> None:
+def _sensitivity_by_observable(args, sys, idx, output_dir=None) -> None:
     """The opt-in second Morris analysis, per parameter **and observable** (``sensitivity_by_observable``).
 
     `phoskintime.networkmodel.uncertainty.sensitivity` reduces every simulation to one number before SALib analyses it, so its
@@ -648,6 +648,8 @@ def _sensitivity_by_observable(args, sys, idx) -> None:
         args (argparse.Namespace): The run's arguments (output_dir, seed, time points, backend, progress).
         sys (System): The fitted System, with the picked parameters.
         idx (Index): Network index (its kinases name the varied parameters).
+        output_dir (str | None): Where the file goes; None: the run folder (with several conditions each
+            condition's folder, KNOWN_ISSUES V58).
     """
     import tempfile
 
@@ -707,7 +709,7 @@ def _sensitivity_by_observable(args, sys, idx) -> None:
             start=float(np.min(times)), end=float(np.max(times)),
             backend=(getattr(args, "simulator_backend", "") or None), progress=getattr(args, "progress", None),
         )
-    path = _sens.write_by_observable(table, args.output_dir)
+    path = _sens.write_by_observable(table, args.output_dir if output_dir is None else output_dir)
     logger.info("[Sensitivity] By observable: %d rows (parameter x observable) saved to %s", len(table), path)
 
 
@@ -1017,12 +1019,14 @@ def _run_exports(args) -> list[tuple[str, str]]:
     return [(n, label) for n, label in known if n in chosen]
 
 
-def _export_after_run(name: str, args) -> str:
+def _export_after_run(name: str, args, condition=None) -> str:
     """Write one export of the finished run and return where it went.
 
     Args:
         name (str): The export format (``phoskintime export --list``).
         args (argparse.Namespace): The run's settings.
+        condition (str | None): A multi-condition run's condition: the export of that condition's model, into
+            ``conditions/<id>/<format>/`` (KNOWN_ISSUES V58). None: the run's one model, into ``<format>/``.
 
     Returns:
         str: The path the export wrote.
@@ -1035,22 +1039,28 @@ def _export_after_run(name: str, args) -> str:
     # resolved: panels_bundle.build joins the run folder again internally, so a relative output_dir produced
     # .../webapp/sbml/<run>/webapp/sbml/model.xml and a FileNotFoundError. standards.export resolves its own.
     out = _P(args.output_dir).resolve()
+    if condition is not None:
+        from phoskintime.networkmodel.run.conditions_run import condition_dir
+
+        where, extra = condition_dir(out, condition).resolve(), {"condition": condition}
+    else:
+        where, extra = out, {}
     if name == "standards":
         from phoskintime.networkmodel.exchange.standards import export as _standards
 
-        res = _standards(out, out / "standards", overwrite=True)
+        res = _standards(out, where / "standards", overwrite=True, **extra)
         # write_bundle reports a failure instead of raising ({"error": ..., "ok": False}), so a bad archive would
         # otherwise be logged as a success. Its own checks also set ok=False for an invalid OMEX.
         if res.get("ok") is False:
             raise RuntimeError(res.get("error") or "the archive did not pass its own checks")
-        return str(res.get("archive", out / "standards"))
+        return str(res.get("archive", where / "standards"))
     if name == "webapp":
         # `build`, not `export`: it exports the bundle and verifies it, and returns the report the CLI prints.
         # exchange/webapp.py is the command line around this; it has no function of its own to call.
         from phoskintime.networkmodel.sim.panels_bundle import build as _webapp
 
-        report = _webapp(out, out / "webapp")
-        return str(report.get("path", out / "webapp"))
+        report = _webapp(out, where / "webapp", **extra)
+        return str(report.get("path", where / "webapp"))
     raise RuntimeError(f"no such export: {name}")
 
 
@@ -1539,8 +1549,8 @@ def main():
         _refused = _conds.refused_steps(args, problem_def, nm_prior)
         if _refused:
             raise SystemExit(f"This run has {len(problem_def.conditions)} experimental conditions "
-                             f"({', '.join(str(c.id) for c in problem_def.conditions)}), and these steps have no "
-                             "per-condition form yet: " + "; ".join(_refused) + ".")
+                             f"({', '.join(str(c.id) for c in problem_def.conditions)}), and these settings cannot "
+                             "run per condition: " + "; ".join(_refused) + ".")
         _condition_inputs(args, problem_def, net)
 
     theta_start = theta0  # first start of the fit
@@ -1726,7 +1736,19 @@ def main():
         if getattr(sys, "ic_policy", "data") == "steady_state_all":
             _record_pre_equilibration(args.output_dir, sys, idx)
 
-    if args.sensitivity:
+    if args.sensitivity and _multi:
+        # KNOWN_ISSUES V58: one analysis per condition, each on the condition's own System, into conditions/<id>/
+        def _by_observable(sys_c, folder):
+            try:
+                _sensitivity_by_observable(args, sys_c, idx, output_dir=folder)
+            except Exception as exc:  # noqa: BLE001 - an addition: it never stops a run
+                logger.error("[Sensitivity] By observable (%s): not written (%s: %s)", folder, type(exc).__name__,
+                             exc)
+
+        _conds.sensitivity(args, problem_def, theta_best, params, run=run_sensitivity_analysis,
+                           by_observable=(_by_observable if _as_bool(getattr(args, "sensitivity_by_observable",
+                                                                             False)) else None))
+    elif args.sensitivity:
         run_sensitivity_analysis(
             sys=sys,
             idx=idx,
@@ -2014,13 +2036,17 @@ def main():
     # two that used to need `phoskintime export <format>` by hand. Each is guarded exactly like the bundle: an
     # export that fails is reported and never fails the run, because the fit and its tables are the result and
     # these are derived from them.
+    # With several conditions each export is written once per condition, of that condition's model (KNOWN_ISSUES V58).
+    _export_conditions = [str(c.id) for c in problem_def.conditions] if _multi else [None]
     for _name, _label in _run_exports(args):
-        try:
-            with _activity("export", _label):
-                _written = _export_after_run(_name, args)
-            logger.info("[Export] %s: %s", _label, _written)
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("[Export] %s not written: %s", _label, exc)
+        for _cid in _export_conditions:
+            _what = _label if _cid is None else f"{_label} ({_cid})"
+            try:
+                with _activity("export", _what):
+                    _written = _export_after_run(_name, args, condition=_cid)
+                logger.info("[Export] %s: %s", _what, _written)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("[Export] %s not written: %s", _what, exc)
     logger.info(f"[Complete] All results saved to: {args.output_dir}")
 
 
