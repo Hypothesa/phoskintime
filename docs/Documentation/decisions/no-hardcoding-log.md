@@ -486,3 +486,49 @@ distributive, 25 proteins, θ 195, load average 3.6–4.1:
 - **Reported and left to the owner:**
   - KNOWN_ISSUES V54: `P_phos_ss` of the combinatorial family misses forms;
   - KNOWN_ISSUES V55: a measured state with no mass at the baseline time dominates the fit.
+
+## Docs, app and API work
+
+- **The brief:** the owner's earlier message describing this work is not in any transcript. The integrator read the
+  list in the plan approval as follows; each brief records the reading:
+  - **Tutorials in a new tab:** the tutorials become a top-level tab of the site.
+  - **Tutorial tables:** a table of all tutorials, and a table from each new feature to its tutorial, example and docs
+    section.
+  - **Docs A–Z:** an alphabetical index of the concepts, config keys, mechanism-file keys, CLI commands and bundle
+    tables, generated from the code and tested for completeness.
+  - **The app reduced to Explorer and Web app:** only the Experiment Explorer and the run's web app remain; the
+    other panels move to the CLI.
+  - **Docstrings with verified references:** complete docstrings of the new scientific modules, every cited
+    reference resolved by DOI.
+  - **The full API for phoskintime-models:** one pinned library interface in `run/api.py`.
+- **API** (agent, branch `nh/api`, merged at ac38c01):
+  - `run/api.py` gains 24 wrappers of existing functions: mechanism files (load, check, explain, convert, presets,
+    skeleton presets, parameter table), models without data, problems, exports of one or several conditions,
+    bundles (read, inspect, contract), and the θ of v0.7.x. All 36 names are pinned in `tests/test_stable_api.py`.
+  - The Library page's examples are run by `tests/test_api_examples.py`.
+  - Docstrings in 16 scientific modules, with references resolved by DOI in OpenAlex.
+  - **Reviewed:** an AST comparison with docstrings stripped shows these 16 modules' code is identical to 3913f26;
+    only `api.py` has code changes. Three DOIs were resolved again by the integrator (Maier, Loos & Hasenauer 2016;
+    Reder 1988; Kiefer & Wolfowitz 1960): exact matches.
+  - **Merged with the fixes:** 172 passed.
+- **App** (agent, branch `nh/app`, merged at 8a63f09):
+  - `phoskintime app RUN_FOLDER | RUN.pkt.zip` opens one finished run in the Experiment Explorer and its web app;
+    a bundle can also be dropped on the page.
+  - The project, settings, validation, run, results/bundle, analyses and experiments panels are removed with their
+    routes, together with `help.py` and `validate.py`. Their CLI equivalents are on the page and in the CHANGELOG
+    ("Removed").
+  - `tests/test_app_browser.py` (headless Firefox) checks three views: the page with no run, the Explorer and the
+    web app.
+  - **Reviewed:** the browser names a run only by a server-issued name, checked against a pattern; only the command
+    line opens a folder. Nothing else imports the deleted modules.
+  - **Merged with the fixes:** 208 passed, 1 xfailed (the existing `app = main` xfail).
+- **Gates at 8a63f09:** full suite 2047 passed, 66 skipped, 1 xfailed, 0 failed (28 min 18 s); docs build 11
+  warning lines (the baseline).
+- **Open items:**
+  - Pages outside the app agent's files still describe the guided app: `cli.md`, `architecture.md`,
+    `repository/layout.md`, `Learn/three_ways.md`, `index.md`, `README.md`, `notebooks/00_overview.ipynb`,
+    `CLAUDE.md`. They are updated after the docs agent's merge.
+  - The app video (`docs/assets/video/phoskintime-app.*`) and `tools/record_app_video.cjs` show the removed
+    panels; whether to re-record them is the owner's call.
+  - Notebook 09's `api.run` cell exceeds the 900 s cell timeout in the docs agent's builds. It is being timed on
+    develop (2e702d3) and on the integration head.
