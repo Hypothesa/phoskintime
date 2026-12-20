@@ -109,8 +109,14 @@ All notable changes to this project are documented here.
   given weights (floored), and the concentration κ is fitted with the file's prior (`fit.dirichlet`; the Gamma
   representation on ln v, checked against `scipy.stats.dirichlet`). It needs a priors file in mode `"likelihood"`
   with strength 1 and runs on the numpy objective (MCMC, MAP). The PEtab fits and export refuse it, and so do
-  weight_smoothing_estimate, models without data, and the TF network. Example: `models/examples/dirichlet_weights.toml`.
+  weight_smoothing_estimate and models without data. Example: `models/examples/dirichlet_weights.toml`.
   Today's λ options are unchanged and stay the default.
+  - On the TF network too (owner decision, round 2): `[[edges]] id = "regulators"` with `weights = "dirichlet"` fits
+    each gene's TF shares on a simplex over |w|, with its own κ (θ groups `v_regulators`, `kappa_regulators`). Each
+    edge keeps the sign of its given weight and each gene its total |w| (its TF degree), so the TF input's
+    normalisation is unchanged. An edge of weight 0 and a gene with one TF are not fitted. The PEtab refusals name
+    the fitted sets. Example: `models/examples/dirichlet_tf_weights.toml`. Kinase-only λ option 4 and the presets
+    are unchanged (objective bit-identical to c68487b; golden files).
 - `[[inputs]]` ids other than `kinase_drive` are global inputs and need `per = "global"` (before: refused as an
   unknown id).
 

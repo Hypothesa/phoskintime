@@ -941,8 +941,9 @@ were (`kinopt`, `tfopt`, `weight_smoothing_*`, `lambda_kin`, `lambda_tf`).
 
 ### Fitted weights on a simplex (λ option 4)
 
-Opt-in. Redeclaring `site_kinases` with `weights = "dirichlet"` fits the shares of each site's kinases. The
-Dirichlet prior is centred on the given weights, and its concentration κ is fitted:
+Opt-in. Redeclaring `site_kinases` with `weights = "dirichlet"` fits the shares of each site's kinases.
+Redeclaring `regulators` fits the TF shares of each gene (next section). The Dirichlet prior is centred on the
+given weights, and its concentration κ is fitted:
 
 ```toml
 [[edges]]
@@ -967,11 +968,48 @@ given ones. `fit.dirichlet` has the formulas, and `tests/test_dirichlet_weights.
 Where it runs: the numpy objective with a priors file in mode `"likelihood"` and strength 1
 (`configs/priors_likelihood.toml`), with `observation_model = "log_fc_gaussian"`. That is the MCMC
 (`posterior_zeus`) and a MAP of the same objective. PEtab has no Dirichlet prior, so the sbmlsim and pyPESTO fits and
-the PEtab export refuse such a model. So do weight_smoothing_estimate (λ option 1, which fits the same weights
-another way), a model without data, and `weights = "dirichlet"` on `regulators` or a file's own set. Under MAP,
-the scale Σv is profiled, not integrated out, and this affects κ's MAP; under MCMC it is integrated out.
-κ's prior and box, the box of v and the floor are the user's choice. The example's numbers are an illustration.
+the PEtab export refuse such a model, and their message names the fitted sets. So do weight_smoothing_estimate
+(λ option 1, which fits the same weights another way), a model without data, and `weights = "dirichlet"` on a
+file's own set. Under MAP, the scale Σv is profiled, not integrated out, and this affects κ's MAP; under MCMC it is
+integrated out. κ's prior and box, the box of v and the floor are the user's choice. The example's numbers are an
+illustration.
 Example: `models/examples/dirichlet_weights.toml`.
+
+### Fitted weights on the TF network
+
+Opt-in, like the kinase network. Redeclaring `regulators` with `weights = "dirichlet"` (the same keys) fits the TF
+shares of each gene the same way, with its own κ (θ group `kappa_regulators`):
+
+```toml
+[[edges]]
+id = "regulators"
+weights = "dirichlet"
+kappa = { start = 20.0, lower = 1.0, upper = 1000.0,
+          prior = { family = "lognormal", center = 20.0, width = 1.5, source = "..." } }
+weight_bounds = [0.0001, 10.0]
+floor = 0.001
+```
+
+TF weights are signed (the TF tool's α times the TF's β, which can be negative, or the network's mode of
+regulation), so the simplex is over their magnitudes. For a gene with two or more TFs, each edge gets a positive v
+(θ group `v_regulators`, named `v_regulators[<gene>|<TF>]`), and its weight is W = s · sign · v / Σ_gene v:
+
+- s is the gene's total |given weight|, which is its TF degree. The degree normalisation of the TF input is
+  therefore unchanged, and only the shares move;
+- sign is the sign of the edge's given weight. v > 0, so a sign never flips: an activator stays an activator, a
+  repressor stays a repressor, and `sum(regulators[w > 0], ...)` and `sum(regulators[w < 0], ...)` keep their edges;
+- the centre shares are w0 = |W0| / s, floored at `floor` and renormalised, and the prior is Dirichlet(κ·w0) in the
+  same Gamma form on ln v.
+
+Choices (the same for both sets):
+
+- an edge whose given weight is 0 is not fitted: it has no sign and no share, and keeps its 0;
+- a gene with one TF of non-zero weight keeps its weight (its share is 1);
+- the row's scale s is the given one; it is not fitted.
+
+The two sets can be fitted together; each has its own κ and its own Dirichlet term. PEtab, a model without data and
+weight_smoothing_estimate refuse the TF case as they refuse the kinase case.
+Example: `models/examples/dirichlet_tf_weights.toml`.
 
 ## Species templates: compartments, transport and complexes
 
