@@ -553,3 +553,10 @@ distributive, 25 proteins, θ 195, load average 3.6–4.1:
     about 3 min each) puts that one cell above 900 s on both.
   - **Owner's choice:** raise the cell timeout (in `pixi.toml` and `tools/build_tutorials.py`), or make the
     notebook's run smaller (fewer MCMC steps, or no profile), which changes the tutorial.
+
+## Final gates at 2bc05dc
+
+- Full suite (`pixi run -e dev test`): 2104 passed, 66 skipped, 1 xfailed, 0 failed (29 min 51 s).
+- Docs build (`pixi run -e docs zensical build`): exit 0, 11 warning lines (the baseline).
+- Notebooks (`pytest --nbmake --nbmake-timeout=900`, all of 00–14 except 09): 14 passed, 0 failed (12 min 22 s).
+  Notebook 09: see above.
