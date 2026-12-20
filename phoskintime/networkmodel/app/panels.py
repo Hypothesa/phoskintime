@@ -185,7 +185,7 @@ def gene_panels(gene: str, sites, end: float, *, start: float = 0.0, points: int
     return out
 
 
-def observed_index(run_dir) -> dict:
+def observed_index(run_dir, condition: str | None = None) -> dict:
     """Which series a run actually measured, so no panel claims data the tables have not.
 
     A gene is in a layer only when ``observations_scaled/<table>.csv`` has a row for it; the reader of the bundle
@@ -193,6 +193,8 @@ def observed_index(run_dir) -> dict:
 
     Args:
         run_dir (Path | None): The run folder.
+        condition (str | None): Only the rows of this experimental condition (the tables' ``condition`` column);
+            None reads every row.
 
     Returns:
         dict: ``{"mrna": {gene}, "protein": {gene}, "phospho": {(gene, site)}}``; empty sets without a run.
@@ -207,7 +209,7 @@ def observed_index(run_dir) -> dict:
         if not f.is_file():
             continue
         try:
-            frame = pd.read_csv(f)
+            frame = _rows_of(pd.read_csv(f), condition)
         except (OSError, ValueError):
             continue
         if layer == "phospho":
@@ -525,7 +527,7 @@ def default_genes(all_genes, sites, cap: int | None = None) -> list:
 
 def build(run_dir, *, genes=None, end: float | None = None, points: int = 300, data: bool = True,
           model=None, family: str | None = None, title: str | None = None, experiments: bool = True,
-          uncertainty: bool | None = None):
+          uncertainty: bool | None = None, condition: str | None = None):
     """The app declaration of a run: ``(App, {panel id: Panel})``.
 
     Args:
@@ -542,6 +544,8 @@ def build(run_dir, *, genes=None, end: float | None = None, points: int = 300, d
         experiments (bool): Add the experiment page, whose knobs cost a precomputed grid.
         uncertainty (bool | None): Whether the SBML the panels run on carries distrib distributions, and so
             whether every panel declares a band. ``None`` reads it off ``model.sbml``.
+        condition (str | None): One experimental condition of a multi-condition run: the observed points and the
+            last time are that condition's rows (pass its own ``model``); None reads every row.
 
     Returns:
         tuple: ``(sbmlsim.panel.App, dict[str, sbmlsim.panel.Panel])``.
@@ -569,10 +573,10 @@ def build(run_dir, *, genes=None, end: float | None = None, points: int = 300, d
         genes = default_genes(all_genes, sites)
     chosen = [g for g in genes if g in set(all_genes)]
     if end is None:
-        end = _last_time(run_dir)
+        end = _last_time(run_dir, condition)
     if family is None and run_dir is not None:
         family = _family_of(run_dir, model)
-    have = observed_index(run_dir) if (data and run_dir is not None) else None
+    have = observed_index(run_dir, condition) if (data and run_dir is not None) else None
     base = baseline_values(model)  # the curves are delivered as fold changes, as the data and the fit are
     # the band of the fit, drawn by the panel's own figure from the distrib draws the bundle carries; None
     # leaves every panel unshaded. A panel with knobs declares none: see `experiment_panels`.
@@ -636,8 +640,8 @@ def _tf_drives(model) -> list:
     return [i[4:] for i in ids if i.startswith("TFD_")]
 
 
-def _last_time(run_dir) -> float:
-    """The last observed time of a run (minutes); 960 when it cannot be read."""
+def _last_time(run_dir, condition: str | None = None) -> float:
+    """The last observed time of a run, or of one of its conditions (minutes); 960 when it cannot be read."""
     if run_dir is None:
         return 960.0
     import pandas as pd
@@ -647,10 +651,26 @@ def _last_time(run_dir) -> float:
         f = Path(run_dir) / "observations_scaled" / f"{name}.csv"
         if f.is_file():
             try:
-                best = max(best, float(pd.read_csv(f)["time"].max()))
+                times = _rows_of(pd.read_csv(f), condition)["time"]
+                if len(times):
+                    best = max(best, float(times.max()))
             except (OSError, ValueError, KeyError):
                 continue
     return best or 960.0
+
+
+def _rows_of(frame, condition: str | None):
+    """The rows of an observation table that belong to ``condition`` (its ``condition`` column); all of them for
+    None.
+
+    Raises:
+        ValueError: A condition asked of a table without a ``condition`` column.
+    """
+    if condition is None:
+        return frame
+    if "condition" not in frame.columns:
+        raise ValueError(f"the observations have no condition column, so no rows of condition {condition!r}")
+    return frame[frame["condition"].astype(str) == str(condition)]
 
 
 def _family_of(run_dir, model) -> str:

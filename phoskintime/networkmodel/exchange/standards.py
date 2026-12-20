@@ -94,7 +94,7 @@ def kinetic_parameters(sbml_path) -> list[str]:
 def write_bundle(plan, start, out: Path, *, times, name: str = "model", provenance: dict | None = None,
                  sensitivity: str = "morris", sensitivity_n: int = 16, seed: int = 0, petab_dir: Path | None = None,
                  dense: int = 200, uniprot: bool = True,
-                 gene_ontology: bool = True) -> dict[str, Any]:
+                 gene_ontology: bool = True, condition: dict | None = None) -> dict[str, Any]:
     """Write every file of the archive into ``out/<name>/``, the archive ``out/<name>.omex``, and check them.
 
     Args:
@@ -113,6 +113,8 @@ def write_bundle(plan, start, out: Path, *, times, name: str = "model", provenan
             False: the cache alone, no request.
         gene_ontology (bool): Check the GO terms against the Gene Ontology (pymetadata/OLS; cached answers are reused).
             False: the terms are reported as unchecked.
+        condition (dict | None): The experimental condition of a multi-condition run this archive is of
+            (``condition_record``): written into the report and the README. None (one condition): neither changes.
 
     Returns:
         dict: The report (also written as ``<out>/<name>_standards_report.json``); ``report["ok"]`` is False if a
@@ -132,6 +134,8 @@ def write_bundle(plan, start, out: Path, *, times, name: str = "model", provenan
         shutil.rmtree(root)
     root.mkdir(parents=True)
     report: dict[str, Any] = {"name": name, "tools": tool_versions(), "provenance": provenance or {}, "checks": {}}
+    if condition is not None:
+        report["condition"] = dict(condition)
     checks = report["checks"]
 
     # R1, R2: SBML with units, SBO terms and annotations
@@ -200,8 +204,10 @@ def write_bundle(plan, start, out: Path, *, times, name: str = "model", provenan
     if petab_dir is not None:
         shutil.copytree(petab_dir, root / "petab")
 
-    (root / "README.md").write_text(_readme(name, sims, sensitivity, petab_dir is not None, report["tools"]),
-                                    encoding="utf-8")
+    readme = _readme(name, sims, sensitivity, petab_dir is not None, report["tools"])
+    if condition is not None:
+        readme = _condition_readme(readme, condition, petab_dir is not None)
+    (root / "README.md").write_text(readme, encoding="utf-8")
 
     entries = []
     for f in sorted(p for p in root.rglob("*") if p.is_file()):
@@ -362,6 +368,26 @@ def _readme(name: str, sims: dict, sensitivity: str, petab: bool, tools: dict) -
     return "\n".join(lines) + "\n"
 
 
+def _condition_readme(readme: str, condition: dict, petab: bool) -> str:
+    """The README of a condition's archive: ``readme`` with a section on the condition after its title."""
+    lines = [
+        "",
+        f"## Condition `{condition['id']}`",
+        "",
+        f"This archive is of one experimental condition, `{condition['id']}`, of a run over "
+        f"{len(condition.get('conditions', ()))} conditions ({', '.join(f'`{c}`' for c in condition.get('conditions', ()))}). "
+        "`model.xml` is the fitted model at the shared θ̂ with this condition's own kinase drive, initial state "
+        "and declared perturbations applied"
+        + (f" ({'; '.join(condition['perturbations'])})" if condition.get("perturbations") else "")
+        + "; the experiments run on the condition's own time axis.",
+    ]
+    if petab:
+        lines += ["", "`petab/` is the run's whole multi-condition PEtab problem (one PEtab condition per "
+                      "experimental condition, every kinetic parameter shared), not this condition's alone."]
+    head, _, rest = readme.partition("\n")
+    return head + "\n" + "\n".join(lines) + "\n" + rest
+
+
 def _provenance(run: Path) -> dict[str, str]:
     """What the archive's model records about the run it came from (``build_model``'s ``provenance``).
 
@@ -390,24 +416,226 @@ def _provenance(run: Path) -> dict[str, str]:
     return out
 
 
+class ConditionError(ValueError):
+    """An export asked of a multi-condition run without the condition, or with one the run does not have."""
+
+
+def run_conditions(run) -> tuple[str, ...]:
+    """The experimental conditions of a finished run when it has several, else ``()``.
+
+    Read from the run's ``metadata.json`` (``conditions_run["ids"]``, written by the runner for a multi-condition
+    run), else from ``model/conditions.tsv`` (``conditionName``), which only a multi-condition run writes. Neither
+    rebuilds the problem.
+
+    Args:
+        run (Path): The finished run folder.
+
+    Returns:
+        tuple[str, ...]: The condition ids in the run's order; empty for a run of one condition.
+    """
+    run = Path(run)
+    ids: list[str] = []
+    try:
+        meta = json.loads((run / "metadata.json").read_text(encoding="utf-8"))
+        ids = [str(c) for c in ((meta.get("conditions_run") or {}).get("ids") or ())]
+    except (OSError, ValueError, AttributeError):
+        ids = []
+    if not ids and (run / "model" / "conditions.tsv").is_file():
+        import pandas as pd
+
+        try:
+            table = pd.read_csv(run / "model" / "conditions.tsv", sep="\t", dtype=str)
+            col = "conditionName" if "conditionName" in table.columns else "conditionId"
+            ids = [str(c) for c in table[col]]
+        except (OSError, ValueError, KeyError):
+            ids = []
+    return tuple(ids) if len(ids) > 1 else ()
+
+
+def require_condition(run, condition, what: str) -> str | None:
+    """Check the ``condition`` an export of ``run`` was asked for, and return it.
+
+    A run of one condition takes no condition (``None``: the export as it always was). A multi-condition run has no
+    single model, data set or time axis, so its exports are written per condition and need one.
+
+    Args:
+        run (Path): The finished run folder.
+        condition (str | None): The condition asked for.
+        what (str): The export, for the message (``"the COMBINE archive"``).
+
+    Returns:
+        str | None: The condition id, or None for a run of one condition.
+
+    Raises:
+        ConditionError: A multi-condition run without a condition, a condition the run does not have, or a
+            condition asked of a run of one condition.
+    """
+    ids = run_conditions(run)
+    if condition is None:
+        if ids:
+            raise ConditionError(
+                f"{Path(run).name}: a run over {len(ids)} experimental conditions ({', '.join(ids)}) has one model "
+                f"per condition, so {what} is written per condition: pass condition=<id> (one of {', '.join(ids)})")
+        return None
+    if not ids:
+        raise ConditionError(f"{Path(run).name}: a run of one condition takes no condition (got {condition!r}); "
+                             "leave condition=None")
+    if str(condition) not in ids:
+        raise ConditionError(f"{Path(run).name}: no condition {condition!r}; the run's conditions are "
+                             f"{', '.join(ids)}")
+    return str(condition)
+
+
+def condition_plan(run, condition):
+    """The reaction plan of one condition of a finished multi-condition run at its fitted θ̂.
+
+    ``exchange.sbml.plan_at`` for the condition's own System (``run.conditions_run.parts``): the shared θ̂ unpacked
+    in the condition objective's coordinates, the condition's kinase drive and initial state, and its declared
+    parameter perturbations (``data.conditions.apply_overrides``) applied to the System and to the fitted values the
+    plan is written from -- what ``Objective.trajectory`` of that condition integrates
+    (``run.conditions_run.system_at``).
+
+    Args:
+        run (Path): The finished run folder.
+        condition (str): The condition id.
+
+    Returns:
+        SimpleNamespace: ``plan``, ``start`` (the System at the condition's start state), ``fitted`` (by group, the
+        perturbations applied), ``problem``, ``condition`` (its ``Condition``), ``part`` (its objective),
+        ``times`` (its own solver times, sorted), ``perturbed`` (``{SBML id: (pf, pa)}``: the condition's change
+        ``x * pf + pa`` of each parameter it perturbs, ``exchange.petab_conditions.perturbation_values``) and
+        ``record`` (``condition_record``).
+
+    Raises:
+        ModelSpecError: If the fit has not finished.
+        ConditionError: The run has no such condition.
+    """
+    from types import SimpleNamespace
+
+    from phoskintime.networkmodel.data.conditions import apply_overrides
+    from phoskintime.networkmodel.exchange.petab import name_map_of
+    from phoskintime.networkmodel.exchange.petab_conditions import perturbation_values
+    from phoskintime.networkmodel.exchange.sbml import make_plan
+    from phoskintime.networkmodel.fit.problem import ModelSpecError, load_problem
+    from phoskintime.networkmodel.model import parameterisation as P
+    from phoskintime.networkmodel.model.params import unpack_params
+    from phoskintime.networkmodel.run.conditions_run import parts
+    from phoskintime.networkmodel.run.run_settings import load_run_settings
+    from phoskintime.networkmodel.sim.simulate_sbml import _DataStart, _RestStart
+
+    run = Path(run)
+    P.set_mode_from_run(run)
+    problem = load_problem(run)
+    if problem.theta_hat is None:
+        raise ModelSpecError(f"{run}: the fit has not finished (no model_spec/theta_hat.npy)")
+    all_parts = parts(problem)
+    ids = [str(cond.id) for cond, _part, _ov in all_parts]
+    if str(condition) not in ids:
+        raise ConditionError(f"{run.name}: no condition {condition!r}; the run's conditions are {', '.join(ids)}")
+    k = ids.index(str(condition))
+    cond, part, overrides = all_parts[k]
+    eff = load_run_settings(run)
+    theta = np.asarray(problem.theta_hat, dtype=float)
+    with part.P.using_coordinates(part.coords):
+        fitted = unpack_params(theta[: part.n_model], part.layout)
+    sys_obj = part.sys.private()   # a copy of the condition's own System: this export reads it throughout
+    sys_obj.update(**fitted)
+    apply_overrides(sys_obj, overrides)
+    # the plan writes each parameter's value from ``fitted``: the same overrides on a copy of each perturbed group
+    held = SimpleNamespace(**{g: np.array(fitted[g], dtype=float, copy=True) for g in {o[0] for o in overrides}})
+    apply_overrides(held, overrides)
+    for group, values in vars(held).items():
+        if np.shape(values) != np.shape(getattr(sys_obj, group)) or not np.array_equal(values,
+                                                                                         getattr(sys_obj, group)):
+            raise RuntimeError(f"condition {cond.id}: the perturbed {group} of the plan is not the System's")
+        fitted[group] = values
+    rest = str(getattr(sys_obj, "ic_policy", "data")) == "steady_state_all"
+    start = _RestStart(sys_obj) if rest else _DataStart(sys_obj)
+    plan = make_plan(start, fitted, drive_extrapolation=eff.get("drive_extrapolation"),
+                     drive_baseline_tau=eff.get("drive_baseline_tau"), model_code=int(eff.get("model_code", 0)))
+    triples = [(cid, p, ov) for cid, (_c, p, ov) in zip(ids, all_parts)]
+    perturbed = {}
+    for pid, values in perturbation_values(problem, triples, name_map_of(problem)).items():
+        pf, pa = (float(v) for v in values[k])
+        if (pf, pa) != (1.0, 0.0):
+            perturbed[pid] = (pf, pa)
+    times = sorted({float(t) for t in np.asarray(part.time_grid, dtype=float)})
+    return SimpleNamespace(plan=plan, start=start, fitted=fitted, problem=problem, condition=cond, part=part,
+                           times=times, perturbed=perturbed, record=condition_record(cond, ids, perturbed, times))
+
+
+def condition_record(cond, ids, perturbed: dict, times) -> dict:
+    """What an export of one condition records about it: its id, description, stimulus and declared
+    perturbations, the run's conditions, the SBML parameters it perturbs (``{id: [pf, pa]}``) and its number of
+    solver times."""
+    return {"id": str(cond.id), "description": str(getattr(cond, "description", "") or ""),
+            "stimulus": str(getattr(cond, "stimulus", "") or ""),
+            "perturbations": [_perturbation_text(p) for p in getattr(cond, "perturbations", ()) or ()],
+            "conditions": [str(c) for c in ids],
+            "perturbed_parameters": {pid: list(v) for pid, v in perturbed.items()},
+            "n_times": len(times)}
+
+
+def _perturbation_text(p) -> str:
+    """A declared perturbation in one line: its kind and the fields it sets (``inhibit: target=K2, fraction=0.6``)."""
+    from dataclasses import asdict, fields, is_dataclass
+
+    if not is_dataclass(p):
+        return str(p)
+    defaults = {f.name: f.default for f in fields(p)}
+    shown = [f"{key}={value}" for key, value in asdict(p).items()
+             if key != "kind" and value not in (None, "") and value != defaults.get(key)]
+    return f"{p.kind}: " + ", ".join(shown) if shown else str(p.kind)
+
+
 def export(run: Path, out: Path, *, sensitivity: str = "morris", sensitivity_n: int = 16, petab: bool = True,
-           overwrite: bool = False, uniprot: bool = True, gene_ontology: bool = True) -> dict[str, Any]:
+           overwrite: bool = False, uniprot: bool = True, gene_ontology: bool = True,
+           condition: str | None = None) -> dict[str, Any]:
     """Export a finished run (see the module docstring).
+
+    A run over several experimental conditions is exported per condition (``condition``): the archive's model is the
+    condition's own at θ̂ (``condition_plan``: its drive, initial state and declared perturbations), its experiments
+    run on the condition's own solver times, and ``petab/`` is the run's whole multi-condition PEtab problem (the
+    README and the report say so). The report then carries ``condition`` (``condition_record``).
+
+    Args:
+        run (Path): The finished run folder.
+        out (Path): The output folder.
+        sensitivity (str): ``"morris"``, ``"sobol"`` or ``"none"``.
+        sensitivity_n (int): Morris trajectories or the Sobol base sample.
+        petab (bool): Include the PEtab problem (with the measurements).
+        overwrite (bool): Replace an existing archive.
+        uniprot (bool): Resolve the UniProt accessions online.
+        gene_ontology (bool): Check the GO terms online.
+        condition (str | None): The condition of a multi-condition run; None for a run of one condition, whose
+            export is unchanged.
+
+    Returns:
+        dict: The report (``write_bundle``).
 
     Raises:
         SystemExit: If the archive exists without ``overwrite``.
+        ConditionError: A multi-condition run without ``condition``, or a condition the run does not have.
     """
     from phoskintime.networkmodel.exchange import petab as pt
     from phoskintime.networkmodel.exchange.sbml import fitted_plan
 
     run, out = Path(run).resolve(), Path(out).resolve()
+    condition = require_condition(run, condition, "the COMBINE archive (standards export)")
     name = "phoskintime_model"
     if (out / f"{name}.omex").exists() and not overwrite:
         raise SystemExit(f"{out / (name + '.omex')} exists; use --overwrite")
-    plan, start, _fitted, problem = fitted_plan(run)
-    times = sorted({float(t) for t in np.asarray(problem.solver_times, dtype=float)})
+    record = None
+    if condition is None:
+        plan, start, _fitted, problem = fitted_plan(run)
+        times = sorted({float(t) for t in np.asarray(problem.solver_times, dtype=float)})
+    else:
+        made = condition_plan(run, condition)
+        plan, start, problem, times, record = made.plan, made.start, made.problem, made.times, made.record
     seed = int(getattr(problem, "seed", 0) or 0)
     provenance = _provenance(run)
+    if condition is not None:
+        provenance["condition"] = condition
     with tempfile.TemporaryDirectory() as tmp:
         petab_dir = None
         if petab:
@@ -415,9 +643,12 @@ def export(run: Path, out: Path, *, sensitivity: str = "morris", sensitivity_n: 
             pt.export(run, v1, overwrite=True)
             petab_dir = Path(tmp) / "petab"
             pt.convert(v1, petab_dir)
+        if record is not None:
+            record["petab"] = "the run's whole multi-condition problem" if petab_dir is not None else "not included"
         return write_bundle(plan, start, out, times=times, name=name, provenance=provenance,
                             sensitivity=sensitivity, sensitivity_n=sensitivity_n, seed=seed, petab_dir=petab_dir,
-                            uniprot=uniprot, gene_ontology=gene_ontology)
+                            uniprot=uniprot, gene_ontology=gene_ontology,
+                            **({"condition": record} if record is not None else {}))
 
 
 def main(argv=None) -> int:
@@ -434,10 +665,13 @@ def main(argv=None) -> int:
                     help="do not look the proteins' UniProt accessions up; they keep their HGNC symbol alone")
     ap.add_argument("--no-gene-ontology", action="store_true",
                     help="do not check the GO terms against the Gene Ontology; they are reported as unchecked")
+    ap.add_argument("--condition", default=None,
+                    help="the experimental condition of a multi-condition run (its archive is written per condition)")
     args = ap.parse_args(argv)
     rep = export(args.run, args.out, sensitivity=args.sensitivity, sensitivity_n=args.sensitivity_n,
                  petab=not args.no_petab, overwrite=args.overwrite, uniprot=not args.no_uniprot,
-                 gene_ontology=not args.no_gene_ontology)
+                 gene_ontology=not args.no_gene_ontology,
+                 **({"condition": args.condition} if args.condition is not None else {}))
     print(json.dumps({"archive": rep["archive"], "ok": rep["ok"],
                       "checks": {k: v.get("ok") for k, v in rep["checks"].items()}}, indent=2))
     return 0 if rep["ok"] else 1
