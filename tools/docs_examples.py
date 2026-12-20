@@ -104,10 +104,23 @@ def merge(base: dict, fragment: dict, top: bool = True) -> dict:
     return out
 
 
-def dumps(doc: dict) -> str:
-    import tomlkit
+def dumps(doc: dict, prefix: str = "") -> str:
+    """A parsed TOML document as TOML text (tables as sections, arrays of tables as ``[[...]]``, the rest inline)."""
+    def is_table(v):
+        return isinstance(v, dict)
 
-    return tomlkit.dumps(doc)
+    def is_array_of_tables(v):
+        return isinstance(v, list) and bool(v) and all(isinstance(x, dict) for x in v)
+
+    lines = [toml_line(k, v) for k, v in doc.items() if not is_table(v) and not is_array_of_tables(v)]
+    for k, v in doc.items():
+        name = f"{prefix}{_key(k)}"
+        if is_table(v):
+            lines += ["", f"[{name}]", dumps(v, f"{name}.")]
+        elif is_array_of_tables(v):
+            for entry in v:
+                lines += ["", f"[[{name}]]", dumps(entry, f"{name}.")]
+    return "\n".join(lines).strip("\n") + "\n"
 
 
 def check_file(path) -> list:
