@@ -37,9 +37,12 @@ reference = "sum(forms)"
 '''
 
 
-#: the objective terms at θ_start before the change (85df7a6), with the example's MS table and a State column
-BEFORE = {"me1": {"objective": 18968.0879202127, "data_term": 18968.08327228331, "prior_term": 0.004647929389025892},
-          "empty State": {"objective": 20512.987752854053, "data_term": 20512.982864974198,
+#: the objective terms at θ_start before the change (85df7a6), with the example's MS table and a State column;
+#: re-recorded for sbmlsim-core's Rust SBML writer (owner decision 2026-12-20: objective and data term 1.7e-14
+#: relative; with libSBML's writer the 85df7a6 values, 18968.0879202127 and 20512.987752854053, are reproduced)
+BEFORE = {"me1": {"objective": 18968.087920212383, "data_term": 18968.083272282995,
+                  "prior_term": 0.004647929389025892},
+          "empty State": {"objective": 20512.98775285371, "data_term": 20512.982864973856,
                           "prior_term": 0.004887879854616138}}
 
 
