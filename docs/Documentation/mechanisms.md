@@ -445,6 +445,42 @@ predictions), and the run bundle gives each its own state `<protein>_<psite>|<pa
 residual figure, the Fréchet distances and the goodness of fit cover the marginal rows only, and the State rows do
 not set the initial state.
 
+#### A State with no mass at its reference (`[[observables.states]]`)
+
+A State row is a fold change of its pattern over the phospho baseline time. When the data initial state gives the
+pattern no mass there (`me2` under `initial = "single_site"`, which puts a site's initial mass on me1), the
+denominator would be `fc_floor` and the row would predict about 10¹⁰ times the model value. Such rows are refused
+when the problem is built (KNOWN_ISSUES V55, owner decision): the error lists every offending protein, site, State
+and pattern with the reference time, and the fixes. There is no warning-only path and no default other reference.
+The check reads the data initial state, so it applies when the phospho baseline is the first time (the default)
+and under `initial_condition_policy = "data"`; under `steady_state_all` the start is the rest point of θ.
+
+The fix the file can state: give the rows of that State another reference, under the phospho `[[observables]]`
+entry:
+
+```toml
+[[observables]]
+layer = "phospho"
+value = "sum(forms_with_site)"
+normalise = "fold_change"            # the marginal rows, and every State without an entry, as before
+
+[[observables.states]]
+state = "me2"                        # the State as the MS input writes it (me2, K_4:me2, S_15:modified+T_18:modified)
+normalise = "relative"               # relative | absolute | none
+reference = "sum(forms)"             # relative only: sum(forms) (the protein) or R (the mRNA), at the same time
+```
+
+An entry applies to the rows whose pattern it names: `me2` covers a row `me2` at any site and a row `K_4:me2` at
+K_4. `relative` is the pattern over another layer's value at the same time (both floored, as a layer's `relative`);
+`absolute` and `none` are the value itself (`absolute` needs unscaled data, as for a layer). The keys and checks are
+the layer's `normalise` and `reference`; a reference time per State is not offered, because the data of a State are
+scaled to their own first value (`scaling_method = "fc_start"`), so another time would contradict them (the rule of
+a layer's `baseline`). Only a plain fold change leaves its baseline rows out of the likelihood, so these rows all
+count. The objective, the residual table, the State series of `model_trajectories.csv` and the PEtab export read
+the entry (`tests/test_state_reference.py`); the posterior ensemble's series are the marginal ones, as before, and
+a model without data has no State rows. The other fixes: an initial rule that seeds the state
+(`[[site_groups]] initial`), or removing the rows.
+
 ### What reads generated forms
 
 The SBML and PEtab exports, the run bundle (contract 1.4), the SBGN maps (each site's state variable shows its

@@ -242,6 +242,19 @@ All notable changes to this project are documented here.
   `P_phos` and `P_total` of the run bundle's `steady_state` table for a new run (a bundle of an old run folder reads
   the old file). The objective, the fit and every other output are unchanged; distributive, sequential and
   saturation give the same numbers (`==`), and no golden file covers the summary. `tests/test_steady_state_phospho.py`.
+- **KNOWN_ISSUES V55 fixed: a measured State with no mass at its reference is refused when the problem is built.**
+  A row of the MS input's State column whose reference has no mass under the data initial state (at most
+  `fc_floor`: `me2` under `initial = "single_site"`, at the phospho baseline time) used to be divided by the floor
+  and predicted about 1e10. `fit.problem.build_problem` now raises `StateReferenceError` (a ValueError) naming each
+  protein, site, State and pattern with the reference time, and the fixes (`fit.objective_np.unreferenced_state_rows`).
+  No warning-only path. The check reads the data initial state (the phospho baseline at the first time, policy
+  `data`); under `initial_condition_policy = "steady_state_all"` the start is the rest point of θ and is not checked.
+- **`[[observables.states]]`** (phospho, new and opt-in): the rows of one State get another reference: `state`
+  (as the MS input writes it), `normalise = "relative"` with `reference = "sum(forms)"` or `"R"` (another layer's value
+  at the same time), or `normalise = "absolute"` / `"none"`. The objective, the likelihood's row selection, the
+  residual table, the State series of `model_trajectories.csv` and the PEtab export read it. Without an entry
+  nothing changes: the shipped files, files without State rows and the `me1` case of the example give the same
+  objective (`==`). Docs: Mechanism files, "A State with no mass at its reference". `tests/test_state_reference.py`.
 
 ### Fixed (no-hardcoding run)
 - A group's own `parameterisation` belongs to its problem. Before, building a second problem in the same process

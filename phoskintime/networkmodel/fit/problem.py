@@ -625,6 +625,16 @@ def build_problem(net, settings: dict, *, lambdas: dict, optimizer: str, max_ite
     loss_data["prot_base_idx"] = baseline_index(solver_times, "protein", sys_obj.baseline_times)
     loss_data["rna_base_idx"] = baseline_index(solver_times, "rna", sys_obj.baseline_times)
     loss_data["pho_base_idx"] = baseline_index(solver_times, "phospho", sys_obj.baseline_times)
+    if loss_data.get("pattern_pho") is not None and str(getattr(sys_obj, "ic_policy", "data")) != "steady_state_all":
+        # KNOWN_ISSUES V55 (owner decision): a State row whose reference has no mass under the data initial state is
+        # refused, with the fix; under steady_state_all the start is the rest point of θ, not the data initial state
+        from phoskintime.networkmodel.data.baselines import fc_floor_of
+        from phoskintime.networkmodel.fit.objective_np import refuse_unreferenced_state_rows
+
+        refuse_unreferenced_state_rows(loss_data, idx, sys_obj.data_y0(), base_index=int(loss_data["pho_base_idx"]),
+                                       time=float(solver_times[0]), floor=fc_floor_of(loss_data),
+                                       mechanism=str(getattr(getattr(sys_obj, "mechanism", None), "path", "")
+                                                     or "the mechanism file"))
     scaling = str(settings.get("observable_scaling", "fold_change"))
     if scaling != "fold_change":  # runs made with T1.3 before its removal
         raise ValueError(f"this run used observable_scaling = {scaling!r}, which was removed in v0.7.0 (owner decision "
