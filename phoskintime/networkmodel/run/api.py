@@ -24,7 +24,16 @@ the one the command line uses, and none of them needs ``data/``.
 - exports: `export_sbml`, `export_petab` (a run folder or a problem; one or several conditions);
 - bundles: `make_bundle`, `check_bundle`, `bundle_path`, `read_bundle`, `inspect_bundle`, `parameter_provenance`,
   `bundle_contract` (schemas 1.0-1.4);
-- θ of v0.7.x runs and bundles: `theta_v07_names`, `remap_theta`.
+- θ of v0.7.x runs and bundles: `theta_v07_names`, `remap_theta`;
+- the rest of the command line: `resolved_bounds` (``bounds show``), `compare_runs` (``compare``), `analyses` and
+  `analyze` (``analyze``), `exports`, `export` and `export_standards` (``export``), `load_draws`,
+  `read_experiment_bundle`, `compile_web` and `conformance` (``simulate``), `write_synthetic_bundles`
+  (``bundle create --synthetic-fixtures``).
+
+`CLI_EQUIVALENTS` maps every command of the command line to its function here, or records why it has none (``app``
+serves a page, ``prep`` is the owner's preprocessing script, ``clean`` deletes caches of the checkout);
+tests/test_cli_equivalence.py checks that the table is complete and that a command and its function give the same
+output.
 """
 from __future__ import annotations
 
@@ -40,13 +49,15 @@ from phoskintime.config_loader import _code_root
 
 #: The stable surface: these names keep their module and signature within a minor series. A name that moves keeps an
 #: alias here, with a DeprecationWarning, for one minor release (tests/test_stable_api.py pins the list).
-__all__ = ["MechanismCheck", "ValidationReport", "build_model", "bundle_contract", "bundle_path", "check_bundle",
-           "check_mechanism", "convert_mechanism", "default_config", "experiment_preset", "explain_mechanism",
-           "export_petab", "export_sbml", "inspect_bundle", "load_config", "load_mechanism", "load_model",
-           "load_problem", "make_bundle", "model_parameters", "parameter_provenance", "parameter_table", "presets",
-           "problem", "read_bundle", "read_experiments", "read_parameter_values", "read_results", "remap_theta", "run",
-           "simulate", "skeleton_presets", "theta_v07_names", "validate_inputs", "write_example",
-           "write_experiments"]
+__all__ = ["CLI_EQUIVALENTS", "CliEquivalent", "MechanismCheck", "ValidationReport", "analyses", "analyze",
+           "build_model", "bundle_contract", "bundle_path", "check_bundle", "check_mechanism", "compare_runs",
+           "compile_web", "conformance", "convert_mechanism", "default_config", "experiment_preset",
+           "explain_mechanism", "export", "export_petab", "export_sbml", "export_standards", "exports",
+           "inspect_bundle", "load_config", "load_draws", "load_mechanism", "load_model", "load_problem",
+           "make_bundle", "model_parameters", "parameter_provenance", "parameter_table", "presets", "problem",
+           "read_bundle", "read_experiment_bundle", "read_experiments", "read_parameter_values", "read_results",
+           "remap_theta", "resolved_bounds", "run", "simulate", "skeleton_presets", "theta_v07_names",
+           "validate_inputs", "write_example", "write_experiments", "write_synthetic_bundles"]
 
 #: The folder holding the ``phoskintime`` package (the repository root in a clone): the working directory and the
 #: PYTHONPATH of every subprocess a run starts. ``_code_root()``, not ``parents[n]`` of this file, so that moving
@@ -1128,3 +1139,322 @@ def remap_theta(theta, old_names, new_names, *, fill=None):
     from phoskintime.networkmodel.model.theta_v07 import remap
 
     return remap(theta, old_names, new_names, fill=fill)
+
+
+# ---- the rest of the command line -------------------------------------------------------------------------------------
+def resolved_bounds(config=None, extra_args=(), *, mechanism=None, bounds_table=None, changed: bool = False):
+    """The resolved bounds of every parameter of a run's problem, without fitting, as ``phoskintime bounds show``
+    prints them.
+
+    The problem is built as `problem` builds it (in a temporary folder); its ``bound_rows`` are the bound rules of
+    the mechanism file, its ``[[bounds]]`` entries and the run's ``bounds_table``, resolved.
+
+    Args:
+        config (str | Path | None): The run's config.toml (default: the repository's configs/config.toml).
+        extra_args (Iterable): Further runner options, as for `problem`.
+        mechanism (str | Path | None): Mechanism file (overrides the config's; ``--mechanism``).
+        bounds_table (str | Path | None): Bounds table (overrides the config's; ``--bounds-table``).
+        changed (bool): Only the parameters ``[[bounds]]`` or the table change (``--changed``): the rows whose
+            ``level`` is not ``rule``.
+
+    Returns:
+        pandas.DataFrame: ``parameter``, ``lower``, ``upper``, ``fixed`` (the held value, NaN if free), ``level``,
+            ``source``, ``reason``, in θ order. The command line prints ``fixed`` with ``:g`` and "" for NaN.
+
+    Raises:
+        phoskintime.networkmodel.model.bound_select.BoundSelectError: An invalid bounds table or ``[[bounds]]``.
+        ValueError: As `problem` (a config with network preprocessing).
+    """
+    import pandas as pd
+
+    extra = [*(["--mechanism", str(mechanism)] if mechanism else []),
+             *(["--bounds-table", str(bounds_table)] if bounds_table else [])]
+    with tempfile.TemporaryDirectory(prefix="phoskintime-bounds-") as work:
+        prob = problem(config, [*[str(a) for a in extra_args], *extra], work_dir=work)
+    rows = [r for r in prob.bound_rows if not changed or r["level"] != "rule"]
+    df = pd.DataFrame(rows, columns=["parameter", "lower", "upper", "fixed", "level", "source", "reason"])
+    df["fixed"] = pd.to_numeric(df["fixed"], errors="coerce")
+    return df
+
+
+def compare_runs(runs):
+    """AIC, AICc and BIC of finished runs on the same data, as ``phoskintime compare`` prints them
+    (`phoskintime.networkmodel.analysis.compare.compare`).
+
+    Args:
+        runs (Iterable[str | Path]): Finished run folders, each fitted with ``observation_model =
+            "log_fc_gaussian"`` (their ``model_spec/``).
+
+    Returns:
+        pandas.DataFrame: One row per run, sorted by AIC: ``n``, ``k``, ``nll``, the criteria, ``dAIC``, ``dBIC``
+            and ``akaike_weight``.
+
+    Raises:
+        phoskintime.networkmodel.analysis.compare.CompareError: A run without the likelihood record, or runs on
+            different data.
+    """
+    from phoskintime.networkmodel.analysis.compare import compare
+
+    return compare([Path(r) for r in runs])
+
+
+def write_synthetic_bundles(out=None) -> list:
+    """Write the run bundles of a small synthetic run (no data, no fit; the fixtures phoskintime-vis tests with), as
+    ``phoskintime bundle create --synthetic-fixtures`` does (`phoskintime.common.bundle.synthetic.write_synthetic_fixtures`).
+
+    Args:
+        out (str | Path | None): The folder (default ``bundle_fixtures``).
+
+    Returns:
+        list[Path]: ``network.pkt``, ``network.pkt.zip`` and ``network_multicondition.pkt``, each checked with
+            `check_bundle` by the command line.
+    """
+    from phoskintime.common.bundle.synthetic import write_synthetic_fixtures
+
+    return list(write_synthetic_fixtures(Path(out) if out is not None else Path("bundle_fixtures")))
+
+
+def analyses() -> dict:
+    """The post-run analyses, as ``phoskintime analyze --list`` lists them
+    (`phoskintime.networkmodel.analysis.ANALYSES`).
+
+    Returns:
+        dict: name -> one-line description.
+    """
+    from phoskintime.networkmodel.analysis import ANALYSES
+
+    return {name: desc for name, (_, desc) in ANALYSES.items()}
+
+
+def analyze(name: str, args=(), **kwargs) -> int:
+    """Run a post-run analysis with its command-line options, as ``phoskintime analyze <name> <options>`` does
+    (`phoskintime.networkmodel.analysis.run_analysis`: ``python -m <module>`` in a subprocess, with the repository
+    root on ``PYTHONPATH``).
+
+    Args:
+        name (str): A name of `analyses` (``summary``, ``profiles``, ``design``, ``insights``, ...).
+        args (Iterable): The analysis's options (``phoskintime analyze <name> --help``).
+        **kwargs: ``cwd`` (default: the current folder) and further ``subprocess.run`` options (e.g. ``stdout``).
+
+    Returns:
+        int: The analysis's exit code.
+
+    Raises:
+        KeyError: An unknown analysis.
+    """
+    from phoskintime.networkmodel.analysis import run_analysis
+
+    return run_analysis(name, [str(a) for a in args], **kwargs)
+
+
+def exports() -> dict:
+    """The exports of a finished run, as ``phoskintime export --list`` lists them
+    (`phoskintime.networkmodel.exchange.EXPORTS`).
+
+    Returns:
+        dict: name -> one-line description (``sbml``, ``petab``, ``standards``, ``webapp``).
+    """
+    from phoskintime.networkmodel.exchange import EXPORTS
+
+    return {name: desc for name, (_, desc) in EXPORTS.items()}
+
+
+def export(name: str, args=(), **kwargs) -> int:
+    """Run an export with its command-line options, as ``phoskintime export <name> <options>`` does
+    (`phoskintime.networkmodel.exchange.run_export`, a subprocess). `export_sbml`, `export_petab` and
+    `export_standards` are the same exports as functions that return their result; ``webapp`` has only this form.
+
+    Args:
+        name (str): A name of `exports`.
+        args (Iterable): The export's options (``phoskintime export <name> --help``).
+        **kwargs: ``cwd`` and further ``subprocess.run`` options.
+
+    Returns:
+        int: The export's exit code.
+
+    Raises:
+        KeyError: An unknown export.
+    """
+    from phoskintime.networkmodel.exchange import run_export
+
+    return run_export(name, [str(a) for a in args], **kwargs)
+
+
+def export_standards(run_dir, out, *, sensitivity: str = "morris", sensitivity_n: int = 16, petab: bool = True,
+                     overwrite: bool = False, uniprot: bool = True, gene_ontology: bool = True) -> dict:
+    """Write the COMBINE archive of a finished run (SBML, equations, SBGN, CellML, sbmlsim and SED-ML experiments,
+    sensitivity, PEtab), as ``phoskintime export standards`` does (`phoskintime.networkmodel.exchange.standards.export`).
+
+    Args:
+        run_dir (str | Path): The run folder.
+        out (str | Path): The output folder.
+        sensitivity (str): ``morris``, ``sobol`` or ``none``.
+        sensitivity_n (int): Morris trajectories, or the Sobol base sample (a power of two).
+        petab (bool): Include the PEtab problem (with the measurements); ``--no-petab`` is False.
+        overwrite (bool): Replace an existing archive.
+        uniprot (bool): Look the proteins' UniProt accessions up (network access); ``--no-uniprot`` is False.
+        gene_ontology (bool): Check the GO terms against the Gene Ontology (network access).
+
+    Returns:
+        dict: ``archive`` (its path), ``ok`` and ``checks`` (per check, with ``ok``).
+
+    Raises:
+        SystemExit: The archive exists without ``overwrite``.
+    """
+    from phoskintime.networkmodel.exchange.standards import export as _export
+
+    return _export(Path(run_dir), Path(out), sensitivity=sensitivity, sensitivity_n=sensitivity_n, petab=petab,
+                   overwrite=overwrite, uniprot=uniprot, gene_ontology=gene_ontology)
+
+
+def load_draws(run_dir, source: str = "laplace", *, n: int = 200, seed: int = 0, protein: str | None = None):
+    """Posterior draws of a run for the bands of `simulate`, as ``phoskintime simulate run --draws`` reads them
+    (`phoskintime.networkmodel.sim.load_draws`).
+
+    Args:
+        run_dir (str | Path): The run folder.
+        source (str): ``laplace`` (``posterior/posterior_samples.csv``) or ``mcmc``.
+        n (int): Draws picked without replacement (``--n-draws``).
+        seed (int): Seed of the pick.
+        protein (str | None): ``mcmc``: the protein job (default: the network job).
+
+    Returns:
+        pandas.DataFrame: One row per draw, one column per SBML parameter.
+
+    Raises:
+        phoskintime.networkmodel.sim.experiments.SpecError: The run has no such draws.
+    """
+    from phoskintime.networkmodel import sim
+
+    return sim.load_draws(run_dir, source, n=n, seed=seed, protein=protein)
+
+
+def read_experiment_bundle(path) -> dict:
+    """Read and check an experiment bundle (``.pke`` folder or ``.pke.zip``), as ``phoskintime simulate show`` does
+    (`phoskintime.networkmodel.sim.bundle.read_bundle`).
+
+    Args:
+        path (str | Path): The experiment bundle.
+
+    Returns:
+        dict: ``manifest``, ``experiments``, ``results`` (DataFrame), ``bands`` and ``model``. The command line prints
+            the manifest's ``format``, ``created_utc``, ``lineage``, ``engine``, ``draws`` and ``scenarios``.
+
+    Raises:
+        phoskintime.networkmodel.sim.bundle.ExperimentBundleError: Wrong format, a missing file or a changed one.
+    """
+    from phoskintime.networkmodel.sim.bundle import read_bundle as _read
+
+    return _read(path)
+
+
+def compile_web(model, out, *, check: bool = False) -> dict:
+    """Compile a model for the browser engine (WebAssembly), as ``phoskintime simulate web`` does
+    (`phoskintime.networkmodel.sim.web.compile_web`).
+
+    Args:
+        model (str | Path | FittedModel): A run folder, bundle, COMBINE archive, SBML file or loaded model.
+        out (str | Path): The output folder.
+        check (bool): Also run the go/no-go check (size, speed and agreement; needs Node.js) and write
+            ``go_no_go.json`` (``--check``).
+
+    Returns:
+        dict: ``out`` (the folder) and ``go_no_go`` (the check's report, or None without ``check``).
+
+    Raises:
+        phoskintime.networkmodel.sim.web.WebError: The browser engine cannot compile the model.
+    """
+    import json
+
+    from phoskintime.networkmodel.sim.web import compile_web as _compile, go_no_go
+
+    folder = _compile(model, out)
+    report = None
+    if check:
+        report = go_no_go(model)
+        (folder / "go_no_go.json").write_text(json.dumps(report, indent=2) + "\n")
+    return {"out": folder, "go_no_go": report}
+
+
+def conformance(runtimes=("roadrunner", "sbmlsim", "browser")):
+    """Check that every runtime reproduces the golden trajectories, as ``phoskintime simulate conformance`` does
+    (`phoskintime.networkmodel.sim.conformance.run`).
+
+    Args:
+        runtimes (Iterable[str]): ``roadrunner``, ``sbmlsim`` and ``browser`` (the browser engine needs Node.js;
+            without it its rows are skipped, ``ok`` None).
+
+    Returns:
+        pandas.DataFrame: One row per runtime, model and scenario: ``max_rel_diff``, ``ok`` and ``note``. The command
+            line exits 1 if a row has ``ok`` False.
+    """
+    from phoskintime.networkmodel.sim.conformance import run as _run
+
+    return _run(runtimes=tuple(runtimes))
+
+
+@dataclass(frozen=True)
+class CliEquivalent:
+    """The library function of one command of the command line, or why it has none (`CLI_EQUIVALENTS`).
+
+    Attributes:
+        function (str | None): The name of the function in this module.
+        reason (str): Why there is no function (``function`` None), or how the function differs from the command.
+    """
+
+    function: str | None
+    reason: str = ""
+
+
+#: Every command of the ``phoskintime`` command line, visible or hidden, with its function here or the reason it has
+#: none. A key is the command as typed after ``phoskintime``; ``analyze``, ``export`` and ``simulate`` pass their
+#: arguments on, so each of their analyses, formats and subcommands has an entry of its own.
+#: tests/test_cli_equivalence.py fails when a command of the typer app, of ``ANALYSES``, ``EXPORTS`` or of
+#: ``phoskintime simulate`` is missing here, and compares the outputs of a command and its function.
+CLI_EQUIVALENTS: dict = {
+    "example": CliEquivalent("write_example"),
+    "validate": CliEquivalent("validate_inputs", "the command prints the report's warnings, errors and ok/INVALID"),
+    "run": CliEquivalent("run"),
+    "networkmodel": CliEquivalent("run", "networkmodel is the former, hidden name of run"),
+    "build": CliEquivalent("build_model"),
+    "mechanism check": CliEquivalent("check_mechanism"),
+    "mechanism explain": CliEquivalent("explain_mechanism"),
+    "mechanism convert": CliEquivalent("convert_mechanism"),
+    "bounds show": CliEquivalent("resolved_bounds"),
+    "compare": CliEquivalent("compare_runs"),
+    "bundle create": CliEquivalent("make_bundle", "--synthetic-fixtures is write_synthetic_bundles"),
+    "bundle verify": CliEquivalent("check_bundle"),
+    "bundle inspect": CliEquivalent("inspect_bundle", "the command prints the summary; the function returns it"),
+    "analyze": CliEquivalent("analyses", "analyze --list"),
+    "analyze summary": CliEquivalent("analyze"),
+    "analyze profiles": CliEquivalent("analyze"),
+    "analyze design": CliEquivalent("analyze"),
+    "analyze insights": CliEquivalent("analyze"),
+    "analyze temporal": CliEquivalent("analyze"),
+    "analyze ensemble": CliEquivalent("analyze"),
+    "analyze kinopt-ensemble": CliEquivalent("analyze"),
+    "analyze counts": CliEquivalent("analyze"),
+    "analyze similarity": CliEquivalent("analyze"),
+    "analyze kinopt-tables": CliEquivalent("analyze"),
+    "analyze subnetworks": CliEquivalent("analyze"),
+    "analyze accumulators": CliEquivalent("analyze"),
+    "export": CliEquivalent("exports", "export --list"),
+    "export sbml": CliEquivalent("export_sbml"),
+    "export petab": CliEquivalent("export_petab"),
+    "export standards": CliEquivalent("export_standards"),
+    "export webapp": CliEquivalent("export", "the web app export is a command only: export('webapp', [...])"),
+    "simulate run": CliEquivalent("simulate", "--draws is load_draws, --write-spec is write_experiments"),
+    "simulate show": CliEquivalent("read_experiment_bundle"),
+    "simulate web": CliEquivalent("compile_web"),
+    "simulate conformance": CliEquivalent("conformance"),
+    "app": CliEquivalent(None, "starts a local web server (127.0.0.1) and a browser and serves until stopped: a "
+                               "program, not a function. What it shows is here: load_model and simulate (the "
+                               "Explorer's experiments), export('webapp', ...) (the web app)."),
+    "prep": CliEquivalent(None, "the owner's preprocessing script: importing phoskintime.processing.cleanup changes "
+                                "the working directory, reads the raw files in the git-ignored processing/raw/, "
+                                "queries MyGene.info over the network and moves input1-4 into data/. It has fixed "
+                                "paths and no inputs of a caller's own."),
+    "clean": CliEquivalent(None, "deletes Python and Numba caches and build artifacts of the repository checkout "
+                                 "(developer housekeeping, not part of a model's workflow); "
+                                 "phoskintime.config.cli.clean_targets(root) lists what it would remove."),
+}
