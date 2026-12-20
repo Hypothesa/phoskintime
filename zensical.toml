@@ -106,13 +106,13 @@ extra_javascript = [
   "js/katex-setup.js",
   "https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js",
   "js/mermaid-setup.js",
+  # every link to a tutorial page opens it in a new browser tab (target="_blank", rel="noopener")
+  "js/tutorial-links.js",
 ]
 watch = ["docs", "phoskintime", "configs", "models"]
 
 [project.theme]
 variant = "modern"
-# navigation.tabs: every top-level entry of the nav is a tab of the header (the tutorials have their own tab)
-features = ["navigation.tabs"]
 language = "en"
 logo = "assets/brand/logo.svg"
 favicon = "assets/brand/favicon.svg"
