@@ -8,12 +8,12 @@
     "n_proteins": 6
   },
   "library": {
-    "file": "/home/abhinav/Documents/phoskintime/.claude/worktrees/mechanism-v2/.claude/wt/r2-before/phoskintime/__init__.py",
+    "file": "<checkout>/phoskintime/__init__.py",
     "version": "0.7.1",
     "git": "2e702d35628c"
   },
   "tool": {
-    "file": "/home/abhinav/Documents/phoskintime/.claude/worktrees/mechanism-v2/.claude/wt/r2-bench/tools/bench_network.py",
+    "file": "<checkout>/tools/bench_network.py",
     "git": "c686663dcafd"
   },
   "api_paths": {
