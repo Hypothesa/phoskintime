@@ -23,6 +23,23 @@ All notable changes to this project are documented here.
   bundle record it when it is true; a spec written before reads and writes back to the same text. A condition of a
   multi-condition fit refuses it (KNOWN_ISSUES V61). Docs: [In-silico experiments](docs/Documentation/experiments.md).
 
+### The objective's rows (no-hardcoding round 3; KNOWN_ISSUES V60 fixed)
+
+- **PhosKinTime's own objective computes the structure of its data rows once** (owner decision, 2026-12-20).
+  `fit.objective_np.RowPlan` holds, per layer, each row's state positions, mask, reference and normalisation;
+  an `Objective` computes it at its first evaluation and reuses it (`Objective.row_plans`; each condition of a
+  `MultiConditionObjective` has its own). It is computed again when the loss data's structure changes: an entry
+  replaced, or an index array or list changed in place. The arithmetic is the same operations in the same order, so
+  every number is bit-identical: `tests/test_objective_rows_bit_identical.py` compares `float.hex` of the objective,
+  its terms and breakdown, and the predictions, at 22 θ per case (θ_start, the golden θ, 20 seeded draws inside the
+  bounds) for the four families, the State-pattern and `[[observables.states]]` paths, observation scale and offset,
+  species templates and two conditions, against records captured at 9818788 (`tests/golden/objective_rows/`). The
+  golden records, a profile walk, the Laplace posterior, the MCMC target at 700 chain points and the rebuild check of a
+  run folder made at 9818788 are unchanged (`==`).
+- One evaluation (`Problem.value`, synthetic network, busy machine, load 4–13 on 48 cores; not the release
+  benchmark): 25 proteins 0.050 → 0.013 s (`tools/bench_network.py --shape B`), 100 proteins 0.22 → 0.058 s; the
+  simulation is now most of it. The sbmlsim fit does not use this objective.
+
 ### SBML ecosystem update (no-hardcoding round 2)
 
 - **The SBML ecosystem moves to its latest releases** (PyPI and the roadrunner-wheels index, 2026-12-20), in
