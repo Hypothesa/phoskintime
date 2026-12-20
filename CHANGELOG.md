@@ -37,20 +37,21 @@ All notable changes to this project are documented here.
   `tests/fixtures/multicondition_golden/single_condition.json` (objective 19042.84092144981 → 19042.840921448445,
   7.2e-14), the kinase-only pins of `tests/test_dirichlet_weights.py` (1.1e-14 and 2.7e-15) and the State-reference
   pins of `tests/test_state_reference.py` (1.7e-14).
-- **Open, the owner's decision: the design-file parity test fails with the new writer.**
+- **The design-file parity test takes 1e-9 with the new writer** (owner decision, 2026-12-20).
   `tests/test_design_file.py::test_parity_with_score_designs` asks the design-file scorer (`design_file.score`,
   central differences on the design's simulation grid) and `experiment_design.score_designs` (central differences
   on the solver times) for the same Δ log det F to 1e-10 relative. With libSBML's numbers they agree to 1.1e-11; with
   the Rust writer's, 4.9e-10 at the same θ̂ and 5.7e-10 at the new θ̂ (5.316174766660424 against
   5.316174763622932). Bisected: sbmlsim-core 0.99 alone keeps 1.1e-11; sbmlutils 0.28 with it (the writer) gives
-  4.9e-10; sbmlsim 0.84 and libRoadRunner change nothing. The tolerance was not changed.
-- **Open, the owner's decision: the two fit engines end at different optima.**
+  4.9e-10; sbmlsim 0.84 and libRoadRunner change nothing. The owner accepts the difference: the test's tolerance
+  is 1e-9 relative (it was 1e-10), with these numbers in its docstring.
+- **The two fit engines are compared from the same starts** (owner decision, 2026-12-20).
   `tests/test_fit_pypesto.py::test_pypesto_fit_records_resumes_and_matches_sbmlsim` (`PHOSKINTIME_E2E=1`, amici
-  environment) now runs to its end: the records, the constant offset, AMICI's gradient against central differences
-  and the resume pass. Its last check, that the best objectives of a 2-start pyPESTO fit and a 2-start sbmlsim fit
-  agree to 1e-3, does not: pyPESTO's starts end at 0.1026 and 0.1079 (fides, "Converged according to fval
-  difference", 31 and 35 iterations), sbmlsim's at 0.1077 and 0.0790. The two engines draw different starts. The
-  two-condition pyPESTO test passes.
+  environment) compared the best objectives of a 2-start pyPESTO fit and a 2-start sbmlsim fit, whose starts differ
+  (pyPESTO 0.1026 and 0.1079, sbmlsim 0.1077 and 0.0790). It now starts pyPESTO (fides) from each start of the
+  sbmlsim fit (`set_x_guesses`; the problem's tables and model math are the same in both runs) and compares start by
+  start, with the same tolerance, 1e-3: start 0 reaches 0.10794482 in pyPESTO and 0.10772628 in sbmlsim, start 1
+  0.07899341 and 0.07899100. No library change.
 - **sbmlsim-core 0.94 changed the course of the shared synthetic test fit; the writer change brings it back.**
   CVODES's first automatic step no longer depends on the output grid (sbmlsim-core 0.94.0). With libSBML's numbers,
   both repeats of `tests/cov_analysis_helpers.synthetic_run` (`log_fc_gaussian`, `priors_likelihood.toml`, seed 3)
@@ -59,7 +60,8 @@ All notable changes to this project are documented here.
   default limit: repeat 0 RelativeParamTolerance after 151 evaluations, cost -109.6893721907; repeat 1
   RelativeCostTolerance after 205, cost -152.2013634081 (sbmlsim-core 0.93 with libSBML's numbers: MaxEvaluations at
   3300, -109.6901075298; RelativeParamTolerance after 802, -152.2013926817). The test helper is unchanged; limits of
-  5000, 10000 and 20000 give the same repeats. Such fits turn on the last digits of the model's numbers.
+  5000, 10000 and 20000 give the same repeats, so no evaluation limit was raised (owner decision, 2026-12-20).
+  Such fits turn on the last digits of the model's numbers.
 - **libRoadRunner's full Jacobian changes where a state is zero; the combinatorial golden is re-recorded** (owner
   decision, 2026-12-20). Its 4th-order finite differences used the absolute step 0.02 when the state is zero; the
   new build (roadrunner PRs #1495/#1496) uses a small near-zero step. In `v0_7_1/combinatorial/rhs.json`, the one
