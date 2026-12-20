@@ -1015,3 +1015,24 @@ four-way Jacobian benchmark at 100 proteins (no default change).
   forward check 1.02e-7 (tolerance 1e-6) and objective at θ̂ 4.9e-9, identical to every digit in both; pyPESTO
   found no point below θ̂ in either; both profiles flat to their bounds.
 - Integrator: the CHANGELOG's `J[5][4]` put in code (the docs build's extra autoref warning).
+
+### Round 3: V56, `remove_edge` (agent, branch `nh3/edge`, merged)
+
+- **Default unchanged, and it is the knockout meaning:** the removed driver is zeroed and the other edges keep their
+  weights, for plain and λ-4 weights and for kinase and TF edges (under λ-4 the Σv denominator still counting the
+  removed v is what keeps the others at their fitted values). The default SBML text equals the old algorithm's
+  (checked against a copy of it and against the golden output's sha256).
+- **`renormalise = true`:** each remaining weight of the row times Σ_row|w| / Σ_rest|w| (signs kept, the row total
+  kept: the TF degree; under λ-4 the scale s), as an assignment rule over the weights' own expressions, so it follows
+  posterior draws. Refused: the only edge of its row, or one whose other edges all weigh 0. In the spec JSON (written
+  only when true, so older specs read and write back unchanged), `phoskintime simulate run --spec`, `api.simulate`,
+  `sim.Perturbation`, the Explorer ("others take over") and the web-app variant syntax.
+- Docs: `docs/Documentation/experiments.md`, both meanings with a tested JSON example each
+  (`tests/test_remove_edge_renormalise.py`).
+- **New finding, KNOWN_ISSUES V61 (owner's decision):** a *condition's* TF `remove_edge` (`data/conditions.py`)
+  recomputes `tf_deg`, which is the renormalised meaning, not the knockout one; and by code reading, under λ-4
+  `System.update` may put a removed edge back at the next parameter update. Not changed (it would move a default
+  result).
+- Gates (agent): golden ×3, sim and the new tests 140 passed, 1 skipped; app, panels, multicondition, explorer,
+  design, Dirichlet, docs examples, A–Z, API 349 passed, 1 skipped, 1 xfailed; CLI equivalence for `simulate` 7
+  passed; the app browser test 2 passed. After the merge: 31 passed (the new tests and the export goldens).
