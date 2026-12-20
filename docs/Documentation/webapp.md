@@ -38,6 +38,10 @@ This writes the whole app into `my_app/model/`: the compiled model, the solver, 
 and its stylesheet. The folder needs **no PhosKinTime, no Python and no network** — copy it to a colleague's
 machine, a shared drive or a static web host and it runs there.
 
+A run over several experimental conditions has one model per condition, so it has one app per condition:
+`phoskintime export webapp --run results_my_run --condition inh` writes the app of condition `inh` (default folder
+`results_my_run/conditions/inh/webapp`). Without `--condition` such a run is refused, naming its conditions.
+
 Options: `--genes EGFR,MAPK1` to choose the pages, `--points` for the resolution of a curve, `--no-data` to leave
 the observed points out.
 

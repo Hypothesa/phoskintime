@@ -12,9 +12,8 @@ through the multi-condition PEtab export, every kinetic parameter shared, and
 - every output of one trajectory is per condition (``conditions/<id>/``; ``condition`` columns in
   model_trajectories.csv and model_trajectories_dense.csv), and the run's bundle passes ``bundle verify`` and
   carries the conditions;
-- the one setting without a per-condition form (``steady_state_all``, KNOWN_ISSUES V62) is refused before the
-  fit, naming the setting to turn off; every other step after the fit runs per condition
-  (tests/test_multicondition_steps.py).
+- under ``steady_state_all`` every condition starts from its own rest point and the run records each one
+  (KNOWN_ISSUES V62, fixed); every step after the fit runs per condition (tests/test_multicondition_steps.py).
 
 The runs need ``PHOSKINTIME_E2E=1`` (as tests/test_fit_sbmlsim_runner.py); the pyPESTO run also needs the amici
 environment. A single-condition run is unchanged: tests/test_golden_*.py and the e2e tests of the single-condition
@@ -230,21 +229,27 @@ def test_the_bundle_verifies_and_carries_the_conditions(run, tmp_path):
 
 
 @e2e
-def test_a_step_without_a_per_condition_form_is_refused_before_the_fit(tmp_path):
+def test_each_condition_starts_from_its_own_rest_point(tmp_path):
+    """KNOWN_ISSUES V62: a steady_state_all run with several conditions fits (each condition pre-equilibrated in
+    its own PEtab condition) and records each condition's rest point."""
     r = _run(tmp_path, flags=["--initial-condition-policy", "steady_state_all"])
-    assert r.rc != 0
-    log = r.log.read_text(encoding="utf-8")
-    assert "This run has 2 experimental conditions (ctrl, inh), and these settings cannot run per condition: " in log
-    assert 'set initial_condition_policy = "data"' in log and "KNOWN_ISSUES V62" in log
-    assert not (r.out / "optimization" / "multistart_summary.csv").exists()
+    assert r.rc == 0, r.log.read_text(encoding="utf-8")[-3000:]
+    assert (r.out / "optimization" / "multistart_summary.csv").is_file()
+    meta = json.loads((r.out / "metadata.json").read_text(encoding="utf-8"))["pre_equilibration"]
+    assert meta["policy"] == "steady_state_all" and sorted(meta["conditions"]) == ["ctrl", "inh"]
+    for cid, rec in meta["conditions"].items():
+        assert rec["at_steady_state"]["max_abs_rate"] <= rec["tolerance"], cid
+        rest = pd.read_csv(r.out / "conditions" / cid / "initial_conditions_steady_state.csv")
+        assert len(rest) and np.isfinite(rest["steady_state_y0"]).all(), cid
+    assert not (r.out / "initial_conditions_steady_state.csv").exists()
 
 
 # --------------------------------------------------------------------------------------------------------------------
 # the refusals, without a run
 # --------------------------------------------------------------------------------------------------------------------
 def test_each_refused_step_names_the_setting_to_turn_off():
-    """Every step after the fit runs per condition (KNOWN_ISSUES V58) except a start at each condition's rest point
-    (KNOWN_ISSUES V62), which is refused by name with the setting to turn off."""
+    """Every step after the fit runs per condition (KNOWN_ISSUES V58), a start at each condition's rest point too
+    (KNOWN_ISSUES V62, fixed): nothing is refused."""
     from phoskintime.networkmodel.run.conditions_run import refused_steps
 
     multi = SimpleNamespace(conditions=(SimpleNamespace(id="a"), SimpleNamespace(id="b")),
@@ -253,11 +258,7 @@ def test_each_refused_step_names_the_setting_to_turn_off():
     args = SimpleNamespace(profile_likelihood=True, profile_indices="0", posterior_method="mcmc", sensitivity=True,
                            export_time_resolved=True, exports="all", normalize_fc_steady=True,
                            initial_condition_policy="steady_state_all")
-    why = refused_steps(args, multi, prior)
-    assert why == [
-        'initial_condition_policy = "steady_state_all": every condition would start from its own rest point, which '
-        "needs a pre-equilibration per condition in the run's PEtab problem (the problem both engines fit), and the "
-        "multi-condition PEtab export writes none (KNOWN_ISSUES V62); set initial_condition_policy = \"data\""]
+    assert refused_steps(args, multi, prior) == []
     args.initial_condition_policy = "data"
     assert refused_steps(args, multi, prior) == []  # every other step runs per condition
     one = SimpleNamespace(conditions=(SimpleNamespace(id="default"),), sys=multi.sys)

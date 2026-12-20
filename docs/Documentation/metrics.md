@@ -168,8 +168,11 @@ PEtab v2 and sbmlsim.
 Each condition is first exported on its own, with its own observable self-check, then the conditions are merged; the
 merged model is checked against every condition's own model (roadrunner's rates of change, the condition's row set,
 against the condition's plan with its perturbations applied, `rhs_check` in `phoskintime_reference.json`). Anything
-else that differs between the conditions' models is refused, and so is `initial_condition_policy = "steady_state_all"`
-with several conditions (a pre-equilibration per condition is not written yet). With one condition nothing changes:
+else that differs between the conditions' models is refused. Under `initial_condition_policy = "steady_state_all"`
+each condition is pre-equilibrated in its own PEtab condition `pre_<id>` (its drives held at t0, its perturbations
+and initial state; `preeq_flag` 1), and its measurements name it as `preequilibrationConditionId`; a species whose
+initial amount differs between the conditions is set in `pre_<id>` and left empty (NaN) in the condition's own row, so
+the rest point is kept (KNOWN_ISSUES V62, fixed). With one condition nothing changes:
 the export writes `c0` as before, byte for byte (`tests/test_golden_exports.py`).
 
 On the synthetic two-condition network, sbmlsim's −log likelihood of the exported problem equals the
@@ -196,9 +199,8 @@ step after the fit is one of two kinds (KNOWN_ISSUES V58, fixed; `phoskintime.ne
   `normalize_fc_steady`, the data-driven TF drives) runs **per condition**, with that condition's own drive, initial
   state and declared perturbations at θ̂, and writes into `conditions/<id>/`.
 
-One setting has no per-condition form and is refused **before the fit**, with a message that names the setting to
-turn off: `initial_condition_policy = "steady_state_all"` (KNOWN_ISSUES V62). Nothing treats several conditions as
-one trajectory:
+Every setting has a per-condition form; nothing is refused for having several conditions. Nothing treats several
+conditions as one trajectory:
 
 | Step | With several conditions |
 |---|---|
@@ -220,10 +222,10 @@ one trajectory:
 | empirical-Bayes pooling | the joint objective (parameter step): its inner fits fit the run's multi-condition PEtab problem |
 | sensitivity analysis (and `sensitivity_by_observable`) | per condition, `conditions/<id>/sensitivity_*`: the samples are drawn around the shared θ̂ and the condition's perturbations are applied on top of every sample; the bundle lists `sensitivity` in `missing` with the per-condition files named |
 | time-resolved export (`--export-time-resolved`) | per condition, `conditions/<id>/time_resolved/` (`sim.time_resolved.load_run_conditions`); each checks itself against its condition's own solve |
-| exports after the run (COMBINE archive, web app) | per condition, `conditions/<id>/standards/` and `conditions/<id>/webapp/`, each of the condition's model at θ̂ |
+| exports after the run (COMBINE archive, web app) | per condition, `conditions/<id>/standards/` and `conditions/<id>/webapp/`, each of the condition's model at θ̂; afterwards `phoskintime export webapp --run <run> --condition <id>` (and `export standards --condition <id>`) |
 | `normalize_fc_steady = true` | each condition's series divided by its **own** t = 0 value, at build |
 | data-driven TFs (`tf_orphan_policy = "data_drive"`) | each condition's drive from **its own** rows, by the same rule (mean fold change per time, floored at 1e-6); the PEtab problem selects it by `condition_index`; `model_inputs.csv` has a `condition` column. A condition without the TF's data is refused at build, naming the condition |
-| `initial_condition_policy = "steady_state_all"` | refused (KNOWN_ISSUES V62: the PEtab problem has no pre-equilibration per condition): set `"data"` |
+| `initial_condition_policy = "steady_state_all"` | each condition from **its own** rest point (its drive held at t0, its perturbations applied): a pre-equilibration condition `pre_<id>` per condition in the PEtab problem both engines fit (KNOWN_ISSUES V62, fixed); `conditions/<id>/initial_conditions_steady_state.csv` and metadata `pre_equilibration.conditions` |
 | the State-reference check (V55) | per condition at build (KNOWN_ISSUES V59): each condition's State rows against its own initial state; the error names the condition |
 | plots | the goodness-of-fit, residual, kinase-activity and S-rate figures are per condition (above); the run writes no other figure of a trajectory |
 

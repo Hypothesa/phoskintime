@@ -523,7 +523,7 @@ The run (`phoskintime run`, `phoskintime.networkmodel.run.runner`) writes the pr
   written per condition (`conditions/<id>/`, and a `condition` column in `model_trajectories.csv`). Profiles, the
   posterior and empirical Bayes run on the joint objective (the sum over the conditions); the sensitivity analysis,
   the time-resolved export and the exports after the run run per condition, each with the condition's own model;
-  only `steady_state_all` is refused before the fit: the list is in
+  under `steady_state_all` each condition starts from its own rest point: the list is in
   [Metrics: a run over several conditions](../metrics.md#a-run-over-several-conditions-phoskintime-run).
 
 Outputs are organized as:

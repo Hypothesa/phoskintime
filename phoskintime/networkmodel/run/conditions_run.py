@@ -43,8 +43,8 @@ normalize_fc_steady                    each condition's series by its own t = 0 
                                        (``data.conditions.per_condition``)
 data-driven TFs                        each condition's drive from its own rows, at build
                                        (``data.tf_orphans.condition_drive``); ``model_inputs.csv`` per condition
-steady_state_all                       refused (``refused_steps``, KNOWN_ISSUES V62): no pre-equilibration per
-                                       condition in the PEtab problem
+steady_state_all                       every condition from its own rest point: a pre-equilibration condition
+                                       ``pre_<id>`` per condition in the PEtab problem (KNOWN_ISSUES V62, fixed)
 =====================================  ===============================================================================
 
 With one condition nothing here runs: ``is_multi`` is False and the runner takes its single-condition path, which is
@@ -86,13 +86,7 @@ def refused_steps(args, problem_def, prior=None) -> list[str]:
     """
     if not is_multi(problem_def):
         return []
-    why = []
-    if str(getattr(args, "initial_condition_policy", "data")) == "steady_state_all":
-        why.append("initial_condition_policy = \"steady_state_all\": every condition would start from its own rest "
-                   "point, which needs a pre-equilibration per condition in the run's PEtab problem (the problem "
-                   "both engines fit), and the multi-condition PEtab export writes none (KNOWN_ISSUES V62); set "
-                   "initial_condition_policy = \"data\"")
-    return why
+    return []  # steady_state_all: a pre-equilibration per condition (KNOWN_ISSUES V62, fixed)
 
 
 def sensitivity(args, problem_def, theta, params, *, run, by_observable=None) -> dict:

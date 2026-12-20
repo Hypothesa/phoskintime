@@ -218,3 +218,39 @@ def test_web_app_data_and_band_are_the_conditions(exported):
             ck[cid] = np.asarray([d[k] for d in with_ck[0]["draws"]], float)
     if len(ck) == 2:  # the same members, with the condition's perturbation
         np.testing.assert_allclose(ck["inh"], K2_FACTOR * ck["ctrl"], rtol=1e-12)
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# phoskintime export webapp --condition
+# ---------------------------------------------------------------------------------------------------------------------
+def test_webapp_command_needs_a_condition_of_a_multi_condition_run(tmp_path, capsys):
+    """Without ``--condition`` (or with one the run lacks) the command refuses by name, before any work; a run of
+    one condition refuses a condition."""
+    from phoskintime.networkmodel.exchange import webapp
+
+    run = _fake_run(tmp_path / "multi", ["ctrl", "inh"])
+    assert webapp.main(["--run", str(run)]) == 1
+    assert "2 experimental conditions (ctrl, inh)" in capsys.readouterr().err
+    assert webapp.main(["--run", str(run), "--condition", "other"]) == 1
+    assert "no condition 'other'" in capsys.readouterr().err
+    one = _fake_run(tmp_path / "one")
+    assert webapp.main(["--run", str(one), "--condition", "ctrl"]) == 1
+    assert "takes no condition" in capsys.readouterr().err
+    assert not (run / "webapp").exists() and not (run / "conditions").exists()
+
+
+@e2e
+def test_webapp_command_writes_the_conditions_app(exported, capsys):
+    """``phoskintime export webapp --run <run> --condition inh`` writes the condition's app into
+    ``<run>/conditions/inh/webapp`` (its default folder), the same model as the library's per-condition build."""
+    from phoskintime.networkmodel.exchange import webapp
+
+    assert webapp.main(["--run", str(exported["run"]), "--condition", "inh"]) == 0
+    where = exported["run"] / "conditions" / "inh" / "webapp"
+    assert str(where) in capsys.readouterr().out
+    import re
+
+    def text(path):  # the model, without its creation and modification times
+        return re.sub(r"<dcterms:W3CDTF>[^<]*</dcterms:W3CDTF>", "", path.read_text(encoding="utf-8"))
+
+    assert text(where / "sbml" / "model.xml") == text(exported["inh"] / "webapp" / "sbml" / "model.xml")

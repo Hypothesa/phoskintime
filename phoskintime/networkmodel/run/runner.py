@@ -595,9 +595,21 @@ def _empirical_bayes_pooling_sbmlsim(args, problem_def, theta0):
     return result["prior"], result["theta"]
 
 
-def _record_pre_equilibration(output_dir, sys, idx):
+def _record_pre_equilibration(output_dir, sys, idx, *, csv_dir=None, write_metadata=True):
     """T1.2: write the fitted steady state and how far it and the data-built state are from rest (metadata
-    "pre_equilibration"; initial_conditions_steady_state.csv). ``sys`` holds the picked parameters."""
+    "pre_equilibration"; initial_conditions_steady_state.csv). ``sys`` holds the picked parameters.
+
+    Args:
+        output_dir (str): The run folder (its metadata.json).
+        sys (System): The System at the picked parameters.
+        idx (Index): The network index.
+        csv_dir (str | Path | None): Where initial_conditions_steady_state.csv goes (None: ``output_dir``; with
+            several conditions each condition's folder, KNOWN_ISSUES V62).
+        write_metadata (bool): Write the record into metadata.json (False: only return it).
+
+    Returns:
+        dict: The "pre_equilibration" record.
+    """
     from phoskintime.common.results import update_metadata
     from phoskintime.networkmodel.sim.simulate_sbml import model_of, rest_report
 
@@ -605,9 +617,10 @@ def _record_pre_equilibration(output_dir, sys, idx):
     method = dict(model_of(sys).last_steady_state)  # how the rest point was computed (sim.steady; V57)
     t0 = float(sys.kin.grid[0])
     at_rest, at_data = rest_report(sys, t0, rest), rest_report(sys, t0, data)
-    update_metadata(output_dir, {"pre_equilibration": {
-        "policy": "steady_state_all", "tolerance": float(sys.steady_state_tol), "drive_time": t0,
-        "steady_state": method, "at_steady_state": at_rest, "at_data_state": at_data}})
+    record = {"policy": "steady_state_all", "tolerance": float(sys.steady_state_tol), "drive_time": t0,
+              "steady_state": method, "at_steady_state": at_rest, "at_data_state": at_data}
+    if write_metadata:
+        update_metadata(output_dir, {"pre_equilibration": record})
     from phoskintime.networkmodel.model.templates import blocks_end, extras_of
 
     rows = []
@@ -622,11 +635,30 @@ def _record_pre_equilibration(output_dir, sys, idx):
         k = end + n
         rows.append({"protein": idx.proteins[e.protein] if e.protein >= 0 else e.kinase, "state_index": k,
                      "block_position": -1, "data_y0": float(data[k]), "steady_state_y0": float(rest[k])})
-    pd.DataFrame(rows).to_csv(os.path.join(output_dir, "initial_conditions_steady_state.csv"), index=False)
+    pd.DataFrame(rows).to_csv(os.path.join(str(csv_dir or output_dir), "initial_conditions_steady_state.csv"),
+                              index=False)
     _lam = at_rest["max_real_eigenvalue"]
     logger.info("[Model] Pre-equilibration at the fitted parameters (%s): max |dy/dt| %.3g (data-built state: %.3g), "
                 "largest real eigenvalue %s.", method.get("method_label", "?"), at_rest["max_abs_rate"],
                 at_data["max_abs_rate"], f"{_lam:.3g}" if _lam is not None else at_rest.get("eigenvalues"))
+    return record
+
+
+def _record_pre_equilibration_conditions(output_dir, problem_def, theta, idx) -> dict:
+    """KNOWN_ISSUES V62: each condition's rest point at the picked parameters (its own drive held at t0, its
+    perturbations applied), ``conditions/<id>/initial_conditions_steady_state.csv`` and metadata
+    "pre_equilibration" with one record per condition (``conditions``)."""
+    from phoskintime.common.results import update_metadata
+    from phoskintime.networkmodel.run import conditions_run as _conds
+
+    per = {}
+    for cond, part, _overrides in _conds.parts(problem_def):
+        sys_c = _conds.system_at(part, theta)
+        logger.info("[Model] Condition %s:", cond.id)
+        per[str(cond.id)] = _record_pre_equilibration(output_dir, sys_c, idx, write_metadata=False,
+                                                      csv_dir=_conds.condition_dir(output_dir, cond.id))
+    update_metadata(output_dir, {"pre_equilibration": {"policy": "steady_state_all", "conditions": per}})
+    return per
 
 
 def _sensitivity_by_observable(args, sys, idx, output_dir=None) -> None:
@@ -1735,8 +1767,10 @@ def main():
     with sys.hold():      # the update and what reads the System after it are one critical section
         sys.update(**params)
 
-        if getattr(sys, "ic_policy", "data") == "steady_state_all":
+        if getattr(sys, "ic_policy", "data") == "steady_state_all" and not _multi:
             _record_pre_equilibration(args.output_dir, sys, idx)
+    if getattr(sys, "ic_policy", "data") == "steady_state_all" and _multi:  # each condition's own (V62)
+        _record_pre_equilibration_conditions(args.output_dir, problem_def, theta_best, idx)
 
     if args.sensitivity and _multi:
         # KNOWN_ISSUES V58: one analysis per condition, each on the condition's own System, into conditions/<id>/

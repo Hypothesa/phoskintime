@@ -13,9 +13,18 @@ All notable changes to this project are documented here.
   condition, each with that condition's drive, initial state and perturbations at θ̂, into `conditions/<id>/`.
   `normalize_fc_steady` divides each condition's series by its own t = 0 value, and a data-driven TF follows each
   condition's own data (`model_inputs.csv` gets a `condition` column; a condition without the TF's data is refused
-  at build, naming it). `initial_condition_policy = "steady_state_all"` is still refused before the fit, by name
-  (new KNOWN_ISSUES V62: the PEtab problem has no pre-equilibration per condition). A single-condition run is
-  unchanged, file for file.
+  at build, naming it). A single-condition run is unchanged, file for file.
+- **`initial_condition_policy = "steady_state_all"` with several conditions** (KNOWN_ISSUES V62, fixed; owner
+  decision 2026-12-20): every condition starts from its own rest point, its own drive held at t0 and its
+  perturbations applied, as each condition's objective does. The run's PEtab problem has a pre-equilibration
+  condition `pre_<id>` per condition (`preeq_flag` 1, the condition's drives, perturbations and initial state), named
+  by its measurements' `preequilibrationConditionId`; a species whose initial amount differs between the conditions
+  is set there and left empty (NaN) in the condition's own row. sbmlsim's cost of the exported problem equals the
+  multi-condition objective to 1.6e-11 relative (`tests/test_multicondition_petab.py`). The run records each
+  condition's rest point (`conditions/<id>/initial_conditions_steady_state.csv`, metadata
+  `pre_equilibration.conditions`).
+- **`phoskintime export webapp --condition <id>`**: the web app of one condition of a multi-condition run (default
+  folder `<run>/conditions/<id>/webapp`); without it such a run is refused, naming its conditions.
 - **Bundle contract 1.5**: `kinase_activity` and `steady_state` have a nullable `condition` column. Only a run over
   several conditions is written as 1.5 (its rows carry their condition); every other run is written as 1.3 or 1.4,
   byte-identical. `bundle verify` and `api.read_bundle` read 1.0 to 1.5. Published by `pixi run build-contract`.

@@ -18,6 +18,10 @@ inhibit / knockout / knockdown / set    the parameter's value in the equations i
 fold-change denominators, noise         ``observableParameter<k>_<id>`` / ``noiseParameter<k>_<id>`` of the
                                         observable, their values per measurement row
 observations                            the measurement table's ``simulationConditionId``
+steady_state_all (pre-equilibration)    a second row ``pre_<id>`` per condition: the condition's drives, edges,
+                                        perturbations and data-built initial state with ``preeq_flag`` 1 (the
+                                        drives held at t0); its measurements' ``preequilibrationConditionId``; the
+                                        condition's own row leaves the species empty (NaN: the rest point is kept)
 ======================================  ===========================================================================
 
 How it is built: every condition is exported on its own by ``exchange.petab.export_problem`` (each with its own
@@ -32,8 +36,9 @@ equal the condition's plan with its perturbations applied (``check_merged``). PE
 With one condition nothing here runs: ``export_problem`` writes the problem as it always has (bit-identical,
 tests/test_golden_exports.py).
 
-Refused here: ``initial_condition_policy = "steady_state_all"`` (a pre-equilibration per condition is not written
-yet).
+Under ``initial_condition_policy = "steady_state_all"`` every condition starts from its own rest point (its own
+drive held at t0, its own perturbations and initial state), as each condition's objective does (KNOWN_ISSUES V62,
+fixed): each condition is pre-equilibrated in its own ``pre_<id>`` condition.
 
 References:
     - PEtab v1 conditions table and ``simulationConditionId``: Schmiester L. et al. (2021) PEtab—Interoperable
@@ -77,13 +82,16 @@ def refused_conditions(eff: dict, conditions) -> list[str]:
         conditions (Sequence): The problem's conditions.
 
     Returns:
-        list[str]: One reason per refused setting (``initial_condition_policy = "steady_state_all"``).
+        list[str]: One reason per refused setting; none today (``initial_condition_policy = "steady_state_all"``
+        exports a pre-equilibration per condition since KNOWN_ISSUES V62).
     """
-    why = []
-    if str((eff or {}).get("initial_condition_policy", "data")) == "steady_state_all":
-        why.append(f"initial_condition_policy steady_state_all with {len(tuple(conditions))} conditions (a "
-                   "pre-equilibration per condition is not written yet; set initial_condition_policy = \"data\")")
-    return why
+    return []
+
+
+def pre_id(cid: str) -> str:
+    """The PEtab id of condition ``cid``'s pre-equilibration condition (``initial_condition_policy =
+    "steady_state_all"``)."""
+    return f"pre_{cid}"
 
 
 def petab_condition_ids(conditions) -> list[str]:
@@ -439,6 +447,8 @@ def condition_measurements(tables: dict, obs_vals: dict, noise_vals: dict) -> pd
     for cid, t in tables.items():
         t = t.copy()
         t["simulationConditionId"] = cid
+        if "preequilibrationConditionId" in t:  # steady_state_all: the condition's own pre-equilibration
+            t["preequilibrationConditionId"] = pre_id(cid)
         for col, values in (("observableParameters", obs_vals), ("noiseParameters", noise_vals)):
             cells = [";".join(num(v) for v in values.get((cid, o), [])) for o in t["observableId"]]
             if any(cells) or any(values.get(k) for k in values):
@@ -485,11 +495,13 @@ def export_conditions(problem_def, theta, out, *, eff: dict, label: str = "", lo
     conditions = tuple(problem_def.conditions)
     why = refused_conditions(eff, conditions)
     objective = problem_def.numpy_objective()
-    if str(getattr(objective.sys, "ic_policy", "data")) == "steady_state_all" and not why:
-        why = refused_conditions({"initial_condition_policy": "steady_state_all"}, conditions)
+    steady = str(getattr(objective.sys, "ic_policy", "data")) == "steady_state_all"
     if why:
         raise ConditionExportError("PEtab export refused: " + "; ".join(why))
     ids = petab_condition_ids(conditions)
+    if steady and set(map(pre_id, ids)) & set(ids):
+        raise ConditionExportError(f"PEtab export: a condition id is another condition's pre-equilibration id "
+                                   f"({sorted(set(map(pre_id, ids)) & set(ids))}); rename the conditions")
     theta = np.asarray(theta, dtype=float)
     refs, plans, systems, drives, obs_t, meas_t, ref_t, files = {}, [], [], [], {}, {}, {}, {}
     work = Path(tempfile.mkdtemp(prefix=".conditions_", dir=out))
@@ -517,12 +529,17 @@ def export_conditions(problem_def, theta, out, *, eff: dict, label: str = "", lo
         merged, merged_drives, overrides = merge_plans(plans, drives)
         nmap = petab.name_map_of(problem_def)
         perturbed = perturbation_values(problem_def, objective.parts, nmap)
-        rows = []
+        rows, pre_rows = [], []
         for k, (cid, cond) in enumerate(zip(ids, conditions)):
             row = {"conditionId": cid, "conditionName": str(cond.id), CONDITION_INDEX: float(k)}
             for pid, values in perturbed.items():
                 row[f"pf_{pid}"], row[f"pa_{pid}"] = float(values[k][0]), float(values[k][1])
             row.update({key: values[k] for key, values in overrides.items()})
+            if steady:  # the condition's rest point (KNOWN_ISSUES V62): its own pre-equilibration condition
+                pre_rows.append({**row, "conditionId": pre_id(cid), "conditionName": f"{cond.id} (pre-equilibration)",
+                                 "preeq_flag": 1.0})
+                row.update({key: float("nan") for key in overrides if key in merged.species})
+                row["preeq_flag"] = 0.0
             rows.append(row)
         check = sm.write_sbml(merged, systems[0], out / "model.xml", drive_formulas=merged_drives)
         if check["errors"]:
@@ -538,7 +555,7 @@ def export_conditions(problem_def, theta, out, *, eff: dict, label: str = "", lo
         observables, obs_vals, noise_vals = merge_observables(obs_t)
         observables.to_csv(out / "observables.tsv", sep="\t", index=False)
         condition_measurements(meas_t, obs_vals, noise_vals).to_csv(out / "measurements.tsv", sep="\t", index=False)
-        petab.write_conditions_table(out, rows)
+        petab.write_conditions_table(out, pre_rows + rows)
         for name, data in first.items():
             (out / name).write_bytes(data)
         if petab.CORRELATION_FILE not in first:
