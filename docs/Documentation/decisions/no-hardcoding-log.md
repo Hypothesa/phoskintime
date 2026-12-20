@@ -803,3 +803,82 @@ own branch from c68487b, `nh2/<part>`, and is merged here with the same gates.
   - per-condition profiles, Laplace/MCMC, empirical Bayes, sensitivity, time-resolved export, `steady_state_all`
     and data-driven TF drives need the owner's decisions;
   - `kinase_activity` and `steady_state` have no `condition` column in the bundle (a contract change).
+
+### Round 2: scientific decisions (agent, branch `nh2/science`, merged at 4301d7b)
+
+| commit | what |
+|---|---|
+| 85df7a6, e5490ed | V54: `P_phos_ss` sums every form in which a site is modified |
+| c7a05fa, 6544831 | V55: a measured State with no mass at its reference is refused at build; `[[observables.states]]` |
+| 7989bd8 | an `independent` site group must state `initial` (no default) |
+| 1693900 | a file with compartments must state `[protein_total] compartment` (no default) |
+| e4e72e5 | test: each shipped file and its skeleton form compile to the same model |
+| 8640b27 | the four shipped family files take the `mrna_protein` skeleton preset |
+| c2ce468 (integrator) | a run that recorded a v0.7.x shipped file rebuilds from its successor |
+
+- **V54:** `steady_state_analysis.phospho_positions` is the union over a protein's sites of the forms with that site
+  modified. Only combinatorial proteins with two or more sites change (the `P_phos_ss`, `P_total_ss` and
+  `phos_fraction` columns of the steady-state summary, its figure and the bundle's steady state). Distributive,
+  sequential and saturation give `==` the old arithmetic. The new test fails without the fix.
+- **V55, the owner's decision:**
+  - The refusal is in `build_problem`: `StateReferenceError` names protein, site, State, pattern and reference time,
+    and gives the fix. There is no warning-only path.
+  - The explicit option is `[[observables.states]]` (`state`, `normalise` relative | absolute | none, `reference`
+    `sum(forms)` | `R`). It is a per-State reference layer, not a reference time: under the default `fc_start`
+    scaling the data are scaled to their first time, so another time would contradict them. **The owner confirmed
+    this choice (2026-12-20).**
+  - Without an entry, the behaviour is today's. The PEtab export carries the entry (self-check ≤ 1e-10).
+    `tests/test_state_reference.py` has 19 tests.
+- **No defaults:**
+  - An `order = "independent"` group without `initial` is refused at the line of its `order`, and the message shows
+    the line to add. `two_site_groups.toml` now states the `single_site` it had by default.
+  - A file with `[[compartments]]` must have `[protein_total] compartment = "<home>" | "all" | "<compartment>"`. It
+    sets the forms that `Ptotal`, every `sum(forms, ...)`, `Ptotal0`, the TF activity and the transcription's
+    modifiers read. `nuclear_transport.toml` states `"cyt"`, and its SBML is byte-identical apart from the commit
+    line.
+- **Skeleton switch:** the test compares with `==` the compiled SBML math (`tests/golden/capture._sbml_math`), the
+  state map, the parameter groups, and the right-hand side and Jacobian at two states. It does so for each family,
+  on the example network and on the benchmark network at 12 proteins. All four were identical, so all four
+  switched.
+  - The old → new sha256 table is in the CHANGELOG.
+  - Errors in a skeleton file's own entries keep their `file:line:`.
+  - **Integrator fix c2ce468:** the agent's CHANGELOG said a run started with `--mechanism models/<family>.toml`
+    would be refused as changed. For the mechanism input only, `fit.problem.verify_files` now accepts the new file
+    for the old sha256 of the table (`SHIPPED_FILE_SHA256`). The rebuild still checks the objective at θ̂ against
+    `fit.json`, and any other change is refused (`tests/test_shipped_file_sha.py`, which also pins the table to the
+    shipped files and to the CHANGELOG).
+- **Merge:** KNOWN_ISSUES conflicted (the multi-condition V49 line, the science V54/V55 lines); both were kept.
+  - **Integrator fix b216a28:** the A–Z page did not build, because the two new tables had no tested example.
+    `docs_examples.entries` now reads an array of tables nested in an entry, and the page has examples for both
+    tables (117 passed, 1 skipped).
+- **Finding, not fixed:** roadrunner's `getFullJacobian()` did not return within 4 minutes on a 116-state
+  combinatorial model. `SbmlModel.steady_state` and `rest_report` use it, so `steady_state_all` may stall on large
+  combinatorial models.
+
+### Round 2: the tutorials after the science merge (agent, branch `nh2/nb`, merged at df6e21a)
+
+- **01, 12, 13 and 14** are brought in line with the skeleton-preset family files, the V55 refusal, the required
+  `initial` and `[protein_total]` keys, and V54. `docs/Learn/build_model.md` gets one sentence.
+  - 01 and 12: the format line says `/2`, and the text explains `skeleton = "mrna_protein"`.
+  - 01: the text diff against `acetylation_mm` is now a table of the reactions that differ.
+  - 14: cell 6 uses `acetylation_mm.toml`. Section 6 shows the `StateReferenceError` and the problem building with
+    the `[[observables.states]]` fix.
+  - 12 (integrator, 0b20256, at the owner's go-ahead): two sentences said a file cannot add parameters. A file
+    cannot add species (V51) but can declare its own fitted parameter groups.
+- **Two silent no-ops found:** the "mistake" cells of 01 and 12 edited rate lines that the short file no longer
+  holds, so they printed nothing without failing. They now edit lines the file holds, and an `assert` fails if an
+  edit stops matching.
+- **Executed under nbmake:** 01 in 36 s, 12 in 182 s, 13 in 17 s, 14 in 132 s, on a busy machine. Notebook, docs
+  and A–Z tests: 179 passed, 1 skipped. Golden: 40 passed. Docs build warnings unchanged.
+
+### Round 2: full suite after the seven merges (b216a28)
+
+- **2 failed, 2329 passed, 75 skipped, 1 xfailed** (33 min). Both failures came from merges meeting each other.
+  Both are fixed in 370656c:
+  - `test_cli_equivalence::test_mechanism_check_of_a_broken_file` (from `nh2/api`) broke a rate line the
+    skeleton-form `distributive.toml` no longer holds, so the file was valid. It now breaks a line the file holds
+    and asserts the edit changed it.
+    - A scan of every literal `.replace()` in `tests/` against the v0.7.x and the current shipped files found no
+      other such test: the others edit `written_out(...)`.
+  - `test_wheel_dependencies`: `display.show_table` (from `nh2/docs`) imports IPython, which nothing declared. It is
+    now the optional extra `notebooks = ["ipython>=9.19,<10"]`.
