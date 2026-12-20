@@ -140,6 +140,20 @@ def test_every_command_has_a_function_or_a_reason():
             assert eq.function in api.__all__ and callable(getattr(api, eq.function)), path
 
 
+def cli_table() -> str:
+    """The table of ``api.CLI_EQUIVALENTS`` as the Library page shows it."""
+    lines = ["| command | function | note |", "|---|---|---|"]
+    for path, eq in api.CLI_EQUIVALENTS.items():
+        fn = f"`{eq.function}`" if eq.function else "none"
+        lines.append(f"| `phoskintime {path}` | {fn} | {eq.reason} |")
+    return "\n".join(lines) + "\n"
+
+
+def test_the_library_page_shows_the_table():
+    page = (ROOT / "docs" / "Documentation" / "library.md").read_text(encoding="utf-8")
+    assert cli_table() in page, "the table of CLI_EQUIVALENTS on the Library page: print(cli_table())"
+
+
 def test_every_function_is_compared_or_says_why():
     with_function = {p for p, eq in api.CLI_EQUIVALENTS.items() if eq.function}
     assert set(NOT_COMPARED) <= with_function

@@ -40,9 +40,13 @@ def _format_1(family: str = "sequential") -> str:
 
 def test_the_page_has_its_examples():
     blocks = example_blocks(LIBRARY.read_text(encoding="utf-8"))
-    assert len(blocks) == 6
+    assert len(blocks) == 7
     used = " ".join(blocks)
-    pinned = set(api.__all__) - {"MechanismCheck", "ValidationReport"}
+    # not called: classes and the table; and the four the page names without running them (Node.js, a run with a
+    # posterior, a run with a likelihood, network access), compared with their commands in
+    # tests/test_cli_equivalence.py and tests/test_sim.py
+    pinned = set(api.__all__) - {"MechanismCheck", "ValidationReport", "CliEquivalent", "CLI_EQUIVALENTS",
+                                 "compile_web", "load_draws", "compare_runs", "export_standards"}
     used += run_block(LIBRARY.read_text(encoding="utf-8"))
     assert {n for n in pinned if f"api.{n}(" not in used} == set()
 
