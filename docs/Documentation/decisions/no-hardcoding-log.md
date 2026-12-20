@@ -1113,3 +1113,24 @@ four-way Jacobian benchmark at 100 proteins (no default change).
 - Gates (agent): goldens and sim 49 passed, 1 skipped; bundles, contracts, CLI equivalence and the touched steps 149
   passed, 3 skipped; multi-condition files 62 passed; E2E runs 8 + 12 + 11 passed. After the merge: goldens, sim,
   multi-condition, remove_edge, steady state, objective rows 171 passed, 1 skipped.
+
+### Round 3: V62 and `export webapp --condition` (integrator, no agents; owner request 2026-12-20)
+
+- **V62:** under `steady_state_all` with several conditions each condition is pre-equilibrated in its own PEtab
+  condition `pre_<id>` (`preeq_flag` 1; the condition's drives, perturbations and initial state), named by its
+  measurements' `preequilibrationConditionId`; a species that differs between the conditions is set there and left
+  NaN in the condition's own row (PEtab v1: NaN keeps the pre-equilibration's result). The refusals in
+  `refused_conditions` and `refused_steps` are gone. The runner records each condition's rest point
+  (`conditions/<id>/initial_conditions_steady_state.csv`, metadata `pre_equilibration.conditions`); a
+  single-condition run takes the unchanged path.
+- Parity at θ_start, sbmlsim's −log likelihood of the export against the multi-condition objective: inhibit 1.4e-12,
+  every perturbation kind 1.5e-12, pulse + knockdown 1.6e-11 relative; the conditions' rest points differ (ctrl
+  and inh solve to different points). The E2E run under `steady_state_all` with two conditions fits and records
+  both rest points within the tolerance. Not run: the pyPESTO engine on this case (AMICI environment).
+- **`phoskintime export webapp --condition <id>`** (default folder `<run>/conditions/<id>/webapp`); without it a
+  multi-condition run is refused naming its conditions, a run of one condition refuses a condition. The command's
+  model equals the library's per-condition build (apart from the SBML creation time).
+- The A–Z page was stale after the contract-1.5 merge (4 failures in `tests/test_a_to_z.py`); regenerated, and
+  its bundle examples leave out the `condition` column, which only a multi-condition bundle has.
+- Gates: goldens, PEtab export, the five multi-condition files, docs examples, CLI equivalence 209 passed before the
+  A–Z fix; `tests/test_a_to_z.py` 18 passed after it; the new E2E tests (steady run, webapp command) passed.
