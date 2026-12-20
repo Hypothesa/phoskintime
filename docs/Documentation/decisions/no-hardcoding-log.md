@@ -426,3 +426,63 @@ distributive, 25 proteins, θ 195, load average 3.6–4.1:
 
 - **Full suite:** 1940 passed, 66 skipped, 1 xfailed, 0 failed (26 min 8 s).
 - Docs build at 76793d8: 11 warning lines, the baseline.
+
+## Phase 3c: species templates (agent, branch `nh/phase3c`, merged at 3913f26)
+
+| commit | what |
+|---|---|
+| fda0d9a | benchmark phase3c-before |
+| 16d36a2 | an extra block of states after the protein blocks (`Index.offset_c`, `extras`), empty by default |
+| d6230bd | compartments and transport (`[[compartments]]`, `[[transport]]`), opt-in |
+| f89536b | kinase–substrate complexes by mass action (`[[complexes]]`), opt-in |
+| f56291f | SBGN glyphs, Explorer labels and export tests for compartments and complexes |
+| 94cd39a | docs, CHANGELOG, benchmark phase3c-after |
+
+- **State layout:** one extra block after all protein blocks. `offset_y`, the block sizes and the `off + 1 + k`
+  arithmetic are unchanged.
+  - Without templates every code path is the old one; the golden files are bit-identical and the presets' state
+    order is unchanged.
+  - `SbmlModel` now refuses a floating species without a state index, which it used to integrate from `np.empty`.
+- **Compartments and transport:** per-protein copies of chosen forms in a second compartment, with import and
+  export rate groups and real SBML compartments with sizes. Observables sum over the compartments by default;
+  `[[observables]] compartment` selects one.
+  - Example `nuclear_transport.toml`: the RHS equals a hand-written one symbolically, and with k_import = 0 it
+    equals the distributive model.
+- **Complexes:** K + X ⇌ C → K + X′ per edge, with kon/koff/kcat groups.
+  - Example `kinase_complex.toml`: the RHS equals a hand-written one.
+  - Conservation laws of total kinase and total substrate are found and hold numerically (rtol 1e-8).
+  - At small E_T the model approaches Michaelis–Menten rates within 1 %.
+- **Exports:**
+  - SBML is libsbml-valid, and the PEtab self-checks pass (≤ 4e-16);
+  - SBGN has compartment and complex glyphs, and the Explorer labels the new species;
+  - the bundle stays 1.3, with the new states folded into the observable series.
+- **Reviewed:** the preset path is unchanged (`extras = ()`, `state_dim = offset_c`, the compartment "cell"), and
+  the unindexed-species guard is in place.
+- **Merge gate:** golden ×3 plus the templates, SBGN, Explorer, browser, bundle 1.3/1.4, form generator and State
+  tests: 170 passed.
+- **Benchmark:** the objective at θ_start is unchanged (25942.947783888747), and the sizes are equal (195 θ, 114
+  states).
+- **Open items:**
+  - TF activity and `Ptotal` read only home-compartment forms (owner);
+  - `kinase_complex.toml`'s rates do not read `{K}`, and its values are illustrative (owner);
+  - the transport prior's width was narrowed from 2 to 1 to pass the in-bounds prior check;
+  - not supported: mRNA copies, copies with a non-zero start, transport of complexes, more than one `[[complexes]]`,
+    a fitted free-kinase total, complexes together with Dirichlet weights or λ smoothing;
+  - the Explorer has no site carriers for complex sites, and the panels' `Ptotal` misses copies and complexes.
+
+## Fixes found by the docs agent (on the integration branch)
+
+| commit | what |
+|---|---|
+| 55e4a99 | `unused_groups` reads `{D_form}`, `[[crosstalk]]` rates and dotted placeholders. Before, the fit held D_i, Dp_i (methylation_chain, two_site_groups, primed_site), k_prime (primed_site) and Kd (activator_repressor_n2) at their start values. The shipped files were not affected. `tests/test_unused_groups.py` pins every file |
+| 8e01e4e | per-group coordinates belong to their problem (`Problem.coordinates`; `Objective` methods convert in them through `parameterisation.using_coordinates`). Before, building a second problem in a process changed an earlier objective's value. The new test fails without the fix |
+| 40f2f8c | `exchange.sbml`'s `__main__` block moved to the end of the module. `phoskintime export sbml` raised NameError for `dirichlet_weights`; on `develop` the same applied to `smoothing_expressions` with a fitted λ. `tests/test_main_blocks.py` checks every module |
+
+- **Gates:**
+  - The full suite at 3913f26 failed 2 tests in `test_run_settings.py`. They read `problem.py` through
+    `inspect.getsource` while I was editing the file during the run; they pass on the fixed head.
+  - The clean full suite at 40f2f8c: 2041 passed, 66 skipped, 1 xfailed, 0 failed (26 min 42 s).
+  - The docs build at 3913f26: 11 warning lines, the baseline.
+- **Reported and left to the owner:**
+  - KNOWN_ISSUES V54: `P_phos_ss` of the combinatorial family misses forms;
+  - KNOWN_ISSUES V55: a measured state with no mass at the baseline time dominates the fit.
