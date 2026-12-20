@@ -19,6 +19,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/linux-64/aws-c-s3-1.5.2-hc414f84_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/aws-c-sdkutils-1.0.1-ha404f16_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/aws-checksums-1.0.1-ha404f16_1.conda
+      - conda: https://conda.anaconda.org/conda-forge/linux-64/binutils-2.46.1-default_h4852527_103.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/binutils_impl_linux-64-2.46.1-bootstrap_h59bd682_3.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/bzip2-1.0.8-hda65f42_10.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/c-ares-1.34.9-hebe6cf0_0.conda
@@ -89,7 +90,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/tzdata-2026e-h5d301ff_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/wheel-0.48.0-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/zstd-1.6.0-h5c3369b_0.conda
-      - pypi: https://files.pythonhosted.org/packages/bc/43/2a2c38624c605a067d15aa6116bb9c0b89b4cffae519ea295ed66220635f/amici-1.2.0.tar.gz
+      - pypi: https://files.pythonhosted.org/packages/41/e3/fe98f85f856b278b8bf1e04c14f77cbc4f6efdd86fef9831e3253153dcb3/amici-1.3.0.tar.gz
       - pypi: https://files.pythonhosted.org/packages/99/91/8acff4f5e50511b911bbccb72b8628a49c68ce14148cd9f6431094859a90/annotated_types-0.8.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/57/09/0c2874e3e8c53250b40afa7399c70acf7d23cac80138f1792ea3797f7452/antlr4_python3_runtime-4.13.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/64/b4/17d4b0b2a2dc85a6df63d1157e028ed19f90d4cd97c36717afef2bc2f395/attrs-26.1.0-py3-none-any.whl
@@ -114,7 +115,7 @@ environments:
       - pypi: https://files.pythonhosted.org/packages/5d/57/3c4b1c6f2e0cc29ba023802458ea3d2a996f87085559e4a5f2192d549532/more_itertools-11.2.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/43/e3/7d92a15f894aa0c9c4b49b8ee9ac9850d6e63b03c9c32c0367a13ae62209/mpmath-1.3.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/6e/53/ebfed7b689c338dd8ebeec9c0730c8d56821292f14e2536e5f3ef1a05744/ninja-1.13.2-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
-      - pypi: https://files.pythonhosted.org/packages/73/ff/8a3eb5dcbd4fde6de1e2c03024eeed284412f6fdaec61b81e917dbf86e1a/petab-0.10.0.tar.gz
+      - pypi: https://files.pythonhosted.org/packages/05/bb/b22e661b6ec3fa8e8d2c15bef73c14772f9bf4518f9e1a3a5edb1753d727/petab-0.11.0.tar.gz
       - pypi: https://files.pythonhosted.org/packages/e6/99/fdf65cc539e266ab93546c261bdf98411fe165c6e4e13f9dbf597097192b/pillow-13.0.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/b7/d5/01ea71591a29e88926582e3ca7ed32f8b933e9ebc99187a7ab100587242d/pint-0.26.2-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/3b/e7/fc53dfd2f9469cce9be9c58385bdcdb5087e790c135c9dadd4cc8401bb3d/platformdirs-4.14.9-py3-none-any.whl
@@ -122,7 +123,7 @@ environments:
       - pypi: https://files.pythonhosted.org/packages/be/5b/897bf2e3cc5f65dc01507d90323c13cab659c0432cc3c70b353e5be40f2f/pydantic_core-2.50.5-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/38/bb/d215ee7c73b61497b28a5503f9f53523f294fcc936762b7caf90e0c1c2b5/pyparsing-3.3.3-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/ef/7b/25653c726a7d8b246f7df531d1e5838fc554aa2b0107cf813fb7da337a6d/pypesto-0.8.0-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/9f/3a/7496d2700ecc826661bc5722f5f8a5bb5a6a884222eda2d55f3bc4119dee/python_libsbml-5.21.2-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl
+      - pypi: https://files.pythonhosted.org/packages/20/d4/a1bbfc3d678277b7e47569a858c6ede05517deb10af2589b4516a17a12db/python_libsbml-5.22.0-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/94/80/1d27f7084b983b7cfd1fb35e65a38276d9eddfdcdabc0922bb26cf9521bc/pyyaml-6.0.4-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/2c/58/ca301544e1fa93ed4f80d724bf5b194f6e4b945841c5bfd555878eea9fcb/referencing-0.37.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/1d/6d/b26eb1e75395925b3a142ed351cbed2ec8212f5c9d937aee3df32c701baa/rpds_py-2026.9.1-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
@@ -154,29 +155,28 @@ packages:
   purls: []
   size: 28948
   timestamp: 1770939786096
-- pypi: https://files.pythonhosted.org/packages/bc/43/2a2c38624c605a067d15aa6116bb9c0b89b4cffae519ea295ed66220635f/amici-1.2.0.tar.gz
+- pypi: https://files.pythonhosted.org/packages/41/e3/fe98f85f856b278b8bf1e04c14f77cbc4f6efdd86fef9831e3253153dcb3/amici-1.3.0.tar.gz
   name: amici
-  version: 1.2.0
-  sha256: 43058cbfcc48df3d3b7b67b3a689e604ceceed2c1f6e6bc2374ce98b8e9a0910
+  version: 1.3.0
+  sha256: 0184794321b15dd49bbbee7dc72485d5276ecc7e5125f195e2fb2ad32494daa1
   requires_dist:
   - cmake-build-extension==0.6.0
   - sympy>=1.12.1
-  - numpy>=1.26.2 ; python_full_version == '3.12.*'
-  - numpy ; python_full_version >= '3.13'
+  - numpy>=2.2
   - python-libsbml
-  - pandas>=2.0.2
-  - sbmlmath>=0.4.0
+  - pandas>=2.3
+  - sbmlmath>=0.5.0
   - toposort
   - setuptools>=48
   - mpmath
   - swig
   - xarray>=2025.1.0
-  - petab>=0.10.0 ; extra == 'petab'
+  - petab>=0.11.0 ; extra == 'petab'
   - pysb>=1.17.0 ; extra == 'pysb'
-  - matplotlib ; extra == 'vis'
+  - matplotlib>=3.10 ; extra == 'vis'
   - seaborn ; extra == 'vis'
   - jupyter ; extra == 'examples'
-  - scipy ; extra == 'examples'
+  - scipy>=1.15 ; extra == 'examples'
   - jax>=0.7.2 ; extra == 'jax'
   - diffrax>=0.7.0 ; extra == 'jax'
   - jaxtyping>=0.2.34 ; extra == 'jax'
@@ -323,6 +323,16 @@ packages:
   purls: []
   size: 106099
   timestamp: 1794740626381
+- conda: https://conda.anaconda.org/conda-forge/linux-64/binutils-2.46.1-default_h4852527_103.conda
+  sha256: 1198587b78b20fa00ee397d4ea1bdb5098b08100c08ad7b3e6d10912cd487466
+  md5: 3624cc8224aec1c58079dad844d354a2
+  depends:
+  - binutils_impl_linux-64 >=2.46.1,<2.46.2.0a0
+  license: GPL-3.0-only
+  license_family: GPL
+  purls: []
+  size: 35373
+  timestamp: 1791565504227
 - conda: https://conda.anaconda.org/conda-forge/linux-64/binutils_impl_linux-64-2.46.1-bootstrap_h59bd682_3.conda
   sha256: 25fda232057382eae721adf516d236b34cd40449f54e386501af2c5b34dfeb7e
   md5: c4b991a2e723a54a64391c729951e5c7
@@ -1308,12 +1318,12 @@ packages:
   purls: []
   size: 1234818
   timestamp: 1793902484896
-- pypi: https://files.pythonhosted.org/packages/73/ff/8a3eb5dcbd4fde6de1e2c03024eeed284412f6fdaec61b81e917dbf86e1a/petab-0.10.0.tar.gz
+- pypi: https://files.pythonhosted.org/packages/05/bb/b22e661b6ec3fa8e8d2c15bef73c14772f9bf4518f9e1a3a5edb1753d727/petab-0.11.0.tar.gz
   name: petab
-  version: 0.10.0
-  sha256: 211b60a0667335fd9df6db1f9ea84c89941088933f86f1052e002787993b660a
+  version: 0.11.0
+  sha256: 534acad6b62c28c25fc23ba6cbdd6840d5f1003c0cb725641b96f4d4b89e7d45
   requires_dist:
-  - numpy>=2.1
+  - numpy>=2.2
   - pandas>=2.3
   - python-libsbml>=5.17.0
   - sympy
@@ -1325,9 +1335,9 @@ packages:
   - sbmlmath>=0.4.0
   - antimony>=2.14.0 ; extra == 'antimony'
   - python-libcombine>=0.2.6 ; extra == 'combine'
-  - matplotlib>=3.6.0 ; extra == 'vis'
+  - matplotlib>=3.10 ; extra == 'vis'
   - seaborn ; extra == 'vis'
-  - scipy ; extra == 'vis'
+  - scipy>=1.15 ; extra == 'vis'
   - jinja2 ; extra == 'reports'
   - petab-sciml ; extra == 'sciml'
   - petab[antimony,combine,reports,sciml,vis] ; extra == 'all'
@@ -1617,10 +1627,10 @@ packages:
   - pkg:pypi/python-dateutil?source=compressed-mapping
   size: 90142
   timestamp: 1793535232782
-- pypi: https://files.pythonhosted.org/packages/9f/3a/7496d2700ecc826661bc5722f5f8a5bb5a6a884222eda2d55f3bc4119dee/python_libsbml-5.21.2-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl
+- pypi: https://files.pythonhosted.org/packages/20/d4/a1bbfc3d678277b7e47569a858c6ede05517deb10af2589b4516a17a12db/python_libsbml-5.22.0-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl
   name: python-libsbml
-  version: 5.21.2
-  sha256: d80d90d090507a3990ec12029053f4c112c6a45b30343f3efcf169d7eab5cda6
+  version: 5.22.0
+  sha256: 9b41900bd07711a9e3e141107f93bc87bdbf7b5a3550f692e28745ef1f869840
 - conda: https://conda.anaconda.org/conda-forge/noarch/python-tzdata-2026.6-pyh5ded981_0.conda
   sha256: bb29725d0d84f5e98f221f2f0afbad4a44cd67b016ab48388592c940bbd75a5e
   md5: cddcce875e2021c3a5b9dbecffb70d92
