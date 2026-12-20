@@ -30,6 +30,17 @@
   (``LayerNoise.petab_v2``), which is exact.
 
 This module imports nothing heavy at import time.
+
+References:
+    - PEtab v1 (``noiseDistribution`` normal / laplace on ``observableTransformation`` lin / log / log10):
+      Schmiester L. et al. (2021) PEtab—Interoperable specification of parameter estimation problems in systems
+      biology. PLoS Comput Biol 17(1): e1008646. https://doi.org/10.1371/journal.pcbi.1008646
+    - PEtab v2 (``noiseDistribution`` normal, log-normal, laplace, log-laplace; no ``observableTransformation``):
+      the PEtab data format specification 2.0,
+      https://petab.readthedocs.io/en/latest/v2/documentation_data_format.html (a standard, no DOI).
+    - Laplace noise as a robust alternative to normal noise for ODE models: Maier C., Loos C., Hasenauer J. (2017)
+      Robust parameter estimation for dynamical systems from outlier-corrupted data. Bioinformatics 33(5):
+      718–725. https://doi.org/10.1093/bioinformatics/btw703
 """
 from __future__ import annotations
 
@@ -50,7 +61,14 @@ LN10 = math.log(10.0)
 
 
 def is_likelihood(observation_model) -> bool:
-    """True for an observation model whose data term is a −log likelihood (``LIKELIHOOD_MODELS``)."""
+    """True for an observation model whose data term is a −log likelihood (``LIKELIHOOD_MODELS``).
+
+    Args:
+        observation_model (str): ``linear_fc_mse``, ``log_fc_gaussian`` or ``likelihood``.
+
+    Returns:
+        bool: True for ``log_fc_gaussian`` and ``likelihood`` (σ_m, PEtab noise, the posterior apply).
+    """
     return str(observation_model) in LIKELIHOOD_MODELS
 
 
@@ -59,6 +77,17 @@ class LayerNoise:
     """The noise model of one layer: a PEtab v1 ``noiseDistribution`` on an ``observableTransformation``.
 
     The default (normal on log) is ``log_fc_gaussian``'s.
+
+    Attributes:
+        distribution (str): ``normal`` or ``laplace`` (``DISTRIBUTIONS``).
+        transformation (str): ``lin``, ``log`` or ``log10`` (``TRANSFORMATIONS``).
+
+    Raises:
+        ValueError: A distribution or transformation outside those lists.
+
+    Example:
+        >>> LayerNoise("laplace", "log10").petab_v2()[0]
+        'log-laplace'
     """
 
     distribution: str = "normal"
@@ -72,22 +101,46 @@ class LayerNoise:
 
     @property
     def is_default(self) -> bool:
+        """True for normal noise on log, the noise of ``log_fc_gaussian``.
+
+        Returns:
+            bool: Whether this is ``DEFAULT_NOISE``.
+        """
         return self == DEFAULT_NOISE
 
     @property
     def needs_positive(self) -> bool:
-        """A log transformation: the observed values must be > 0."""
+        """True for a log transformation (log, log10): the observed values must be > 0.
+
+        Returns:
+            bool: Whether the observed values must be positive.
+        """
         return self.transformation != "lin"
 
     def transform(self, x):
-        """T(x) of observed values (no floor: they are checked positive under a log transformation)."""
+        """T(x) of observed values (no floor: they are checked positive under a log transformation).
+
+        Args:
+            x (array-like): Observed values.
+
+        Returns:
+            numpy.ndarray: x (lin), ln x (log) or log10 x (log10).
+        """
         x = np.asarray(x, dtype=float)
         if self.transformation == "lin":
             return x
         return np.log(x) if self.transformation == "log" else np.log10(x)
 
     def transform_model(self, pred, floor: float):
-        """T(max(pred, floor)) of model values (lin: pred itself)."""
+        """T(max(pred, floor)) of model values (lin: pred itself).
+
+        Args:
+            pred (array-like): Model predictions.
+            floor (float): The fold-change floor (``fc_floor``) below which a log is not taken.
+
+        Returns:
+            numpy.ndarray: The transformed predictions.
+        """
         if self.transformation == "lin":
             return np.asarray(pred, dtype=float)
         x = np.maximum(pred, floor)
@@ -95,23 +148,48 @@ class LayerNoise:
 
     def jacobian(self, obs) -> float:
         """Σ_r of the transformation's Jacobian term in PEtab v1's −log likelihood: ln obs (log), ln(obs ln 10)
-        (log10), 0 (lin)."""
+        (log10), 0 (lin).
+
+        The density of an observation y with z = T(y) is p(z) |dz/dy|; PEtab v1 states the −log likelihood on y, so
+        it adds −ln|dz/dy| = ln y (log) or ln(y ln 10) (log10) per row. The term does not depend on θ.
+
+        Args:
+            obs (array-like): The observed values of the layer's rows.
+
+        Returns:
+            float: The sum over the rows.
+        """
         obs = np.asarray(obs, dtype=float)
         if self.transformation == "lin":
             return 0.0
         return float(np.sum(np.log(obs))) + (obs.size * math.log(LN10) if self.transformation == "log10" else 0.0)
 
     def petab_v1(self) -> tuple[str, str]:
-        """(observableTransformation, noiseDistribution) of PEtab v1."""
+        """The PEtab v1 columns of this noise model.
+
+        Returns:
+            tuple[str, str]: (``observableTransformation``, ``noiseDistribution``).
+        """
         return self.transformation, self.distribution
 
     def petab_v2(self) -> tuple[str, float]:
-        """(noiseDistribution, factor on σ) of PEtab v2 / sbmlsim: log10 is log-<distribution> with σ·ln 10."""
+        """The PEtab v2 / sbmlsim form of this noise model: log10 is log-<distribution> with σ·ln 10.
+
+        log10 y = ln y / ln 10, so a scale σ on log10 y is the scale σ·ln 10 on ln y: exact, not an approximation.
+
+        Returns:
+            tuple[str, float]: (``noiseDistribution``, the factor on σ).
+        """
         if self.transformation == "lin":
             return self.distribution, 1.0
         return f"log-{self.distribution}", (LN10 if self.transformation == "log10" else 1.0)
 
     def record(self) -> dict:
+        """The noise model as recorded in ``model_spec/spec.json``.
+
+        Returns:
+            dict: ``{"distribution": ..., "transformation": ...}``.
+        """
         return {"distribution": self.distribution, "transformation": self.transformation}
 
 
@@ -123,6 +201,17 @@ def nll_rows(resid, w, sigma: float, noise: LayerNoise, sum_log_w: float) -> tup
 
     normal: n ln σ + RSS / (2σ²) + ½ n ln 2π − ½ Σ ln w, RSS = Σ w r²; laplace: n ln σ + SAD / σ + n ln 2 − ½ Σ ln w,
     SAD = Σ √w |r| (a row's scale is σ / √w). The normal form is ``objective_np.log_fc_gaussian``'s, term for term.
+    The Laplace density (1 / 2b) exp(−|r| / b) is the robust noise model of Maier et al. (2017, module docstring).
+
+    Args:
+        resid (array-like): Residuals T(obs) − T(pred) of the rows.
+        w (array-like): The rows' weights.
+        sigma (float): σ_m (normal: standard deviation; laplace: scale b).
+        noise (LayerNoise): The layer's noise model.
+        sum_log_w (float): Σ ln w over the rows.
+
+    Returns:
+        tuple[float, float]: The −log likelihood and RSS (normal) or SAD (laplace).
     """
     resid = np.asarray(resid, dtype=float)
     w = np.asarray(w, dtype=float)
@@ -179,17 +268,32 @@ class NoiseModel:
     layers: dict = field(default_factory=dict)
 
     def layer(self, modality: str) -> LayerNoise:
-        """The noise model of one modality (``DEFAULT_NOISE`` unless ``layers`` says otherwise)."""
+        """The noise model of one modality (``DEFAULT_NOISE`` unless ``layers`` says otherwise).
+
+        Args:
+            modality (str): ``protein``, ``mrna`` or ``phospho``.
+
+        Returns:
+            LayerNoise: Its noise model.
+        """
         return self.layers.get(modality, DEFAULT_NOISE)
 
     @property
     def gaussian_log(self) -> bool:
-        """Every layer normal on log: the noise of log_fc_gaussian (what the Fisher-information analyses assume)."""
+        """Every layer normal on log: the noise of log_fc_gaussian (what the Fisher-information analyses assume).
+
+        Returns:
+            bool: True when no layer has another noise model.
+        """
         return all(v.is_default for v in self.layers.values())
 
     @classmethod
     def linear(cls) -> "NoiseModel":
-        """The linear_fc_mse treatment (no noise parameter)."""
+        """The linear_fc_mse treatment (no noise parameter).
+
+        Returns:
+            NoiseModel: The default instance.
+        """
         return cls()
 
     @classmethod
@@ -229,29 +333,53 @@ class NoiseModel:
 
     @property
     def n(self) -> int:
-        """Number of σ parameters on θ."""
+        """Number of σ parameters on θ.
+
+        Returns:
+            int: The count (0 without estimated σ).
+        """
         return len(self.modalities)
 
     @property
     def names(self) -> list[str]:
-        """Parameter names ``sigma[<modality>]``."""
+        """Parameter names ``sigma[<modality>]``.
+
+        Returns:
+            list[str]: One name per estimated modality, in θ order.
+        """
         return [f"sigma[{m}]" for m in self.modalities]
 
     @property
     def index(self) -> list[int]:
-        """θ indices of the σ parameters."""
+        """θ indices of the σ parameters.
+
+        Returns:
+            list[int]: ``offset``, ``offset + 1``, ...
+        """
         return [self.offset + k for k in range(self.n)]
 
     def centre(self) -> list[float]:
-        """ln δ_m of the estimated modalities (prior centres on ln σ_m)."""
+        """ln δ_m of the estimated modalities (prior centres on ln σ_m).
+
+        Returns:
+            list[float]: One centre per estimated modality.
+        """
         return [math.log(self.delta[m]) for m in self.modalities]
 
     def start_physical(self) -> list[float]:
-        """Start values σ_m = δ_m."""
+        """Start values σ_m = δ_m.
+
+        Returns:
+            list[float]: One start per estimated modality.
+        """
         return [float(self.delta[m]) for m in self.modalities]
 
     def bounds_physical(self) -> tuple[list[float], list[float]]:
-        """Bounds of σ_m: δ_m e^(∓5 sd)."""
+        """Bounds of σ_m: δ_m e^(∓5 sd).
+
+        Returns:
+            tuple[list[float], list[float]]: Lower and upper bounds, one per estimated modality.
+        """
         k = BOUND_PRIOR_SDS * self.prior_sd
         return ([float(self.delta[m]) * math.exp(-k) for m in self.modalities],
                 [float(self.delta[m]) * math.exp(k) for m in self.modalities])
@@ -269,7 +397,12 @@ class NoiseModel:
         return 0.5 * np.sum(r * r) + self.n * (math.log(self.prior_sd) + 0.5 * math.log(2.0 * math.pi))
 
     def record(self) -> dict:
-        """The treatment as recorded in model_spec/spec.json and metadata."""
+        """The treatment as recorded in model_spec/spec.json and metadata.
+
+        Returns:
+            dict: The observation model, the treatment and, when σ is estimated, its names, θ indices, prior and
+                bounds.
+        """
         if not is_likelihood(self.observation_model):
             return {"observation_model": "linear_fc_mse", "treatment": "fixed weights",
                     "rule": "sum_m lambda_m * MSE_m; no noise parameter (PEtab: fixed sigma_m = "
@@ -290,6 +423,13 @@ def gaussian_log_model(problem, what: str) -> bool:
     """True when the problem's data term is normal on the ln fold change (log_fc_gaussian, or "likelihood" with every
     layer normal on log), False for linear_fc_mse; the analyses that assume one of the two read this.
 
+    Args:
+        problem: The problem (its ``sys.observation_model`` and ``noise``).
+        what (str): The analysis asking, named in the error.
+
+    Returns:
+        bool: True for normal noise on the ln fold change.
+
     Raises:
         NotImplementedError: observation model "likelihood" with a layer of another noise model (``what`` names the
             analysis that cannot use it).
@@ -307,6 +447,11 @@ def gaussian_log_model(problem, what: str) -> bool:
 
 def check_default_noise(observation_model, observables=None, opts: dict | None = None) -> None:
     """Under an observation model other than "likelihood", every layer must have the default noise (normal on log).
+
+    Args:
+        observation_model (str): The run's observation model.
+        observables: The model's ``model.observables.Observables`` or None.
+        opts (dict | None): The run's options (``noise_distribution``, ``noise_transformation``).
 
     Raises:
         ValueError: A layer's ``[[observables]]`` entry, or the run's ``noise_distribution`` / ``noise_transformation``,

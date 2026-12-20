@@ -40,6 +40,11 @@ PEtab (and so the sbmlsim and pyPESTO fits) has no Dirichlet prior: those refuse
 
 Entry points: ``centre``, ``log_density``, ``prepare`` (the rows of a network), ``edge_weight_formulas`` (SBML),
 ``blocks`` (the terms of a resolved prior), ``neg_log_density``.
+
+References:
+    - The Gamma representation of the Dirichlet distribution (independent Gamma(α_e, rate κ) variables normalised by
+      their sum are Dirichlet(α), and the sum is Gamma(Σα, rate κ), independent of the shares): Devroye L. (1986)
+      Non-Uniform Random Variate Generation. Springer, New York. https://doi.org/10.1007/978-1-4613-8643-8
 """
 from __future__ import annotations
 
@@ -53,7 +58,22 @@ class DirichletError(ValueError):
 
 
 def centre(weights, floor: float) -> np.ndarray:
-    """The centre shares of one row: |w| / Σ|w|, floored at ``floor`` and renormalised."""
+    """The centre shares of one row: |w| / Σ|w|, floored at ``floor`` and renormalised.
+
+    Args:
+        weights (array-like): The row's given weights W0 (signed).
+        floor (float): The smallest share before renormalising (so every Dirichlet α is > 0).
+
+    Returns:
+        numpy.ndarray: The shares w0, positive, summing to 1.
+
+    Raises:
+        DirichletError: The row has no positive total or a non-finite weight.
+
+    Example:
+        >>> centre([2.0, -1.0, 1.0], 1e-3).tolist()
+        [0.5, 0.25, 0.25]
+    """
     a = np.abs(np.asarray(weights, dtype=float))
     total = float(a.sum())
     if not total > 0.0 or not np.all(np.isfinite(a)):
@@ -63,7 +83,19 @@ def centre(weights, floor: float) -> np.ndarray:
 
 
 def log_density(ell, w0, kappa: float) -> float:
-    """log p(ℓ) of one row: v = exp(ℓ), v_e ~ Gamma(κ w0_e, rate κ) (the module docstring)."""
+    """log p(ℓ) of one row: v = exp(ℓ), v_e ~ Gamma(κ w0_e, rate κ) (the module docstring).
+
+    The Gamma density of v carried to ℓ = ln v (hence α_e ℓ_e, not (α_e − 1) ℓ_e); nothing further is added for
+    the coordinate (V28: priors are densities on ℓ).
+
+    Args:
+        ell (array-like): ℓ_e = ln v_e of the row's edges.
+        w0 (array-like): The row's centre shares (`centre`).
+        kappa (float): The concentration κ > 0.
+
+    Returns:
+        float: log p(ℓ).
+    """
     ell = np.asarray(ell, dtype=float)
     alpha = float(kappa) * np.asarray(w0, dtype=float)
     lk = math.log(float(kappa))
@@ -72,7 +104,14 @@ def log_density(ell, w0, kappa: float) -> float:
 
 
 def shares(v) -> np.ndarray:
-    """w = v / Σv."""
+    """The shares w = v / Σv of one row.
+
+    Args:
+        v (array-like): The row's positive per-edge parameters.
+
+    Returns:
+        numpy.ndarray: The shares, summing to 1.
+    """
     v = np.asarray(v, dtype=float)
     return v / v.sum()
 
@@ -108,7 +147,15 @@ def prepare(W, entities_of_row, floor: float) -> dict:
 
 
 def weights_of(prepared: dict, v) -> dict:
-    """{(row, column): W_e} at the per-edge parameters ``v`` (θ order of ``prepared["entities"]``)."""
+    """The model's weights W_e = s_r · sign_e · w_e at the per-edge parameters ``v``.
+
+    Args:
+        prepared (dict): `prepare`'s result.
+        v (array-like): The per-edge parameters, in the θ order of ``prepared["entities"]``.
+
+    Returns:
+        dict: (row, column) -> W_e, for the fitted rows only.
+    """
     v = np.asarray(v, dtype=float)
     out, k = {}, 0
     for r in prepared["rows"]:
@@ -126,6 +173,13 @@ def blocks(prepared_by_set: dict, names_of: dict) -> list:
     Args:
         prepared_by_set (dict): edge set -> ``prepare``'s result.
         names_of (dict): edge set -> (the v parameter names in θ order, the κ parameter name).
+
+    Returns:
+        list[dict]: Per edge set: ``edge_set``, ``kappa`` (the κ name) and ``rows`` (``members``: the v names,
+            ``centre``: the shares).
+
+    Raises:
+        DirichletError: A set whose names do not match its edges in number.
     """
     out = []
     for eid, prep in prepared_by_set.items():
@@ -142,7 +196,15 @@ def blocks(prepared_by_set: dict, names_of: dict) -> list:
 
 
 def neg_log_density(terms: list, value_of) -> float:
-    """−Σ log p(ℓ) over the terms' rows; ``value_of``: parameter name -> physical value."""
+    """−Σ log p(ℓ) over the terms' rows (`log_density` of each row at ℓ = ln v).
+
+    Args:
+        terms (list): `blocks`'s result.
+        value_of (Callable[[str], float]): Parameter name -> physical value.
+
+    Returns:
+        float: The term; ``inf`` for κ ≤ 0 or a v ≤ 0.
+    """
     total = 0.0
     for t in terms:
         kappa = float(value_of(t["kappa"]))
@@ -157,7 +219,14 @@ def neg_log_density(terms: list, value_of) -> float:
 
 
 def refuse_petab(what: str) -> str:
-    """The message of a path that cannot express the Dirichlet term."""
+    """The message of a path that cannot express the Dirichlet term (PEtab has no Dirichlet prior).
+
+    Args:
+        what (str): The path refusing (an export or a fit engine).
+
+    Returns:
+        str: The message, with what to use instead.
+    """
     return (f"{what}: the model fits network weights with a Dirichlet prior (λ option 4, [[edges]] weights = "
             "\"dirichlet\"); PEtab has no Dirichlet prior, so this path cannot express it. Use the numpy objective in "
             "prior mode \"likelihood\" (MCMC, phoskintime.networkmodel.uncertainty.posterior_zeus), or declare the "

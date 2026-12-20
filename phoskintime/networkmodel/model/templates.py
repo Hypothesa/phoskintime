@@ -23,6 +23,25 @@ holds). ``fold_view`` returns that view of a trajectory, with the same columns, 
 as before. A model without extras has no ``Fold`` and its trajectories are read as they are.
 
 Entry points: ``Extra``, ``Fold``, ``fold_view``, ``blocks_end``, ``extras_of``.
+
+The kinase–substrate complexes (``Complexes``) are the elementary binding, unbinding and catalysis steps E + S ⇌ C
+→ E + P, written by mass action: each step's rate is its rate constant times the product of its reactants' amounts
+(the rates of the file give them). The saturating rate laws of the shipped saturation family (S·P / (1 + P)) have
+the Michaelis–Menten form, which is this scheme reduced by the quasi-steady-state assumption on C (Briggs and
+Haldane 1925; when the reduction holds: Segel and Slemrod 1989); with ``[[complexes]]`` the complexes are states of
+the model and nothing is reduced. Compartments are SBML Level 3
+compartments (``exchange.sbml_model``).
+
+References:
+    - Mass-action kinetics of reaction networks: Horn F., Jackson R. (1972) General mass action kinetics. Arch
+      Ration Mech Anal 47: 81–116. https://doi.org/10.1007/BF00251225
+    - Michaelis L., Menten M.L. (1913) Die Kinetik der Invertinwirkung. Biochem Z 49: 333–369 (no DOI); English
+      translation: Johnson K.A., Goody R.S. (2011) The original Michaelis constant: translation of the 1913
+      Michaelis–Menten paper. Biochemistry 50(39): 8264–8269. https://doi.org/10.1021/bi201284u
+    - The quasi-steady-state derivation: Briggs G.E., Haldane J.B.S. (1925) A note on the kinetics of enzyme
+      action. Biochem J 19(2): 338–339. https://doi.org/10.1042/bj0190338
+    - When the reduction holds: Segel L.A., Slemrod M. (1989) The quasi-steady-state assumption: a case study in
+      perturbation. SIAM Review 31(3): 446–477. https://doi.org/10.1137/1031091
 """
 from __future__ import annotations
 
@@ -82,12 +101,26 @@ class Fold:
 
 
 def blocks_end(idx) -> int:
-    """The first state after the protein blocks (``Index.offset_c``; ``state_dim`` for an index without extras)."""
+    """The first state after the protein blocks (``Index.offset_c``; ``state_dim`` for an index without extras).
+
+    Args:
+        idx: The network's ``model.network.Index``.
+
+    Returns:
+        int: The state index where the extra block starts.
+    """
     return int(getattr(idx, "offset_c", getattr(idx, "state_dim", 0)))
 
 
 def extras_of(idx) -> tuple:
-    """The extra states of an index (``Index.extras``; () for an index without them)."""
+    """The extra states of an index (``Index.extras``; () for an index without them).
+
+    Args:
+        idx: The network's ``model.network.Index``.
+
+    Returns:
+        tuple[Extra, ...]: The extra states, in state order.
+    """
     return tuple(getattr(idx, "extras", None) or ())
 
 
@@ -102,6 +135,14 @@ def fold_view(Y, fold: Fold | None, compartment: str = ""):
     - another compartment: only that compartment's copies, each in the column of its form (the other forms read 0).
 
     The extra columns themselves are left as they are.
+
+    Args:
+        Y (array-like): A trajectory (times × states) or one state vector.
+        fold (Fold | None): The index's fold (`fold_of`).
+        compartment (str): "" (every compartment), the home compartment, or another compartment.
+
+    Returns:
+        numpy.ndarray: The view, same shape as ``Y`` (``Y`` itself when ``fold`` is None).
     """
     if fold is None:
         return Y
@@ -125,7 +166,16 @@ def fold_view(Y, fold: Fold | None, compartment: str = ""):
 
 
 def layer_view(Y, idx, layer: str):
-    """``fold_view`` of ``Y`` for a data layer of the index's model (its ``[[observables]] compartment``)."""
+    """``fold_view`` of ``Y`` for a data layer of the index's model (its ``[[observables]] compartment``).
+
+    Args:
+        Y (array-like): A trajectory or one state vector.
+        idx: The network's ``model.network.Index``.
+        layer (str): The data layer (``protein``, ``phospho``, ``mrna``, or a declared layer).
+
+    Returns:
+        numpy.ndarray: The view the layer's observables read (``Y`` without extras).
+    """
     fold = getattr(idx, "fold", None) if extras_of(idx) else None
     if fold is None:
         return Y
@@ -136,7 +186,16 @@ def layer_view(Y, idx, layer: str):
 
 def fold_columns(idx, cols, layer: str) -> list[int]:
     """The state indices whose sum is an observable that sums the block columns ``cols`` (``fold_view`` as a list of
-    terms, for formulas: the PEtab observables). Without extras: ``cols`` itself."""
+    terms, for formulas: the PEtab observables). Without extras: ``cols`` itself.
+
+    Args:
+        idx: The network's ``model.network.Index``.
+        cols (Iterable[int]): Block columns (forms) the observable sums.
+        layer (str): The data layer (its ``[[observables]] compartment`` decides which copies count).
+
+    Returns:
+        list[int]: The block columns kept, then the extra columns that hold one of them.
+    """
     cols = [int(c) for c in cols]
     fold = getattr(idx, "fold", None) if extras_of(idx) else None
     if fold is None:
@@ -158,7 +217,14 @@ def fold_columns(idx, cols, layer: str) -> list[int]:
 
 
 def fold_of(idx) -> Fold | None:
-    """The Fold of an index with extras (``Index.fold``), None without them."""
+    """The Fold of an index with extras (``Index.fold``), None without them.
+
+    Args:
+        idx: The network's ``model.network.Index``.
+
+    Returns:
+        Fold | None: Which extra column adds to which form column.
+    """
     extras = extras_of(idx)
     if not extras:
         return None
@@ -178,7 +244,14 @@ def fold_of(idx) -> Fold | None:
 
 
 def initial_of(idx) -> np.ndarray:
-    """The initial amounts of the extra states: 0 for copies and complexes, ``enzyme_initial`` for a free kinase."""
+    """The initial amounts of the extra states: 0 for copies and complexes, ``enzyme_initial`` for a free kinase.
+
+    Args:
+        idx: The network's ``model.network.Index``.
+
+    Returns:
+        numpy.ndarray: One amount per extra state.
+    """
     extras = extras_of(idx)
     templates = getattr(getattr(idx, "forms", None), "templates", None)
     out = np.zeros(len(extras), dtype=np.float64)
@@ -190,7 +263,14 @@ def initial_of(idx) -> np.ndarray:
 
 def extra_names(idx) -> list[str]:
     """Names of the extra states in state order, for the diagnostic tables (``<protein>:copy<form>@<compartment>``,
-    ``<kinase>:free``, ``<protein>:complex<form>.<site>@<kinase>``)."""
+    ``<kinase>:free``, ``<protein>:complex<form>.<site>@<kinase>``).
+
+    Args:
+        idx: The network's ``model.network.Index``.
+
+    Returns:
+        list[str]: One name per extra state.
+    """
     out = []
     for e in extras_of(idx):
         if e.kind == "copy":
@@ -224,7 +304,13 @@ _TRANSPORT = {"id", "to", "forms", "proteins", "import", "export", "reactions", 
 
 @dataclass(frozen=True)
 class Compartment:
-    """One ``[[compartments]]`` entry: an SBML compartment of that id and size (dimensionless volume)."""
+    """One ``[[compartments]]`` entry: an SBML compartment of that id and size (dimensionless volume).
+
+    Attributes:
+        id (str): The SBML compartment id.
+        size (float): Its size (> 0).
+        doc (str): The entry's ``doc``.
+    """
 
     id: str
     size: float = 1.0
@@ -235,7 +321,20 @@ class Compartment:
 class Transport:
     """One ``[[transport]]`` entry: per protein, a copy of the chosen forms in compartment ``to``, with an import
     (home -> ``to``) and an export (``to`` -> home) reaction per copy, and the file's reactions of the kinds
-    ``reactions`` repeated on the copies."""
+    ``reactions`` repeated on the copies.
+
+    Attributes:
+        id (str): The entry's id.
+        to (str): The compartment of the copies (not the home compartment).
+        import_rate (str): The import rate template (home -> ``to``).
+        export_rate (str): The export rate template (``to`` -> home).
+        forms (str): ``all``, ``unmodified`` or ``modified`` (``TRANSPORT_FORMS``).
+        proteins (tuple | None): The proteins with copies; None for every protein.
+        reactions (tuple): Reaction kinds of the file repeated on the copies.
+        sbo (str): The SBO term of the transport reactions.
+        go (str | None): Their GO biological process.
+        doc (str): The entry's ``doc``.
+    """
 
     id: str
     to: str
@@ -249,10 +348,25 @@ class Transport:
     doc: str = ""
 
     def selects(self, gene) -> bool:
+        """Whether the transport copies this protein's forms.
+
+        Args:
+            gene (str): The protein.
+
+        Returns:
+            bool: True without a ``proteins`` list or when it names the protein.
+        """
         return self.proteins is None or str(gene) in self.proteins
 
     def positions(self, table) -> list[int]:
-        """The positions of the forms the transport copies."""
+        """The positions of the forms the transport copies.
+
+        Args:
+            table: The protein's ``model.form_table.FormTable`` (or a table with ``n_forms``).
+
+        Returns:
+            list[int]: Form positions (0 = the unmodified form).
+        """
         n = int(table.n_forms)
         return {"all": list(range(n)), "unmodified": [0], "modified": list(range(1, n))}[self.forms]
 
@@ -268,7 +382,20 @@ class Complexes:
 
     with one free-kinase species per kinase (initial amount ``enzyme_initial``) and one complex per edge and move.
     ``pairs`` are the edges of a file's own set ((kinase, protein, site, weight), ...); None for ``site_kinases``
-    (the run's kinase network)."""
+    (the run's kinase network). Each step is mass action (module docstring).
+
+    Attributes:
+        id (str): The entry's id.
+        edges (str): The edge set (``site_kinases`` or a file's own set from kinases to sites).
+        bind (str): The binding rate template.
+        unbind (str): The unbinding rate template.
+        catalysis (str): The catalysis rate template.
+        enzyme_initial (float): The initial amount of each free kinase.
+        pairs (tuple | None): The edges of a file's own set; None for ``site_kinases``.
+        sbo (str): The SBO term of the reactions.
+        go (str | None): Their GO biological process.
+        doc (str): The entry's ``doc``.
+    """
 
     id: str
     edges: str
@@ -282,7 +409,16 @@ class Complexes:
     doc: str = ""
 
     def site_kinases(self, idx, interactions) -> dict:
-        """{(protein index, site index): [kinases, sorted]} of the set's edges in the index."""
+        """{(protein index, site index): [kinases, sorted]} of the set's edges in the index.
+
+        Args:
+            idx: The network's ``model.network.Index``.
+            interactions (pandas.DataFrame | None): The run's kinase edges (``protein``, ``psite``, ``kinase``), read
+                for ``site_kinases``.
+
+        Returns:
+            dict: (protein index, site index) -> sorted kinases; edges to sites the index lacks are left out.
+        """
         out: dict = {}
         if self.pairs is None:
             rows = [] if interactions is None else zip(interactions["protein"], interactions["psite"],
@@ -298,7 +434,16 @@ class Complexes:
         return {key: sorted(v) for key, v in out.items()}
 
     def weight(self, kinase, gene, site):
-        """The weight of an edge of a file's own set (None: the run's W, ``site_kinases``)."""
+        """The weight of an edge of a file's own set (None: the run's W, ``site_kinases``).
+
+        Args:
+            kinase (str): The kinase.
+            gene (str): The protein.
+            site (str): The site.
+
+        Returns:
+            float | None: The edge's weight (0.0 if the set has no such edge), or None for ``site_kinases``.
+        """
         if self.pairs is None:
             return None
         return next((w for k, p, s, w in self.pairs if (k, p, s) == (kinase, gene, site)), 0.0)
@@ -306,7 +451,13 @@ class Complexes:
 
 @dataclass(frozen=True)
 class Templates:
-    """The species templates of a mechanism file (``Forms.templates``; see the module docstring)."""
+    """The species templates of a mechanism file (``Forms.templates``; see the module docstring).
+
+    Attributes:
+        compartments (tuple[Compartment, ...]): The compartments; the first is the home compartment.
+        transport (tuple[Transport, ...]): The transport templates.
+        complexes (tuple[Complexes, ...]): The complex templates (at most one).
+    """
 
     compartments: tuple = ()
     transport: tuple = ()
@@ -314,20 +465,48 @@ class Templates:
 
     @property
     def home(self) -> str:
-        """The compartment of the protein blocks: the first ``[[compartments]]`` entry (``cell`` without them)."""
+        """The compartment of the protein blocks: the first ``[[compartments]]`` entry (``cell`` without them).
+
+        Returns:
+            str: The compartment id.
+        """
         return self.compartments[0].id if self.compartments else HOME
 
     def size(self, compartment: str) -> float:
+        """The size of a declared compartment.
+
+        Args:
+            compartment (str): Its id.
+
+        Returns:
+            float: Its size.
+        """
         return next(c.size for c in self.compartments if c.id == compartment)
 
     def texts(self) -> list[str]:
-        """The rate templates (what they read: ``mechanism.unused_groups``)."""
+        """The rate templates (what they read: ``mechanism.unused_groups``).
+
+        Returns:
+            list[str]: The import and export rates, then the bind, unbind and catalysis rates.
+        """
         out = [x for t in self.transport for x in (t.import_rate, t.export_rate)]
         return out + [x for c in self.complexes for x in (c.bind, c.unbind, c.catalysis)]
 
     def extras(self, idx, interactions=None) -> list:
         """The extra states of the index (``Index.extras``): per protein its copies (transport by transport, form by
-        form), then the complex templates' states (``complex_extras``)."""
+        form), then the complex templates' states (``complex_extras``).
+
+        Args:
+            idx: The network's ``model.network.Index``.
+            interactions (pandas.DataFrame | None): The run's kinase edges (for ``[[complexes]]`` on
+                ``site_kinases``).
+
+        Returns:
+            list[Extra]: The extra states in state order.
+
+        Raises:
+            TemplateError: Two transports to one compartment copy the same form of a protein.
+        """
         out, seen = [], set()
         for i, gene in enumerate(idx.proteins):
             table = idx.table(i)
@@ -347,7 +526,16 @@ class Templates:
 def complex_extras(templates, idx, interactions) -> list:
     """The free kinases and complexes of the ``[[complexes]]`` templates: per template its free kinases (the
     kinases with an edge, sorted), then per protein, per modification move of its table (``FormTable.moves``
-    order) and per kinase of the move's site, one complex."""
+    order) and per kinase of the move's site, one complex.
+
+    Args:
+        templates (Templates): The file's templates.
+        idx: The network's ``model.network.Index``.
+        interactions (pandas.DataFrame | None): The run's kinase edges.
+
+    Returns:
+        list[Extra]: The ``enzyme`` and ``complex`` states.
+    """
     out = []
     for n, c in enumerate(templates.complexes):
         edges = c.site_kinases(idx, interactions)
@@ -396,7 +584,29 @@ def parse_templates(doc: dict, where: str, *, own: dict, callable_: dict, reacti
                     species_symbols: set, ptm: dict | None = None, kinase_symbols: set = frozenset(), edges=(),
                     crosstalk=()) -> Templates | None:
     """The species templates of a file, or None when it declares none (``[[compartments]]``, ``[[transport]]``,
-    ``[[complexes]]``). Raises TemplateError, naming the file and the entry."""
+    ``[[complexes]]``). Raises TemplateError, naming the file and the entry.
+
+    Args:
+        doc (dict): The parsed mechanism file.
+        where (str): The file (messages).
+        own (dict): The file's own symbols per scope (``protein``, ``site``).
+        callable_ (dict): The functions a rate may call (``[[functions]]``).
+        reactions: The file's reactions (``mechanism.Reaction``).
+        scope_symbols (dict): The rate-law symbols per scope (``mechanism.SYMBOLS``).
+        species_symbols (set): The species symbols of the rates.
+        ptm (dict | None): The file's ``[ptm]`` table (the modification kind the complexes replace).
+        kinase_symbols (set): The kinase-scope symbols of the file.
+        edges (tuple): The file's edge sets (``model.edges.parse_edges``).
+        crosstalk (tuple): The file's crosstalk rules.
+
+    Returns:
+        Templates | None: The templates.
+
+    Raises:
+        TemplateError: An unknown key, a bad id, size, compartment, form selection, reaction kind or rate, a
+            transport without two compartments, more than one ``[[complexes]]`` entry, or complexes on fitted weights
+            or on a modification the file restricts.
+    """
     comps_doc, trans_doc = doc.get("compartments") or [], doc.get("transport") or []
     cplx_doc = doc.get("complexes") or []
     if not (comps_doc or trans_doc or cplx_doc):

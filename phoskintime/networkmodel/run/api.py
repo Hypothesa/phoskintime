@@ -10,6 +10,21 @@
     check = api.check_bundle(api.bundle_path(run_dir))
 
 Every function works on files: a config.toml and a run folder. Nothing here changes the model or its numbers.
+
+The same module is the interface of a project kit or model registry (phoskintime-models): every function below wraps
+the one the command line uses, and none of them needs ``data/``.
+
+- mechanism files: `load_mechanism`, `check_mechanism`, `explain_mechanism`, `convert_mechanism` (format 1 -> 2),
+  `parameter_table` (groups, units, tags; per parameter with a network), `presets`, `skeleton_presets`;
+- models without data (``phoskintime build``): `build_model` (also ``draw_from_prior``), `read_parameter_values`,
+  `model_parameters`;
+- problems and fits: `validate_inputs`, `problem`, `run` (the fit), `load_problem`, `read_results`;
+- simulation and experiments: `load_model`, `simulate`, `experiment_preset`, `read_experiments`,
+  `write_experiments`;
+- exports: `export_sbml`, `export_petab` (a run folder or a problem; one or several conditions);
+- bundles: `make_bundle`, `check_bundle`, `bundle_path`, `read_bundle`, `inspect_bundle`, `parameter_provenance`,
+  `bundle_contract` (schemas 1.0-1.4);
+- θ of v0.7.x runs and bundles: `theta_v07_names`, `remap_theta`.
 """
 from __future__ import annotations
 
@@ -25,8 +40,13 @@ from phoskintime.config_loader import _code_root
 
 #: The stable surface: these names keep their module and signature within a minor series. A name that moves keeps an
 #: alias here, with a DeprecationWarning, for one minor release (tests/test_stable_api.py pins the list).
-__all__ = ["ValidationReport", "bundle_path", "check_bundle", "default_config", "load_config", "make_bundle",
-           "problem", "read_results", "run", "simulate", "validate_inputs", "write_example"]
+__all__ = ["MechanismCheck", "ValidationReport", "build_model", "bundle_contract", "bundle_path", "check_bundle",
+           "check_mechanism", "convert_mechanism", "default_config", "experiment_preset", "explain_mechanism",
+           "export_petab", "export_sbml", "inspect_bundle", "load_config", "load_mechanism", "load_model",
+           "load_problem", "make_bundle", "model_parameters", "parameter_provenance", "parameter_table", "presets",
+           "problem", "read_bundle", "read_experiments", "read_parameter_values", "read_results", "remap_theta", "run",
+           "simulate", "skeleton_presets", "theta_v07_names", "validate_inputs", "write_example",
+           "write_experiments"]
 
 #: The folder holding the ``phoskintime`` package (the repository root in a clone): the working directory and the
 #: PYTHONPATH of every subprocess a run starts. ``_code_root()``, not ``parents[n]`` of this file, so that moving
@@ -34,7 +54,11 @@ __all__ = ["ValidationReport", "bundle_path", "check_bundle", "default_config", 
 ROOT = _code_root()
 
 def default_config() -> Path:
-    """PhosKinTime's own config.toml: ``configs/`` of a clone, ``share/phoskintime`` of an installed package."""
+    """PhosKinTime's own config.toml: ``configs/`` of a clone, ``share/phoskintime`` of an installed package.
+
+    Returns:
+        Path: The file (`phoskintime.config_loader.shipped_file`).
+    """
     from phoskintime.config_loader import shipped_file
 
     return shipped_file("config.toml")
@@ -421,3 +445,686 @@ def check_bundle(path):
     from phoskintime.common.bundle import check_bundle as _check
 
     return _check(path)
+
+
+# ---- mechanism files --------------------------------------------------------------------------------------------------
+@dataclass
+class MechanismCheck:
+    """Result of `check_mechanism` (the findings of ``phoskintime mechanism check``).
+
+    Attributes:
+        ok (bool): True if the file loads as a run would load it (warnings and notes do not change this).
+        mechanism (phoskintime.networkmodel.model.mechanism.Mechanism | None): The loaded mechanism, or None.
+        findings (list): Every finding (``phoskintime.networkmodel.model.explain.Finding``: ``level``, ``where``
+            as ``file:line``, ``message``, ``fix``), an error first when the file does not load.
+    """
+
+    ok: bool
+    mechanism: object = None
+    findings: list = field(default_factory=list)
+
+    @property
+    def errors(self) -> list:
+        """The findings of level ``error``.
+
+        Returns:
+            list: The error findings, in order.
+        """
+        return [f for f in self.findings if f.level == "error"]
+
+    @property
+    def warnings(self) -> list:
+        """The findings of level ``warning`` (``phoskintime mechanism check --strict`` fails on these).
+
+        Returns:
+            list: The warning findings, in order.
+        """
+        return [f for f in self.findings if f.level == "warning"]
+
+
+def load_mechanism(path):
+    """Load and validate a mechanism file, as a run loads it (`phoskintime.networkmodel.model.mechanism.load`).
+
+    Args:
+        path (str | Path): A ``phoskintime-mechanism/2`` file (``models/*.toml``, ``models/examples/*.toml`` or your
+            own).
+
+    Returns:
+        phoskintime.networkmodel.model.mechanism.Mechanism: The mechanism (reactions, forms, parameter groups,
+            inputs, observables, ...).
+
+    Raises:
+        phoskintime.networkmodel.model.mechanism.MechanismError: An invalid file; the message starts with
+            ``file:line:`` when the entry is found. A format-1 file is refused (convert it with
+            `convert_mechanism`).
+
+    Example:
+        >>> from phoskintime.networkmodel.run import api
+        >>> api.load_mechanism(api.presets()["distributive"]).family
+        'distributive'
+    """
+    from phoskintime.networkmodel.model.mechanism import load
+
+    return load(path)
+
+
+def check_mechanism(path) -> MechanismCheck:
+    """Check a mechanism file as ``phoskintime mechanism check`` does (`phoskintime.networkmodel.model.explain.check`).
+
+    The file is loaded as a run would load it; the warnings a run would log later are added (parameter groups no
+    rate law reads, groups the file derives or holds). Nothing raises: an invalid file gives ``ok`` False and the
+    error as the first finding.
+
+    Args:
+        path (str | Path): The mechanism file.
+
+    Returns:
+        MechanismCheck: ``ok``, the mechanism (or None) and the findings.
+    """
+    from phoskintime.networkmodel.model.explain import check
+
+    mech, found = check(path)
+    return MechanismCheck(ok=mech is not None, mechanism=mech, findings=list(found))
+
+
+def explain_mechanism(path) -> str:
+    """Describe a mechanism file in words, as ``phoskintime mechanism explain`` does
+    (`phoskintime.networkmodel.model.explain.explain`).
+
+    Args:
+        path (str | Path): The mechanism file.
+
+    Returns:
+        str: The states of a protein, the reactions and rate laws, the parameters with bounds and the source of their
+            values, the layers and observables, the inputs and the experimental conditions.
+
+    Raises:
+        phoskintime.networkmodel.model.mechanism.MechanismError: The file does not load.
+    """
+    from phoskintime.networkmodel.model.explain import explain
+
+    return explain(path)
+
+
+def convert_mechanism(src, out=None, *, overwrite: bool = False) -> Path:
+    """Rewrite a ``phoskintime-mechanism/1`` file as format 2, as ``phoskintime mechanism convert`` does
+    (`phoskintime.networkmodel.model.mechanism.convert`; comments kept, ``[forms]`` and, if absent, the
+    ``[[parameters]]`` of the file's family added; the result is loaded).
+
+    Args:
+        src (str | Path): The format-1 file.
+        out (str | Path | None): Where to write; default ``src`` itself (then ``overwrite`` must be True).
+        overwrite (bool): Replace an existing file.
+
+    Returns:
+        Path: The written format-2 file.
+
+    Raises:
+        phoskintime.networkmodel.model.mechanism.MechanismError: ``src`` is not a format-1 file, its family is
+            unknown, or ``out`` exists without ``overwrite``.
+    """
+    from phoskintime.networkmodel.model.mechanism import convert
+
+    return convert(src, out, overwrite=overwrite)
+
+
+def presets() -> dict:
+    """The shipped model families, which are presets of the mechanism-file format (``models/<family>.toml``).
+
+    Returns:
+        dict: family name -> mechanism file (``distributive``, ``sequential``, ``combinatorial``, ``saturation``),
+            in the order of their v0.7.x model codes.
+    """
+    from phoskintime.networkmodel.model.mechanism import MODEL_CODES, MODELS_DIR
+
+    return {family: MODELS_DIR / f"{family}.toml" for family in sorted(MODEL_CODES, key=MODEL_CODES.get)}
+
+
+def skeleton_presets() -> dict:
+    """The skeleton presets a mechanism file can name with ``skeleton = "<name>"`` (``models/skeletons/<name>.toml``).
+
+    Returns:
+        dict: preset name -> file (``mrna_protein``: transcription, mRNA decay, translation and protein decay with
+            the groups ``A_i``, ``B_i``, ``C_i``, ``D_i``).
+    """
+    from phoskintime.networkmodel.model import mechanism as M
+
+    return {name: M.skeletons_dir() / f"{name}.toml" for name in M.skeleton_presets()}
+
+
+def _edge_frame(edges, columns, what: str):
+    """``edges`` (a DataFrame, a CSV path or None) as a DataFrame with ``columns`` (``alpha`` 1.0 when absent)."""
+    import pandas as pd
+
+    if edges is None:
+        return None
+    df = pd.read_csv(edges) if isinstance(edges, (str, Path)) else pd.DataFrame(edges).copy()
+    if "alpha" in columns and "alpha" not in df:
+        df["alpha"] = 1.0
+    missing = [c for c in columns if c not in df]
+    if missing:
+        raise ValueError(f"{what}: missing column(s) {missing}; needs {list(columns)}")
+    return df
+
+
+def parameter_table(mechanism, kinase_edges=None, tf_edges=None):
+    """The parameter table of a mechanism: its groups in θ order, or with a network one row per parameter.
+
+    Without edges, one row per group (`phoskintime.networkmodel.model.parameter_table.ParameterTable.of`). With the
+    kinase edges (and, optionally, the TF edges), one row per parameter of that network, in θ order, with its name
+    (``group[entity]``) and SBML id. Groups per edge (λ option 4, ``[[edges]] weights = "dirichlet"``) have their
+    entities only once a run sets up the edge set, so they have no per-parameter rows here.
+
+    Args:
+        mechanism (str | Path | Mechanism): A mechanism file or a loaded mechanism.
+        kinase_edges (str | Path | pandas.DataFrame | None): ``protein``, ``psite``, ``kinase`` (``alpha`` optional).
+        tf_edges (str | Path | pandas.DataFrame | None): ``tf``, ``target`` (``alpha`` optional).
+
+    Returns:
+        pandas.DataFrame: Per group: ``group``, ``per`` (protein, site, kinase, global, edge), ``sbml`` (the rate-law
+            symbol), ``unit``, ``tags`` (comma-separated), ``label``, ``where`` (kinase/tf restriction),
+            ``parameterisation`` ("" = the run's), ``interval`` (logit). With edges, also ``parameter``,
+            ``protein``, ``psite``, ``kinase`` and ``sbml_id``, one row per parameter.
+
+    Raises:
+        phoskintime.networkmodel.model.mechanism.MechanismError: The file does not load.
+        ValueError: An edge table lacks a column.
+
+    Example:
+        >>> from phoskintime.networkmodel.run import api
+        >>> list(api.parameter_table(api.presets()["distributive"])["group"])
+        ['A_i', 'B_i', 'C_i', 'D_i', 'E_i', 'c_k', 'tf_scale', 'Dp_i']
+    """
+    import pandas as pd
+
+    from phoskintime.networkmodel.model import mechanism as M
+    from phoskintime.networkmodel.model.parameter_table import ParameterTable
+
+    mech = mechanism if isinstance(mechanism, M.Mechanism) else M.load(mechanism)
+    table = ParameterTable.of(mech)
+
+    def group_row(g):
+        return {"group": g.id, "per": g.per, "sbml": g.sbml, "unit": g.unit, "tags": ",".join(g.tags),
+                "label": g.label, "where": g.where, "parameterisation": g.parameterisation,
+                "interval": tuple(g.interval)}
+
+    if kinase_edges is None:
+        return pd.DataFrame([group_row(g) for g in table.groups])
+    _default_model_config()
+    from phoskintime.networkmodel.model.network import Index
+
+    df_kin = _edge_frame(kinase_edges, ("protein", "psite", "kinase", "alpha"), "kinase edges")
+    df_tf = _edge_frame(tf_edges, ("tf", "target", "alpha"), "TF edges")
+    idx = Index(df_kin, tf_interactions=df_tf, forms=mech.forms)
+    ids = table.sbml_ids(idx)
+    rows = []
+    for g in table.groups:
+        for name in table.names_of(g, idx):
+            e = table.entity(name)
+            rows.append({"parameter": name, **group_row(g), "protein": e["protein"], "psite": e["psite"],
+                         "kinase": e["kinase"], "sbml_id": ids.get(name)})
+    return pd.DataFrame(rows)
+
+
+# ---- models without data ----------------------------------------------------------------------------------------------
+def read_parameter_values(path) -> tuple:
+    """Read a parameter-values TOML file, the ``--parameters`` file of ``phoskintime build``
+    (`phoskintime.networkmodel.model.unfitted.read_parameters`).
+
+    Args:
+        path (str | Path): ``[values]`` group = number | list | {entity = value}; ``[provenance]`` group = label |
+            list | {entity = label}, or one top-level ``provenance = "<label>"`` for every group.
+
+    Returns:
+        tuple: ``(values, provenance)``, two dicts keyed by parameter group, as `build_model` takes them.
+    """
+    from phoskintime.networkmodel.model.unfitted import read_parameters
+
+    return read_parameters(path)
+
+
+def build_model(mechanism, kinase_edges, tf_edges=None, *, parameters: dict, provenance: dict,
+                kinase_source: str = "user", tf_source: str = "user", initial_state: str = "model_defaults",
+                draw_from_prior: bool = False, seed: int | None = None, priors=None, out=None):
+    """Build a model without data, as ``phoskintime build`` does (`phoskintime.networkmodel.model.unfitted.build`).
+
+    Mechanism file + network + parameter values -> the model's System and its SBML model; no measurements and no
+    KinOpt/TFOpt workbooks are read. The mechanism must prescribe its kinase drive (``[[inputs]] id =
+    "kinase_drive"`` of kind ``expr``, ``table`` or ``pchip``).
+
+    Args:
+        mechanism (str | Path | Mechanism): The mechanism file (or a loaded mechanism).
+        kinase_edges (str | Path | pandas.DataFrame): ``protein``, ``psite``, ``kinase``, ``alpha``.
+        tf_edges (str | Path | pandas.DataFrame | None): ``tf``, ``target``, ``alpha`` (optional ``sign``).
+        parameters (dict): group -> number | list in entity order | {entity: value}. With ``draw_from_prior`` the
+            groups left out are drawn.
+        provenance (dict): group -> label (``from_tool``, ``from_run``, ``literature``, ``estimate``,
+            ``placeholder``), per group, per entity, or a table with ``label`` and its fields (``reference``, ...).
+        kinase_source (str): Where the kinase edge weights come from: ``literature``, ``uniform`` or ``user``.
+        tf_source (str): The same for the TF edges.
+        initial_state (str): ``model_defaults`` (mRNA and the unmodified form 1, other forms 0.01) or
+            ``steady_state`` (the rest point under the input's first value).
+        draw_from_prior (bool): Draw every group without a value from its prior, truncated to its bounds without
+            data (``phoskintime build --draw-from-prior``); their provenance is ``prior_draw``.
+        seed (int | None): The seed of the draw (required with ``draw_from_prior``, recorded in the manifest).
+        priors (str | Path | None): The priors file of the shipped groups for the draw (default
+            ``configs/priors_lognormal.toml``); a file's own groups use the mechanism file's prior.
+        out (str | Path | None): If given, also write the model there (``Unfitted.write``: ``model.xml``,
+            ``parameters.tsv``, ``parameter_provenance.csv``, ``manifest.json`` and the files `make_bundle` reads).
+
+    Returns:
+        phoskintime.networkmodel.model.unfitted.Unfitted: The model (``sys``, ``plan``, ``parameters``,
+            ``provenance``, ``manifest``); ``model.write(folder)`` writes it.
+
+    Raises:
+        ValueError: ``seed`` or ``priors`` without ``draw_from_prior``, or ``draw_from_prior`` without ``seed``.
+        phoskintime.networkmodel.model.unfitted.UnfittedError: A missing input, edge weight, parameter value or
+            provenance, a drive that reads data, or edge weights the file fits (λ option 4).
+        phoskintime.networkmodel.model.mechanism.MechanismError: The mechanism file does not load.
+        phoskintime.networkmodel.fit.priors.PriorSpecError: An invalid priors file for the draw.
+    """
+    from phoskintime.networkmodel.model import unfitted as U
+
+    if draw_from_prior and seed is None:
+        raise ValueError("draw_from_prior needs a seed (the draw is recorded with its seed)")
+    if not draw_from_prior and (seed is not None or priors is not None):
+        raise ValueError("seed and priors are options of draw_from_prior")
+    _default_model_config()
+    model = U.build(mechanism, kinase_edges, tf_edges, parameters=parameters, provenance=provenance,
+                    kinase_source=kinase_source, tf_source=tf_source, initial_state=initial_state,
+                    draw=U.Draw(seed=int(seed), priors=priors) if draw_from_prior else None)
+    if out is not None:
+        model.write(out)
+    return model
+
+
+def _default_model_config() -> None:
+    """As ``phoskintime build``: without a config.toml set or in the working folder, the model layer's settings
+    module (read at its first import) reads PhosKinTime's own config.toml; none of its data or fit settings are
+    used by a model without data."""
+    from phoskintime.config_loader import find_config
+
+    if not os.environ.get("PHOSKINTIME_NETWORKMODEL_CONFIG") and find_config(Path()) is None:
+        os.environ["PHOSKINTIME_NETWORKMODEL_CONFIG"] = str(default_config())
+
+
+def model_parameters(model):
+    """The parameters of a model without data, one row each (`phoskintime.networkmodel.model.unfitted.parameter_rows`).
+
+    Args:
+        model (phoskintime.networkmodel.model.unfitted.Unfitted): A model from `build_model`.
+
+    Returns:
+        pandas.DataFrame: ``parameter``, ``group``, ``per``, ``protein``, ``psite``, ``kinase``, ``sbml_id``,
+            ``unit``, ``value``, ``provenance`` (the table written as ``parameters.tsv``).
+    """
+    from phoskintime.networkmodel.model.unfitted import parameter_rows
+
+    return parameter_rows(model)
+
+
+# ---- problems, fitted models and experiments --------------------------------------------------------------------------
+def load_problem(run_dir):
+    """Rebuild the estimation problem of a finished run from its model specification
+    (`phoskintime.networkmodel.fit.problem.load_problem`; the rebuilt objective at θ̂ is checked against the fit's).
+
+    Args:
+        run_dir (str | Path): The run folder (with ``model_spec/``).
+
+    Returns:
+        phoskintime.networkmodel.fit.problem.Problem: The problem, with ``theta_hat`` once the fit has finished.
+
+    Raises:
+        phoskintime.networkmodel.fit.problem.ModelSpecError: The run has no usable model specification.
+    """
+    from phoskintime.networkmodel.fit.problem import load_problem as _load
+
+    return _load(run_dir)
+
+
+def load_model(source):
+    """Load a model for simulation (`phoskintime.networkmodel.sim.load`).
+
+    Args:
+        source (str | Path): A run folder, a run bundle (folder or ``.pkt.zip``), a COMBINE archive, an SBML file,
+            or the folder of a model without data (`build_model`).
+
+    Returns:
+        phoskintime.networkmodel.sim.FittedModel: The model (its SBML, genes, kinases, parameters).
+
+    Raises:
+        phoskintime.networkmodel.sim.model.ModelError: The source holds no model.
+    """
+    from phoskintime.networkmodel import sim
+
+    return sim.load(source)
+
+
+def experiment_preset(name: str, model, **options) -> list:
+    """A built-in in-silico experiment (`phoskintime.networkmodel.sim.preset`).
+
+    Args:
+        name (str): ``timecourse``, ``d5`` (every kinase inhibited to 50 %, every gene's transcription halved),
+            ``knockout``, ``inhibit``, ``knockdown``, ``dose_response`` or ``pulse``.
+        model (str | Path | FittedModel): The model (`load_model` is applied to a path).
+        **options: ``target``, ``fraction``, ``times``, ``t_off``, ``tau``.
+
+    Returns:
+        list[phoskintime.networkmodel.sim.Experiment]: The experiments, for `simulate`.
+
+    Raises:
+        phoskintime.networkmodel.sim.experiments.SpecError: Unknown preset or a missing target.
+    """
+    from phoskintime.networkmodel import sim
+
+    fitted = model if isinstance(model, sim.FittedModel) else sim.load(model)
+    return sim.preset(name, fitted, **options)
+
+
+def read_experiments(path) -> list:
+    """Read an experiment specification file (``phoskintime.experiment/1``; `phoskintime.networkmodel.sim.read_spec`).
+
+    Args:
+        path (str | Path): The JSON file.
+
+    Returns:
+        list[phoskintime.networkmodel.sim.Experiment]: The experiments.
+    """
+    from phoskintime.networkmodel import sim
+
+    return sim.read_spec(path)
+
+
+def write_experiments(experiments, path) -> Path:
+    """Write experiments as a specification file (`phoskintime.networkmodel.sim.write_spec`).
+
+    Args:
+        experiments (Experiment | list): The experiments.
+        path (str | Path): The JSON file.
+
+    Returns:
+        Path: The written file.
+    """
+    from phoskintime.networkmodel import sim
+
+    return sim.write_spec(experiments, path)
+
+
+# ---- exports ------------------------------------------------------------------------------------------------------------
+def _is_problem(source) -> bool:
+    return hasattr(source, "numpy_objective") and hasattr(source, "theta_start")
+
+
+def _problem_settings(problem) -> dict:
+    """The effective settings an export of an in-process problem reads (as the run records them)."""
+    return {**dict(problem.settings), "baseline_times": dict(problem.sys.baseline_times)}
+
+
+def export_sbml(source, out, *, theta=None, overwrite: bool = False) -> Path:
+    """Write the SBML Level 3 model of a finished run or of a problem.
+
+    A run folder is exported as ``phoskintime export sbml`` does (`phoskintime.networkmodel.exchange.sbml.main`:
+    rebuilt from its model specification at θ̂, checked against the reaction plan, written to
+    ``<out>/networkmodel_reactions.xml`` with its manifest and reaction graph). A problem (`problem`,
+    `load_problem`) is written at ``theta`` to ``<out>/model.xml`` as the run's fitted model is
+    (`phoskintime.networkmodel.exchange.sbml.plan_at` and ``sbml_model.write_sbml``, validated by libsbml).
+
+    Args:
+        source (str | Path | Problem): A finished run folder, or a problem.
+        out (str | Path): The output folder (created).
+        theta (array-like | None): A problem only: the raw θ (default: ``theta_hat`` if set, else
+            ``theta_start``).
+        overwrite (bool): Replace an existing model file.
+
+    Returns:
+        Path: The SBML file.
+
+    Raises:
+        FileExistsError: The model file exists without ``overwrite``.
+        ValueError: The written model has SBML errors (a problem), or ``theta`` given with a run folder.
+        SystemExit: The run folder's export fails (as the command line).
+    """
+    import numpy as np
+
+    out = Path(out)
+    if not _is_problem(source):
+        if theta is not None:
+            raise ValueError("theta is for a problem; a run folder is exported at its θ̂")
+        xml = out / "networkmodel_reactions.xml"
+        if xml.exists() and not overwrite:
+            raise FileExistsError(f"{xml} exists; pass overwrite=True")
+        from phoskintime.networkmodel.exchange import sbml
+
+        sbml.main(["--run", str(source), "--out", str(out), *(["--overwrite"] if overwrite else [])])
+        return xml
+    from phoskintime.networkmodel.exchange import sbml_model as sm
+    from phoskintime.networkmodel.exchange.sbml import plan_at, write_form_table
+
+    xml = out / "model.xml"
+    if xml.exists() and not overwrite:
+        raise FileExistsError(f"{xml} exists; pass overwrite=True")
+    if theta is None:
+        theta = source.theta_hat if source.theta_hat is not None else source.theta_start
+    plan, start, _ = plan_at(source, np.asarray(theta, dtype=float), _problem_settings(source))
+    out.mkdir(parents=True, exist_ok=True)
+    result = sm.write_sbml(plan, start, xml)
+    if result["errors"]:
+        raise ValueError(f"{xml}: {result['errors']} SBML errors")
+    write_form_table(plan, out)  # generated forms only (bundle schema 1.4)
+    return xml
+
+
+def export_petab(source, out, *, theta=None, overwrite: bool = False, log_parameters: bool = False) -> dict:
+    """Write the PEtab v1 problem of a finished run or of a problem, with one or several conditions.
+
+    A run folder is exported as ``phoskintime export petab`` does (`phoskintime.networkmodel.exchange.petab.export`,
+    at θ̂). A problem (`problem`, `load_problem`) is exported at ``theta``
+    (`phoskintime.networkmodel.exchange.petab.export_problem`); a problem with several experimental conditions is
+    written as one PEtab condition each (`phoskintime.networkmodel.exchange.petab_conditions.export_conditions`).
+    Both check the written observables against PhosKinTime's predictions and raise if they differ.
+
+    Args:
+        source (str | Path | Problem): A finished run folder, or a problem.
+        out (str | Path): The output folder (created).
+        theta (array-like | None): A problem only: the raw θ, the parameter table's nominal values (default:
+            ``theta_hat`` if set, else ``theta_start``).
+        overwrite (bool): Replace an existing ``problem.yaml``.
+        log_parameters (bool): A problem only: estimate ln θ instead of θ for every log-scale parameter (as the
+            sbmlsim fit exports it).
+
+    Returns:
+        dict: The content of ``phoskintime_reference.json``: the objective at θ term by term, the settings, the
+            self-check; with several conditions also ``per_condition``.
+
+    Raises:
+        FileExistsError: ``problem.yaml`` exists without ``overwrite``.
+        ValueError: ``theta`` or ``log_parameters`` given with a run folder.
+        SystemExit: A setting the export refuses, or a failed self-check
+            (`phoskintime.networkmodel.exchange.petab_conditions.ConditionExportError` with several conditions).
+    """
+    import numpy as np
+
+    out = Path(out)
+    if (out / "problem.yaml").exists() and not overwrite:
+        raise FileExistsError(f"{out / 'problem.yaml'} exists; pass overwrite=True")
+    from phoskintime.networkmodel.exchange import petab
+
+    if not _is_problem(source):
+        if theta is not None or log_parameters:
+            raise ValueError("theta and log_parameters are for a problem; a run folder is exported at its θ̂")
+        return petab.export(Path(source), out, overwrite=True)
+    if theta is None:
+        theta = source.theta_hat if source.theta_hat is not None else source.theta_start
+    return petab.export_problem(source, np.asarray(theta, dtype=float), out, eff=_problem_settings(source),
+                                label="phoskintime.networkmodel.run.api", log_parameters=log_parameters)
+
+
+# ---- bundles ------------------------------------------------------------------------------------------------------------
+def bundle_contract(version: str | None = None) -> dict:
+    """The bundle contract of a schema version (`phoskintime.common.bundle.load_contract`).
+
+    ``make_bundle`` writes schema 1.3, or 1.4 for a model with generated forms or State series; ``check_bundle``
+    checks 1.0 to 1.4.
+
+    Args:
+        version (str | None): ``"1.0"`` ... ``"1.4"``; default the schema ``make_bundle`` writes for a model of
+            the shipped form sets (1.3).
+
+    Returns:
+        dict: The contract: ``tables`` (columns, dtypes, nullability), ``arrays``, ``dtypes``, ``rules`` and
+            ``manifest_schema``.
+
+    Raises:
+        FileNotFoundError: Unknown version.
+    """
+    from phoskintime.common.bundle.contract import BUNDLE_SCHEMA, load_contract
+
+    return load_contract(version or BUNDLE_SCHEMA)
+
+
+def read_bundle(path) -> dict:
+    """Read a run bundle (folder or ``.pkt.zip``): its manifest, tables and arrays.
+
+    Args:
+        path (str | Path): The bundle.
+
+    Returns:
+        dict: ``manifest`` (dict), ``schema`` (its ``bundle_schema``), ``tables`` (name -> pandas.DataFrame, e.g.
+            ``parameters``, ``trajectories``, ``parameter_provenance``) and ``arrays`` (name -> numpy array).
+
+    Raises:
+        FileNotFoundError: No ``manifest.json``: not a run bundle.
+    """
+    import io
+    import json
+
+    import numpy as np
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    from phoskintime.common.bundle.contract import BundleSource
+
+    src = BundleSource(path)
+    manifest = json.loads(src.read("manifest.json"))
+    tables, arrays = {}, {}
+    for f in manifest.get("files", []):
+        if f.get("kind") == "table":
+            # no pyarrow thread pool on in-memory reads (as check_bundle: pyarrow 24.0.0 aborts at exit otherwise)
+            tables[f["table"]] = pq.read_table(pa.BufferReader(src.read(f["path"])), use_threads=False).to_pandas()
+        elif f.get("kind") == "array":
+            arrays[f["array"]["name"]] = np.load(io.BytesIO(src.read(f["path"])), allow_pickle=False)
+    return {"manifest": manifest, "schema": manifest.get("bundle_schema"), "tables": tables, "arrays": arrays}
+
+
+def inspect_bundle(path) -> dict:
+    """Summarise a run bundle, as ``phoskintime bundle inspect`` prints it.
+
+    Args:
+        path (str | Path): The bundle (folder or ``.pkt.zip``).
+
+    Returns:
+        dict: ``bundle_id``, ``schema``, ``created_utc``, ``producer`` (version, commit), ``model``, ``workflows``,
+            ``fitted``, ``observations``, ``value_provenance`` (counts per label, or None), ``tables`` (name ->
+            rows), ``arrays`` (name -> shape), ``missing``, ``skipped`` and ``warnings``.
+
+    Raises:
+        FileNotFoundError: No ``manifest.json``: not a run bundle.
+    """
+    import json
+
+    from phoskintime.common.bundle.contract import BundleSource
+
+    m = json.loads(BundleSource(path).read("manifest.json"))
+    files = m.get("files", [])
+    return {"bundle_id": m.get("bundle_id"), "schema": m.get("bundle_schema"), "created_utc": m.get("created_utc"),
+            "producer": m.get("producer", {}), "model": m.get("model", {}), "workflows": m.get("workflows", []),
+            "fitted": m.get("fitted", True), "observations": m.get("observations"),
+            "value_provenance": m.get("value_provenance"),
+            "tables": {f["table"]: f.get("rows") for f in files if f.get("kind") == "table"},
+            "arrays": {f["array"]["name"]: f["array"].get("shape") for f in files if f.get("kind") == "array"},
+            "missing": m.get("missing", []), "skipped": m.get("skipped", []), "warnings": m.get("warnings", [])}
+
+
+def parameter_provenance(source):
+    """Where every parameter value comes from: the table ``parameter_provenance`` (bundle schema 1.3 and later).
+
+    Args:
+        source (str | Path): A run bundle (folder or ``.pkt.zip``), or a run folder or model folder with
+            ``parameter_provenance.csv`` (written by `build_model` and by runs since the table exists).
+
+    Returns:
+        pandas.DataFrame: One row per parameter: ``parameter``, ``provenance`` (``fitted``, ``from_tool``,
+            ``from_run``, ``literature``, ``estimate``, ``placeholder``, ``prior_draw``, ``derived``) and the
+            label's fields (``reference``, ``seed``, ``draw_index``, ``prior``, ...).
+
+    Raises:
+        FileNotFoundError: The source has no provenance record (a bundle that declares the table missing, or a
+            folder without ``parameter_provenance.csv``).
+    """
+    import pandas as pd
+
+    p = Path(source)
+    if p.is_dir():  # a run or model folder holds the csv; a bundle folder holds the table (tables/*.parquet)
+        for rel in ("parameter_provenance.csv", "tables/parameter_provenance.csv"):
+            if (p / rel).is_file():
+                return pd.read_csv(p / rel, dtype=str, keep_default_na=False)
+        if not (p / "tables").is_dir():
+            raise FileNotFoundError(f"{p}: no parameter_provenance.csv")
+    tables = read_bundle(p)["tables"]
+    if "parameter_provenance" not in tables:
+        raise FileNotFoundError(f"{p}: the bundle has no table parameter_provenance (see its manifest's missing)")
+    return tables["parameter_provenance"]
+
+
+# ---- θ of v0.7.x runs and bundles -----------------------------------------------------------------------------------------
+def theta_v07_names(proteins, sites, kinases, *, lambdas=()) -> list:
+    """The parameter names of a v0.7.x θ, in its order (`phoskintime.networkmodel.model.theta_v07.names`).
+
+    v0.7.x had eight groups in a fixed order (``A_i``, ``B_i``, ``C_i``, ``D_i``, ``E_i``, ``c_k``, ``tf_scale``,
+    ``Dp_i``, then the fitted λ); today θ is ordered by the model's parameter table. Use these names for a θ saved
+    without them (every v0.7.x run also recorded them in ``model_spec/spec.json``).
+
+    Args:
+        proteins (Sequence[str]): The network's proteins, in index order.
+        sites (Sequence[Sequence[str]]): Each protein's sites, in index order.
+        kinases (Sequence[str]): The network's kinases, in index order.
+        lambdas (Iterable[str]): The fitted λ groups the run had (``lambda_kin``, ``lambda_tf``).
+
+    Returns:
+        list[str]: ``A_i[P]`` ... ``Dp_i[P_S]``, then the λ.
+
+    Raises:
+        phoskintime.networkmodel.model.theta_v07.ThetaMapError: A λ group that v0.7.x did not have.
+
+    Example:
+        >>> from phoskintime.networkmodel.run import api
+        >>> api.theta_v07_names(["A"], [["S_1"]], ["K1"])
+        ['A_i[A]', 'B_i[A]', 'C_i[A]', 'D_i[A]', 'E_i[A]', 'c_k[K1]', 'tf_scale', 'Dp_i[A_S_1]']
+    """
+    from phoskintime.networkmodel.model.theta_v07 import names
+
+    return names(proteins, sites, kinases, lambdas=lambdas)
+
+
+def remap_theta(theta, old_names, new_names, *, fill=None):
+    """Move an old θ (or a stack of them, one per row) to the order of ``new_names``, by name
+    (`phoskintime.networkmodel.model.theta_v07.remap`).
+
+    Args:
+        theta (array-like): One θ of length ``len(old_names)``, or rows of that length (multistart solutions).
+        old_names (Sequence[str]): The names of the old θ, in its order (`theta_v07_names` or the run's spec).
+        new_names (Sequence[str]): Today's names, in θ order (``Problem.parameter_names``).
+        fill (float | array-like | None): Values of new names the old θ lacks (an array: one per new name); None:
+            a missing name is an error.
+
+    Returns:
+        phoskintime.networkmodel.model.theta_v07.Mapped: ``theta`` in the new order, ``dropped`` (old names the
+            new model does not have, such as T3's ``tf_scale``) and ``missing`` (new names filled with ``fill``).
+
+    Raises:
+        phoskintime.networkmodel.model.theta_v07.ThetaMapError: Lengths that do not match, repeated names, or a
+            missing name without ``fill``.
+    """
+    from phoskintime.networkmodel.model.theta_v07 import remap
+
+    return remap(theta, old_names, new_names, fill=fill)

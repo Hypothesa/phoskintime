@@ -61,6 +61,14 @@ def names(proteins, sites, kinases, *, lambdas=()) -> list[str]:
 
     Returns:
         list[str]: ``A_i[P]`` ... ``Dp_i[P_S]`` then the λ.
+
+    Raises:
+        ThetaMapError: A λ group that v0.7.x did not have (not in ``AUX``).
+
+    Example:
+        >>> theta_names = names(["A"], [["S_1"]], ["K1"], lambdas=["lambda_kin"])
+        >>> theta_names[-2], theta_names[-1]
+        ('Dp_i[A_S_1]', 'lambda_kin')
     """
     out = []
     for gid, per, _ in ORDER:

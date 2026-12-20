@@ -52,6 +52,10 @@ list. The SBML model has it as the boundary species ``U_<id>``, set by its formu
 ``{input.<id>}`` and a file's own edge set (model.edges) with ``source = "input"`` as ``{source}``.
 
 Entry points: ``Input``, ``parse_inputs`` (the loader), ``levels`` (values on a grid), ``sbml_formula``.
+
+References:
+    - PCHIP (``kind = "pchip"`` and the data drive): Fritsch F.N., Carlson R.E. (1980) Monotone piecewise cubic
+      interpolation. SIAM J Numer Anal 17(2): 238–246. https://doi.org/10.1137/0717021
 """
 from __future__ import annotations
 

@@ -76,6 +76,9 @@ class Unfitted:
 
         Returns:
             Path: The SBML file.
+
+        Raises:
+            UnfittedError: The written SBML model has errors.
         """
         from phoskintime.networkmodel.exchange import sbml_model as sm
         from phoskintime.networkmodel.model.parameter_table import ParameterTable
@@ -216,6 +219,20 @@ def draw_from_prior(table, mech, idx, tf_mat, groups, draw: Draw) -> tuple[dict,
     the bounds); without data the bounds are the groups' ``bounds_without_data`` (``model.bound_rules``, the run
     config's observation grids for the rate bounds). Families: lognormal and hierarchical_lognormal (ln x normal),
     normal (on its scale), halfnormal, flat (log-uniform on positive bounds, else uniform).
+
+    Args:
+        table: The model's ``model.parameter_table.ParameterTable``.
+        mech: The ``model.mechanism.Mechanism`` (its own priors and bound rules).
+        idx: The network's ``model.network.Index``.
+        tf_mat: The TF matrix (for the bound rules).
+        groups (Iterable[str]): The groups to draw.
+        draw (Draw): The seed and priors file.
+
+    Returns:
+        tuple[dict, dict, dict]: Values per group, provenance entries per group, and the draw's record.
+
+    Raises:
+        UnfittedError: A priors file with a ``[[laplacian]]`` term, or no draw inside the bounds in ``DRAW_TRIES``.
     """
     from phoskintime.networkmodel.fit import priors as P
     from phoskintime.networkmodel.model import bound_rules as br
@@ -375,7 +392,15 @@ def _rows(table, idx, prov) -> list[dict]:
 def series(model: Unfitted, times) -> pd.DataFrame:
     """The model's predictions at ``times`` in the run's layout (``model_trajectories.csv``): mRNA, total protein and
     each site (the forms that carry it, as ``exchange.petab.series_formula``) as fold changes over their value at
-    the first time, floored as PhosKinTime's fold change; ``fc_obs`` empty (no data)."""
+    the first time, floored as PhosKinTime's fold change; ``fc_obs`` empty (no data).
+
+    Args:
+        model (Unfitted): The model.
+        times (array-like): Times (min); sorted and made unique.
+
+    Returns:
+        pandas.DataFrame: One row per series and time.
+    """
     from phoskintime.networkmodel.data.baselines import FC_FLOOR
     from phoskintime.networkmodel.run.config import ODE_ABS_TOL, ODE_MAX_STEPS, ODE_REL_TOL
     from phoskintime.networkmodel.sim.simulate_sbml import simulate
@@ -483,7 +508,15 @@ def _petab(model: Unfitted, folder: Path, xml: Path, rows: pd.DataFrame) -> None
 
 
 def parameter_rows(model: Unfitted) -> pd.DataFrame:
-    """One row per parameter: name, group, entity, SBML id, unit, value, provenance."""
+    """One row per parameter: name, group, entity, SBML id, unit, value, provenance.
+
+    Args:
+        model (Unfitted): The model.
+
+    Returns:
+        pandas.DataFrame: ``parameter``, ``group``, ``per``, ``protein``, ``psite``, ``kinase``, ``sbml_id``,
+            ``unit``, ``value``, ``provenance`` (``parameters.tsv``).
+    """
     from phoskintime.networkmodel.model.parameter_table import ParameterTable
 
     table = ParameterTable.of(model.mechanism)
@@ -502,7 +535,14 @@ def parameter_rows(model: Unfitted) -> pd.DataFrame:
 
 def read_parameters(path) -> tuple[dict, dict]:
     """A parameter-values TOML file: ``[values]`` group = number | list | {entity = value}, ``[provenance]`` group =
-    label | list | {entity = label} (or one ``provenance = "<label>"`` for all)."""
+    label | list | {entity = label} (or one ``provenance = "<label>"`` for all).
+
+    Args:
+        path (str | Path): The TOML file.
+
+    Returns:
+        tuple[dict, dict]: (values, provenance) per group.
+    """
     doc = tomllib.loads(Path(path).read_text(encoding="utf-8"))
     values = dict(doc.get("values") or {})
     prov = doc.get("provenance")

@@ -4,6 +4,29 @@ All notable changes to this project are documented here.
 
 ## [Unreleased] - mechanism format 2 (target 0.7.2)
 
+### Library interface
+
+- `phoskintime.networkmodel.run.api` has 24 new names, all wrappers of existing functions (no behaviour change):
+  mechanism files (`load_mechanism`, `check_mechanism` with `MechanismCheck`, `explain_mechanism`,
+  `convert_mechanism` 1 -> 2, `presets`, `skeleton_presets`, `parameter_table` with names, groups, units and tags),
+  models without data (`build_model`, as `phoskintime build`, with `draw_from_prior`, `seed`, `priors`;
+  `model_parameters`, `read_parameter_values`, `parameter_provenance`), problems and simulations (`load_problem`,
+  `load_model`, `experiment_preset`, `read_experiments`, `write_experiments`), exports (`export_sbml`,
+  `export_petab` of a run folder or of a problem, one or several conditions), bundles (`read_bundle`,
+  `inspect_bundle`, `bundle_contract`) and the θ of v0.7.x (`theta_v07_names`, `remap_theta`). Every name is pinned
+  in `tests/test_stable_api.py` (names and parameters).
+- The Library page (`docs/Documentation/library.md`) shows every function in an example; `tests/test_api_examples.py`
+  runs the examples (without `data/`) and the docstring examples of the interface and of `fit.noise`,
+  `fit.dirichlet`, `model.parameterisation`, `model.form_table` and `model.theta_v07`.
+- Docstrings: complete Args/Returns/Raises in `fit.noise`, `fit.dirichlet`, `model.parameterisation`,
+  `model.conservation`, `model.edges`, `model.templates`, `model.form_table`, `exchange.petab`,
+  `exchange.petab_conditions`, `model.explain`, `model.provenance`, `model.unfitted` and `model.theta_v07`, with
+  references by DOI (PEtab, SBML Level 3, Dirichlet and Gamma sampling, mass action, Michaelis-Menten and the
+  quasi-steady-state assumption, conservation laws, Laplace noise, softplus and logit coordinates, PCHIP, D- and
+  Ds-optimal design). Docstrings only: the code is unchanged.
+- `docs/reference.md` lists `model.explain`, `model.provenance`, `model.theta_v07`, `exchange.petab_conditions`,
+  `model.form_table`, `model.templates`, `model.edges`, `model.conservation` and `fit.dirichlet`.
+
 ### Named parameters (no-hardcoding run, phase 1)
 - **θ is ordered and named by the model's parameter table.** A mechanism file declares the groups it has, in any
   order and any subset; a group exists only if the file declares it (T3 no longer carries the placeholder

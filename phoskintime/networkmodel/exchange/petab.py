@@ -41,6 +41,15 @@ See Also:
       [docs](https://petab.readthedocs.io/en/latest/), [tutorial](https://petab.readthedocs.io/en/latest/v1/tutorial/tutorial.html)
     - [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.24731998)):
       [docs](https://matthiaskoenig.github.io/sbmlsim/), [tutorial](https://matthiaskoenig.github.io/sbmlsim/petab/)
+
+References:
+    - PEtab v1: Schmiester L. et al. (2021) PEtab—Interoperable specification of parameter estimation problems in
+      systems biology. PLoS Comput Biol 17(1): e1008646. https://doi.org/10.1371/journal.pcbi.1008646
+    - PEtab v2 (``convert``): the PEtab data format specification 2.0,
+      https://petab.readthedocs.io/en/latest/v2/documentation_data_format.html (a standard, no DOI).
+    - The model file is SBML Level 3 Version 2: Hucka M. et al. (2019) The Systems Biology Markup Language (SBML):
+      Language Specification for Level 3 Version 2 Core Release 2. J Integr Bioinform 16(2): 20190021.
+      https://doi.org/10.1515/jib-2019-0021
 """
 from __future__ import annotations
 
@@ -76,14 +85,31 @@ def name_map(idx, table=None) -> dict[str, str]:
 
 def name_map_of(problem) -> dict[str, str]:
     """``name_map`` with the problem's own parameter table (``parameter_table.table_of(problem.sys)``): the groups
-    of its mechanism file, a file's own groups included."""
+    of its mechanism file, a file's own groups included.
+
+    Args:
+        problem: The ``fit.problem.Problem`` (or its numpy objective: ``idx`` and ``sys``).
+
+    Returns:
+        dict[str, str]: Parameter name to SBML id.
+    """
     from phoskintime.networkmodel.model.parameter_table import table_of
 
     return name_map(problem.idx, table_of(getattr(problem, "sys", None)))
 
 
 def refused_settings(eff: dict, opts: dict, prior, *, conditions=()) -> list[str]:
-    """The run settings that have no PEtab v1 form here (see the module docstring); empty if the run exports."""
+    """The run settings that have no PEtab v1 form here (see the module docstring); empty if the run exports.
+
+    Args:
+        eff (dict): The run's effective settings.
+        opts (dict): The run's options (``run.options.from_run``).
+        prior: The problem's prior (``fit.priors.Prior``) or None.
+        conditions (Sequence): The problem's experimental conditions (several: ``petab_conditions.refused_conditions``).
+
+    Returns:
+        list[str]: One reason per refused setting.
+    """
     why = []
     if prior is not None and prior.n_hyper and prior.mode != "penalty":
         why.append("prior hyperparameters (pooling fixed_tau) outside mode 'penalty'")
@@ -174,7 +200,15 @@ def series_formula(plan, idx, y0, modality: str, p: int, s: int, floor: float | 
 
 
 def declared_layer(idx, modality: str) -> bool:
-    """The layer's observable is not v0.7.1's plain fold change (``declared_formula`` writes it)."""
+    """The layer's observable is not v0.7.1's plain fold change (``declared_formula`` writes it).
+
+    Args:
+        idx: The network's ``model.network.Index`` (its ``observables``).
+        modality (str): The layer.
+
+    Returns:
+        bool: True for a ``normalise`` other than ``fold_change``, or a scale or offset.
+    """
     obs = getattr(idx, "observables", None)
     o = getattr(obs, "by_layer", {}).get(modality) if obs is not None else None
     return o is not None and (o.normalise != "fold_change" or o.has_scale_offset)
@@ -203,7 +237,16 @@ def _value_sum(plan, idx, observables, value: str, p: int, s: int, pattern=None,
 
 
 def state_id(gene, sites, pattern) -> str:
-    """The PEtab observable id of a State row's series: ``obs_state_<gene>_<site>_<state>...``."""
+    """The PEtab observable id of a State row's series: ``obs_state_<gene>_<site>_<state>...``.
+
+    Args:
+        gene (str): The protein.
+        sites (Sequence[str]): Its sites.
+        pattern (Iterable[tuple[int, tuple]]): (site index, states) pairs of the State row.
+
+    Returns:
+        str: The id (``exchange.sbml.sid``).
+    """
     return sid("obs_state", gene, *[f"{sites[k]}_{'_'.join(st)}" for k, st in pattern])
 
 
@@ -340,6 +383,12 @@ def export_problem(problem_def, theta, out: Path, *, eff: dict, label: str = "",
 
     Returns:
         dict: The content of ``phoskintime_reference.json``.
+
+    Raises:
+        SystemExit: A refused setting (``refused_settings``), a protein/phospho reference that is not the first time,
+            an observable this export cannot write, a failed self-check (formulas differ from PhosKinTime's
+            predictions by more than 1e-10 relative) or an SBML model with errors; with several conditions
+            ``petab_conditions.ConditionExportError``.
 
     See Also:
         - [PEtab](https://github.com/PEtab-dev/PEtab) ([Schmiester et al. 2021](https://doi.org/10.1371/journal.pcbi.1008646)):
@@ -586,7 +635,15 @@ def noise_columns(noise, modality: str, *, likelihood: bool, linear_sigma: float
 
 def likelihood_offset(noise, ref_rows) -> float:
     """PEtab v1's −llh minus PhosKinTime's data term under observation model "likelihood": the Jacobians of the layers'
-    transformations over the measurement rows (``fit.noise.LayerNoise.jacobian``)."""
+    transformations over the measurement rows (``fit.noise.LayerNoise.jacobian``).
+
+    Args:
+        noise: The problem's ``fit.noise.NoiseModel``.
+        ref_rows (Iterable[dict]): The measurement rows (``modality``, ``measurement``).
+
+    Returns:
+        float: The constant offset.
+    """
     total = 0.0
     for m in sorted({r["modality"] for r in ref_rows}):
         total += noise.layer(m).jacobian([r["measurement"] for r in ref_rows if r["modality"] == m])
@@ -611,8 +668,15 @@ def write_conditions_table(out, rows) -> Path:
 
 
 def convert(v1_dir, v2_dir) -> Path:
-    """PEtab v1 -> v2 (``sbmlsim.fit.petab_v2.conversion.convert_v1``), carrying the prior correlation file; returns
-    the v2 YAML file."""
+    """PEtab v1 -> v2 (``sbmlsim.fit.petab_v2.conversion.convert_v1``), carrying the prior correlation file.
+
+    Args:
+        v1_dir (str | Path): The PEtab v1 problem folder (``problem.yaml``).
+        v2_dir (str | Path): The folder for the v2 problem.
+
+    Returns:
+        Path: The v2 YAML file.
+    """
     import shutil
 
     from sbmlsim.fit.petab_v2.conversion import convert_v1
@@ -628,6 +692,9 @@ def load_sbmlsim(yaml_file):
     """``sbmlsim.fit.petab_v2.reader.from_petab`` with the prior correlation of the problem folder applied (pooling
     fixed_tau: ``problem.prior_correlation``, a Gaussian copula of the members' marginal priors). Every sbmlsim step of
     PhosKinTime (fit, profiles, Laplace, empirical Bayes) loads its problem with this.
+
+    Args:
+        yaml_file (str | Path): The PEtab v2 YAML file.
 
     Returns:
         tuple: (OptimizationProblem, FitSettings).

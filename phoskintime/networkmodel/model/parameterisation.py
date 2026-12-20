@@ -22,6 +22,20 @@ A group without one follows the run's mode. The problem build sets the `Coordina
 conversions then take ``index``: the θ positions of the values converted (None: positions 0, 1, ... -- θ, θ's model
 part, or a stack of them along the last axis); a position past the model part follows the mode (the hyperparameters
 and σ of the tail). Without overriding groups every conversion is the mode's, bit for bit.
+
+Where the coordinates come from: softplus(x) = ln(1 + eˣ) is a smooth map of the real line onto (0, ∞) (Dugas et
+al. 2000); logit u = ln(u / (1 − u)) and its inverse, the logistic function, map a bounded interval to the real line,
+the transform Stan uses for a parameter with a lower and an upper bound (Carpenter et al. 2017); the log transform
+maps (0, ∞) to the real line. This module only converts between the coordinates; where a prior is placed is
+``fit.priors``'s.
+
+References:
+    - Softplus: Dugas C., Bengio Y., Bélisle F., Nadeau C., Garcia R. (2000) Incorporating second-order functional
+      knowledge for better option pricing. Advances in Neural Information Processing Systems 13 (NIPS 2000).
+      https://proceedings.neurips.cc/paper_files/paper/2000/file/44968aece94f667e4095002d140b5896-Paper.pdf
+      (conference proceedings, no DOI).
+    - Logit transform of a bounded parameter: Carpenter B. et al. (2017) Stan: A probabilistic programming language.
+      Journal of Statistical Software 76(1). https://doi.org/10.18637/jss.v076.i01
 """
 from __future__ import annotations
 
@@ -36,9 +50,25 @@ _COORDS = None  # Coordinates | None: the per-parameter coordinates of the curre
 
 class Coordinates:
     """The per-parameter coordinates of θ's model part: ``kinds[j]`` ("" = the run's mode, or one of `KINDS`), and
-    for logit the interval ``a[j] < b[j]``."""
+    for logit the interval ``a[j] < b[j]``.
+
+    Attributes:
+        kinds (numpy.ndarray): One coordinate per position ("" = the mode).
+        a (numpy.ndarray): The lower end of each logit interval (NaN elsewhere).
+        b (numpy.ndarray): The upper end of each logit interval (NaN elsewhere).
+    """
 
     def __init__(self, kinds, a=None, b=None):
+        """Check and store the coordinates.
+
+        Args:
+            kinds (Sequence[str]): One coordinate per θ position ("" or None = the mode, else one of `KINDS`).
+            a (Sequence[float] | None): Logit lower ends, one per position (default NaN).
+            b (Sequence[float] | None): Logit upper ends, one per position (default NaN).
+
+        Raises:
+            ValueError: An unknown coordinate, or a logit position without a finite interval a < b.
+        """
         self.kinds = np.asarray([str(k or "") for k in kinds], dtype=object)
         n = len(self.kinds)
         self.a = np.full(n, np.nan) if a is None else np.asarray(a, dtype=np.float64)
@@ -54,24 +84,44 @@ class Coordinates:
         return len(self.kinds)
 
     def overrides(self) -> bool:
-        """True if some parameter has its own coordinate."""
+        """True if some parameter has its own coordinate.
+
+        Returns:
+            bool: Whether any ``kinds`` entry is not "".
+        """
         return bool(np.any(self.kinds != ""))
 
     def record(self) -> dict:
-        """The JSON form (model_spec/spec.json ``coordinates``)."""
+        """The JSON form (model_spec/spec.json ``coordinates``).
+
+        Returns:
+            dict: ``kinds``, ``a``, ``b`` as lists (None for NaN).
+        """
         return {"kinds": [str(k) for k in self.kinds],
                 "a": [None if not np.isfinite(v) else float(v) for v in self.a],
                 "b": [None if not np.isfinite(v) else float(v) for v in self.b]}
 
     @classmethod
     def from_record(cls, rec: dict) -> "Coordinates":
+        """Read the JSON form back (`record`).
+
+        Args:
+            rec (dict): ``kinds``, ``a``, ``b``.
+
+        Returns:
+            Coordinates: The coordinates.
+        """
         f = lambda xs: [np.nan if v is None else float(v) for v in xs]  # noqa: E731
         return cls(rec["kinds"], f(rec["a"]), f(rec["b"]))
 
 
 def set_coordinates(coords) -> None:
     """Set the per-parameter coordinates of the current problem (None or no overrides: the mode for every
-    parameter)."""
+    parameter).
+
+    Args:
+        coords (Coordinates | None): The coordinates of θ's model part.
+    """
     global _COORDS
     _COORDS = coords if coords is not None and coords.overrides() else None
 
@@ -95,12 +145,32 @@ class using_coordinates:  # noqa: N801 (used as ``with using_coordinates(c):``)
 
 
 def get_coordinates():
-    """The current `Coordinates` (None: every parameter follows the mode)."""
+    """The current `Coordinates` (None: every parameter follows the mode).
+
+    Returns:
+        Coordinates | None: The coordinates set by `set_coordinates` or `set_mode_from_run`.
+    """
     return _COORDS
 
 
 def raw_in(kind: str, k, interval=()):
-    """Raw θ of physical ``k`` in one group's coordinate ``kind`` (one of `KINDS`; "" = the mode's ``to_raw_np``)."""
+    """Raw θ of physical ``k`` in one group's coordinate ``kind`` (one of `KINDS`; "" = the mode's ``to_raw_np``).
+
+    Args:
+        kind (str): ``log``, ``softplus``, ``logit`` or "" (the mode).
+        k (array-like): Physical values (inside ``interval`` for logit).
+        interval (tuple): ``(a, b)`` of a logit group.
+
+    Returns:
+        numpy.ndarray: The raw values.
+
+    Raises:
+        ValueError: A logit kind without a finite interval a < b.
+
+    Example:
+        >>> float(raw_in("logit", 0.5, (0.0, 1.0))[0])
+        0.0
+    """
     if not kind:
         y = np.asarray(k, dtype=np.float64)
         return np.log(y) if is_log() else y + np.log(-np.expm1(-y))
