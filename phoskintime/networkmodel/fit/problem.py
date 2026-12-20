@@ -613,6 +613,51 @@ def _bound_overrides(net, settings, slices, theta0, xl, xu, group_bounds, t_prot
     return theta0, xl, xu, record, res.rows
 
 
+def refuse_unreferenced_state_rows_per_condition(net, *, floor: float, mechanism: str) -> None:
+    """The V55 check of a multi-condition problem (KNOWN_ISSUES V59): every condition's State rows against that
+    condition's own data initial state, on the condition's own time axis (as ``data.conditions.MultiConditionObjective``
+    solves it).
+
+    The pooled check would read every condition's rows against the shared System's initial state (the first
+    condition's), so a condition whose own initial state gives a measured pattern no mass would pass.
+
+    Args:
+        net (SimpleNamespace): ``build_run_system``'s result (``conditions``, the observation tables, ``sys``).
+        floor (float): The run's fc_floor.
+        mechanism (str): The mechanism file, named in the fix.
+
+    Raises:
+        StateReferenceError: The first condition with such a row; the message starts with the condition's id.
+    """
+    from phoskintime.networkmodel.data.baselines import baseline_index
+    from phoskintime.networkmodel.data.cache import prepare_fast_loss_data
+    from phoskintime.networkmodel.data.conditions import axis, split
+    from phoskintime.networkmodel.fit.objective_np import refuse_unreferenced_state_rows
+    from phoskintime.networkmodel.model.observables import StateReferenceError
+
+    base = getattr(net.sys, "baseline_times", None) or {}
+    for cond in net.conditions:
+        frames = [split(df, cond.id) for df in (net.df_prot, net.df_rna, net.df_pho)]
+        if "state" not in frames[2].columns or not frames[2]["state"].fillna("").astype(str).str.strip().ne("").any():
+            continue
+        grid = axis(frames, extra=[t for v in base.values() for t in np.atleast_1d(v)])
+        ld = prepare_fast_loss_data(net.idx, *frames, grid)
+        if ld.get("pattern_pho") is None:
+            continue
+        sys_c = net.sys.private()  # the condition's own initial state (data.conditions.condition_system)
+        sys_c._ic_data, sys_c.custom_y0 = None, None
+        if getattr(net.sys, "_ic_data", None) is not None:
+            sys_c.attach_initial_condition_data(df_prot=frames[0], df_rna=frames[1], df_pho=frames[2])
+            sys_c.set_initial_conditions()
+        try:
+            refuse_unreferenced_state_rows(ld, net.idx, sys_c.data_y0(),
+                                           base_index=int(baseline_index(grid, "phospho", net.sys.baseline_times)),
+                                           time=float(grid[0]), floor=floor, mechanism=mechanism)
+        except StateReferenceError as err:
+            raise StateReferenceError(f"Experimental condition {cond.id!r} (its own rows and its own initial state; "
+                                      f"KNOWN_ISSUES V59): {err}") from None
+
+
 def build_problem(net, settings: dict, *, lambdas: dict, optimizer: str, max_iter: int, tol: float = 1e-6,
                   seed: int = 0, log=None) -> Problem:
     """Build the problem of a run from its network (``build_run_system``) and settings: loss data and baselines, the
@@ -654,10 +699,15 @@ def build_problem(net, settings: dict, *, lambdas: dict, optimizer: str, max_ite
         from phoskintime.networkmodel.data.baselines import fc_floor_of
         from phoskintime.networkmodel.fit.objective_np import refuse_unreferenced_state_rows
 
-        refuse_unreferenced_state_rows(loss_data, idx, sys_obj.data_y0(), base_index=int(loss_data["pho_base_idx"]),
-                                       time=float(solver_times[0]), floor=fc_floor_of(loss_data),
-                                       mechanism=str(getattr(getattr(sys_obj, "mechanism", None), "path", "")
-                                                     or "the mechanism file"))
+        mech_path = str(getattr(getattr(sys_obj, "mechanism", None), "path", "") or "the mechanism file")
+        if len(tuple(getattr(net, "conditions", ()) or ())) > 1:
+            # KNOWN_ISSUES V59: with several conditions every condition on its own rows and its own initial state
+            refuse_unreferenced_state_rows_per_condition(net, floor=fc_floor_of(loss_data),
+                                                         mechanism=mech_path)
+        else:
+            refuse_unreferenced_state_rows(loss_data, idx, sys_obj.data_y0(),
+                                           base_index=int(loss_data["pho_base_idx"]), time=float(solver_times[0]),
+                                           floor=fc_floor_of(loss_data), mechanism=mech_path)
     scaling = str(settings.get("observable_scaling", "fold_change"))
     if scaling != "fold_change":  # runs made with T1.3 before its removal
         raise ValueError(f"this run used observable_scaling = {scaling!r}, which was removed in v0.7.0 (owner decision "
