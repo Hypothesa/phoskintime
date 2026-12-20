@@ -54,6 +54,8 @@ nav = [
     { "10. End-to-end reproducible pipeline" = "tutorials/10_end_to_end_reproducible_pipeline.md" },
     { "11. Library API and run bundle" = "tutorials/11_library_api_and_run_bundle.md" },
     { "12. Build your own model" = "tutorials/12_build_your_own_model.md" },
+    { "13. Model structure in the mechanism file" = "tutorials/13_model_structure.md" },
+    { "14. Observation, parameters and conditions" = "tutorials/14_observation_parameters_conditions.md" },
   ] },
   { "API Reference" = [
     { "Python" = "reference.md" },
