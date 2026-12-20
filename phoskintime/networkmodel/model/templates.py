@@ -26,11 +26,20 @@ Entry points: ``Extra``, ``Fold``, ``fold_view``, ``blocks_end``, ``extras_of``.
 
 The kinase–substrate complexes (``Complexes``) are the elementary binding, unbinding and catalysis steps E + S ⇌ C
 → E + P, written by mass action: each step's rate is its rate constant times the product of its reactants' amounts
-(the rates of the file give them). The saturating rate laws of the shipped saturation family (S·P / (1 + P)) have
-the Michaelis–Menten form, which is this scheme reduced by the quasi-steady-state assumption on C (Briggs and
-Haldane 1925; when the reduction holds: Segel and Slemrod 1989); with ``[[complexes]]`` the complexes are states of
-the model and nothing is reduced. Compartments are SBML Level 3
-compartments (``exchange.sbml_model``).
+(the rates of the file give them); with ``[[complexes]]`` the complexes are states of the model and nothing is
+reduced. Reduced by the quasi-steady-state assumption on C (Briggs and Haldane 1925; when the reduction holds:
+Segel and Slemrod 1989), this scheme gives the Michaelis–Menten rate kcat·E_T·P / (Km + P) in the substrate P, with
+Km = (koff + kcat) / kon (``models/examples/kinase_complex.toml``, whose binding rate is kon·w with the edge weight
+w, approaches it with Km = (koff + kcat) / (kon·w) at small E_T).
+
+The shipped saturation family (``models/saturation.toml``) is not built from this scheme. Its rate laws are written
+directly as rectangular hyperbolas in the state's own amount: modification S·P / (1 + P) and translation
+C·R / (1 + R). The amounts P and R are dimensionless (fold-change units, ``exchange.sbml_model``), S = W·(c_k·K) is
+the site's kinase inflow (1/min) and C the translation rate (1/min). Each rate is half its maximum S (or C) at
+P = 1 (R = 1): the half-saturation constant is fixed at one unit of the amount and is not a parameter of the model.
+This is therefore not Michaelis–Menten kinetics with a Km of its own. It has the algebraic form of the reduction
+above only under the scaling Km = 1 (the amount measured in units of Km), with S in the place of kcat·E_T.
+Compartments are SBML Level 3 compartments (``exchange.sbml_model``).
 
 References:
     - Mass-action kinetics of reaction networks: Horn F., Jackson R. (1972) General mass action kinetics. Arch
