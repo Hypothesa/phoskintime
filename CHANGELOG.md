@@ -72,6 +72,15 @@ All notable changes to this project are documented here.
 - The `amici` environment installs conda's `binutils` on linux-64: CMake takes `ar` and `ranlib` from the
   compiler's folder before the system's, and AMICI 1.3.0 did not build with a system whose `/usr/bin/ranlib` does
   not run. AMICI 1.3.0 builds in `pixi install -e amici`.
+- **`validation/petab/` moves to the main environment's AMICI versions** (owner decision, 2026-12-20; no-hardcoding
+  round 3): amici 1.2.0 → 1.3.0, petab 0.10.0 → 0.11.0, python-libsbml 5.21.2 → 5.22.0 (now pinned there),
+  pyPESTO 0.8.0 and fides 0.8.2 unchanged, Python 3.12 kept; conda `binutils ==2.46.1` added on linux-64, as in
+  the `amici` feature (amici 1.2.0 from the old lock could not build a model on a machine whose `/usr/bin/ranlib`
+  does not run). Its lock was regenerated; no other package changed. `smoke_test.py` and `compare_amici.py` needed
+  no change. The smoke test gives the 2026-11-28 numbers (status 0, max |y − analytic| 1.2071007970959613e-08,
+  f −12.460762442095907; k1 0.30000000151, from a random start). On a synthetic example run, the compare's forward
+  check (max relative difference 1.02e-7) and objective at θ̂ (difference 4.9e-9 to PhosKinTime's data term) are
+  identical to every digit under amici 1.2.0 and 1.3.0; README and `smoke_test_result.json` updated.
 - The Explorer's scenario check (`app.explorer`) asks sbmlutils for libSBML's full verdict
   (`ValidationOptions(backend="libsbml")`): sbmlutils 0.27 made a partial Rust check the default.
 - Tutorial 12 counts the model's elements with `sbmlutils.native.inspect_document` (`sbmlutils.report` was removed
