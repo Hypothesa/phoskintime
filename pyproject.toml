@@ -81,6 +81,8 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
+# tables in a notebook cell (phoskintime.common.utils.display.show_table wraps markdown_table in IPython's Markdown)
+notebooks = ["ipython>=9.19,<10"]
 # MCMC over MPI (zeus.ChainManager); needs an MPI library (e.g. openmpi)
 mpi = ["mpi4py>=4.1,<5"]
 # second fit engine: AMICI sensitivities with pyPESTO/fides (fit_engine = "pypesto"); AMICI builds with cmake/swig

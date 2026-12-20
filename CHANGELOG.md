@@ -374,6 +374,11 @@ All notable changes to this project are documented here.
 
 ### Fixed (no-hardcoding run)
 
+- IPython, which `phoskintime.common.utils.display.show_table` imports for a notebook cell, is declared: the new
+  optional extra `notebooks` (`pip install "phoskintime[notebooks]"`); `markdown_table` needs nothing extra.
+- `tests/test_cli_equivalence.py::test_mechanism_check_of_a_broken_file` broke a rate line the skeleton-form
+  `models/distributive.toml` no longer holds, so its file was not broken; it now breaks one the file holds, and checks
+  that the edit changed the file.
 - **A simulation of a model read as a relative `model/model.xml` crashed** while looking for its run bundle (`sim.bundle._parent` took `parents[2]` of the unresolved path: IndexError). The path is resolved first; `tests/test_sim_bundle_parent.py`.
 - A group's own `parameterisation` belongs to its problem. Before, building a second problem in the same process
   (another mechanism file, other per-group coordinates) changed the value of an objective built earlier at the

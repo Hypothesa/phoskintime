@@ -213,8 +213,9 @@ def test_mechanism_check_and_explain(name):
 
 def test_mechanism_check_of_a_broken_file(tmp_path):
     bad = tmp_path / "bad.toml"
-    bad.write_text(api.presets()["distributive"].read_text(encoding="utf-8").replace('rate = "{B} * {R}"',
-                                                                                     'rate = "{B} * {Q}"'))
+    text = api.presets()["distributive"].read_text(encoding="utf-8")
+    assert 'rate = "{E} * {X}"' in text  # the break must change the file (the shipped file is in skeleton form)
+    bad.write_text(text.replace('rate = "{E} * {X}"', 'rate = "{E} * {Q}"'))
     check = api.check_mechanism(bad)
     assert not check.ok and check.mechanism is None
     res = invoke(["mechanism", "check", bad], ok=False)
