@@ -40,73 +40,20 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "benchmarks"
 
 
-def _curve(t, amp, tau, base):
-    t = np.asarray(t, float)
-    return base * (1.0 + amp * (t / tau) * np.exp(1.0 - t / tau))
+def _generator():
+    """``tests/synthetic_network.py`` of this checkout, loaded by its path: the one generator of the bench tool and the
+    tests. By path, because a "before" run puts another checkout's library (and its ``tests`` package) first."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("_pkt_bench_synthetic_network", ROOT / "tests" / "synthetic_network.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
 def write_network(folder: Path, n_proteins: int, seed: int = 0) -> dict[str, Path]:
-    """Write a synthetic input set of ``n_proteins`` proteins (see the module docstring)."""
-    from phoskintime.networkmodel.run.example import PROTEIN_TIMES, RNA_TIMES
-
-    rng = np.random.default_rng(seed)
-    folder.mkdir(parents=True, exist_ok=True)
-    genes = [f"P{i:03d}" for i in range(1, n_proteins + 1)]
-    kinases = genes[: max(2, n_proteins // 5)]
-    tfs = genes[-max(1, n_proteins // 10):]
-    sites = {g: [f"S_{10 * j + int(rng.integers(1, 9))}" for j in range(int(rng.integers(1, 5)))] for g in genes}
-    kin_rows, alpha_rows = [], []
-    for g in genes:
-        for s in sites[g]:
-            pool = [k for k in kinases if k != g]
-            ks = sorted(rng.choice(pool, size=min(len(pool), int(rng.integers(1, 4))), replace=False))
-            kin_rows.append({"GeneID": g, "Psite": s, "Kinase": "{" + ", ".join(ks) + "}"})
-            w = rng.dirichlet(np.ones(len(ks)))
-            alpha_rows += [{"Gene": g, "Psite": s, "Kinase": k, "Alpha": float(a)} for k, a in zip(ks, w)]
-    beta_rows = []
-    for k in kinases:
-        own = sites[k]
-        w = rng.dirichlet(np.ones(len(own) + 1))
-        beta_rows.append({"Kinase": k, "Psite": None, "Beta": float(w[0])})
-        beta_rows += [{"Kinase": k, "Psite": s, "Beta": float(b)} for s, b in zip(own, w[1:])]
-    tf_rows = []
-    for t in tfs:
-        targets = rng.choice([g for g in genes if g != t], size=int(rng.integers(5, 16)), replace=False)
-        tf_rows += [{"Source": t, "Target": str(g)} for g in targets]
-    tf_df = pd.DataFrame(tf_rows)
-    tf_alpha = []
-    for g, grp in tf_df.groupby("Target"):
-        w = rng.dirichlet(np.ones(len(grp)))
-        tf_alpha += [{"mRNA": g, "TF": s, "Value": float(v)} for s, v in zip(grp["Source"], w)]
-    tf_beta = []
-    for t in tfs:
-        w = rng.dirichlet(np.ones(len(sites[t]) + 1))
-        tf_beta.append({"TF": t, "PSite": None, "Value": float(w[0])})
-        tf_beta += [{"TF": t, "PSite": s, "Value": float(b)} for s, b in zip(sites[t], w[1:])]
-    ms_rows, rna_rows = [], []
-    for g in genes:
-        for s in ["", *sites[g]]:
-            v = _curve(PROTEIN_TIMES, float(rng.uniform(-0.4, 1.5)), float(rng.choice([2, 4, 8, 16, 30, 60, 120])),
-                       2.0)
-            ms_rows.append({"GeneID": g, "Psite": s, **{f"x{i + 1}": x for i, x in enumerate(v)}})
-        v = _curve(RNA_TIMES, float(rng.uniform(-0.3, 1.0)), float(rng.choice([15, 30, 60, 120, 240])), 3.0)
-        rna_rows.append({"GeneID": g, **{f"x{i + 1}": x for i, x in enumerate(v)}})
-    paths = {"kinase_net": folder / "kinase_net.csv", "tf_net": folder / "tf_net.csv", "ms": folder / "ms.csv",
-             "rna": folder / "rna.csv", "kinopt": folder / "kinopt_results.xlsx",
-             "tfopt": folder / "tfopt_results.xlsx"}
-    pd.DataFrame(kin_rows).to_csv(paths["kinase_net"], index=False)
-    tf_df.to_csv(paths["tf_net"], index=False)
-    pd.DataFrame(ms_rows).to_csv(paths["ms"], index=False)
-    pd.DataFrame(rna_rows).to_csv(paths["rna"], index=False)
-    sheets = {"kinopt": {"Alpha Values": pd.DataFrame(alpha_rows), "Beta Values": pd.DataFrame(beta_rows),
-                         "Estimated": pd.DataFrame({"Gene": [], "Psite": []})},
-              "tfopt": {"Alpha Values": pd.DataFrame(tf_alpha), "Beta Values": pd.DataFrame(tf_beta),
-                        "Estimated": pd.DataFrame({"mRNA": []})}}
-    for key, book in sheets.items():
-        with pd.ExcelWriter(paths[key]) as writer:
-            for name, df in book.items():
-                df.to_excel(writer, sheet_name=name, index=False)
-    return paths
+    """Write a synthetic input set of ``n_proteins`` proteins (``tests.synthetic_network.write_network``)."""
+    return _generator().write_network(folder, n_proteins, seed)
 
 
 def write_config(folder: Path, paths: dict, model: str) -> Path:
