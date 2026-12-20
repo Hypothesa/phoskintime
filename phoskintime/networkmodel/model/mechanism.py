@@ -602,6 +602,14 @@ def _generator(doc, ptm_all, where: str, unknown):
         initial = e.get("initial", "")
         if initial and initial not in ft.INITIAL:
             raise MechanismError(f"{where}: {what}: initial must be one of {list(ft.INITIAL)}, got {initial!r}")
+        if not initial and order not in ft.DEFAULT_INITIAL:  # independent: no default rule (owner decision)
+            allowed = [r for r in ft.INITIAL if (r != "chain" or ptype.radix == 2)]
+            raise MechanismError(
+                f"{where}: {what}: order = {order!r} has no default initial rule; the group must state it. Add the "
+                f"line\n    initial = \"single_site\"\nto the entry (allowed: {allowed}; single_site: a site's initial "
+                "mass on the form with that site alone in its first modified state; independent_product: the product "
+                "of the sites' fractions" + ("; chain: the sequential family's rule" if "chain" in allowed else "")
+                + ")")
         rule = initial or ft.DEFAULT_INITIAL[order]
         if rule == "chain" and ptype.radix != 2:
             raise MechanismError(f"{where}: {what}: initial = 'chain' needs two-state sites; the PTM type "

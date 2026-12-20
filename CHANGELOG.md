@@ -255,6 +255,11 @@ All notable changes to this project are documented here.
   residual table, the State series of `model_trajectories.csv` and the PEtab export read it. Without an entry
   nothing changes: the shipped files, files without State rows and the `me1` case of the example give the same
   objective (`==`). Docs: Mechanism files, "A State with no mass at its reference". `tests/test_state_reference.py`.
+- **No default initial rule for `[[site_groups]] order = "independent"`** (owner decision: no defaults). Such a group
+  must state `initial`; a file without it is refused at the line of its `order`, with the allowed values and the line
+  to add. The Python API (`model.form_table.SiteGroup.initial_rule`) has no default for it either. The other orders
+  keep the shipped sets' rules, so the presets are unchanged; `models/examples/two_site_groups.toml` now states
+  `initial = "single_site"` (the rule it had by default), and `methylation_chain.toml` already did.
 
 ### Fixed (no-hardcoding run)
 - A group's own `parameterisation` belongs to its problem. Before, building a second problem in the same process

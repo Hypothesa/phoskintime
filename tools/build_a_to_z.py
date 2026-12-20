@@ -453,7 +453,8 @@ DESCRIPTIONS = {
     ("edges.kappa", "upper"): "the upper bound of κ",
     ("site_groups", "doc"): _DOC,
     ("site_groups", "id"): "the group's name",
-    ("site_groups", "initial"): "the initial rule: `single_site`, `chain` or `independent_product`; default by order",
+    ("site_groups", "initial"): "the initial rule: `single_site`, `chain` or `independent_product`; default by order, "
+                                "none for `independent` (required)",
     ("site_groups", "order"): "which forms exist: `exclusive`, `sequential`, `combinatorial` or `independent`",
     ("site_groups", "proteins"): "limit the group to these proteins",
     ("site_groups", "ptm"): "a PTM type of the file; default binary sites",

@@ -347,7 +347,7 @@ id = "lysines"
 ptm = "methyl"          # a PTM type of the file; default: binary
 residues = ["K"]        # or sites = ["K_4", "K_9"]; neither: the sites no other group takes
 order = "independent"   # exclusive | sequential | combinatorial | independent
-initial = "single_site" # single_site | chain | independent_product; default by order (below)
+initial = "single_site" # single_site | chain | independent_product; default by order (below), required for independent
 ```
 
 Every site of a protein belongs to exactly one group (`proteins = [...]` limits a group to some proteins). The
@@ -358,7 +358,7 @@ order says which forms of the group's sites exist:
 | `exclusive` | at most one site modified | `singletons` (distributive, saturation) | `single_site` |
 | `sequential` | a site moves only when the sites before it are at their last state and the ones after it unmodified | `prefixes` (sequential) | `chain` |
 | `combinatorial` | every combination; crosstalk may link the sites | `subsets` (combinatorial) | `single_site` |
-| `independent` | every combination; no crosstalk rule reads two sites of the group (checked) | – | `single_site` |
+| `independent` | every combination; no crosstalk rule reads two sites of the group (checked) | – | none: the group must state `initial` |
 
 A protein's forms are the product of its groups' forms. Each form is a digit per site (the index of its state), and
 its **code** is the mixed-radix number of the digits, the first site the least significant digit; for binary sites
@@ -374,7 +374,9 @@ and its run bundle is written in contract 1.4, with that table as `forms` ([Run 
 site's mass on the form with that site alone in its first modified state (v0.7.1's rule of the singletons and
 subsets families); `chain` is the sequential
 family's rule (binary sites only); `independent_product` multiplies the sites' fractions (`combinatorial` and
-`independent` only). Several groups on one protein: the product of the groups' fractions.
+`independent` only). Several groups on one protein: the product of the groups' fractions. An `independent` group has
+no default rule: a file whose independent group does not state `initial` is refused, at the line of its `order`,
+with the allowed values and the line to add (owner decision; the example files state it).
 
 **Size.** At most `[forms] max_forms_per_protein` forms per protein (default 4096) and `max_states` states per model
 (default 100000). The error names the protein, the group and an order that would shrink it.
