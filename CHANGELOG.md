@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here.
 
-## [Unreleased] - mechanism format 2 (target 0.7.2)
+## [0.7.2] - 2026-12-20 - mechanism format 2
 
 ### Multi-condition runs after the fit (no-hardcoding round 3)
 

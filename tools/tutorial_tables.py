@@ -3,7 +3,7 @@
 
 ``tools/build_tutorials.py`` calls ``render``. The first table lists every tutorial (number, title, what you learn,
 prerequisites, the example files and features it uses, whether the synthetic example is all it needs); the second maps
-every feature of the no-hardcoding run (CHANGELOG ``[Unreleased]``) to the tutorial section that teaches it, its
+every feature of the no-hardcoding run (CHANGELOG, v0.7.2) to the tutorial section that teaches it, its
 example file and its docs section. ``tests/test_tutorial_tables.py`` checks the file against the notebooks, the
 CHANGELOG, ``models/examples/`` and the docs. Both tables are written by the one table helper,
 ``phoskintime.common.utils.display.markdown_table``; every link to a tutorial opens it in a new browser tab.
@@ -99,5 +99,5 @@ def render(titles: dict[str, str], rendered: set[str], meta: dict | None = None)
     return (["## All tutorials", "", markdown_table(tutorials, max_rows=None),
              "", "## New features and where they are taught", "",
              "Every feature of the no-hardcoding run (the [Changelog](../repository/changelog.md), "
-             "`[Unreleased]`), with the tutorial section that teaches it, its example file and its reference "
+             "v0.7.2), with the tutorial section that teaches it, its example file and its reference "
              "section.", "", markdown_table(features, max_rows=None)])

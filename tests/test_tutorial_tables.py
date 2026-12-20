@@ -25,9 +25,9 @@ def _headings(stem: str) -> list[str]:
 
 
 def _phase_sections() -> list[str]:
-    """The CHANGELOG's [Unreleased] "no-hardcoding run, phase N" sections."""
+    """The "no-hardcoding run, phase N" sections of the CHANGELOG's v0.7.2 section (the run's release)."""
     text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    unreleased = text.split("## [Unreleased]", 1)[1].split("\n## [", 1)[0]
+    unreleased = text.split("## [0.7.2]", 1)[1].split("\n## [", 1)[0]
     return [s for s in re.split(r"\n(?=### )", unreleased) if "no-hardcoding run, phase" in s.splitlines()[0]]
 
 
