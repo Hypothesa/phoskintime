@@ -186,3 +186,9 @@ def test_show_table_is_markdown():
 
     out = show_table(pd.DataFrame({"a": [1.0]}))
     assert isinstance(out, Markdown) and out.data.startswith("| a |")
+
+
+def test_raw_columns_are_written_as_they_are():
+    rows = [{"term": "a|b", "where": "[Page](page.md)", "v": 1.23456}]
+    text = markdown_table(rows, raw=("where",))
+    assert text.splitlines()[-1] == "| a\\|b | [Page](page.md) | 1.235 |"

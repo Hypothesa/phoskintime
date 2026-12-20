@@ -104,7 +104,7 @@ def _header(col) -> str:
 
 
 def markdown_table(data, columns=None, *, digits: int | None = DEFAULT_DIGITS, max_rows: int | None = DEFAULT_MAX_ROWS,
-                   index: bool | None = None, na: str = "") -> str:
+                   index: bool | None = None, na: str = "", raw=()) -> str:
     """A table as Markdown.
 
     Args:
@@ -115,6 +115,8 @@ def markdown_table(data, columns=None, *, digits: int | None = DEFAULT_DIGITS, m
         max_rows: Show at most this many rows, then the note "showing N of M rows" (``None``: every row).
         index: Show the DataFrame's index as the first column(s); default: when it is not the plain 0, 1, 2, ...
         na: The text of a missing value.
+        raw: Columns whose cells are Markdown or HTML already (a link, inline code with line breaks): written as
+            they are, not escaped or rounded.
 
     Returns:
         str: The table (header, separator, rows; numeric columns right-aligned), and the note when rows were cut.
@@ -141,12 +143,14 @@ def markdown_table(data, columns=None, *, digits: int | None = DEFAULT_DIGITS, m
     else:
         names = []
     headers = names + [_header(c) for c in df.columns]
+    as_is = {len(names) + j for j, c in enumerate(df.columns) if c in set(raw)}
     numeric = [pd.api.types.is_numeric_dtype(shown.iloc[:, j]) and not pd.api.types.is_bool_dtype(shown.iloc[:, j])
                for j in range(shown.shape[1])]
     lines = ["| " + " | ".join(escape_cell(h) for h in headers) + " |",
              "|" + "|".join("---:" if n else "---" for n in numeric) + "|"]
     for row in shown.itertuples(index=False, name=None):
-        lines.append("| " + " | ".join(escape_cell(format_value(v, digits, na)) for v in row) + " |")
+        lines.append("| " + " | ".join(str(v) if j in as_is else escape_cell(format_value(v, digits, na))
+                                       for j, v in enumerate(row)) + " |")
     text = "\n".join(lines)
     if max_rows is not None and total > max_rows:
         text += f"\n\n*showing {max_rows} of {total} rows*"
