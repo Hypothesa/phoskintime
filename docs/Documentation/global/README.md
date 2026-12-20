@@ -464,6 +464,12 @@ The run (`phoskintime run`, `phoskintime.networkmodel.run.runner`) writes the pr
   Laplace step, then zeus ensemble slice sampling from it per protein (`phoskintime.networkmodel.uncertainty.posterior_zeus`,
   `[networkmodel.posterior.mcmc]`). Both use the fit's objective as the density, so the MAP, Laplace and MCMC
   describe one density (KNOWN_ISSUES V28).
+- **Several experimental conditions** (`conditions`, issue #82): both engines fit the multi-condition PEtab problem
+  (one conditions-table row per condition, every kinetic parameter shared). The outputs of one trajectory are then
+  written per condition (`conditions/<id>/`, and a `condition` column in `model_trajectories.csv`), and the steps
+  without a per-condition form (profiles, posterior, empirical Bayes, sensitivity, the time-resolved export and the
+  exports after the run) are refused before the fit, each naming the setting to turn off: the list is in
+  [Metrics: a run over several conditions](../metrics.md#a-run-over-several-conditions-phoskintime-run).
 
 Outputs are organized as:
 
