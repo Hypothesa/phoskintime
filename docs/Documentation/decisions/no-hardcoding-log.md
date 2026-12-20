@@ -771,3 +771,35 @@ own branch from c68487b, `nh2/<part>`, and is merged here with the same gates.
   - Python examples that need a fitted run folder are not executed;
   - notebook runs write their logs to the repository's `results/logs/` (git-ignored);
   - zeus's corner plot costs about 50 ms per sample (proposal for zeus).
+
+### Round 2: multi-condition fits (agent, branch `nh2/multicond`, merged at abb8a61)
+
+| commit | what |
+|---|---|
+| ffb3769 | pieces for multi-condition runs: per-condition terms, given trajectories, bundle reasons |
+| 24c6b21 | `phoskintime run` fits several experimental conditions (#82, V49) |
+| 2827ad8 | docs: a run over several conditions and its step list; V49 fixed |
+| f81b9e8 | test: the dense diagnostics are written by the run's drive-output helper |
+
+- **The fit:** both engines fit a multi-condition input set through the multi-condition PEtab export, with every
+  kinetic parameter shared (`run/conditions_run.py`).
+- **The steps after the fit:** each is per condition (`conditions/<id>/`, a `condition` column in the trajectory
+  tables, the merged SBML at θ̂) or refused before the fit with the setting to turn off. Refused: profiles,
+  Laplace/MCMC, empirical Bayes, sensitivity, the time-resolved export, the exports after the run,
+  `normalize_fc_steady`, `steady_state_all` and data-driven TFs.
+- **Objective against the PEtab export** (synthetic ctrl/inh set): the objective equals −llh − constant to 3.4e-9 at
+  θ_start and 1.0e-12 at θ̂ (the owner's tolerance is 1e-7). The bundle verifies and carries the conditions.
+- **Single-condition parity, checked by the integrator:** the same small synthetic fit was run on the code without
+  the change (`nh2/api`) and on `nh2/multicond`. All 203 output files exist in both, and every numeric table is
+  byte-identical (trajectories, residuals, parameters, goodness of fit, multistart objectives). The 48 files that
+  differ differ only in wall times, absolute paths, timestamps and log names.
+- **Merge:** one conflict in `fit_sbmlsim.unsupported`, resolved by keeping the TF-network Dirichlet message from
+  `nh2/tfdir` and dropping the multi-condition refusal.
+- **Merge gate** (`PHOSKINTIME_E2E=1`): golden ×3 plus multicondition, multicondition PEtab, multicondition run,
+  design conditions, run settings, Dirichlet, the sbmlsim runner, dense diagnostics, bundle 1.4 and CLI
+  equivalence: 158 passed, 1 skipped (the pyPESTO e2e: AMICI is not installed here).
+- **Open items:**
+  - the pyPESTO multi-condition e2e is written but never run;
+  - per-condition profiles, Laplace/MCMC, empirical Bayes, sensitivity, time-resolved export, `steady_state_all`
+    and data-driven TF drives need the owner's decisions;
+  - `kinase_activity` and `steady_state` have no `condition` column in the bundle (a contract change).
