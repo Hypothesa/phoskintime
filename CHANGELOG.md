@@ -232,6 +232,17 @@ All notable changes to this project are documented here.
   page is stale, a key is missing or a link names no heading. The Command line page gains a row for
   `phoskintime build`.
 
+### Owner decisions, round 2 (changed results)
+- **KNOWN_ISSUES V54 fixed: the combinatorial family's steady-state phospho total.** `P_phos_ss` in
+  `steady_state_summary/steady_state_protein_summary.csv` now sums every form in which a site is modified, read from
+  the form table (`FormTable.with_site`; `steady_state_analysis.phospho_positions`). For `[forms] sets = "subsets"`
+  with ns >= 2 sites, v0.7.x summed the masks 1 .. ns only and left out forms with more than one modified site
+  (ns = 2: mask 3). **Changed output (combinatorial, proteins with ns >= 2 only):** the columns `P_phos_ss`,
+  `P_total_ss` and `phos_fraction` of that file, the figure `steady_state_top_phos_fraction.png`, and the states
+  `P_phos` and `P_total` of the run bundle's `steady_state` table for a new run (a bundle of an old run folder reads
+  the old file). The objective, the fit and every other output are unchanged; distributive, sequential and
+  saturation give the same numbers (`==`), and no golden file covers the summary. `tests/test_steady_state_phospho.py`.
+
 ### Fixed (no-hardcoding run)
 - A group's own `parameterisation` belongs to its problem. Before, building a second problem in the same process
   (another mechanism file, other per-group coordinates) changed the value of an objective built earlier at the
