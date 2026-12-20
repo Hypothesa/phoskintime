@@ -40,12 +40,56 @@ The model can be read from a run folder (`model/model.xml`), a run bundle, a COM
 | `inhibit` | a kinase | its catalytic gain c_k is multiplied by `1 - fraction`: a catalytic inhibitor. The kinase's measured abundance, and anything that follows it, is unchanged |
 | `knockout` | a kinase | no catalytic activity (`inhibit` with fraction 1) |
 | `knockdown` | a gene | its basal transcription A is multiplied by `1 - fraction`, as an siRNA reduces synthesis |
-| `remove_edge` | `kinase` + `site`, or `tf` + `gene` | that regulator's term leaves the site's kinase inflow or the gene's TF input; the other weights stay |
+| `remove_edge` | `kinase` + `site`, or `tf` + `gene` | that regulator's term leaves the site's kinase inflow or the gene's TF input; the other weights stay, so its contribution is lost. With `"renormalise": true` the other edges take over its share ([below](#removing-an-interaction-lost-or-taken-over)) |
 | `set` | a parameter | sets it to a value |
 | `pulse` | a kinase | the stimulus is withdrawn at `t_off`: the kinase drive relaxes back to the unstimulated fold change with time constant `tau`. The unperturbed model is the sustained stimulus |
 
 `inhibit`, `knockdown` and `set` can act from `t_on` to `t_off` (a drug added and washed out). `scan` repeats an
 experiment over several fractions (dose-response).
+
+## Removing an interaction: lost or taken over
+
+`remove_edge` acts on one *row*: the kinases of a site (its kinase inflow, `S_<site> = Σ w·Kt`) or the TFs of a gene
+(its TF input, `TFinput_<gene> = Σ w·driver / deg`). The weights w are the model's: numbers, or, when the run fitted
+the network's weights (λ option 4, `weights = "dirichlet"`), `w = s · sign · v / Σ_row v`. There are two meanings:
+
+| `renormalise` | the removed edge | the other edges of the row |
+|---|---|---|
+| `false` (default) | its term is set to 0: its contribution is **lost** (the knockout meaning) | keep their weights exactly as the model has them; a TF input keeps its degree `deg`. Under λ option 4 a remaining weight stays at its fitted value: its `Σ_row v` still counts the removed edge |
+| `true` | its term is set to 0 | **take over its share**: each weight is multiplied by `Σ_row \|w\| / Σ_rest \|w\|`, so its sign is kept and the row's total Σ\|w\| (for a TF input: its degree; under λ option 4: the row's scale s) is the same as before. Under λ option 4 this is `s · sign · v / Σ_rest v`: the shares renormalised over the edges that remain |
+
+With `renormalise`, the SBML model gets one more assignment rule, `renormalise_<rule>` (that factor, written with the
+weights' own expressions), so the factor follows a posterior draw of the v's when the experiment has bands. An edge
+that is the only one of its row, or whose other edges all have weight 0, is refused with `renormalise`: no edge is
+left to take over its share. Perturbations apply in order, so a second removal from a row acts on the row as the first
+left it.
+
+MAPK1 leaves the inflow of EGFR T693 (weights EGFR 0.5, MAPK1 0.15 in the golden distributive model): in the first
+experiment the site loses MAPK1's 0.15; in the second, EGFR's weight becomes 0.65 and the inflow keeps its total.
+
+```json
+[
+  {
+    "format": "phoskintime.experiment/1",
+    "name": "no_MAPK1_on_EGFR_T693",
+    "times": [0, 5, 15, 30, 60, 120],
+    "perturbations": [{"kind": "remove_edge", "kinase": "MAPK1", "site": "EGFR_T_693"}]
+  },
+  {
+    "format": "phoskintime.experiment/1",
+    "name": "no_MAPK1_on_EGFR_T693_EGFR_takes_over",
+    "times": [0, 5, 15, 30, 60, 120],
+    "perturbations": [{"kind": "remove_edge", "kinase": "MAPK1", "site": "EGFR_T_693", "renormalise": true}]
+  }
+]
+```
+
+A TF edge is written `{"kind": "remove_edge", "tf": "MYC", "gene": "ABL2", "renormalise": true}`. The spec, and so the
+experiment bundle's `spec.json`, records `renormalise` when it is true; a perturbation without it is the default.
+`renormalise` is an option of the in-silico experiments: the Explorer offers it as "others take over" beside each
+removed interaction, and `phoskintime export webapp --remove-edge` takes it as a `renormalise:` prefix
+(`renormalise:MAPK1->EGFR_T_693`, `renormalise:tf:MYC->ABL2`). A condition of a multi-condition fit refuses it (its
+`remove_edge` removes the edge from the network matrices, KNOWN_ISSUES V61).
 
 ## Presets
 

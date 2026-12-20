@@ -134,6 +134,10 @@ def parse_perturbations(text, *, dose=None, what: str = "a condition") -> tuple:
                             "experiment bundle), which applies timed parameter changes.")
         if p.kind not in KINDS:  # (Perturbation checks this too; kept so the message names the condition)
             raise SpecError(f"{what}: unknown perturbation kind {p.kind!r}")
+        if getattr(p, "renormalise", False):  # KNOWN_ISSUES V56/V61: an experiment option, not applied here
+            raise SpecError(f"{what}: remove_edge with renormalise is an in-silico experiment option "
+                            "(phoskintime.networkmodel.sim, phoskintime simulate); a condition removes the edge "
+                            "from the network matrices (structural_setup) and does not apply it")
     return out
 
 
