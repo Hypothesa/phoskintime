@@ -1,6 +1,7 @@
 """The ``phoskintime`` command line (``pixi run phoskintime <command>``, i.e. ``python -m phoskintime.config.cli``).
 
-PhosKinTime is used three ways: this command line, the guided app (``phoskintime app``) and the library
+PhosKinTime is used three ways: this command line, the app (``phoskintime app``: the Experiment Explorer and the
+web app of a finished run) and the library
 (``phoskintime.networkmodel.run.api``). KinOpt and TFOpt are separate tools; their result workbooks are inputs here (see the External
 tools page).
 
@@ -12,7 +13,7 @@ tools page).
     phoskintime export sbml|petab ...               # exchange formats
     phoskintime mechanism convert old.toml -o new.toml  # a format-1 mechanism file as format 2
     phoskintime build --mechanism m.toml --kinase-edges e.csv --parameters p.toml --out model/  # no data
-    phoskintime app                                 # the guided app in the browser
+    phoskintime app <run> | <run>.pkt.zip           # the Explorer and the web app of a run, in the browser
     phoskintime prep                                # preprocessing of the raw inputs (phoskintime.processing.cleanup)
     phoskintime clean                               # caches and build artifacts
 
@@ -150,21 +151,32 @@ def example(folder: Path = typer.Argument(..., help="New (or empty) project fold
 
 
 @app.command(name="app")
-def app_command(port: int = typer.Option(8765, "--port", help="Port on 127.0.0.1."),
+def app_command(run: Path | None = typer.Argument(None, exists=True, file_okay=True, dir_okay=True,
+                                                help="A finished run folder or a run bundle (.pkt.zip)."),
+                port: int = typer.Option(8765, "--port", help="Port on 127.0.0.1."),
                 no_browser: bool = typer.Option(False, "--no-browser", help="Do not open a browser."),
                 workspace: Path = typer.Option(Path.cwd(), "--workspace",
-                                               help="Folder for the app's projects and runs (default: here).")):
-    """The guided app in the browser: set up and validate a project, run and monitor the network model, browse runs,
-    run the analyses and download the bundle for phoskintime-vis. Local only (127.0.0.1).\f
+                                               help="Folder for the app's derived files: opened bundles and built "
+                                                    "web apps (default: here).")):
+    """A finished run in the browser: the Experiment Explorer (experiments on the fitted model, plots of any
+    variable) and the run as a web app (sbmlsim-web). Local only (127.0.0.1). Without a run the page says how to open
+    one; setting up, validating and running a project, the bundle, the analyses and the experiments are the
+    commands example, validate, run, bundle, analyze and simulate.\f
 
     Args:
+        run (Path | None): A finished run folder or a run bundle (``.pkt.zip``); None: open a bundle in the page.
         port (int): Port on 127.0.0.1.
         no_browser (bool): Do not open a browser.
-        workspace (Path): Folder for the app's projects and runs (default: the current directory).
+        workspace (Path): Folder for the app's derived files (default: the current directory).
+
+    Raises:
+        typer.Exit: With code 2 if the run cannot be opened.
     """
     from phoskintime.networkmodel.app.server import serve
 
-    serve(port=port, open_browser=not no_browser, workspace=workspace)
+    code = serve(port=port, open_browser=not no_browser, workspace=workspace, source=run)
+    if code:
+        raise typer.Exit(code=code)
 
 
 @app.command(context_settings=PASS_THROUGH)

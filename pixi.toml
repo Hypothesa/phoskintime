@@ -181,7 +181,7 @@ cbc-dec-26 = "python tools/cbc_dec_26.py"
 phoskintime = "python -m phoskintime.config.cli"
 
 
-# The guided app in the browser (set up, validate, run, results and bundle): pixi run app [--port 8765].
+# A finished run in the browser (the Experiment Explorer and the web app): pixi run app RUN_FOLDER | RUN.pkt.zip [--port 8765].
 app = "python -m phoskintime.config.cli app"
 # SBML2LaTeX (GPL-3.0, external) into the user cache: the Explorer typesets the formulas from it (needs git, a JDK, Ant)
 install-sbml2latex = "bash tools/install_sbml2latex.sh"

@@ -139,12 +139,18 @@ def test_app_analyze_and_export_commands(tmp_path, monkeypatch):
     from phoskintime.networkmodel.app import server
 
     served = []
-    monkeypatch.setattr(server, "serve", lambda **kw: served.append(kw))
+    monkeypatch.setattr(server, "serve", lambda **kw: served.append(kw) or 0)
     monkeypatch.setattr(analysis, "run_analysis", lambda name, args: 3 if (name, args) == ("summary", ["--x"]) else 9)
     monkeypatch.setattr(exchange, "run_export", lambda name, args: 4 if (name, args) == ("petab", ["--y"]) else 9)
     r = CliRunner()
     assert r.invoke(cli.app, ["app", "--port", "0", "--no-browser", "--workspace", str(tmp_path)]).exit_code == 0
-    assert served == [{"port": 0, "open_browser": False, "workspace": tmp_path}]
+    assert served == [{"port": 0, "open_browser": False, "workspace": tmp_path, "source": None}]
+    run = tmp_path / "run"
+    run.mkdir()
+    assert r.invoke(cli.app, ["app", str(run), "--no-browser"]).exit_code == 0
+    assert served[-1]["source"] == run
+    monkeypatch.setattr(server, "serve", lambda **kw: 2)  # a run the app cannot open
+    assert r.invoke(cli.app, ["app", str(run), "--no-browser"]).exit_code == 2
     assert r.invoke(cli.app, ["analyze", "summary", "--x"]).exit_code == 3
     assert r.invoke(cli.app, ["export", "petab", "--y"]).exit_code == 4
     res = r.invoke(cli.app, ["export", "nope"])

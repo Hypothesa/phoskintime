@@ -13,13 +13,6 @@ def test_profiles_default_to_the_machines_cores():
     assert resolve_cores(1) == 1
 
 
-def test_the_apps_default_cores_follow_the_machine():
-    from phoskintime.networkmodel.app.backend import settings_schema
-
-    cores = next(o for o in settings_schema() if o["key"] == "cores")
-    assert cores["default"] == 0 and cores["low"] == 0  # 0: all available cores but one
-
-
 def test_the_shipped_config_scales_the_run_to_the_machine():
     import tomllib
     from pathlib import Path

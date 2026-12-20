@@ -1,41 +1,38 @@
-"""The guided app (``phoskintime.networkmodel.app``, as TFOpt's tests/test_app.py): the token check, the loopback binding, path
-confinement to the workspace, uploads, project creation and config editing, validation, run start/stop (with the
-runner replaced by a trivial sleeper), the results summary of a synthetic run folder, analyses and the bundle download.
+"""The app (``phoskintime.networkmodel.app``, as TFOpt's tests/test_app.py): the token check, the loopback binding, the
+page without a run and its list of commands, the removed panels' routes, a run folder opened from the command line,
+the web app's page and shell, SBGN maps, run bundles in the Explorer and the Explorer's phosphosites.
 
-Only the synthetic example (``phoskintime.networkmodel.run.example``) and the synthetic run folder (``phoskintime.common.bundle.synthetic``) are
-used: no real data, no network-model fit.
+Only synthetic run folders (``phoskintime.common.bundle.synthetic``, ``tests.test_export_petab.Sys``) are used: no real
+data, no network-model fit.
 """
 import io
 import json
-import os
-import sys
 import threading
-import time
-import tomllib
 import urllib.error
 import urllib.request
 import zipfile
+from html import escape as html_escape
 from pathlib import Path
 
 import pytest
 import sbmlsim
 
 from phoskintime.networkmodel.app import backend
-from phoskintime.networkmodel.app.backend import BusyError, PathError, Session, UploadError
+from phoskintime.networkmodel.app.backend import PathError, Session, UploadError
 from phoskintime.networkmodel.app.server import make_server
-
-SLEEPER = [sys.executable, "-c", "import time; print('sleeper started', flush=True); time.sleep(60)"]
 
 
 @pytest.fixture()
 def session(tmp_path):
-    return Session(tmp_path / "ws", max_upload_bytes=1 << 20)
+    return Session(tmp_path / "ws")
 
 
-@pytest.fixture()
-def example(session):
-    session.create_example("ex")
-    return session
+def _stop_engine(httpd):
+    """End the Explorer's simulation process of a server, if a test started one."""
+    engine = getattr(httpd.RequestHandlerClass.explorer, "_engine", None)
+    if engine is not None:
+        engine[0].terminate()
+        engine[0].join(5)
 
 
 @pytest.fixture()
@@ -44,9 +41,9 @@ def server(session):
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     thread.start()
     yield session, f"http://127.0.0.1:{httpd.server_address[1]}"
-    session.stop_all()
     httpd.shutdown()
     httpd.server_close()
+    _stop_engine(httpd)
 
 
 def _req(url, data=None, headers=None, method=None):
@@ -65,19 +62,15 @@ def _api(base, session, path, payload=None):
     return code, json.loads(body or b"{}")
 
 
-def _wait(session, project, run, name="", timeout=30):
-    end = time.time() + timeout
-    while time.time() < end:
-        st = session.job_status(project, run, name)
-        if st["state"] != "running":
-            return st
-        time.sleep(0.1)
-    raise TimeoutError(session.job_status(project, run, name))
-
-
-def _synthetic_run(session, project="ex", run="syn"):
+def _synthetic_run(folder, run="syn"):
+    """A synthetic finished run folder (``write_synthetic_run``) with a model, outside the workspace."""
     from phoskintime.common.bundle.synthetic import write_synthetic_run
-    return write_synthetic_run(session.workspace / project / "runs" / run, git_commit="a" * 40)
+    from phoskintime.networkmodel.sim import conformance
+
+    out = write_synthetic_run(Path(folder) / run, git_commit="a" * 40)
+    (out / "model").mkdir(exist_ok=True)
+    (out / "model" / "model.xml").write_text((conformance.GOLDEN / "distributive.xml").read_text())
+    return out
 
 
 # ------------------------------------------------------------------------------------- server and token
@@ -100,15 +93,13 @@ def test_every_request_needs_the_token_and_a_loopback_host(server):
     assert _req(base + "/")[0] == 403
     assert _req(base + "/api/state?token=wrong")[0] == 403
     assert _req(base + "/static/app.js")[0] == 403
-    code, _ = _req(base + "/api/project", data=json.dumps({"project": "x", "example": True}).encode(),
+    code, _ = _req(base + "/api/explorer/simulate", data=json.dumps({"run": "x"}).encode(),
                    headers={"Content-Type": "application/json"})
-    assert code == 403 and not (session.workspace / "x").exists()
+    assert code == 403
     code, _ = _req(base + "/api/state", headers={"X-PhosKinTime-Token": session.token, "Host": "evil.example:80"})
     assert code == 403
     code, state = _api(base, session, "/api/state")
     assert code == 200 and state["workspace"] == str(session.workspace)
-    keys = [s["key"] for s in state["schema"] if s["main"]]
-    assert keys == list(backend.MAIN_SETTINGS)
     _, page = _req(base + f"/?token={session.token}")
     assert b"default-src" not in page  # the policy is a header
     req = urllib.request.Request(base + f"/?token={session.token}")
@@ -125,7 +116,7 @@ def test_every_request_needs_the_token_and_a_loopback_host(server):
         assert r.headers["X-Frame-Options"] == "DENY"
 
 
-# ------------------------------------------------------------------------------------ path confinement
+# ------------------------------------------------------------------------------------ the web app
 
 def test_the_web_app_opens_as_its_own_page(server):
     """The sbmlsim-web app is a page of its own, not a dialog: its px-based layout wants the window.
@@ -245,298 +236,98 @@ def test_the_explorer_opens_the_web_app_without_crying_wolf(server):
     assert "'/webapp?" in text or "`/webapp?" in text, "the Explorer no longer links to the web app"
 
 
-def test_paths_and_names_stay_inside_the_workspace(example, tmp_path):
-    s = example
-    for bad in ("../x", "/etc/passwd", "a/../../x", "", "a\\b"):
+def test_a_run_folder_is_opened_from_the_command_line_and_named_by_the_page(session, tmp_path):
+    """The browser never names a path: a run folder is opened by ``phoskintime app RUN_FOLDER`` (`open_run`), and the
+    page asks for it by the name that returns. A folder that is not a finished run is refused with what it lacks."""
+    run = _synthetic_run(tmp_path / "a")
+    rec = session.open_run(run)
+    assert rec == {"run": "syn", "path": str(run.resolve())}
+    assert session.run_folder("syn") == run.resolve()
+    assert session.open_run(run) == rec  # opened again: the same name
+    other = _synthetic_run(tmp_path / "b")  # another folder of the same name gets a name of its own
+    assert session.open_run(other)["run"] == "syn-2" and session.run_folder("syn-2") == other.resolve()
+    for bad in ("../x", "/etc", "", "a/b", ".hidden"):
         with pytest.raises(PathError):
-            s.resolve(bad)
-    for bad in ("..", ".hidden", "a/b", "-x", "x" * 65, ""):
-        with pytest.raises(PathError):
-            s.project_dir(bad, must_exist=False)
-    outside = tmp_path / "outside.csv"
-    outside.write_text("Source,Target\nA,B\n")
-    (s.workspace / "link.csv").symlink_to(outside)
-    for rel in ("../outside.csv", "link.csv", str(outside)):
-        with pytest.raises(PathError):
-            s.set_input("ex", "tf_net", rel)
-    with pytest.raises(PathError):
-        s.run_dir("ex", "../../..")
-    with pytest.raises(KeyError):
-        s.project("missing")
+            session.run_folder(bad)
+    with pytest.raises(KeyError, match="phoskintime app RUN_FOLDER"):
+        session.run_folder("never-opened")
+    with pytest.raises(FileNotFoundError, match="no such run folder"):
+        session.open_run(tmp_path / "missing")
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    with pytest.raises(FileNotFoundError, match="model/model.xml and no scalar_objective.csv"):
+        session.open_run(empty)
+    (empty / "manifest.json").write_text("{}")
+    with pytest.raises(FileNotFoundError, match="bundle create RUN_FOLDER --zip"):
+        session.open_run(empty)
+    (run / "model" / "model.xml").unlink()  # the run lost its model after it was opened
+    with pytest.raises(FileNotFoundError, match="any more"):
+        session.run_folder("syn")
+    assert not any(p.name.startswith(".explorer") for p in run.iterdir())  # nothing written into the run
 
 
-def test_http_refuses_paths_outside_the_workspace(server):
+def test_the_page_without_a_run_says_how_to_open_one_and_lists_the_commands(server):
+    """``phoskintime app`` with no run: a page that says to open a run folder or a bundle, with the command for
+    everything the removed panels did."""
     session, base = server
-    session.create_example("ex")
-    code, body = _api(base, session, "/api/project?project=..")
-    assert code == 400
-    code, body = _api(base, session, "/api/bundle?project=ex&run=..%2F..%2F..")
-    assert code == 400
-    code, body = _api(base, session, "/api/project/input", {"project": "ex", "role": "ms", "path": "../../etc/passwd"})
-    assert code == 400 and "workspace" in body["error"]
-    code, body = _api(base, session, "/api/settings", {"project": "ex", "settings": {"output_dir": "/tmp/x"}})
-    assert code == 400 and "not editable" in body["error"]
+    code, html = _req(base + f"/?token={session.token}")
+    page = html.decode()
+    assert code == 200 and "Open a run" in page and "__CLI_COMMANDS__" not in page
+    assert "phoskintime app RUN_FOLDER" in page and "phoskintime app RUN.pkt.zip" in page
+    assert 'id="bundle-file"' in page  # a bundle can be opened in the page
+    for _task, command, _doc in backend.CLI_COMMANDS:
+        for c in command.split(";"):
+            assert html_escape(c.strip()) in page, c
+    for gone in ('data-step="project"', 'data-panel="setup"', 'data-panel="validation"', 'data-panel="run"',
+                 'data-panel="results"', "side-nav"):
+        assert gone not in page, gone
+    code, state = _api(base, session, "/api/state")
+    assert code == 200 and state["source"] is None and state["workspace"] == str(session.workspace)
 
 
-# ---------------------------------------------------------------------------------- projects and config
+def test_the_commands_on_the_page_are_commands_of_the_cli():
+    """Every command the page names for a removed panel is a command of ``phoskintime`` (or of its bundle group),
+    and every removed panel has one: set up, validate, run, results and bundle, analyses, experiments, exports."""
+    from phoskintime.config import cli
 
-def test_example_project_and_settings_edit(example):
-    s = example
-    info = s.project("ex")
-    assert all(i["exists"] for i in info["inputs"].values())
-    conf = s.workspace / "ex" / "config.toml"
-    new = {"default_model": "sequential", "n_starts": 3, "cores": 2, "seed": 7,
-           "profile_likelihood": True, "tf_data_drive_measurement": "protein", "observation_model": "log_fc_gaussian",
-           "weight_smoothing_kin": 0.25}
-    info = s.update_settings("ex", new)
-    assert {k: info["settings"][k] for k in new} == new
-    data = tomllib.loads(conf.read_text())  # still valid TOML
-    nm = data["networkmodel"]
-    assert nm["models"]["default_model"] == "sequential"
-    for k in ("n_starts", "cores", "seed", "profile_likelihood", "tf_data_drive_measurement",
-              "observation_model", "weight_smoothing_kin"):
-        assert nm[k] == new[k], k
-    assert "default_model" not in nm  # written where the loader reads it, not duplicated
-    # the loader reads the file
-    from phoskintime.networkmodel.run.options import parse_config
-    assert parse_config(nm)["tf_data_drive_measurement"] == "protein"
+    names = {c.name or c.callback.__name__ for c in cli.app.registered_commands}
+    names |= {g.name for g in cli.app.registered_groups}
+    used = set()
+    for _task, command, doc in backend.CLI_COMMANDS:
+        assert (Path(__file__).resolve().parents[1] / "docs" / "Documentation" / doc).is_file(), doc
+        for c in command.split(";"):
+            words = c.split()
+            assert words[0] == "phoskintime" and words[1] in names, c
+            used.add(words[1])
+    assert {"example", "validate", "run", "bundle", "analyze", "simulate", "export"} <= used
 
 
-@pytest.mark.parametrize("bad", [{"default_model": "random"}, {"n_starts": 0},
-                                 {"n_starts": 2.5}, {"cores": True}, {"profile_likelihood": "yes"},
-                                 {"tf_orphan_policy": "nope"}, {"weight_smoothing_kin": 2.0},
-                                 {"prior_file": "x.toml"}, {"kinase_net": "x.csv"}, {}])
-def test_invalid_settings_leave_the_config_unchanged(example, bad):
-    conf = example.workspace / "ex" / "config.toml"
-    before = conf.read_text()
-    with pytest.raises(ValueError):
-        example.update_settings("ex", bad)
-    assert conf.read_text() == before
-
-
-def test_own_project_inputs_paths_and_uploads(session):
-    from phoskintime.networkmodel.run.example import write_inputs
-    src = write_inputs(session.workspace / "mydata")
-    s = session
-    info = s.create_project("own", {"kinase_net": "mydata/kinase_net.csv"})
-    assert info["inputs"]["kinase_net"]["exists"] and info["inputs"]["kinase_net"]["path"] == "mydata/kinase_net.csv"
-    assert info["inputs"]["ms"]["path"] == "" and not info["inputs"]["ms"]["exists"]
-    nm = tomllib.loads((s.workspace / "own" / "config.toml").read_text())["networkmodel"]
-    assert nm["kinase_net"] == str(src["kinase_net"]) and nm["ms"] == "" and nm["kinopt"] == ""
-    assert nm["output_dir"] == str(s.workspace / "own" / "results")
-    assert (s.workspace / "own" / "priors_lognormal.toml").is_file()
-    info = s.set_input("own", "tf_net", "mydata/tf_net.csv")
-    assert info["inputs"]["tf_net"]["exists"]
-    with pytest.raises(ValueError):
-        s.set_input("own", "kinopt", "mydata/ms.csv")  # an .xlsx role
-    info = s.save_upload("own", "ms", "measured.csv", src["ms"].read_bytes())
-    assert info["inputs"]["ms"]["path"] == "own/data/ms.csv" and info["inputs"]["ms"]["exists"]
-    info = s.set_input("own", "rna", "")
-    assert info["inputs"]["rna"]["path"] == ""
-    with pytest.raises(UploadError) as e:
-        s.check_upload("own", "ms", "x.txt", 10)
-    assert e.value.status == 415
-    with pytest.raises(UploadError) as e:
-        s.check_upload("own", "ms", "x.csv", s.max_upload_bytes + 1)
-    assert e.value.status == 413
-    with pytest.raises(UploadError) as e:
-        s.check_upload("own", "config", "x.toml", 10)
-    assert e.value.status == 400
-    with pytest.raises(ValueError):
-        s.create_project("own")  # exists
-
-
-def test_upload_over_http(server):
+def test_the_removed_panels_have_no_routes(server):
+    """Projects, settings, uploads, validation, runs, results, the bundle, analyses and experiments are gone from
+    the server, not only from the page: their routes answer 404."""
     session, base = server
-    session.create_project("own")
-    h = {"X-PhosKinTime-Token": session.token}
-    code, body = _req(base + "/api/upload?project=own&role=tf_net&filename=net.csv", data=b"Source,Target\nA,B\n",
-                      headers=h)
-    assert code == 200 and json.loads(body)["inputs"]["tf_net"]["exists"]
-    code, _ = _req(base + "/api/upload?project=own&role=tf_net&filename=net.exe", data=b"x", headers=h)
-    assert code == 415
-    # too large: refused from Content-Length, before the body is sent (the server then closes the connection)
-    import http.client
-    conn = http.client.HTTPConnection(base.removeprefix("http://"), timeout=30)
-    conn.putrequest("POST", "/api/upload?project=own&role=tf_net&filename=big.csv")
-    conn.putheader("X-PhosKinTime-Token", session.token)
-    conn.putheader("Content-Length", str(2 << 20))
-    conn.endheaders()
-    assert conn.getresponse().status == 413
-    conn.close()
+    for path in ("/api/project?project=ex", "/api/config?project=ex", "/api/runs?project=ex", "/api/job?project=ex",
+                 "/api/results?project=ex&run=r", "/api/experiments?project=ex&run=r", "/api/bundle?project=ex&run=r",
+                 "/api/experiment-bundle?project=ex&run=r&name=x"):
+        assert _api(base, session, path)[0] == 404, path
+    for path in ("/api/project", "/api/project/input", "/api/settings", "/api/validate", "/api/run", "/api/stop",
+                 "/api/experiment", "/api/analysis", "/api/bundle"):
+        assert _api(base, session, path, {"project": "ex"})[0] == 404, path
+    code, _ = _req(base + "/api/upload?project=ex&role=ms&filename=x.csv", data=b"a,b\n",
+                   headers={"X-PhosKinTime-Token": session.token})
+    assert code == 404 and not (session.workspace / "ex").exists()
 
 
-# ------------------------------------------------------------------------------------------- validation
+def test_the_page_opens_the_run_the_app_was_started_on(server, tmp_path):
+    from phoskintime.networkmodel.app.server import open_source
 
-def test_validation_of_the_example_project(example):
-    """The real ``phoskintime.networkmodel.run.api.validate_inputs`` on the synthetic example, in its subprocess (~20 s)."""
-    report = example.validate("ex")
-    assert report["ok"], report["errors"]
-    assert report["counts"]
-    assert str(example.workspace) not in json.dumps(report)  # local paths shown as <workspace>
-    assert "<workspace>/ex/data/ms.csv" in json.dumps(report["counts"])
-
-
-def test_validation_reports_missing_inputs(session, monkeypatch):
-    session.create_project("own")
-    seen = {}
-
-    def fake(config):
-        seen["config"] = config
-        return {"ok": False, "errors": [f"kinase_net: file not found in {session.workspace}"], "warnings": [],
-                "counts": {}}
-
-    monkeypatch.setattr(backend, "validation_report", fake)
-    report = session.validate("own")
-    assert seen["config"] == session.workspace / "own" / "config.toml"
-    assert not report["ok"] and report["errors"] == ["kinase_net: file not found in <workspace>"]
-
-
-# ------------------------------------------------------------------------------------------------- runs
-
-def test_run_start_and_stop(example, monkeypatch):
-    calls = []
-
-    def fake(config, output_dir):
-        calls.append((config, output_dir))
-        return SLEEPER
-
-    monkeypatch.setattr(backend, "runner_command", fake)
-    s = example
-    st = s.start_run("ex", "first")
-    run_dir = s.workspace / "ex" / "runs" / "first"
-    assert calls == [(s.workspace / "ex" / "config.toml", run_dir)]
-    assert st["state"] == "running"
-    with pytest.raises(BusyError):
-        s.start_run("ex", "second")  # one run at a time
-    end = time.time() + 20
-    while "sleeper started" not in "\n".join(s.job_status("ex", "first")["log"]) and time.time() < end:
-        time.sleep(0.1)
-    assert "sleeper started" in "\n".join(s.job_status("ex", "first")["log"])
-    pid = s._jobs["ex/first"].process.pid
-    st = s.stop("ex", "first")
-    assert st["state"] == "stopped" and st["exit_code"] != 0
-    with pytest.raises(ProcessLookupError):
-        os.killpg(pid, 0)  # the process group is gone
-    rec = json.loads((run_dir / backend.RUN_RECORD).read_text())
-    assert rec["state"] == "stopped"
-    # a new session (app restarted) reads the state from the run folder
-    assert Session(s.workspace).job_status("ex", "first")["state"] == "stopped"
-    with pytest.raises(ValueError):
-        s.start_run("ex", "first")  # the folder exists
-
-
-@pytest.mark.parametrize("code,state", [(0, "finished"), (3, "failed")])
-def test_run_exit_codes(example, monkeypatch, code, state):
-    monkeypatch.setattr(backend, "runner_command",
-                        lambda config, out: [sys.executable, "-c", f"print('hello'); raise SystemExit({code})"])
-    st = example.start_run("ex")
-    st = _wait(example, "ex", st["run"])
-    assert st["state"] == state and st["exit_code"] == code
-    assert any("hello" in line for line in st["log"])
-    assert [r["state"] for r in example.runs("ex")] == [state]
-
-
-def test_run_needs_the_required_inputs(session, monkeypatch):
-    monkeypatch.setattr(backend, "runner_command", lambda config, out: SLEEPER)
-    session.create_project("own")
-    with pytest.raises(ValueError, match="kinase_net"):
-        session.start_run("own")
-    with pytest.raises(PathError):
-        session.start_run("own", "../escape")
-
-
-def test_run_over_http(server, monkeypatch):
     session, base = server
-    monkeypatch.setattr(backend, "runner_command", lambda config, out: SLEEPER)
-    code, info = _api(base, session, "/api/project", {"project": "ex", "example": True})
-    assert code == 200 and info["project"] == "ex"
-    code, info = _api(base, session, "/api/settings", {"project": "ex", "settings": {"n_starts": 2}})
-    assert code == 200 and info["settings"]["n_starts"] == 2
-    code, st = _api(base, session, "/api/run", {"project": "ex", "name": "r1"})
-    assert code == 200 and st["state"] == "running"
-    code, st = _api(base, session, "/api/run", {"project": "ex", "name": "r2"})
-    assert code == 409
-    code, st = _api(base, session, "/api/job?project=ex&run=r1")
-    assert code == 200 and st["state"] == "running"
-    code, st = _api(base, session, "/api/stop", {"project": "ex", "run": "r1"})
-    assert code == 200 and st["state"] == "stopped"
-    code, runs = _api(base, session, "/api/runs?project=ex")
-    assert [r["run"] for r in runs["runs"]] == ["r1"]
-
-
-# ---------------------------------------------------------------------------------- results and bundle
-
-def test_results_summary_of_a_synthetic_run(example):
-    _synthetic_run(example)
-    r = example.results("ex", "syn")
-    s = r["summary"]
-    assert s["objective"] == pytest.approx(0.04)
-    assert (s["starts"], s["converged"], s["near_converged"], s["accepted"]) == (3, 2, 1, 3)
-    assert s["model"] == "distributive" and sum(s["labels"].values()) == r["tables"]["parameters"]["total"]
-    params = r["tables"]["parameters"]
-    assert {"parameter", "value", "label"} <= set(params["columns"])
-    assert r["tables"]["multistart"]["total"] == 3
-    assert "posterior_draws" in [row[0] for row in r["tables"]["missing"]["rows"]]
-    assert r["bundle"] is None
-    names = {a["name"]: a for a in r["analyses"]}
-    assert set(names) == set(backend.RUN_ANALYSES)
-    assert names["summary"]["available"] and not names["insights"]["available"]
-    json.dumps(r, allow_nan=False)  # JSON-safe
-    assert [x["state"] for x in example.runs("ex")] == ["finished"]
-
-
-def test_results_refuse_unfinished_runs(example):
-    (example.workspace / "ex" / "runs" / "empty").mkdir(parents=True)
-    with pytest.raises(FileNotFoundError):
-        example.results("ex", "empty")
-    with pytest.raises(FileNotFoundError):
-        example.make_bundle("ex", "empty")
-
-
-def test_bundle_create_check_and_download(server):
-    session, base = server
-    session.create_example("ex")
-    run_dir = _synthetic_run(session)
-    code, _ = _api(base, session, "/api/bundle?project=ex&run=syn")
-    assert code == 404  # not created yet
-    code, b = _api(base, session, "/api/bundle", {"project": "ex", "run": "syn"})
-    assert code == 200 and b["ok"] and b["bundle"] == "syn.pkt.zip" and not b["errors"]
-    from phoskintime.networkmodel.run import api
-    assert api.bundle_path(run_dir) == run_dir / "syn.pkt.zip"
-    code, data = _req(base + f"/api/bundle?project=ex&run=syn&token={session.token}")
-    assert code == 200 and data == (run_dir / "syn.pkt.zip").read_bytes()
-    with zipfile.ZipFile(run_dir / "syn.pkt.zip") as z:
-        assert z.namelist()
-    assert session.results("ex", "syn")["bundle"] == "syn.pkt.zip"
-
-
-def test_analysis_runs_with_options_from_the_run(example, monkeypatch):
-    run_dir = _synthetic_run(example)
-    seen = {}
-
-    def fake(module, argv):
-        seen["module"], seen["argv"] = module, list(argv)
-        return [sys.executable, "-c", "import sys; print('ARGS', *sys.argv[1:])", *argv]
-
-    monkeypatch.setattr(backend, "module_command", fake)
-    st = example.start_analysis("ex", "syn", "summary")
-    assert st["name"] == "summary"
-    st = _wait(example, "ex", "syn", "summary")
-    out = run_dir / "analysis" / "summary"
-    assert st["state"] == "finished" and st["exit_code"] == 0
-    assert seen["module"] == "phoskintime.networkmodel.analysis.summary_table"
-    assert seen["argv"] == ["--runs", f"syn={run_dir}", "--out", str(out / "summary")]
-    assert any(line.startswith("ARGS --runs syn=<workspace>/") for line in st["log"])
-    assert (out / backend.JOB_RECORD).is_file()
-    example.start_analysis("ex", "syn", "petab")
-    _wait(example, "ex", "syn", "petab")
-    assert seen["module"] == "phoskintime.networkmodel.exchange.petab"
-    assert seen["argv"] == ["--run", str(run_dir), "--out", str(run_dir / "analysis" / "petab"), "--overwrite"]
-    with pytest.raises(ValueError, match="needs"):
-        example.start_analysis("ex", "syn", "insights")  # fitted_params_picked.json missing
-    with pytest.raises(ValueError, match="unknown"):
-        example.start_analysis("ex", "syn", "rm -rf")
+    run = _synthetic_run(tmp_path)
+    assert open_source(session, run) == {"run": {"run": "syn", "path": str(run.resolve())}}
+    code, state = _api(base, session, "/api/state")
+    assert code == 200 and state["source"] == {"run": {"run": "syn", "path": str(run.resolve())}}
+    with pytest.raises(FileNotFoundError, match="neither a run folder nor a run bundle"):
+        open_source(session, tmp_path / "nothing.pkt.zip")
 
 
 def test_main_parses_its_options(monkeypatch, tmp_path):
@@ -544,8 +335,10 @@ def test_main_parses_its_options(monkeypatch, tmp_path):
     import phoskintime.networkmodel.app.server as srv
     seen = {}
     monkeypatch.setattr(srv, "serve", lambda **kw: seen.update(kw) or 0)
-    assert m.main(["--port", "0", "--no-browser", "--workspace", str(tmp_path), "--max-upload-mb", "1"]) == 0
-    assert seen == {"port": 0, "open_browser": False, "workspace": tmp_path, "max_upload_bytes": 1 << 20}
+    assert m.main(["--port", "0", "--no-browser", "--workspace", str(tmp_path)]) == 0
+    assert seen == {"port": 0, "open_browser": False, "workspace": tmp_path, "source": None}
+    assert m.main([str(tmp_path / "run.pkt.zip"), "--no-browser"]) == 0
+    assert seen["source"] == tmp_path / "run.pkt.zip"
 
 
 # ------------------------------------------------------------------------------------------ SBGN maps (Explorer)

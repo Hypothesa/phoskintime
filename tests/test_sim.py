@@ -127,32 +127,6 @@ def test_browser_engine_compile_and_go_no_go(tmp_path, model):
     assert report["go"], report
 
 
-def test_app_runs_an_experiment_on_a_run(tmp_path):
-    from phoskintime.networkmodel.app import backend
-
-    session = backend.Session(tmp_path)
-    run = session.workspace / "p" / "runs" / "r1"
-    (run / "model").mkdir(parents=True)
-    (session.workspace / "p" / "config.toml").write_text((ROOT / "configs" / "config.toml").read_text())
-    shutil.copy(GOLDEN, run / "model" / "model.xml")
-    (run / "scalar_objective.csv").write_text("scalar_objective\n0.1\n")
-    info = session.experiments("p", "r1")
-    assert info["available"] and "EGFR" in info["kinases"] and not info["draws"]
-    with pytest.raises(ValueError):
-        session.start_experiment("p", "r1", "knockout", target="NOPE")
-    started = session.start_experiment("p", "r1", "knockout", target="MAPK1")
-    for _ in range(600):
-        s = session.job_status("p", "r1", backend.EXPERIMENT_JOB)
-        if s["state"] != "running":
-            break
-        import time
-
-        time.sleep(0.5)
-    assert s["state"] == "finished", s["log"]
-    assert session.experiment_bundle("p", "r1", started["bundle"]).is_file()
-    assert session.experiments("p", "r1")["bundles"] == [started["bundle"]]
-
-
 @pytest.mark.skipif(os.environ.get("PHOSKINTIME_E2E") != "1", reason="end-to-end runner runs: set PHOSKINTIME_E2E=1")
 def test_a_fit_writes_its_model_and_experiments_reproduce_it(tmp_path):
     """Acceptance of #90: a run writes model/model.xml (also in its bundle) and the unperturbed experiment reproduces

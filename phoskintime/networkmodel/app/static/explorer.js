@@ -1,4 +1,4 @@
-// PhosKinTime app, step 6: the Experiment Explorer. Plain JavaScript, no build step; plots with uPlot (MIT,
+// PhosKinTime app: the Experiment Explorer. Plain JavaScript, no build step; plots with uPlot (MIT,
 // Leon Sorokin). The server simulates (phoskintime.networkmodel.app.explorer); this page asks for the series it draws.
 // Variable details (definition with linked symbols, references, scoped search) follow SBML4Humans
 // (https://github.com/matthiaskoenig/sbml4humans, MIT, © 2021-2026 Matthias König).
@@ -86,9 +86,10 @@
 
   // ------------------------------------------------------------------------------------------------- page
 
-  // the model the Explorer works on: a run of the selected project, or a run bundle dropped on the page
-  const source = () => (X.app && X.app.bundle ? { bundle: X.app.bundle.bundle } : { project: X.app.project, run: X.app.run });
-  const sourceKey = (a) => (a.bundle ? `bundle:${a.bundle.bundle}` : `${a.project}/${a.run}`);
+  // the model the Explorer works on: a run folder the app was started on, or a run bundle (given on the command
+  // line or dropped on the page)
+  const source = () => (X.app && X.app.bundle ? { bundle: X.app.bundle.bundle } : { run: X.app.run });
+  const sourceKey = (a) => (a.bundle ? `bundle:${a.bundle.bundle}` : `run:${a.run}`);
 
   async function show(appState) {
     X.app = appState;

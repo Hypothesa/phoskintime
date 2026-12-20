@@ -14,7 +14,7 @@ from phoskintime.networkmodel.app import explorer as ex
 from phoskintime.networkmodel.app.backend import Session
 from tests.test_bundle_1_4 import _unfitted
 
-PROJECT, RUN = "gen", "fit1"
+RUN = "fit1"
 GRID = {"t_end": 60.0, "n": 60, "spacing": "log"}
 TIMEOUT = 300.0
 
@@ -57,14 +57,14 @@ def test_with_site_occupancy_adds_the_marginals_and_changes_nothing_simulated(mo
 @pytest.fixture(scope="module")
 def explorer(tmp_path_factory, model_xml):
     xml, _ = model_xml
-    session = Session(tmp_path_factory.mktemp("explorer") / "ws", max_upload_bytes=1 << 20)
-    session.create_example(PROJECT)
-    folder = session.project_dir(PROJECT) / "runs" / RUN
+    session = Session(tmp_path_factory.mktemp("explorer") / "ws")
+    folder = tmp_path_factory.mktemp("runs") / RUN
     (folder / "model").mkdir(parents=True)
     (folder / "model" / "model.xml").write_text(xml, encoding="utf-8")
     (folder / "scalar_objective.csv").write_text("objective\n1.0\n", encoding="utf-8")
     (folder / "metadata.json").write_text(json.dumps({"effective_settings": {"model": "methylation_chain"}}),
                                           encoding="utf-8")
+    assert session.open_run(folder)["run"] == RUN
     x = ex.Explorer(session)
     yield x
     if x._engine is not None:
@@ -74,7 +74,7 @@ def explorer(tmp_path_factory, model_xml):
 
 
 def test_the_explorer_lists_the_generated_forms(explorer):
-    info = explorer.model_info(PROJECT, RUN)
+    info = explorer.model_info(RUN)
     by_id = {v["id"]: v for v in info["variables"]}
     assert by_id["F_H3_9"]["label"] == "H3 K_4:me1 K_9:me2" and by_id["F_H3_9"]["group"] == "state"
     assert by_id["F_H3_9"]["gene"] == "H3" and by_id["F_H3_0"]["label"] == "H3 unmodified"
@@ -82,7 +82,7 @@ def test_the_explorer_lists_the_generated_forms(explorer):
 
 
 def test_an_experiment_simulates_the_forms_and_their_sites(explorer):
-    out = explorer.start({"project": PROJECT, "run": RUN, "grid": GRID, "preset": "timecourse"})
+    out = explorer.start({"run": RUN, "grid": GRID, "preset": "timecourse"})
     deadline = time.monotonic() + TIMEOUT
     while explorer.status()["state"] == "running":
         assert time.monotonic() < deadline, explorer.status()

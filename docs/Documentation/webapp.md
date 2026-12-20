@@ -10,10 +10,15 @@ is open**. Nothing is uploaded and nothing is fetched from the network.
 
 There are two ways to open it, and they produce the same app.
 
-## From the Explorer
+## From the app
 
-In `phoskintime app`, open a run in the **Explorer** and press **Web app ↗** in the bar. It opens in a new browser
-tab.
+The app is the Explorer and this web app of one run ([The PhosKinTime app](app.md)). Start it on the run, or on its
+bundle, and press **Web app ↗** in the Explorer's bar; the web app opens in a new browser tab:
+
+```bash
+phoskintime app results_my_run            # a finished run folder
+phoskintime app my_run.pkt.zip            # or its bundle (phoskintime bundle create results_my_run --zip)
+```
 
 The button needs no simulation: the app exports the run itself. The **Save** menu has a second entry, *Web app of
 the plotted genes*, which gives a page only to the genes currently plotted — useful on a large model, where a page
@@ -215,7 +220,7 @@ The app builds its bundle in process and takes no such argument, so the variants
 the environment, in the same syntax, comma separated:
 
 ```bash
-PHOSKINTIME_WEBAPP_VARIANTS='MAPK1->EGFR_T_693' pixi run app
+PHOSKINTIME_WEBAPP_VARIANTS='MAPK1->EGFR_T_693' pixi run app results_...
 ```
 
 Text the syntax cannot read costs the variant and never the bundle: it is reported and the export goes on

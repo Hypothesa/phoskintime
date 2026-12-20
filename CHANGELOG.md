@@ -230,6 +230,13 @@ All notable changes to this project are documented here.
   file. Found by the docs agent.
 
 ### Changed
+- **The app is the Experiment Explorer and the web app of one finished run** (`phoskintime app RUN_FOLDER` or
+  `phoskintime app RUN.pkt.zip`; a bundle can also be dropped on the page). Started without a run, the page says how
+  to open one and lists the commands for everything else (`app.backend.CLI_COMMANDS`). The Explorer reads the run
+  and writes nothing into it; the browser names a run by name and never by path. The Explorer's methods take the run
+  name or a bundle id and no project any more (`Explorer.model_info(run, bundle)`, `latex`, `webapp`, a spec
+  without `project`); `Session(workspace, token=None)` holds the opened runs (`open_run`, `run_folder`) and bundles.
+  Docs: The PhosKinTime app, The interactive web app of a run.
 - **A kinase without protein data is an error** unless the mechanism file declares an input for it (owner decision,
   KNOWN_ISSUES V52): `model.network.KinaseDataError` names the kinases. v0.7.1 set their drive to 1 with a warning.
   `[[inputs]] kinase_drive` takes `kinases = [...]` (or a table input's rows) and then drives only those kinases;
@@ -317,6 +324,23 @@ All notable changes to this project are documented here.
   fit, profiles, the posterior, empirical Bayes, identifiability labels, goodness of fit).
 
 ### Removed
+- **The guided panels of the app** (owner plan: the app reduced to the Explorer and the web app). Each has a command:
+  - Project (the example or an empty project): `phoskintime example FOLDER`; your own data in `config.toml`;
+  - Data and settings (uploads, the settings form): edit `config.toml`; `phoskintime validate --conf CONFIG -v`;
+  - Check the data: `phoskintime validate --conf CONFIG`;
+  - Run the model (start, live log, stop): `phoskintime run --conf CONFIG`;
+  - Results and bundle (summary, parameter table, bundle create and download):
+    `phoskintime bundle create RUN_FOLDER --zip`, `phoskintime bundle verify|inspect BUNDLE`;
+  - Analyses and exports: `phoskintime analyze NAME ...`, `phoskintime export sbml|petab|standards|webapp ...`;
+  - Experiments (with an experiment bundle): `phoskintime simulate run --model RUN_FOLDER --preset ... --out OUT`.
+
+  With them went their routes (`/api/project`, `/api/project/input`, `/api/upload`, `/api/settings`, `/api/config`,
+  `/api/validate`, `/api/run`, `/api/stop`, `/api/runs`, `/api/job`, `/api/results`, `/api/bundle`,
+  `/api/analysis`, `/api/experiment`, `/api/experiments`, `/api/experiment-bundle`; now 404), the workspace
+  projects, `app.help`, `app.validate`, the `Session` methods behind them (`create_example`, `create_project`,
+  `set_input`, `save_upload`, `update_settings`, `validate`, `start_run`, `start_analysis`, `start_experiment`,
+  `results`, `make_bundle`, `stop`, `stop_all`, ...), `backend.settings_schema`, `RUN_ANALYSES`, `analysis_argv`,
+  the steps bar, the `--max-upload-mb` option of `python -m phoskintime.networkmodel.app`, and their tests.
 - `model.time_bucket.kin_eval_step`: a step interpolation of the kinase drive that no code called and that
   contradicted the PCHIP drive.
 - The numba right-hand-side kernels of the four families (`model.models`: `distributive_rhs`, `sequential_rhs`,
@@ -329,6 +353,10 @@ All notable changes to this project are documented here.
 - `model.mechanism.FAMILIES` (now the records-only `MODEL_CODES`) and its copy in `app.sbgn`.
 
 ### Tests
+- `tests/test_app_browser.py`: the app's own server in headless Firefox: the page without a run, the Explorer on a
+  run folder (a simulation drawn by uPlot) and the web app its button opens (curves drawn by sbmlsim-web), with no
+  page error. `tests/test_app.py` and `tests/test_cov_fit_app.py`: the page's commands are commands of the CLI, the
+  removed routes answer 404, a run folder is opened from the command line only.
 - `tests/test_golden_mechanism.py` with `tests/golden/v0_7_1/`: v0.7.1's record of the four families on the
   synthetic network (SBML math, dy/dt and Jacobian, objective, observables, bounds, S rates); text identical,
   numbers within 1e-12 relative.
