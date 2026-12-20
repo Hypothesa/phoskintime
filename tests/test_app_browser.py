@@ -335,6 +335,25 @@ FEATURES = COMMON + """
                       impactRows: d.querySelectorAll("#xp-impact tbody tr").length,
                       impactPlots: d.querySelectorAll("#xp-impact .uplot").length};
 
+    step = "a removed interaction whose row's other kinases take over its share (renormalise)";
+    d.querySelector("#xp-select").click();
+    set(w, "#xp-preset", "custom");
+    await until(() => d.querySelector("#xp-ks"), "the custom experiment has no interaction picker");
+    const bySite = {};
+    for (const v of [...d.querySelectorAll("#xp-ks option")].map((o) => o.value).filter(Boolean)) {
+      const site = JSON.parse(v)[1];
+      (bySite[site] = bySite[site] || []).push(v);
+    }
+    const row = Object.values(bySite).find((vs) => vs.length >= 2);
+    set(w, "#xp-ks", row[0]);
+    await until(() => d.querySelector("#xp-edges li .xp-renorm"), "the removed interaction has no renormalise box");
+    d.querySelector("#xp-edges li .xp-renorm").click();
+    await start(w, "the renormalised removal");
+    await until(() => [...d.querySelectorAll("#xp-plots .xp-caption")].some((c) => /renormalised/.test(c.textContent)),
+                "no caption names the renormalised removal");
+    steps.renorm = {edge: row[0], abbr: [...d.querySelectorAll("#xp-plots .xp-abbr")].map((a) => a.textContent)[0] || "",
+                    plots: drawn(w)};
+
     step = "the theme";
     d.querySelector("#theme").click();
     await until(() => d.documentElement.dataset.theme === "dark" && drawn(w) > 0, "the dark theme did not redraw");
@@ -537,6 +556,8 @@ def test_the_explorer_s_top_features_in_a_real_browser(tmp_path):
     assert steps["webappGenes"].startswith("/webapp?") and "genes=" in steps["webappGenes"], steps["webappGenes"]
     ko = steps["knockout"]
     assert ko["target"] and ko["bands"] and ko["band"] and ko["impactRows"] > 0 and ko["impactPlots"] >= 2, ko
+    rn = steps["renorm"]  # the box beside a removed interaction reaches the experiment (remove_edge renormalise)
+    assert rn["edge"] and rn["abbr"].strip().startswith("ΔE-") and rn["abbr"].strip().endswith("*") and rn["plots"] > 0, rn
     assert steps["theme"] == "dark"
     web = steps["webapp"]
     assert web["href"].startswith("/webapp?") and "run=fit1" in web["href"] and "project" not in web["href"], web

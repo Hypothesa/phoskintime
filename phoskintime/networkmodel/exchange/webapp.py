@@ -45,7 +45,9 @@ def main(argv=None) -> int:
                          "and costs it one extra simulation per draw.")
     ap.add_argument("--remove-edge", action="append", default=[], metavar="EDGE",
                     help="An interaction the app can switch off, as a structural variant of the model: "
-                         "'<kinase>-><gene>_<site>' (e.g. MAPK1->EGFR_T_693) or 'tf:<tf>-><gene>'. Repeatable. "
+                         "'<kinase>-><gene>_<site>' (e.g. MAPK1->EGFR_T_693) or 'tf:<tf>-><gene>'; after "
+                         "'renormalise:' the other edges of its row take over its share (otherwise its "
+                         "contribution is lost). Repeatable. "
                          "Each costs one more SBML and one more compiled model in the folder, and appears in the "
                          "page's Structure picker beside 'all interactions'.")
     ap.add_argument("--pulse", action="append", default=[], metavar="KINASE@T_OFF",

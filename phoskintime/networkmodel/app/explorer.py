@@ -11,8 +11,9 @@ rules of the drives and rates: ``S_<site>`` (phosphorylation drive of a site), `
 ``Kt_<kinase>`` (kinase activity c_k·K), ``TFinput_<gene>`` (TF input), ``synth_<gene>`` (mRNA synthesis rate).
 
 Custom experiments scale fitted parameter values (``Perturbation("set", value=factor × fitted)``), optionally within
-a window ``t_on``–``t_off``, and remove interactions (``remove_edge``). "Dephosphorylation" scales ``E_<gene>``; the
-TF knobs are the global TF drive ``tf_scale`` and removing a TF → gene interaction.
+a window ``t_on``–``t_off``, and remove interactions (``remove_edge``; an edge of ``spec["edges"]`` with
+``"renormalise": true`` lets the row's other edges take over its share, ``sim.experiments``). "Dephosphorylation"
+scales ``E_<gene>``; the TF knobs are the global TF drive ``tf_scale`` and removing a TF → gene interaction.
 """
 from __future__ import annotations
 
@@ -297,10 +298,15 @@ def build_experiments(model, spec: dict, times: tuple) -> list:
                 raise SpecError(f"{title}: the model has no parameter {pid}")
             perts.append(Perturbation("set", pid, value=scale * model.parameters[pid], **window))
     for e in spec.get("edges") or []:
+        renorm = e.get("renormalise", False)  # the row's other edges take over its share (sim.experiments)
+        if not isinstance(renorm, bool):
+            raise SpecError(f"remove an interaction: renormalise must be true or false, not {renorm!r}")
         if e.get("kinase"):
-            perts.append(Perturbation("remove_edge", kinase=str(e["kinase"]), site=str(e.get("site", ""))))
+            perts.append(Perturbation("remove_edge", kinase=str(e["kinase"]), site=str(e.get("site", "")),
+                                      renormalise=renorm))
         else:
-            perts.append(Perturbation("remove_edge", tf=str(e.get("tf", "")), gene=str(e.get("gene", ""))))
+            perts.append(Perturbation("remove_edge", tf=str(e.get("tf", "")), gene=str(e.get("gene", "")),
+                                      renormalise=renorm))
     if not perts:
         raise SpecError("the custom experiment has no perturbation: set a scale other than 1 or remove an interaction")
     return out + [Experiment("custom", tuple(perts), times, description=describe(spec))]
@@ -323,7 +329,8 @@ def describe(spec: dict) -> str:
         win = f" [{c.get('t_on') or 0}–{c['t_off']} min]" if c.get("t_off") not in (None, "") else ""
         parts.append(f"{title} {who} ×{float(c.get('scale', 1)):g}{win}")
     for e in spec.get("edges") or []:
-        parts.append(f"−{e['kinase']}→{e.get('site')}" if e.get("kinase") else f"−{e.get('tf')}→{e.get('gene')}")
+        parts.append((f"−{e['kinase']}→{e.get('site')}" if e.get("kinase") else f"−{e.get('tf')}→{e.get('gene')}")
+                     + (" (renormalised)" if e.get("renormalise") is True else ""))
     return "custom: " + "; ".join(parts)
 
 
@@ -367,10 +374,12 @@ def abbreviation(spec: dict) -> tuple[str, str]:
     edges = []
     for e in spec.get("edges") or []:
         a, b = (e.get("kinase"), site_label(str(e.get("site")))) if e.get("kinase") else (e.get("tf"), e.get("gene"))
-        edges.append(f"{a}→{b}")
+        edges.append(f"{a}→{b}" + ("*" if e.get("renormalise") is True else ""))
     if edges:
         short.append("ΔE-" + "+".join(edges))
-        full.append("ΔE = removed interaction(s): " + ", ".join(edges))
+        full.append("ΔE = removed interaction(s): " + ", ".join(edges)
+                    + ("; *: the other edges of its row take over its share (renormalised)"
+                       if any(e.get("renormalise") is True for e in spec.get("edges") or []) else ""))
     return " · ".join(short) or "custom", "; ".join(full) or "custom experiment"
 
 
@@ -436,7 +445,8 @@ def short_name(spec: dict) -> str:
         a, b = (e.get("kinase"), e.get("site")) if e.get("kinase") else (e.get("tf"), e.get("gene"))
         lab = site_label(str(b)) if e.get("kinase") else str(b)
         gene, _, rest = lab.partition(" ")
-        bits.append(f"rm-{a}-{rest if rest and gene == a else lab.replace(' ', '-')}")
+        bits.append(f"rm-{a}-{rest if rest and gene == a else lab.replace(' ', '-')}"
+                    + ("-rn" if e.get("renormalise") is True else ""))
     name = "_".join(bits) or "custom"
     while len(name) > 40 and "_" in name:  # drop whole parts, never cut one in half
         name = name.rsplit("_", 1)[0]

@@ -4,6 +4,25 @@ All notable changes to this project are documented here.
 
 ## [Unreleased] - mechanism format 2 (target 0.7.2)
 
+### Removing an interaction: lost or taken over (no-hardcoding round 3; KNOWN_ISSUES V56 fixed)
+
+- **`remove_edge` keeps its meaning, and says so** (owner decision, 2026-12-20): by default the removed kinase's
+  (or TF's) contribution is lost, the knockout meaning. The other edges of the row keep their weights exactly as the
+  model has them, under λ option 4 too (their `v / Σ_row v` still counts the removed edge's v, which keeps them at
+  their fitted values), and a TF input keeps its degree. Unchanged results: the default SBML is the text the code
+  wrote before, bit for bit (`tests/test_remove_edge_renormalise.py`).
+- **New option `renormalise = true`** (`Perturbation("remove_edge", ..., renormalise=True)`, `"renormalise": true`
+  in an experiment spec): the other edges of the row (the site's kinases, the gene's TFs) take over the removed
+  edge's share. Each remaining weight is multiplied by `Σ_row |w| / Σ_rest |w|` (signs kept), so the row keeps its
+  total Σ|w| (a TF input's degree; under λ option 4 the row's scale s, i.e. the shares renormalised over the edges
+  that remain). The factor is an assignment rule of its own (`renormalise_<rule>`), so it follows posterior draws.
+  An edge that is the only one of its row (or whose other edges all have weight 0) is refused with renormalise.
+  Available in the spec file (`phoskintime simulate run --spec`), the library (`sim.experiments`,
+  `api.simulate`), the Explorer (an "others take over" box beside each removed interaction) and the web app's
+  structural variants (`--remove-edge renormalise:K->site`, `renormalise:tf:T->gene`). The spec and the experiment
+  bundle record it when it is true; a spec written before reads and writes back to the same text. A condition of a
+  multi-condition fit refuses it (KNOWN_ISSUES V61). Docs: [In-silico experiments](docs/Documentation/experiments.md).
+
 ### SBML ecosystem update (no-hardcoding round 2)
 
 - **The SBML ecosystem moves to its latest releases** (PyPI and the roadrunner-wheels index, 2026-12-20), in
