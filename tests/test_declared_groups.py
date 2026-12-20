@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 
 from phoskintime.networkmodel.model import mechanism as M
+from tests.mechanism_files import written_out
 
 RHO = '''
 [[parameters]]
@@ -28,7 +29,7 @@ S_SATURATING = 'formula = "sum(site_kinases, ({w}) * {K}) / (1 + {rho} * {P})"'
 
 
 def _text(extra=RHO, s=S_SATURATING):
-    return (M.MODELS_DIR / "distributive.toml").read_text(encoding="utf-8").replace(S_SHIPPED, s) + extra
+    return written_out("distributive").replace(S_SHIPPED, s) + extra  # A_i written out (a shipped group)
 
 
 def _file(tmp_path, text=None):

@@ -301,6 +301,77 @@ All notable changes to this project are documented here.
   their `phoskintime` names resolved. Fixed on the way: a code fence on the Mechanism files page that swallowed a
   heading, two multi-line inline tables (not TOML 1.0) and an incomplete parameterisation example.
 
+### Owner decisions, round 2 (changed results)
+- **KNOWN_ISSUES V54 fixed: the combinatorial family's steady-state phospho total.** `P_phos_ss` in
+  `steady_state_summary/steady_state_protein_summary.csv` now sums every form in which a site is modified, read from
+  the form table (`FormTable.with_site`; `steady_state_analysis.phospho_positions`). For `[forms] sets = "subsets"`
+  with ns >= 2 sites, v0.7.x summed the masks 1 .. ns only and left out forms with more than one modified site
+  (ns = 2: mask 3). **Changed output (combinatorial, proteins with ns >= 2 only):** the columns `P_phos_ss`,
+  `P_total_ss` and `phos_fraction` of that file, the figure `steady_state_top_phos_fraction.png`, and the states
+  `P_phos` and `P_total` of the run bundle's `steady_state` table for a new run (a bundle of an old run folder reads
+  the old file). The objective, the fit and every other output are unchanged; distributive, sequential and
+  saturation give the same numbers (`==`), and no golden file covers the summary. `tests/test_steady_state_phospho.py`.
+- **KNOWN_ISSUES V55 fixed: a measured State with no mass at its reference is refused when the problem is built.**
+  A row of the MS input's State column whose reference has no mass under the data initial state (at most
+  `fc_floor`: `me2` under `initial = "single_site"`, at the phospho baseline time) used to be divided by the floor
+  and predicted about 1e10. `fit.problem.build_problem` now raises `StateReferenceError` (a ValueError) naming each
+  protein, site, State and pattern with the reference time, and the fixes (`fit.objective_np.unreferenced_state_rows`).
+  No warning-only path. The check reads the data initial state (the phospho baseline at the first time, policy
+  `data`); under `initial_condition_policy = "steady_state_all"` the start is the rest point of θ and is not checked.
+- **`[[observables.states]]`** (phospho, new and opt-in): the rows of one State get another reference: `state`
+  (as the MS input writes it), `normalise = "relative"` with `reference = "sum(forms)"` or `"R"` (another layer's value
+  at the same time), or `normalise = "absolute"` / `"none"`. The objective, the likelihood's row selection, the
+  residual table, the State series of `model_trajectories.csv` and the PEtab export read it. Without an entry
+  nothing changes: the shipped files, files without State rows and the `me1` case of the example give the same
+  objective (`==`). Docs: Mechanism files, "A State with no mass at its reference". `tests/test_state_reference.py`.
+- **No default initial rule for `[[site_groups]] order = "independent"`** (owner decision: no defaults). Such a group
+  must state `initial`; a file without it is refused at the line of its `order`, with the allowed values and the line
+  to add. The Python API (`model.form_table.SiteGroup.initial_rule`) has no default for it either. The other orders
+  keep the shipped sets' rules, so the presets are unchanged; `models/examples/two_site_groups.toml` now states
+  `initial = "single_site"` (the rule it had by default), and `methylation_chain.toml` already did.
+- **`[protein_total]`, required with `[[compartments]]`** (owner decision: no defaults). A file with compartments
+  states which of them a protein's total reads: `compartment = "<home>"` (the forms of the protein blocks, the model
+  before this key), `"all"` (each form and its copies) or another compartment (its copies only). It sets the forms of
+  `Ptotal`, of every `sum(forms, ...)` of an assignment and of `Ptotal0`, and so the TF activity of a TF and the
+  transcription's modifiers. A file with compartments and without the table is refused at its first
+  `[[compartments]]` entry with the table to add and the allowed values; a file without compartments must not have
+  it. `models/examples/nuclear_transport.toml` states `compartment = "cyt"`: its SBML model is unchanged (compared
+  with the code before this change; only the commit line differs). The presets and every file without compartments
+  are unchanged. `tests/test_templates.py`.
+- **The four shipped family files take the skeleton preset** (owner decision: switch if a test shows identical
+  compiled SBML math). `models/{distributive,sequential,saturation,combinatorial}.toml` now start with
+  `skeleton = "mrna_protein"` (combinatorial: `[skeleton] without = ["protein_decay"]`) and no longer write out the
+  preset's blocks; saturation and combinatorial keep their own `translation` and `C_i`. No model changed:
+  `tests/test_skeleton_equivalence.py` compiles each family from the written-out file and from the new one, without
+  data, on the synthetic example's network and on `tools/bench_network.py`'s at 12 proteins, and finds the same SBML
+  math (species, parameters, initial assignments, rules, reactions, kinetic laws), state order, parameter table,
+  right-hand side and Jacobian at two states (`==`); the three golden tests are bit-identical. The files' sha256
+  changed (`sha256sum`):
+
+  | File | sha256 before (written out, as of 1693900) | sha256 after |
+  |---|---|---|
+  | `models/distributive.toml` | `a699ca3954533e35f0a1cd974466510da940a06375ccdd6a416fcccfbb30f540` | `bf5d1ffd59f7d872ace660796da460f5ef772c1a76e372f23e6768b74714cb30` |
+  | `models/sequential.toml` | `9cc6fc7b7359ea38f60f326f5e438e348aab2d034f9793b7ae7ba7557e101d56` | `54985d4e4261ffa8f6d97a2099df75fb293c3371e77897f0d4c328add19b7154` |
+  | `models/combinatorial.toml` | `e78a8f227e3fe3d6043b47555355e76b62619a7ee57b1e31bacefea0db05147e` | `45dfc31aab2b5a1da5be56e8d05efdfbfb871bc868c68d7ea6da9c4a9ef8b994` |
+  | `models/saturation.toml` | `aea966a8a8ecbf6eb9dd5a91ac07826c6fd204f79080d3146d432c0c8b18f5ba` | `88e88e7136f75926b9b60f8cbfde57ce0d6d86cc2d763b83c899f1482e17e39c` |
+  | `models/skeletons/mrna_protein.toml` (comment only) | `9ead93ab0f4a55fd64a3518054528b1ffc87293d645ca91a31981695d7c40b71` | `cf5380c0b663c505f67ea3c3ba17b59ee9ab77eeabeed2b9c7e8087d2c262572` |
+
+  An error in a file with a skeleton preset now has its line: `[[reactions]] #n` and `[[parameters]] #n` still
+  count over the merged list (the preset's entries first), and `file:line:` is the file's own entry, or the
+  `skeleton` line for a preset entry (`mechanism._file_entry`); before, an error in the file's own entries came
+  without a line. Tests that edit the text of a skeleton reaction or group now edit the written-out form
+  (`tests/mechanism_files.written_out`).
+
+  Where a recorded sha256 is read: a run's bounds record and `phoskintime mechanism explain` show it (informational),
+  and the SBML notes carry its first 12 characters. A run on the shipped file without `--mechanism` records no
+  mechanism input, so it rebuilds as before. A run started with `--mechanism models/<family>.toml` recorded the file
+  as an input: loading it (`fit.problem.load_problem`) accepts the new file for the old sha256 of the table above
+  (`fit.problem.SHIPPED_FILE_SHA256`; the two compile to the same model, and the rebuild still checks the objective
+  at θ̂ against `fit.json`; `tests/test_shipped_file_sha.py`). Any other change is refused as before. A bundle made
+  from such a run references the file by its recorded sha256 instead of copying it (warning `input_changed`); the
+  written-out files are in the history, e.g. `git show 1693900:models/distributive.toml`. Bundles already made are unaffected (`bundle verify` checks their own
+  copies). The conformance files in `phoskintime/networkmodel/sim/golden/` keep the old sha256 in their notes.
+
 ### Fixed (no-hardcoding run)
 
 - **A simulation of a model read as a relative `model/model.xml` crashed** while looking for its run bundle (`sim.bundle._parent` took `parents[2]` of the unresolved path: IndexError). The path is resolved first; `tests/test_sim_bundle_parent.py`.

@@ -586,6 +586,11 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
     # the species templates' states after the protein blocks (model.templates; none in the presets)
     templates = getattr(forms, "templates", None)
     extra_ids = _extra_species(plan, idx, templates, genes, sites, protein_states, y0, state_map, add_species)
+    # the forms a protein's total reads ([protein_total] compartment, model.templates): its own forms (the protein
+    # blocks, as without compartments), or its forms and their copies in other compartments; the per-protein and
+    # per-site sum(forms, ...) of the assignments (Ptotal, and so the TF activity of a TF) run over these
+    total_states = {gene: _total_states(templates, i, protein_states[gene], extra_ids) for i, gene in enumerate(genes)}
+    column_of = {name: col for col, name in enumerate(state_map)}
     for g in ptable.groups:
         if g.per == "global":
             add_group_param(g, g.sbml, float(np.asarray(fitted[g.id], dtype=float).reshape(-1)[0]))
@@ -627,8 +632,12 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
         initial.setdefault(sid("R0", gene), (sid("R", gene), float(y0[off])))
         initial.setdefault(sid("P0", gene), (protein_states[gene][0], float(y0[off + 1])))
         n_forms = len(protein_states[gene])
-        initial.setdefault(sid("Ptotal0", gene), (" + ".join(protein_states[gene]),
-                                                 float(np.sum(y0[off + 1: off + 1 + n_forms]))))
+        if total_states[gene] is protein_states[gene]:
+            initial.setdefault(sid("Ptotal0", gene), (" + ".join(protein_states[gene]),
+                                                     float(np.sum(y0[off + 1: off + 1 + n_forms]))))
+        else:  # [protein_total]: the forms and copies the total reads
+            initial.setdefault(sid("Ptotal0", gene), (" + ".join(total_states[gene]), float(
+                np.sum(y0[[column_of[name] for name in total_states[gene]]]))))
         env.update({lam: lam for lam, on in (("lambda_kin", blend_kin), ("lambda_tf", blend_tf)) if on})
         env.update(inputs_env)
         env.update({g.sbml: g.sbml for g in ptable.groups if g.per == "global"})
@@ -689,7 +698,7 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
             off = int(idx.offset_y[i])
             carry = [protein_states[gene][k] for k in tables[gene].with_site(j)]
             sets = {"site_kinases": edges, "site_forms": [{"state": s} for s in carry],
-                    "forms": [{"state": s} for s in protein_states[gene]],
+                    "forms": [{"state": s} for s in total_states[gene]],
                     **{k: rows.get((gene, site), []) for k, (target, rows) in own_sets.items() if target == "site"},
                     **{k: rows.get(gene, []) for k, (target, rows) in own_sets.items() if target == "protein"}}
             env = site_env(i, gene, j, site)
@@ -743,7 +752,7 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
                 regulators.append(sid("K", kinase_tf))
             else:
                 driver_expr = sid("Ptotal", source)
-                regulators.extend(protein_states[source])
+                regulators.extend(total_states[source])
             reg_edges.append({"w": float(w), "driver": driver_expr, "source": source, **tf_blend.get(int(pidx), {}),
                               **regulator_params(source),
                               **({"w_sym": fitted_tf[(i, int(pidx))]} if (i, int(pidx)) in fitted_tf else {})})
@@ -761,7 +770,7 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
                                "x0": sid("x0", gene, site)})
             initial.setdefault(sid("x0", gene, site), (carry[0] if len(carry) == 1 else " + ".join(carry),
                                                       float(sum(y0[off + 1 + k] for k in ks))))
-        sets = {"regulators": reg_edges, "forms": [{"state": s} for s in protein_states[gene]], "sites": site_items,
+        sets = {"regulators": reg_edges, "forms": [{"state": s} for s in total_states[gene]], "sites": site_items,
                 **{k: rows.get(gene, []) for k, (target, rows) in own_sets.items() if target == "protein"}}
         for a in assigns:
             if a.per == "protein" and has(a, gene):
@@ -948,6 +957,20 @@ def _extra_species(plan, idx, templates, genes, sites, protein_states, y0, state
                             "compartment": e.compartment or templates.home, "kinase": e.kinase,
                             "site": sites[genes[e.protein]][e.site] if e.site >= 0 else ""}
         out[(e.kind, e.protein, e.form, e.compartment, e.kinase, e.site)] = key
+    return out
+
+
+def _total_states(templates, i: int, states: list, extra_ids: dict) -> list:
+    """The species a protein's total reads (``[protein_total] compartment``, ``Templates.total_compartments``):
+    ``states`` itself (the same list) when that is the home compartment alone, as for every file without
+    compartments; else the home forms if listed, then per other compartment the copies of the forms, in form order."""
+    comps = templates.total_compartments() if hasattr(templates, "total_compartments") else None
+    if not comps or tuple(comps) == (templates.home,):
+        return states
+    out = list(states) if templates.home in comps else []
+    for c in comps:
+        if c != templates.home:
+            out += [extra_ids[k] for pos in range(len(states)) if (k := ("copy", i, pos, c, "", -1)) in extra_ids]
     return out
 
 

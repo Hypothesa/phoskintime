@@ -171,6 +171,22 @@ def _file_record(path, run_dir) -> dict:
     return {"path": relative_to_run(path, run_dir), "sha256": sha256(path)}
 
 
+#: The shipped family files switched to the mrna_protein skeleton preset (no-hardcoding run, round 2): sha256 of the
+#: v0.7.x file -> sha256 of the file that replaced it. The two compile to the same model (tests/
+#: test_skeleton_equivalence.py), so a run that recorded the old file rebuilds from the new one; the rebuild still checks
+#: the objective at theta_hat against fit.json. Table in CHANGELOG.md.
+SHIPPED_FILE_SHA256 = {
+    "a699ca3954533e35f0a1cd974466510da940a06375ccdd6a416fcccfbb30f540":
+        "bf5d1ffd59f7d872ace660796da460f5ef772c1a76e372f23e6768b74714cb30",  # models/distributive.toml
+    "9cc6fc7b7359ea38f60f326f5e438e348aab2d034f9793b7ae7ba7557e101d56":
+        "54985d4e4261ffa8f6d97a2099df75fb293c3371e77897f0d4c328add19b7154",  # models/sequential.toml
+    "e78a8f227e3fe3d6043b47555355e76b62619a7ee57b1e31bacefea0db05147e":
+        "45dfc31aab2b5a1da5be56e8d05efdfbfb871bc868c68d7ea6da9c4a9ef8b994",  # models/combinatorial.toml
+    "aea966a8a8ecbf6eb9dd5a91ac07826c6fd204f79080d3146d432c0c8b18f5ba":
+        "88e88e7136f75926b9b60f8cbfde57ce0d6d86cc2d763b83c899f1482e17e39c",  # models/saturation.toml
+}
+
+
 def verify_files(spec: dict, run_dir) -> dict[str, Path]:
     """Check every file recorded in ``spec`` (inputs, the pruned kinase network, the priors files) against its sha256.
 
@@ -201,7 +217,7 @@ def verify_files(spec: dict, run_dir) -> dict[str, Path]:
             continue
         if got is None:
             bad.append(f"{label}: {path} is missing")
-        elif got != rec["sha256"]:
+        elif got != rec["sha256"] and not (key == "mechanism" and SHIPPED_FILE_SHA256.get(rec["sha256"]) == got):
             bad.append(f"{label}: {path} changed (sha256 {got[:12]}…, recorded {rec['sha256'][:12]}…)")
     if bad:
         raise ModelSpecError("The run cannot be rebuilt, its recorded files differ: " + "; ".join(bad))
@@ -632,6 +648,16 @@ def build_problem(net, settings: dict, *, lambdas: dict, optimizer: str, max_ite
     loss_data["prot_base_idx"] = baseline_index(solver_times, "protein", sys_obj.baseline_times)
     loss_data["rna_base_idx"] = baseline_index(solver_times, "rna", sys_obj.baseline_times)
     loss_data["pho_base_idx"] = baseline_index(solver_times, "phospho", sys_obj.baseline_times)
+    if loss_data.get("pattern_pho") is not None and str(getattr(sys_obj, "ic_policy", "data")) != "steady_state_all":
+        # KNOWN_ISSUES V55 (owner decision): a State row whose reference has no mass under the data initial state is
+        # refused, with the fix; under steady_state_all the start is the rest point of θ, not the data initial state
+        from phoskintime.networkmodel.data.baselines import fc_floor_of
+        from phoskintime.networkmodel.fit.objective_np import refuse_unreferenced_state_rows
+
+        refuse_unreferenced_state_rows(loss_data, idx, sys_obj.data_y0(), base_index=int(loss_data["pho_base_idx"]),
+                                       time=float(solver_times[0]), floor=fc_floor_of(loss_data),
+                                       mechanism=str(getattr(getattr(sys_obj, "mechanism", None), "path", "")
+                                                     or "the mechanism file"))
     scaling = str(settings.get("observable_scaling", "fold_change"))
     if scaling != "fold_change":  # runs made with T1.3 before its removal
         raise ValueError(f"this run used observable_scaling = {scaling!r}, which was removed in v0.7.0 (owner decision "

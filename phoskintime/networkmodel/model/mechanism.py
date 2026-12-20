@@ -39,9 +39,9 @@ built-in file of its family's rules (logged); a file with it must give every gro
 Skeleton presets (phase 3b): ``skeleton = "mrna_protein"`` takes the mRNA -> protein skeleton (transcription, mRNA
 decay, translation, protein decay and the groups A_i, B_i, C_i, D_i) from ``models/skeletons/mrna_protein.toml``; the
 file's own reaction of a skeleton kind and scope, or parameter of a skeleton id, replaces the preset's in its place,
-and ``[skeleton] without = [kinds]`` leaves preset reactions out (``_with_skeleton``). The four shipped files hold
-this skeleton written out (saturation with its own translation and C_i, combinatorial with its own translation and C_i
-and without protein_decay); written with the preset they load to the same mechanism (tests/test_skeleton.py). A file
+and ``[skeleton] without = [kinds]`` leaves preset reactions out (``_with_skeleton``). The four shipped files take
+this skeleton (saturation with its own translation and C_i, combinatorial with its own translation and C_i and without
+protein_decay); written out they compile to the same model (tests/test_skeleton_equivalence.py). A file
 without ``skeleton`` lists every reaction itself, as before.
 
 The loader refuses unknown keys, unknown scopes or symbols, species symbols in a rate that the reaction does not list,
@@ -99,7 +99,7 @@ SYMBOLS = {
 SPECIES = {"R", "P", "M0", "X", "prev", "M", "M_to", "form", "from", "to"}
 _TOP = {"format", "mechanism", "forms", "ptm", "reactions", "parameters", "inputs", "observables", "assignments",
         "bounds", "functions", "edges", "site_groups", "crosstalk", "skeleton", "compartments", "transport",
-        "complexes"}
+        "complexes", "protein_total"}
 #: keys of a skeleton preset file (``models/skeletons/<name>.toml``) and of a file's ``[skeleton]`` table
 _SKELETON_FILE = {"format", "skeleton", "reactions", "parameters"}
 _SKELETON_META = {"name", "doc"}
@@ -254,32 +254,64 @@ def _with_skeleton(doc: dict, where: str) -> tuple[dict, dict]:
     if not isinstance(without, list) or any(k not in kinds for k in without):
         raise MechanismError(f"{where}: [skeleton] without must list reaction kinds of the preset {name!r} "
                              f"({kinds}), got {without!r}")
-    own_rx = list(doc.get("reactions") or [])
-    reactions = []
-    for r in pre.get("reactions") or []:
-        if r.get("kind") in without:
-            continue
-        same = [o for o in own_rx if o.get("kind") == r.get("kind") and o.get("per") == r.get("per")]
-        if same:  # the file's own reaction of this kind and scope, in the preset's place
-            own_rx.remove(same[0])
-            reactions.append(same[0])
-        else:
-            reactions.append(dict(r))
-    own_par = list(doc.get("parameters") or [])
-    parameters = []
-    for g in pre.get("parameters") or []:
-        same = [o for o in own_par if o.get("id") == g.get("id")]
-        if same:
-            own_par.remove(same[0])
-            parameters.append(same[0])
-        else:
-            parameters.append(dict(g))
+    reactions, _ = _merged([r for r in pre.get("reactions") or [] if r.get("kind") not in without],
+                           doc.get("reactions") or [], lambda r: (r.get("kind"), r.get("per")))
+    parameters, _ = _merged(pre.get("parameters") or [], doc.get("parameters") or [], lambda g: g.get("id"))
     out = {k: v for k, v in doc.items() if k != "skeleton"}
-    out["reactions"] = reactions + own_rx
-    if parameters or own_par:
-        out["parameters"] = parameters + own_par
+    out["reactions"] = reactions
+    if parameters:
+        out["parameters"] = parameters
     return out, {"preset": name, "path": f"models/skeletons/{name}.toml", "sha256": hashlib.sha256(raw).hexdigest(),
                  "without": list(without)}
+
+
+def _merged(preset: list, own: list, key) -> tuple[list, list]:
+    """The preset's entries, each replaced by the file's own entry of the same ``key`` in its place, then the file's
+    other entries; and per merged entry the number of the file's own entry it is (1-based), 0 for a preset entry."""
+    left = list(range(len(own)))
+    out, origin = [], []
+    for e in preset:
+        same = [j for j in left if key(own[j]) == key(e)]
+        if same:  # the file's own entry of this key, in the preset's place
+            left.remove(same[0])
+            out.append(own[same[0]])
+            origin.append(same[0] + 1)
+        else:
+            out.append(dict(e))
+            origin.append(0)
+    return out + [own[j] for j in left], origin + [j + 1 for j in left]
+
+
+def _file_entry(path: Path, text: str, message: str) -> str:
+    """``message`` with its first ``[[reactions]] #n`` / ``[[parameters]] #n`` (counted over the merged list of a
+    file with a skeleton preset, the preset's entries first) renumbered as the file's own entry, so its line is found;
+    a preset entry the file does not hold becomes the file's ``skeleton`` key. ``message`` unchanged otherwise."""
+    import re
+
+    m = re.search(r"\[\[(reactions|parameters)\]\] #(\d+)", message)
+    if m is None:
+        return message
+    try:
+        doc = tomllib.loads(text)
+        spec = doc.get("skeleton")
+        if spec is None:
+            return message
+        spec = {"preset": spec} if isinstance(spec, str) else dict(spec)
+        pre = tomllib.loads((skeletons_dir() / f"{spec['preset']}.toml").read_text(encoding="utf-8"))
+    except (tomllib.TOMLDecodeError, OSError, KeyError, TypeError, ValueError):
+        return message
+    without = spec.get("without") or []
+    if m.group(1) == "reactions":
+        _, origin = _merged([r for r in pre.get("reactions") or [] if r.get("kind") not in without],
+                            doc.get("reactions") or [], lambda r: (r.get("kind"), r.get("per")))
+    else:
+        _, origin = _merged(pre.get("parameters") or [], doc.get("parameters") or [], lambda g: g.get("id"))
+    n = int(m.group(2))
+    if not 1 <= n <= len(origin):
+        return message
+    if origin[n - 1] == 0:  # the preset's own entry: the line that takes the preset
+        return "skeleton: " + message[m.end():]
+    return message[:m.start()] + f"[[{m.group(1)}]] #{origin[n - 1]}" + message[m.end():]
 
 
 def _fields(template: str) -> set[str]:
@@ -322,7 +354,12 @@ def with_line(path: Path, message: str) -> str:
     from phoskintime.networkmodel.model.toml_lines import locate_message, scan
 
     rest = message[len(where):]
-    line = locate_message(scan(text), rest)
+    lines = scan(text)
+    entry = _file_entry(path, text, rest)  # a skeleton file: the merged count, located at the file's own entry
+    if entry.startswith("skeleton: "):
+        line = lines.keys.get((None, "skeleton")) or lines.tables.get("skeleton")
+    else:
+        line = locate_message(lines, entry)
     return message if line is None else f"{path}:{line}: {rest}"
 
 
@@ -602,6 +639,14 @@ def _generator(doc, ptm_all, where: str, unknown):
         initial = e.get("initial", "")
         if initial and initial not in ft.INITIAL:
             raise MechanismError(f"{where}: {what}: initial must be one of {list(ft.INITIAL)}, got {initial!r}")
+        if not initial and order not in ft.DEFAULT_INITIAL:  # independent: no default rule (owner decision)
+            allowed = [r for r in ft.INITIAL if (r != "chain" or ptype.radix == 2)]
+            raise MechanismError(
+                f"{where}: {what}: order = {order!r} has no default initial rule; the group must state it. Add the "
+                f"line\n    initial = \"single_site\"\nto the entry (allowed: {allowed}; single_site: a site's initial "
+                "mass on the form with that site alone in its first modified state; independent_product: the product "
+                "of the sites' fractions" + ("; chain: the sequential family's rule" if "chain" in allowed else "")
+                + ")")
         rule = initial or ft.DEFAULT_INITIAL[order]
         if rule == "chain" and ptype.radix != 2:
             raise MechanismError(f"{where}: {what}: initial = 'chain' needs two-state sites; the PTM type "
@@ -779,11 +824,19 @@ def _check_declared_reads(where: str, groups, reactions, assignments, derived) -
         names = ", ".join(f"{{{sb}}} ({missing_of[sb]})" for sb in sorted(used))
         raise MechanismError(f"{where}: {what} reads {names}, a parameter group the file does not declare; {fix}")
 
+    def source(used):  # the shipped file that declares the groups: a skeleton preset, else the distributive file
+        ids = {missing_of[sb] for sb in used}
+        for name in skeleton_presets():
+            pre = tomllib.loads((skeletons_dir() / f"{name}.toml").read_text(encoding="utf-8"))
+            if ids <= {g.get("id") for g in pre.get("parameters") or []}:
+                return f"models/skeletons/{name}.toml"
+        return "models/distributive.toml"
+
     for n, r in enumerate(reactions, start=1):
         used = _reads(r.rate) & set(missing_of)
         if used:
             fail(f"[[reactions]] #{n} ({r.kind}): rate", used,
-                 "add its [[parameters]] entry (copy it from models/distributive.toml) or change the rate")
+                 f"add its [[parameters]] entry (copy it from {source(used)}) or change the rate")
     for a in assignments:
         used = _reads(a.formula) & set(missing_of)
         if used and is_default(a):

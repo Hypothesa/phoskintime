@@ -33,6 +33,7 @@ id = "lysines"
 ptm = "methyl"
 residues = ["K"]
 order = "independent"
+initial = "single_site"   # required for an independent group: a site's initial mass on me1 of that site alone
 
 [[site_groups]]
 id = "phosphosites"

@@ -116,7 +116,7 @@ def test_a_site_in_no_group_is_an_error():
 
 # ---- the initial-state rules -------------------------------------------------------------------------------------------
 def test_initial_rules_of_generated_groups():
-    spec = Spec(ptms=(METHYL,), groups=(SiteGroup("k", "methyl", "independent"),))
+    spec = Spec(ptms=(METHYL,), groups=(SiteGroup("k", "methyl", "independent", initial="single_site"),))
     t = generate(spec, "H3", ["K_4", "K_9"])
     y = initial_amounts(t, 2.0, np.array([0.2, 0.0]), eps=1e-9)
     assert y[t.position(0)] == pytest.approx(1.8) and y[t.position(1)] == pytest.approx(0.2)  # K_4 me1
@@ -170,6 +170,34 @@ def test_loader_errors(tmp_path, edit, match):
     path.write_text(edit(text), encoding="utf-8")
     with pytest.raises(M.MechanismError, match=match):
         M.load(path)
+
+
+def test_an_independent_group_must_state_its_initial_rule(tmp_path):
+    """No default initial rule for order = "independent" (owner decision, round 2): the file is refused at the line
+    of its order, and the error lists the allowed values and shows the line to add."""
+    text = (EXAMPLES / "methylation_chain.toml").read_text(encoding="utf-8")
+    edited = _with(text, '\ninitial = "single_site"   # a site\'s initial mass on me1 of that site alone (the data\'s '
+                         'marginal)', "")
+    path = tmp_path / "m.toml"
+    path.write_text(edited, encoding="utf-8")
+    with pytest.raises(M.MechanismError) as err:
+        M.load(path)
+    line = edited.splitlines().index('order = "independent"') + 1
+    assert str(err.value) == (
+        f"{path}:{line}: [[site_groups]] #1 (lysines): order = 'independent' has no default initial rule; the group "
+        "must state it. Add the line\n    initial = \"single_site\"\nto the entry (allowed: ['single_site', "
+        "'independent_product']; single_site: a site's initial mass on the form with that site alone in its first "
+        "modified state; independent_product: the product of the sites' fractions)")
+    # two-state sites may also take chain
+    two = (EXAMPLES / "two_site_groups.toml").read_text(encoding="utf-8")
+    path.write_text(_with(two, '\ninitial = "single_site"   # required for an independent group: a site\'s initial '
+                               'mass on me1 of that site alone', ""), encoding="utf-8")
+    with pytest.raises(M.MechanismError, match=r"allowed: \['single_site', 'independent_product'\]"):
+        M.load(path)  # its lysines have three states: no chain
+    with pytest.raises(FormTableError, match="no default initial rule"):
+        SiteGroup("k", "methyl", "independent").initial_rule  # noqa: B018 (the Python API has no default either)
+    for order, rule in (("exclusive", "single_site"), ("sequential", "chain"), ("combinatorial", "single_site")):
+        assert SiteGroup("s", "", order).initial_rule == rule  # the shipped sets' rules, unchanged
 
 
 def test_shipped_sets_refuse_the_generator_keys(tmp_path):

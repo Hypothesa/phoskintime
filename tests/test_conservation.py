@@ -11,7 +11,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from phoskintime.networkmodel.model import mechanism as M
+from tests.mechanism_files import written_out
 
 
 def _pool_sbml(tmp_path):
@@ -70,7 +70,7 @@ def test_roadrunners_moiety_analysis_resets_the_initial_amounts_to_the_files(tmp
 
 def _pool_mechanism(tmp_path):
     """The distributive file without translation and without any protein decay: each protein's forms are a pool."""
-    text = (M.MODELS_DIR / "distributive.toml").read_text(encoding="utf-8")
+    text = written_out("distributive")  # the skeleton written out: translation and protein_decay are dropped below
     head, *blocks = text.split("[[reactions]]")
     keep = [b for b in blocks if not any(f'kind = "{k}"' in b for k in ("translation", "protein_decay",
                                                                         "phospho_decay"))]

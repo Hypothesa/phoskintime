@@ -4,7 +4,11 @@
 # modification. The network part (kinase drives, the site inflow S = W·(c_k·K), the TF input and the synthesis rate
 # `synth`) is shared by every mechanism and built by PhosKinTime (networkmodel.exchange.sbml.make_plan); this file
 # declares the reactions and their rate laws. Full reference: docs/Documentation/mechanisms.md.
+# The mRNA -> protein skeleton (transcription, mRNA decay, protein decay; groups A_i, B_i, D_i) comes from
+# models/skeletons/mrna_protein.toml (`skeleton` below); this file declares its own translation and C_i in the
+# preset's place, and the rest.
 format = "phoskintime-mechanism/2"
+skeleton = "mrna_protein"
 
 [mechanism]
 name = "saturation"
@@ -21,23 +25,6 @@ modification = "phosphorylation"       # reaction kind of the modification step
 demodification = "dephosphorylation"   # reaction kind of the reverse step
 
 [[reactions]]
-kind = "transcription"
-per = "protein"
-products = ["R"]
-modifiers = "regulators"
-rate = "{synth}"
-sbo = "SBO:0000183"
-go = "GO:0006351"
-
-[[reactions]]
-kind = "mrna_decay"
-per = "protein"
-reactants = ["R"]
-rate = "{B} * {R}"
-sbo = "SBO:0000179"
-go = "GO:0006402"
-
-[[reactions]]
 kind = "translation"
 per = "protein"
 products = ["P"]
@@ -45,14 +32,6 @@ modifiers = ["R"]
 rate = "{C} * {R} / (1 + {R})"
 sbo = "SBO:0000184"
 go = "GO:0006412"
-
-[[reactions]]
-kind = "protein_decay"
-per = "protein"
-reactants = ["P"]
-rate = "{D} * {P}"
-sbo = "SBO:0000179"
-go = "GO:0030163"
 
 [[reactions]]
 kind = "phosphorylation"
@@ -92,27 +71,6 @@ go = "GO:0030163"
 # Docs: docs/Documentation/mechanisms.md (Parameter bounds).
 
 [[parameters]]
-id = "A_i"
-per = "protein"
-sbml = "A"
-unit = "per_min"
-tags = ["rate", "synthesis", "transcription", "nonnegative"]
-label = "transcription rate"
-doc = "mRNA synthesis: R_ss = A f / B with the TF modulation f in (1/(1 + tf), 1 + tf/2) (f = 1 without TF edges)"
-bounds = { lower = "B_i.lower * R_lo / if_else(tf_edges > 0, 1.0 + tf_scale.upper / 2.0, 1.0)", upper = "B_i.upper * R_hi / if_else(tf_edges > 0, 1.0 / (1.0 + tf_scale.upper), 1.0)" }
-bounds_without_data = { lower = "B_i.lower * 0.2 / if_else(tf_edges > 0, 1.0 + tf_scale.upper / 2.0, 1.0)", upper = "B_i.upper * 5.0 / if_else(tf_edges > 0, 1.0 / (1.0 + tf_scale.upper), 1.0)" }
-
-[[parameters]]
-id = "B_i"
-per = "protein"
-sbml = "B"
-unit = "per_min"
-tags = ["rate", "decay", "mrna_decay", "nonnegative"]
-label = "mRNA decay rate"
-doc = "mRNA decay rate: sampling design of the RNA grid"
-bounds = { lower = "k_min_rna", upper = "k_max_rna" }
-
-[[parameters]]
 id = "C_i"
 per = "protein"
 sbml = "C"
@@ -122,16 +80,6 @@ label = "translation rate"
 doc = "translation rate: protein, translation C R/(1+R): the bounds of the linear families times (1 + R_hi) and (1 + R_lo)"
 bounds = { lower = "D_i.lower * P_lo / R_hi * (1.0 + R_hi)", upper = "(D_i.upper + 1 * Dp_i.upper) * P_hi / R_lo * (1.0 + R_lo)" }
 bounds_without_data = { lower = "D_i.lower * 0.2 / 5.0 * (1.0 + 5.0)", upper = "(D_i.upper + 1 * Dp_i.upper) * 5.0 / 0.2 * (1.0 + 0.2)" }
-
-[[parameters]]
-id = "D_i"
-per = "protein"
-sbml = "D"
-unit = "per_min"
-tags = ["rate", "decay", "protein_decay", "nonnegative"]
-label = "protein decay rate"
-doc = "protein decay rate: sampling design of the protein grid"
-bounds = { lower = "k_min_protein", upper = "k_max_protein" }
 
 [[parameters]]
 id = "E_i"

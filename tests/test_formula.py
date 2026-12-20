@@ -6,6 +6,7 @@ import random
 import pytest
 
 from phoskintime.networkmodel.model import formula as F
+from tests.mechanism_files import written_out
 
 
 @pytest.mark.parametrize("text, col, match", [
@@ -133,7 +134,7 @@ def test_the_shipped_files_formulas_parse_as_templates():
 def test_a_file_with_a_bad_rate_is_refused_with_the_position(tmp_path):
     from phoskintime.networkmodel.model import mechanism as M
 
-    text = (M.MODELS_DIR / "distributive.toml").read_text(encoding="utf-8")
+    text = written_out("distributive")  # protein_decay written out (the skeleton's)
     assert 'rate = "{D} * {P}"' in text
     path = tmp_path / "bad.toml"
     path.write_text(text.replace('rate = "{D} * {P}"', 'rate = "log({D}) * {P}"', 1), encoding="utf-8")
@@ -191,10 +192,9 @@ def test_a_file_function_becomes_an_sbml_function_definition(tmp_path):
 
     from tests.test_unfitted import EXPR, VALUES, _example_edges
 
-    from phoskintime.networkmodel.model import mechanism as M
     from phoskintime.networkmodel.model import unfitted as U
 
-    text = (M.MODELS_DIR / "distributive.toml").read_text(encoding="utf-8")
+    text = written_out("distributive")  # protein_decay written out (the skeleton's)
     text = text.replace('rate = "{D} * {P}"', 'rate = "{D} * sat({P}, 2) * 3"', 1)
     text = text.replace('name = "distributive"', 'name = "with_functions"', 1)
     text += '\n[[functions]]\nid = "sat"\nargs = ["x", "K"]\nformula = "x / (K + x)"\ndoc = "saturation"\n'

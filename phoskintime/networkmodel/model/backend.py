@@ -187,6 +187,9 @@ def likelihood_rows(loss_data: Mapping, mode: DataMode, weights: Mapping[str, fl
         layer_obs = getattr(observables, "by_layer", {}).get(m) if observables is not None else None
         if layer_obs is not None and (layer_obs.normalise != "fold_change" or layer_obs.has_scale_offset):
             keep = w > 0  # only a plain fold change is 1 by construction at its baseline
+        own = loss_data.get("state_ref_pho") if m == "phospho" and hasattr(loss_data, "get") else None
+        if own is not None:  # State rows with their own reference ([[observables.states]]: never a fold change)
+            keep = np.where(np.asarray(own) >= 0, w > 0, keep)
         idx = np.flatnonzero(keep)
         layer = None if noise is None else noise.get(m)
         if layer is None:  # log_fc_gaussian, as before
