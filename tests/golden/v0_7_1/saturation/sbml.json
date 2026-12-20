@@ -32,27 +32,27 @@
   },
   "B_A": {
    "constant": true,
-   "value": 0.05
+   "value": 0.05000000000000001
   },
   "B_B": {
    "constant": true,
-   "value": 0.05
+   "value": 0.05000000000000001
   },
   "B_K1": {
    "constant": true,
-   "value": 0.05
+   "value": 0.05000000000000001
   },
   "B_T1": {
    "constant": true,
-   "value": 0.05
+   "value": 0.05000000000000001
   },
   "B_T2": {
    "constant": true,
-   "value": 0.05
+   "value": 0.05000000000000001
   },
   "B_T3": {
    "constant": true,
-   "value": 0.05
+   "value": 0.05000000000000001
   },
   "C_A": {
    "constant": true,
@@ -80,43 +80,43 @@
   },
   "D_A": {
    "constant": true,
-   "value": 0.05
+   "value": 0.05000000000000001
   },
   "D_B": {
    "constant": true,
-   "value": 0.05
+   "value": 0.05000000000000001
   },
   "D_K1": {
    "constant": true,
-   "value": 0.05
+   "value": 0.05000000000000001
   },
   "D_T1": {
    "constant": true,
-   "value": 0.05
+   "value": 0.05000000000000001
   },
   "D_T2": {
    "constant": true,
-   "value": 0.05
+   "value": 0.05000000000000001
   },
   "D_T3": {
    "constant": true,
-   "value": 0.05
+   "value": 0.05000000000000001
   },
   "Dp_A_S_1": {
    "constant": true,
-   "value": 0.1
+   "value": 0.10000000000000002
   },
   "Dp_A_S_2": {
    "constant": true,
-   "value": 0.1
+   "value": 0.10000000000000002
   },
   "Dp_B_Y_4": {
    "constant": true,
-   "value": 0.1
+   "value": 0.10000000000000002
   },
   "Dp_K1_T_3": {
    "constant": true,
-   "value": 0.1
+   "value": 0.10000000000000002
   },
   "E_A": {
    "constant": true,
@@ -216,7 +216,7 @@
   },
   "ck_K1": {
    "constant": true,
-   "value": 0.01
+   "value": 0.009999999999999998
   },
   "ck_K2": {
    "constant": true,

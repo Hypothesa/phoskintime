@@ -7,7 +7,7 @@ JavaScript host) and ``THIRD_PARTY.md`` (the engine's notices). The model defini
 conformance suite and the go/no-go check compare it with sbmlsim.
 
 See Also:
-    - [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.25298577)):
+    - [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.25401963)):
       [docs](https://matthiaskoenig.github.io/sbmlsim/), [tutorial](https://matthiaskoenig.github.io/sbmlsim/webapp/)
     - [sbmlsim-core](https://github.com/matthiaskoenig/sbmlsim-core) (König 2026):
       [docs](https://matthiaskoenig.github.io/sbmlsim-core/), [tutorial](https://matthiaskoenig.github.io/sbmlsim-core/simulating/)
@@ -67,7 +67,7 @@ def compile_web(model, out) -> Path:
     """Write the browser engine of a model into the folder ``out`` (see the module docstring).
 
     See Also:
-        - [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.25298577)):
+        - [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.25401963)):
           [docs](https://matthiaskoenig.github.io/sbmlsim/), [tutorial](https://matthiaskoenig.github.io/sbmlsim/webapp/)
         - [sbmlsim-core](https://github.com/matthiaskoenig/sbmlsim-core) (König 2026):
           [docs](https://matthiaskoenig.github.io/sbmlsim-core/), [tutorial](https://matthiaskoenig.github.io/sbmlsim-core/simulating/)

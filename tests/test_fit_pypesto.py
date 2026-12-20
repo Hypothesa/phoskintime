@@ -7,7 +7,7 @@ environment, on the synthetic network (PHOSKINTIME_E2E=1, runs the runner):
   one constant on every repeat; metadata.json records the engine;
 - AMICI's gradient equals central differences of its own objective;
 - a rerun runs only the repeat whose record is missing (resumable);
-- the best objective agrees with the sbmlsim fit of the same problem.
+- pyPESTO, started from each start of the sbmlsim fit of the same problem, reaches the objective sbmlsim reached.
 """
 from __future__ import annotations
 
@@ -46,6 +46,28 @@ def test_starts_are_seeded_and_independent_of_which_run():
     for d in range(3):  # Latin hypercube: one start per stratum of every coordinate
         strata = np.floor((a[:, d] - prob.lb[d]) / (prob.ub[d] - prob.lb[d]) * 6).astype(int)
         assert sorted(strata) == list(range(6))
+
+
+def test_the_starts_of_a_problem_with_fixed_parameters_are_full_guesses():
+    """A PEtab with estimate = 0 rows: the starts are drawn for the free parameters and given to pyPESTO as full
+    vectors (the free ones at x_free_indices, the fixed ones at their values); the reduced rows are refused."""
+    pypesto = pytest.importorskip("pypesto", reason="pyPESTO is in the amici environment")
+
+    lb, ub = np.full(5, -3.0), np.full(5, 2.0)
+    problem = pypesto.Problem(objective=pypesto.Objective(fun=lambda x: float(np.sum(x ** 2))), lb=lb, ub=ub,
+                              x_fixed_indices=[1, 3], x_fixed_vals=[0.5, -1.5])
+    assert problem.dim == 3 and problem.dim_full == 5
+    for n in (2, 5):  # 5 = dim_full: a 2-D array of that many rows must not pass as one full vector
+        x0 = fit_pypesto.starts(problem, n, 7)
+        assert x0.shape == (n, 3)
+        with pytest.raises(ValueError, match="dim_full"):
+            problem.set_x_guesses(x0)
+        full = fit_pypesto.full_guesses(problem, x0)
+        assert full.shape == (n, 5)
+        np.testing.assert_array_equal(full[:, problem.x_free_indices], x0)
+        np.testing.assert_array_equal(full[:, problem.x_fixed_indices], np.tile([0.5, -1.5], (n, 1)))
+        problem.set_x_guesses(full)
+        np.testing.assert_array_equal(problem.x_guesses, x0)
 
 
 e2e = pytest.mark.skipif(os.environ.get("PHOSKINTIME_E2E") != "1" or fit_pypesto.available() is not None,
@@ -89,9 +111,42 @@ def test_pypesto_fit_records_resumes_and_matches_sbmlsim(tmp_path):
     ms = json.loads((out2 / "metadata.json").read_text())["multistart"]
     assert ms["resumed"] == 1 and ms["resumed_start_ids"] == [0]
 
-    # cross-engine: the sbmlsim fit of the same problem reaches the same optimum
+    # cross-engine, from the same starts: the sbmlsim fit of the same problem draws its starts; pyPESTO (fides) starts
+    # from each of them; every start reaches the same optimum in both engines (PhosKinTime's objective)
+    import logging
+
+    import pypesto
+    import pypesto.optimize as optimize
+    from sbmlsim.fit.result import OptimizationResult
+
+    from phoskintime.networkmodel.run.config import ODE_ABS_TOL, ODE_MAX_STEPS, ODE_REL_TOL
+
     out_s, _, rc_s = _run(tmp_path / "s", engine="sbmlsim")
     assert rc_s == 0, (tmp_path / "s" / "run.log").read_text()[-3000:]
-    best_p = float(s["final_objective"].min())
-    best_s = float(pd.read_csv(out_s / "optimization" / "multistart_summary.csv")["final_objective"].min())
-    assert abs(best_p - best_s) <= 1e-3 * max(1.0, best_s), (best_p, best_s)
+    v1 = out_s / "problem" / "petab_v1"
+    from tests.golden.capture import _sbml_math
+
+    # one problem, so one pyPESTO constant: the same tables and the same model math (the model's notes and dates
+    # name the time and the commit of each export)
+    for name in ("parameters.tsv", "measurements.tsv"):
+        assert (v1 / name).read_bytes() == (out / "problem" / "petab_v1" / name).read_bytes(), name
+    assert _sbml_math((v1 / "model.xml").read_text(encoding="utf-8")) == \
+        _sbml_math((out / "problem" / "petab_v1" / "model.xml").read_text(encoding="utf-8"))
+    s_s = pd.read_csv(out_s / "optimization" / "multistart_summary.csv").set_index("start_id")
+    fits = OptimizationResult.from_directory(out_s / "optimization" / "sbmlsim_runs")
+    ids = [c for c in fits.df_fits.columns if c.startswith("ln_")]  # the fitted PEtab ids, in the order of x0
+    problem, _ = fit_pypesto.build_problem(v1 / "problem.yaml", out / fit_pypesto.MODEL_DIR, rtol=float(ODE_REL_TOL),
+                                           atol=float(ODE_ABS_TOL), max_steps=int(ODE_MAX_STEPS), steady=False)
+    free = [problem.x_names[i] for i in problem.x_free_indices]
+    assert sorted(free) == sorted(ids)
+    runs = sorted(int(r) for r in fits.df_fits["run"])
+    by_run = fits.df_fits.set_index("run")
+    x0 = np.array([[dict(zip(ids, by_run.loc[k, "x0"]))[n] for n in free] for k in runs], dtype=float)
+    problem.set_x_guesses(fit_pypesto.full_guesses(problem, x0))
+    res = optimize.minimize(problem, optimizer=optimize.FidesOptimizer(verbose=logging.WARNING), n_starts=len(runs),
+                            ids=[str(k) for k in runs], engine=pypesto.engine.SingleCoreEngine(), progress_bar=False)
+    c_p = float(np.mean(offset))  # pyPESTO's cost = PhosKinTime's objective + this constant
+    same = {int(r.id): (float(r.fval) - c_p, float(s_s.loc[int(r.id), "final_objective"])) for r in res.optimize_result.list}
+    print("per start (pyPESTO, sbmlsim):", same)
+    for k, (obj_p, obj_s) in same.items():
+        assert abs(obj_p - obj_s) <= 1e-3 * max(1.0, obj_s), (k, obj_p, obj_s)

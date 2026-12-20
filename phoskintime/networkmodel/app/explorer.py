@@ -1991,8 +1991,10 @@ def scenario_sbml(model, perturbations, meta: dict, scenario: str, check: bool =
         # `exchange.sbml_model.validate_sbml`, which skips it for the export, the fit and every simulated
         # System). The scenario differs from the fitted model only in parameter values and event assignments,
         # which carry the unit of the parameter they set, so there is no new unit for the check to look at.
+        # backend "libsbml": libSBML's full verdict, as before sbmlutils 0.27 made its partial Rust check the
+        # default (a clean partial report does not establish that the model is valid).
         result = validate_doc(doc, options=ValidationOptions(log_errors=False, modeling_practice=False,
-                                                             units_consistency=False),
+                                                             units_consistency=False, backend="libsbml"),
                               title=scenario)
     if not result.is_valid():
         errors = [doc.getError(i).getMessage().strip() for i in range(doc.getNumErrors())

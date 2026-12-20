@@ -7,8 +7,10 @@ and tools" and THIRD_PARTY.md. ``REFERENCES`` holds, for every external tool, st
 repository, its publication as "Author et al. YEAR" with the DOI, and its documentation and tutorial pages; the
 "See Also" parts of the docstrings (``see_also``) and the docs page "Cite" (``reference_table``) are written from it.
 
-The release DOIs were checked on Zenodo on 2026-12-02 for the versions pinned in pyproject.toml; ``cite`` gives the
-release DOI of the installed version when it is the pinned one, and the concept DOI (all versions) otherwise. The
+The release DOIs were checked on Zenodo on 2026-12-02 for the versions pinned in pyproject.toml, and again on
+2026-12-20 (Zenodo and DataCite) for sbmlutils 0.28.0, libsbgnpy 0.8.0, sbml2cellml 0.7.2, sbmlsim 0.84.0 and
+python-libsbml 5.22.0; ``cite`` gives the release DOI of the installed version when it is the pinned one, and the
+concept DOI (all versions) otherwise. The
 publications (Crossref, Zenodo) and links of ``REFERENCES`` were checked on 2026-12-03.
 """
 from __future__ import annotations
@@ -18,41 +20,41 @@ from importlib.metadata import PackageNotFoundError, version
 #: distribution -> (display name, role, pinned version, release DOI, concept DOI, licence, author/title text)
 TOOLS: dict[str, dict[str, str]] = {
     "sbmlutils": {
-        "name": "sbmlutils", "role": "SBML model creation (R1)", "version": "0.24.0",
-        "doi": "10.5281/zenodo.25298246", "concept": "10.5281/zenodo.597149", "license": "MIT",
+        "name": "sbmlutils", "role": "SBML model creation (R1)", "version": "0.28.0",
+        "doi": "10.5281/zenodo.25436874", "concept": "10.5281/zenodo.597149", "license": "MIT",
         "text": "König, M. (2026). sbmlutils: Python utilities for SBML"},
     "pymetadata": {
         "name": "pymetadata", "role": "annotations, identifiers.org validation, COMBINE archives (R2)",
         "version": "0.10.0", "doi": "10.5281/zenodo.25068557", "concept": "10.5281/zenodo.5308801", "license": "MIT",
         "text": "König, M. (2026). pymetadata are python utilities for working with metadata"},
     "libsbgnpy": {
-        "name": "libsbgnpy", "role": "SBGN maps and their validation (R3)", "version": "0.7.3",
-        "doi": "10.5281/zenodo.24564255", "concept": "10.5281/zenodo.597155", "license": "MIT",
+        "name": "libsbgnpy", "role": "SBGN maps and their validation (R3)", "version": "0.8.0",
+        "doi": "10.5281/zenodo.25067948", "concept": "10.5281/zenodo.597155", "license": "MIT",
         "text": "König, M. (2026). libsbgnpy: python library for SBGN"},
     "sbmlode": {
         "name": "sbmlode", "role": "the models' ordinary differential equations (R4)", "version": "0.3.4",
         "doi": "10.5281/zenodo.24778724", "concept": "10.5281/zenodo.23179199", "license": "MIT",
         "text": "König, M. (2026). sbmlode: ordinary differential equations of SBML models"},
     "sbml2cellml": {
-        "name": "sbml2cellml", "role": "CellML export (R5)", "version": "0.6.0",
-        "doi": "10.5281/zenodo.24485925", "concept": "10.5281/zenodo.22829187", "license": "MIT",
+        "name": "sbml2cellml", "role": "CellML export (R5)", "version": "0.7.2",
+        "doi": "10.5281/zenodo.25330826", "concept": "10.5281/zenodo.22829187", "license": "MIT",
         "text": "König, M. (2026). sbml2cellml: conversion of SBML models to CellML"},
     "sbmlsim": {
         "name": "sbmlsim", "role": "fit, profiles, Laplace posterior, simulation experiments, sensitivity (R6)",
-        "version": "0.81.0", "doi": "10.5281/zenodo.25298577", "concept": "10.5281/zenodo.3597770",
+        "version": "0.84.0", "doi": "10.5281/zenodo.25401963", "concept": "10.5281/zenodo.3597770",
         "license": "MIT", "text": "König, M. (2026). sbmlsim: SBML simulation made easy"},
     "sbmlsim-core": {
-        "name": "sbmlsim-core", "role": "sbmlsim's simulation engine", "version": "0.93.0", "doi": "",
+        "name": "sbmlsim-core", "role": "sbmlsim's simulation engine", "version": "0.99.0", "doi": "",
         "concept": "", "license": "MIT (with bundled components under their own licences)",
         "text": "König, M. sbmlsim-core", "url": "https://github.com/matthiaskoenig/sbmlsim-core (no DOI published)"},
     "libroadrunner": {
-        "name": "libRoadRunner", "role": "SBML simulation (CVODE)", "version": "2.12.0.dev757",
+        "name": "libRoadRunner", "role": "SBML simulation (CVODE)", "version": "2.12.0.post0.dev793",
         "doi": "10.1093/bioinformatics/btac770", "concept": "", "license": "Apache-2.0",
         "text": "Welsh C, Xu J, Smith L, König M, Choi K, Sauro HM. libRoadRunner 2.0: a high performance SBML "
                 "simulation and analysis library. Bioinformatics. 2023;39(1):btac770"},
     "python-libsbml": {
-        "name": "libSBML", "role": "SBML reading, writing and consistency checks", "version": "5.21.2",
-        "doi": "10.5281/zenodo.22812584", "concept": "10.5281/zenodo.3975546", "license": "LGPL-2.1-or-later",
+        "name": "libSBML", "role": "SBML reading, writing and consistency checks", "version": "5.22.0",
+        "doi": "10.5281/zenodo.24744585", "concept": "10.5281/zenodo.3975546", "license": "LGPL-2.1-or-later",
         "text": "Bergmann F, Hucka M, Beber ME, et al. python-libsbml"},
     "libcellml": {
         "name": "libCellML", "role": "CellML validation", "version": "0.7.2",
@@ -135,7 +137,8 @@ REFERENCES: dict[str, dict] = {
                         ("fitting", "identifiability", "uncertainty", "experiments", "simulation", "sensitivity",
                          "petab", "webapp")}),
     "sbmlsim-core": _ref("sbmlsim-core", _GH + "matthiaskoenig/sbmlsim-core",
-                         [_pub("König 2026", "", "König, M. (2026). sbmlsim-core (version 0.58.0). No DOI published.")],
+                         [_pub("König 2026", "", f"König, M. (2026). sbmlsim-core (version "
+                                                    f"{TOOLS['sbmlsim-core']['version']}). No DOI published.")],
                          _KOENIG + "sbmlsim-core/", _KOENIG + "sbmlsim-core/simulating/", "sbmlsim's engine"),
     "libroadrunner": _ref(
         "libRoadRunner", _GH + "sys-bio/roadrunner",
@@ -155,8 +158,8 @@ REFERENCES: dict[str, dict] = {
         "libSBML", _GH + "sbmlteam/libsbml",
         [_pub("Bornstein et al. 2008", "10.1093/bioinformatics/btn051",
               "Bornstein, B. J. et al. (2008). LibSBML: an API library for SBML. Bioinformatics 24(6), 880-881."),
-         _pub("Bergmann et al. 2026", "10.5281/zenodo.22812584",
-              "Bergmann, F. et al. (2026). python-libsbml, release 5.21.2. Zenodo.")],
+         _pub("Bergmann et al. 2026", "10.5281/zenodo.24744585",
+              "Bergmann, F. et al. (2026). python-libsbml, release 5.22.0. Zenodo.")],
         "https://sbml.org/software/libsbml/", "https://sbml.org/software/libsbml/5.18.0/docs/formatted/python-api/",
         "SBML reading, writing and consistency checks"),
     "sbml": _ref(

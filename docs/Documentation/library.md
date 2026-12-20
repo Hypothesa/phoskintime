@@ -391,6 +391,5 @@ Each line is written as an issue for this repository.
   typed `export_webapp(run_dir, out, ...)` would match `export_sbml` and `export_petab`.
 - **`run` starts a subprocess.** A kit that runs a fit gets a run folder, not Python objects; progress and errors
   come back as the subprocess's exit code and log.
-- **sbmlsim-core has no DOI**, and `exchange.credits` names two versions of it (0.58.0 in `REFERENCES`, 0.93.0 in
-  `TOOLS`). A registry card that cites the simulator cannot cite it by DOI, and one of the two version strings is
-  stale.
+- **sbmlsim-core has no DOI.** A registry card that cites the simulator cannot cite it by DOI. (`exchange.credits`
+  names one version of it, the pinned one, in `TOOLS` and `REFERENCES`.)

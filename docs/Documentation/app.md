@@ -280,7 +280,7 @@ The formulas come from [SBML2LaTeX](https://github.com/draeger-lab/SBML2LaTeX)
 ([Dräger et al. 2009](https://doi.org/10.1093/bioinformatics/btp170); GPL-3.0, external, see above). The Explorer's variable details
 (definitions with linked symbols, references, scoped search) follow
 [SBML4Humans](https://github.com/matthiaskoenig/sbml4humans) (MIT, © 2021-2026 Matthias König). The SBGN maps are
-written and validated with [libsbgnpy](https://github.com/matthiaskoenig/libsbgnpy) 0.7.3 (MIT License, Copyright (c)
+written and validated with [libsbgnpy](https://github.com/matthiaskoenig/libsbgnpy) 0.8.0 (MIT License, Copyright (c)
 2025 Matthias König; the full notice: [THIRD_PARTY.md](https://github.com/bibymaths/phoskintime/blob/main/THIRD_PARTY.md))
 on [SBGN](https://sbgn.github.io/) ([Le Novère et al. 2009](https://doi.org/10.1038/nbt.1558)). The Gaussian
 processes are fitted with [scikit-learn](https://github.com/scikit-learn/scikit-learn)

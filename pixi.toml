@@ -22,7 +22,7 @@ pandas = "==3.1.2"
 pyarrow = "==26.0.0"
 scipy = "==1.18.1"
 numba = "==0.68.1"
-# sbmlsim 0.81.0 needs pyyaml >= 6.0.4; without this the conda solve pins the 6.0.3 another package pulls in.
+# sbmlsim 0.84.0 needs pyyaml >= 6.0.4; without this the conda solve pins the 6.0.3 another package pulls in.
 pyyaml = ">=6.0.4,<7"
 
 # Plotting, visualization, and file I/O
@@ -64,16 +64,17 @@ tabulate = "==0.10.0"
 progressbar2 = { version = "==4.7.1", extras = ["fast"] }
 python-libsbml = "==5.22.0"
 python-libsedml = "==2.0.34"
-sbmlutils = "==0.24.0"
+sbmlutils = "==0.28.0"
 pymetadata = "==0.10.0"
-libsbgnpy = "==0.7.3"
+libsbgnpy = "==0.8.0"
 sbmlode = "==0.3.4"
-sbml2cellml = "==0.6.0"
-sbmlsim = "==0.81.0"
-# sbmlsim 0.81.0 requires sbmlsim-core >= 0.93.0; the version conflict of KNOWN_ISSUES V34 is resolved upstream.
-sbmlsim-core = "==0.93.0"
+sbml2cellml = "==0.7.2"
+sbmlsim = "==0.84.0"
+# sbmlsim 0.84.0 requires sbmlsim-core >= 0.95.0 and sbmlutils 0.28.0 requires >= 0.99.0; the version conflict of
+# KNOWN_ISSUES V34 is resolved upstream.
+sbmlsim-core = "==0.99.0"
 libcellml = "==0.7.2"
-libroadrunner = "==2.12.0.dev757"
+libroadrunner = "==2.12.0.post0.dev793"
 tomlkit = "==0.15.3"
 # symbolic checks of the rate laws (model.symbolic, model.conservation, model.formula); was only a transitive dependency
 sympy = "==1.14.0"
@@ -203,8 +204,13 @@ ninja = "==1.13.2"
 swig = "==4.5.1"
 cxx-compiler = "==2.0.0"
 
+# The unprefixed ar and ranlib of the conda toolchain, next to its compiler: CMake looks for them there before PATH,
+# where a system's own binutils may not match (a machine with a broken /usr/bin/ranlib could not build AMICI).
+[feature.amici.target.linux-64.dependencies]
+binutils = "==2.46.1"
+
 [feature.amici.pypi-dependencies]
-amici = "==1.2.0"
+amici = "==1.3.0"
 pypesto = "==0.8.0"
 fides = "==0.8.2"
 petab = "==0.11.0"

@@ -22,11 +22,11 @@ Entry points: ``build_model`` (sbmlutils ``Model``), ``write_sbml`` (create, val
 ``drive_formula`` (the unit-correct PCHIP piecewise).
 
 See Also:
-    - [sbmlutils](https://github.com/matthiaskoenig/sbmlutils) ([König 2026](https://doi.org/10.5281/zenodo.25298246)):
+    - [sbmlutils](https://github.com/matthiaskoenig/sbmlutils) ([König 2026](https://doi.org/10.5281/zenodo.25436874)):
       [docs](https://matthiaskoenig.github.io/sbmlutils/), [tutorial](https://matthiaskoenig.github.io/sbmlutils/creation/)
     - [pymetadata](https://github.com/matthiaskoenig/pymetadata) ([König 2026](https://doi.org/10.5281/zenodo.25068557)):
       [docs](https://matthiaskoenig.github.io/pymetadata/), [tutorial](https://matthiaskoenig.github.io/pymetadata/annotations/)
-    - [libSBML](https://github.com/sbmlteam/libsbml) ([Bornstein et al. 2008](https://doi.org/10.1093/bioinformatics/btn051); [Bergmann et al. 2026](https://doi.org/10.5281/zenodo.22812584)):
+    - [libSBML](https://github.com/sbmlteam/libsbml) ([Bornstein et al. 2008](https://doi.org/10.1093/bioinformatics/btn051); [Bergmann et al. 2026](https://doi.org/10.5281/zenodo.24744585)):
       [docs](https://sbml.org/software/libsbml/), [tutorial](https://sbml.org/software/libsbml/5.18.0/docs/formatted/python-api/)
     - [SBML](https://github.com/sbmlteam/sbml-specifications) ([Keating et al. 2020](https://doi.org/10.15252/msb.20199110)):
       [docs](https://sbml.org/documents/specifications/)
@@ -526,7 +526,7 @@ def write_sbml(plan, sys_obj, path: str | Path, **kwargs) -> dict[str, Any]:
         dict: ``{"path", "errors", "warnings", "messages"}`` from the validation.
 
     See Also:
-        - [sbmlutils](https://github.com/matthiaskoenig/sbmlutils) ([König 2026](https://doi.org/10.5281/zenodo.25298246)):
+        - [sbmlutils](https://github.com/matthiaskoenig/sbmlutils) ([König 2026](https://doi.org/10.5281/zenodo.25436874)):
           [docs](https://matthiaskoenig.github.io/sbmlutils/), [tutorial](https://matthiaskoenig.github.io/sbmlutils/creation/)
     """
     import libsbml
@@ -534,6 +534,9 @@ def write_sbml(plan, sys_obj, path: str | Path, **kwargs) -> dict[str, Any]:
 
     path = Path(path)
     model = build_model(plan, sys_obj, **kwargs)
+    # From sbmlutils 0.26 on (with sbmlsim-core >= 0.97) create_model writes through sbmlsim-core's Rust writer,
+    # which writes every number with its shortest round-trip repr (0.10000000000000002), where libSBML wrote 15
+    # significant digits (0.1); the goldens were re-recorded for it (owner decision, 2026-12-20).
     create_model(model, filepath=path, validate=False)
     return validate_sbml(path) | {"path": str(path)}
 

@@ -622,17 +622,17 @@ verified = "openalex+datacite"
 note = "the concept DOI (all versions); DataCite shows its latest version, 0.8.0"
 
 [[reference]]
-key = "libsbgnpy-0.7.3"
-doi = "10.5281/zenodo.24564255"
+key = "libsbgnpy-0.8.0"
+doi = "10.5281/zenodo.25067948"
 title = "libsbgnpy: python library for SBGN"
 first_author = "König, Matthias"
 year = 2026
 venue = "Zenodo"
-version = "0.7.3"
+version = "0.8.0"
 cited_as = "König 2026"
 openalex = "W6893880198"
 verified = "openalex+datacite"
-note = "version 0.7.3 of 10.5281/zenodo.597155; OpenAlex files it under the software's record W6893880198 (10.5281/zenodo.597155, first listed 2015)"
+note = "version 0.8.0 of 10.5281/zenodo.597155; OpenAlex files it under the software's record W6893880198 (10.5281/zenodo.597155, first listed 2015)"
 
 [[reference]]
 key = "phoskintime"
@@ -687,17 +687,17 @@ verified = "openalex+datacite"
 note = "the concept DOI (all versions); DataCite shows its latest version, v5.22.0"
 
 [[reference]]
-key = "python-libsbml-5.21.2"
-doi = "10.5281/zenodo.22812584"
-title = "sbmlteam/python-libsbml: Release 5.21.2"
+key = "python-libsbml-5.22.0"
+doi = "10.5281/zenodo.24744585"
+title = "sbmlteam/python-libsbml: Release 5.22.0"
 first_author = "Frank Bergmann"
 year = 2026
 venue = "Zenodo"
-version = "v5.21.2"
+version = "v5.22.0"
 cited_as = "Bergmann et al. 2026"
 openalex = "W6912563271"
 verified = "openalex+datacite"
-note = "version v5.21.2 of 10.5281/zenodo.3975546; OpenAlex files it under the software's record W6912563271 (10.5281/zenodo.3975546, first listed 2020)"
+note = "version v5.22.0 of 10.5281/zenodo.3975546; OpenAlex files it under the software's record W6912563271 (10.5281/zenodo.3975546, first listed 2020)"
 
 [[reference]]
 key = "sbml2cellml"
@@ -713,17 +713,17 @@ verified = "openalex+datacite"
 note = "the concept DOI (all versions); DataCite shows its latest version, 0.7.2"
 
 [[reference]]
-key = "sbml2cellml-0.6.0"
-doi = "10.5281/zenodo.24485925"
+key = "sbml2cellml-0.7.2"
+doi = "10.5281/zenodo.25330826"
 title = "sbml2cellml: conversion of SBML models to CellML"
 first_author = "König, Matthias"
 year = 2026
 venue = "Zenodo"
-version = "0.6.0"
+version = "0.7.2"
 cited_as = "König 2026"
 openalex = "W7213608134"
 verified = "openalex+datacite"
-note = "version 0.6.0 of 10.5281/zenodo.22829187; OpenAlex files it under the software's record W7213608134 (10.5281/zenodo.22829187, first listed 2026)"
+note = "version 0.7.2 of 10.5281/zenodo.22829187; OpenAlex files it under the software's record W7213608134 (10.5281/zenodo.22829187, first listed 2026)"
 
 [[reference]]
 key = "sbmlode"
@@ -765,17 +765,17 @@ verified = "openalex+datacite"
 note = "the concept DOI (all versions); DataCite shows its latest version, 0.84.0"
 
 [[reference]]
-key = "sbmlsim-0.81.0"
-doi = "10.5281/zenodo.25298577"
+key = "sbmlsim-0.84.0"
+doi = "10.5281/zenodo.25401963"
 title = "sbmlsim: SBML simulation made easy"
 first_author = "König, Matthias"
 year = 2026
 venue = "Zenodo"
-version = "0.81.0"
+version = "0.84.0"
 cited_as = "König 2026"
 openalex = "W6893799143"
 verified = "openalex+datacite"
-note = "version 0.81.0 of 10.5281/zenodo.3597770; OpenAlex files it under the software's record W6893799143 (10.5281/zenodo.3597770, first listed 2020)"
+note = "version 0.84.0 of 10.5281/zenodo.3597770; OpenAlex does not list this release DOI yet (resolve_references, 2026-12-20: no match); it files the software under the record W6893799143 (10.5281/zenodo.3597770, first listed 2020), and DataCite gives this DOI's version, year and creator"
 
 [[reference]]
 key = "sbmlutils"
@@ -791,17 +791,17 @@ verified = "openalex+datacite"
 note = "the concept DOI (all versions); DataCite shows its latest version, 0.28.0"
 
 [[reference]]
-key = "sbmlutils-0.24.0"
-doi = "10.5281/zenodo.25298246"
+key = "sbmlutils-0.28.0"
+doi = "10.5281/zenodo.25436874"
 title = "sbmlutils: Python utilities for SBML"
 first_author = "König, Matthias"
 year = 2026
 venue = "Zenodo"
-version = "0.24.0"
+version = "0.28.0"
 cited_as = "König 2026"
 openalex = "W6950079436"
 verified = "openalex+datacite"
-note = "version 0.24.0 of 10.5281/zenodo.597149; OpenAlex files it under the software's record W6950079436 (10.5281/zenodo.597149, first listed 2016)"
+note = "version 0.28.0 of 10.5281/zenodo.597149; OpenAlex does not list this release DOI yet (resolve_references, 2026-12-20: no match); it files the software under the record W6950079436 (10.5281/zenodo.597149, first listed 2016), and DataCite gives this DOI's version, year and creator"
 
 [[reference]]
 key = "tfopt"
@@ -832,7 +832,7 @@ reason = "no DOI exists (NIPS 2000 proceedings). OpenAlex has the paper, W216814
 key = "sbmlsim-core"
 cited_as = "König 2026: sbmlsim-core"
 where = "phoskintime/networkmodel/exchange/credits.py, fit/fit_sbmlsim.py, sim/conformance.py, sim/web.py"
-reason = "no DOI published (credits.py says so); OpenAlex has no record (no match). The credits table names version 0.58.0 in REFERENCES and 0.93.0 in TOOLS: one of the two is stale (a string in code; reported, not changed)."
+reason = "no DOI published (credits.py says so; no Zenodo record on 2026-12-20); OpenAlex has no record (no match). The credits table names the pinned version, 0.99.0, in TOOLS and REFERENCES."
 
 [[unverified]]
 key = "libsedml"
