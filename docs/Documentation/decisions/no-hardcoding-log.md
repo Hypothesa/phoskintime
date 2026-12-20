@@ -710,3 +710,27 @@ own branch from c68487b, `nh2/<part>`, and is merged here with the same gates.
   hours; the final run caps it (`--start-timeout`), so the start time there is a lower bound.
 - **Merge gate:** the agent's gates (36 files that import the generator: 321 passed, 59 skipped); after the merge,
   the shape test plus golden exports: 10 passed.
+
+### Round 2: the app (agent, branch `nh2/app`, merged)
+
+| commit | what |
+|---|---|
+| 650d7fb | drag and drop of a bundle and the Explorer's top features in headless Firefox; "null" in the toolbar fixed |
+| 13a35b1 | the app video re-recorded with the reduced app |
+| f4debed | `app.md`: what the reduction removed, the new video; CHANGELOG |
+| 55647f6 | (integrator) a stale comment in `tools/video_terminal.cjs` |
+
+- **What was removed:** listed completely in `app.md` and the CHANGELOG (the panels with their commands, the page
+  chrome, options, routes, `Session` methods and backend names). Nothing of the Explorer or the web app was removed.
+- **Drag and the top features:**
+  - every Explorer and web-app feature of 3913f26 works in the reduced app; none needed restoring;
+  - `tests/test_app_browser.py` drops a real bundle (DragEvent with a DataTransfer file) and fails when the drop
+    listener is disabled;
+  - a second test drives Ctrl+K, GP bands, changepoints and their CSV, variable search, observed points, KaTeX
+    (formula store stubbed: SBML2LaTeX is external), the full window, the CSV/PDF/SBML/SBGN saves (contents checked),
+    the SBGN map, knockout with bands and impact panels, the theme, and the web app.
+  - Fixed on the way: the toolbar and the changepoint table showed the word "null" (also in v0.7.1).
+- **Video:** 149 s, mp4 and webm at 1280×720 and 25 fps (3.0 and 2.6 MB), on the synthetic example. The integrator
+  looked at stills: the Explorer with its changepoint table, and the web app's curves; no paths and no token.
+- **Merge gate:** golden ×3, app, Explorer, panels, both browser files and CLI equivalence: 203 passed, 1 skipped,
+  1 xfailed (the existing `app = main`); `check-import` ok.
