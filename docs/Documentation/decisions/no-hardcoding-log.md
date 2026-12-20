@@ -941,3 +941,56 @@ libcellml 0.7.2, petab 0.11.0, pypesto 0.8.0 and fides 0.8.2.
   - The post-link notice is pixi's safe default, which does not run packages' install scripts (MPI configuration;
     the docs do not use MPI). Left as it is.
   - Moving to a newer pixi (the `platforms` syntax, lock v7) is a step for all workflows together; not done.
+
+### Round 2: the benchmark at the owner's network size (integrator, 2026-12-20)
+
+`tools/bench_network.py` on the synthetic network of `tests/synthetic_network.py`, idle machine (load about 1.7 on
+48 cores), one run each, one after another. Before: 2e702d3 (the old `develop`) in its own environment (the old SBML
+releases). After: 0d0e17f (this branch, the new releases). JSON in `benchmarks/round2/`.
+
+The owner's three numbers (about 100 nodes, about 8000 trajectory points, 150–200 parameters) cannot hold at once
+under the shipped families: each protein has A–E and each site a Dp, so 100 proteins give about 900 θ. Two shapes
+are therefore measured:
+
+| | shape A | shape B |
+|---|---|---|
+| proteins (nodes) | 100 | 25 |
+| sites | 395 | 64 |
+| data points | 7830 | 1471 |
+| θ | 916 | 195 |
+| states | 595 | 114 |
+
+Within each shape, the before and after runs use the same network and the same start values, and give the same
+objective at θ_start (A: equal to 13 digits; B: 3.1e-16 relative, the new SBML writer).
+
+| seconds | A before | A after | B before | B after |
+|---|---|---|---|---|
+| build (`api.problem`) | 18.1 | 24.4 | 17.3 | 17.0 |
+| compile (roadrunner model) | 20.9 | 19.7 | 3.16 | 2.78 |
+| one objective evaluation (PhosKinTime's, median of 5) | 0.150 | 0.289 | 0.029 | 0.050 |
+| one Jacobian, PhosKinTime's objective, central differences | 418 | 677 | 18.8 | 27.2 |
+| PEtab export | 84.0 | 84.9 | 11.6 | 11.5 |
+| sbmlsim initialise (models compiled in sbmlsim-core) | 19.3 | 18.7 | 2.98 | 2.91 |
+| one sbmlsim residual evaluation (the fit's) | 0.021 | 0.019 | 0.0049 | 0.0051 |
+| one Jacobian, the fit's (difference quotient, shipped) | 0.87 | 0.91 | 0.055 | 0.054 |
+| one Jacobian, sbmlsim-core sensitivities | 27.6 | 26.6 | 0.94 | 0.89 |
+| one multistart start (capped at 600 s) | 685, MaxTime, 8 evaluations | 653, MaxTime, 7 evaluations | 601, MaxTime, 467 evaluations | 551, converged, 393 evaluations |
+
+- **The fit's own path is unchanged within noise:** the sbmlsim residuals, the optimizer's Jacobian, the
+  sensitivities, the compile and the PEtab export.
+  - The start at shape B converged after, and ran out of time before. The course of a start differs between the
+    two (the new sbmlsim-core's first step, the new SBML writer's numbers), so its time is not a speed comparison.
+  - At shape A neither start gets past 8 evaluations in 600 s. An uncapped start takes hours, before and after.
+- **PhosKinTime's own objective is about 1.7–1.9× slower** (KNOWN_ISSUES V60). The SBML upgrade is not the cause:
+  bisected with only the objective timed (shape B), 2e702d3 0.029 s, 5f45636 (round 1 plus the API) 0.054 s,
+  0b20256 (everything but the upgrade) 0.050 s, edb7df8 (with the upgrade) 0.050 s. The first slow commit is
+  f89644f (`[[observables]]` declared, before phase 0 of this run: 0.0296 → 0.0432 s).
+  - A profile shows a Python call per data row and evaluation (`objective_np._observable`) that recomputes form
+    positions which depend only on the model's structure.
+  - The sbmlsim fit does not use this objective; profiles, Laplace/MCMC and the rebuild check do.
+  - Fixing it is a change of the objective (owner's decision); no fix was made.
+- **The shipped fit's difference-quotient Jacobian is 16–29× faster than sbmlsim-core's sensitivities** at both
+  sizes, so `jac = "2-point"` (noted by the bench agent) is not a speed lead.
+- **The build at shape A** is 18 → 24 s (single runs; the build's share for the mechanism's forms and observables
+  is not separated).
+- No speed-up is claimed.

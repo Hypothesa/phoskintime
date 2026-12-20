@@ -133,3 +133,7 @@ converged, and its time is then only a lower bound.
 - `indicative-{before,after}-distributive-{A,B}.json`: the full target shapes, run once on each version on a busy
   machine with 4 cores and the start capped at 900 s. They record the sizes and show that the harness works. Their
   timings are indicative only.
+- `round2/{before,after}_{A,B}.json`: the owner's before/after measurement (2026-12-20, idle machine, 47 cores,
+  the start capped at 600 s): 2e702d3 in its own environment against the no-hardcoding branch with the new SBML
+  releases. The table and the findings are in `docs/Documentation/decisions/no-hardcoding-log.md` ("Round 2: the
+  benchmark at the owner's network size") and KNOWN_ISSUES V60.
