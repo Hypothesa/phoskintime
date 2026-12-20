@@ -466,9 +466,10 @@ The run (`phoskintime run`, `phoskintime.networkmodel.run.runner`) writes the pr
   describe one density (KNOWN_ISSUES V28).
 - **Several experimental conditions** (`conditions`, issue #82): both engines fit the multi-condition PEtab problem
   (one conditions-table row per condition, every kinetic parameter shared). The outputs of one trajectory are then
-  written per condition (`conditions/<id>/`, and a `condition` column in `model_trajectories.csv`), and the steps
-  without a per-condition form (profiles, posterior, empirical Bayes, sensitivity, the time-resolved export and the
-  exports after the run) are refused before the fit, each naming the setting to turn off: the list is in
+  written per condition (`conditions/<id>/`, and a `condition` column in `model_trajectories.csv`). Profiles, the
+  posterior and empirical Bayes run on the joint objective (the sum over the conditions); the sensitivity analysis,
+  the time-resolved export and the exports after the run run per condition, each with the condition's own model;
+  only `steady_state_all` is refused before the fit: the list is in
   [Metrics: a run over several conditions](../metrics.md#a-run-over-several-conditions-phoskintime-run).
 
 Outputs are organized as:
