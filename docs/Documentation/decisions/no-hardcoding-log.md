@@ -1173,3 +1173,19 @@ PhosKinTime's own objective (profiles, Laplace, MCMC, the rebuild check) is 3.9�
 (sbmlsim) does not use it and is unchanged. Shape A (100 proteins) and the four-way Jacobian comparison were removed
 from the round by the owner (2026-12-20); the Jacobian tool is merged and not measured at 100 proteins (KNOWN_ISSUES
 V66).
+
+## Round 3: the full suite, V67–V69, release preparation (2026-12-20)
+
+- The full suite with `PHOSKINTIME_E2E=1` (serial to `tests/test_external_results.py`, then six parallel parts)
+  found three problems:
+  - **V67** (`gate1 [weight_smoothing_estimate]`, rebuild 1.8e-6 relative): a fitted λ had no effect in the run.
+    Bisected over round 2's 88 first-parent commits to bb81562 (the runner builds the model before the first update).
+    Fixed in 1691c70.
+  - **V68** (`UnicodeDecodeError` and a run-config mismatch in later tests of one pytest process): models built in
+    the sensitivity thread pool left the process in the C locale. Found by watching `LC_CTYPE` around each
+    roadrunner construction. Fixed in 1691c70.
+  - **V69** (`test_s6_end_to_end`): a test assumed Newton's rest-point precision; fixed in the test (235ed9e).
+- After the fixes: the files that had failed together, with the sensitivity, golden and bit-identical files and the
+  new tests, 207 passed; the gate1 cases with the goldens, 106 passed; the s6 test passed. Docs build: no issues.
+- Release preparation (c414e2d): version 0.7.2, the CHANGELOG section, `release-notes/v0.7.2.md`.
+  `check-release v0.7.2` names only CITATION.cff (owner-only) and `.zenodo.json` (built from it).
