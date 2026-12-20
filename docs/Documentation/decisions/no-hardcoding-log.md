@@ -1086,3 +1086,30 @@ four-way Jacobian benchmark at 100 proteins (no default change).
   Inside a fit, one run's Jacobian is close to serial (the engine spreads a multistart's runs over its threads).
 - `tests/test_bench_jacobian.py`: 9 passed, 1 skipped (the AMICI part needs its environment). The shape-A numbers
   are measured on an idle machine at the end.
+
+### Round 3: V58, V59, V61 (agent, branch `nh3/multi`, merged at 61940a7)
+
+- **V58:** every step after the fit runs on a multi-condition run. Profiles, Laplace, MCMC and empirical Bayes run on
+  the joint objective; sensitivity, the time-resolved export, `normalize_fc_steady`, the data-driven TF drives
+  (`model_inputs.csv` with a `condition` column), the COMBINE archive and the web app run per condition
+  (`conditions/<id>/`). Bundle contract 1.5 (source edited, published with `build-contract`) adds a `condition`
+  column to `kinase_activity` and `steady_state`; only a multi-condition run writes 1.5.
+- **Refused by name:** `steady_state_all` with several conditions (KNOWN_ISSUES V62: it needs a pre-equilibration per
+  condition in the PEtab problem, which changes the fitted problem, the owner's decision); `phoskintime export
+  webapp` on a multi-condition run (no `--condition` flag yet); `renormalise = true` in a condition on a λ-4 row.
+- **Single-condition byte identity:** the synthetic run at 9818788 and on the branch wrote the same 203 files; 154
+  byte-identical, 24 identical after excluding paths, timestamps, revisions, wall times and hashes that follow from
+  them, and 25 logs.
+- **V59:** the V55 zero-baseline check runs per condition at build; the error starts with `Experimental condition
+  '<id>'`.
+- **V61 (owner decision 2026-12-20):** a condition's `remove_edge` has simulate's knockout meaning (TF degree kept),
+  `renormalise = true` is accepted; under λ option 4 `System.update` no longer writes a removed edge back (a test
+  showed the edge restored without the fix). The synthetic multi-condition set removes no edge, so its objective is
+  unchanged.
+- Notes: in the per-condition time-resolved export, "ctrl" agrees with its own solve to 7.1e-8 relative against the
+  agreement bound of 5e-8 (`within_bound` false; well inside the stop bound 1e-5; no tolerance changed). The bundle's
+  `steady_state.dydt_abs` stays empty (the summary has no per-protein |dy/dt|). One merge commit on the branch
+  (40b5481) lacks the Co-Authored-By line.
+- Gates (agent): goldens and sim 49 passed, 1 skipped; bundles, contracts, CLI equivalence and the touched steps 149
+  passed, 3 skipped; multi-condition files 62 passed; E2E runs 8 + 12 + 11 passed. After the merge: goldens, sim,
+  multi-condition, remove_edge, steady state, objective rows 171 passed, 1 skipped.
