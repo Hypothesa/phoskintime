@@ -676,3 +676,37 @@ own branch from c68487b, `nh2/<part>`, and is merged here with the same gates.
   - `exchange/credits.py` names sbmlsim-core 0.58.0 (`REFERENCES`) and 0.93.0 (`TOOLS`): the owner's call;
   - phoskintime-models needs: `api.versions()`, a defined `source_bundle_sha256`, a home for the public-registration
     rule, resolved literature references, a typed web-app export, and `run` returning objects.
+
+### Round 2: the benchmark harness (agent, branch `nh2/bench`, merged)
+
+| commit | what |
+|---|---|
+| df4ea15 | `write_network` moved unchanged into `tests/synthetic_network.py` |
+| eb4fa55 | the sized network takes the knobs of a target shape and reports it |
+| c686663 | times the compile, one objective, the Jacobians and one multistart start, before and after |
+| bebab84 | `benchmarks/README.md` |
+
+- **What is measured:**
+  - (a) compile: the build, the roadrunner compile, the PEtab export, and sbmlsim-core's load and initialize;
+  - (b) one objective: `Problem.value` and sbmlsim's residual vector;
+  - (c) three Jacobians: central-difference, the start's optimizer Jacobian, and sbmlsim-core's forward
+    sensitivities;
+  - (d) one start: `run_optimization` with the arguments `fit_sbmlsim.fit` gives it.
+  - Each JSON records the imported library, its revision and the load average. The same tool runs on the before
+    (2e702d3) and after code; where their APIs differ it branches and records the path taken.
+- **The owner's three numbers** (~100 nodes, ~8000 trajectories, 150–200 parameters) cannot hold together on the
+  shipped time grid (14 protein/phospho points, 9 mRNA points):
+  - data points < 14 × free θ;
+  - 100 model proteins already mean ≥ 400 free rates.
+- **The two shapes measured:**
+  - A: 100 proteins, 395 sites, 7830 data points, θ 916;
+  - B: 25 proteins, 89 proteins + sites, 1471 points, θ 195; the phase benchmarks' shape.
+- **Finding, reported only:** the shipped fit's trust region steps with `jac="2-point"` (difference quotients),
+  although sbmlsim-core's forward sensitivities are available. In the indicative runs, one optimizer Jacobian took
+  about 4.2 s and the sensitivities about 31 s at shape A.
+- **Validation** (6 proteins, busy machine): before and after agree bit for bit (objective 35288.48013524794;
+  the same start, nfev 1381, cost 1245.1612395552245).
+- **Indicative full-shape runs** (load 8–16): every step ran on both versions. An uncapped start at shape A takes
+  hours; the final run caps it (`--start-timeout`), so the start time there is a lower bound.
+- **Merge gate:** the agent's gates (36 files that import the generator: 321 passed, 59 skipped); after the merge,
+  the shape test plus golden exports: 10 passed.
