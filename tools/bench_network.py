@@ -16,12 +16,12 @@ and the tests). It is a size test, never a result. The shapes:
 
 - ``A``, "about 100 nodes and 8000 trajectories": 100 proteins with 2-6 sites each (about 400 sites), 20 of them
   kinases with 1-3 kinases per site, 10 TFs with 5-15 targets each, the shipped time points (14 protein and phospho,
-  9 mRNA): about 7900 data points (the observed rows of the bundle's trajectories table), θ about 920.
+  9 mRNA): 395 sites, 7830 data points (the observed rows of the bundle's trajectories table), θ 916.
 - ``B``, "150-200 parameters": 25 proteins with 1-4 sites each (64 sites; 89 proteins + sites), 5 kinases, 2 TFs:
   θ 195, all free, 1471 data points. The shape of the earlier phase benchmarks at 25 proteins.
 - ``custom`` (the default): the knobs given (``--proteins`` and the others; the defaults are phase 0's generator).
 
-No shape has all three of the owner's numbers: see the Benchmarks section of benchmarks/README.md.
+No shape has all three of the owner's numbers: see "The owner's network size" in benchmarks/README.md.
 
 Timed, each in this process, in this order:
 
