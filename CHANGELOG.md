@@ -4,6 +4,41 @@ All notable changes to this project are documented here.
 
 ## [Unreleased] - mechanism format 2 (target 0.7.2)
 
+### SBML ecosystem update (no-hardcoding round 2)
+
+- **The SBML ecosystem moves to its latest releases** (PyPI and the roadrunner-wheels index, 2026-12-20), in
+  `pixi.toml`, `pyproject.toml` and `pixi.lock`: sbmlsim 0.81.0 → 0.84.0, sbmlsim-core 0.93.0 → 0.99.0, sbmlutils
+  0.24.0 → 0.28.0, sbml2cellml 0.6.0 → 0.7.2, libsbgnpy 0.7.3 → 0.8.0, libroadrunner 2.12.0.dev757 →
+  2.12.0.post0.dev793 and, in the `amici` feature and extra, amici 1.2.0 → 1.3.0. New in the lock: sbml4humans
+  0.20.0 and defusedxml 0.7.1 (sbmlutils); libsbgnpy uses httpx2 instead of requests. The other pins (libSBML
+  5.22.0, libSEDML 2.0.34, pymetadata 0.10.0, sbmlode 0.3.4, libCellML 0.7.2, PEtab 0.11.0, pyPESTO 0.8.0, fides
+  0.8.2) were already the latest.
+- **The exported SBML is written by libSBML, as before.** From sbmlutils 0.26 on (with sbmlsim-core 0.97 or later)
+  `create_model` writes through sbmlsim-core's Rust writer, which writes each number with its shortest round-trip
+  representation (0.10000000000000002) where libSBML writes 15 significant digits (0.1). Every model, and every
+  simulation of it, would change in the last digits: up to 4.5e-12 relative on the predicted observables of the
+  golden records, 2.4e-13 on the objective. `exchange.sbml_model.write_sbml` keeps the libSBML path
+  (`sbmlutils.native.use_python`), so the exports stay bit-identical.
+- **libRoadRunner's full Jacobian changes where a state is zero.** Its 4th-order finite differences used the
+  absolute step 0.02 when the state is zero; the new build (roadrunner PR #1495/#1496) uses a small near-zero step.
+  On the combinatorial golden record, the one entry of that kind, ∂(dR_B/dt)/∂M_A_3 at M_A_3 = 0, moves from
+  -0.40444424768 to -0.40444443843 (4.7e-7 relative); a converged central difference gives -0.40444444444, so the
+  new value is 33 times closer. PhosKinTime reads that Jacobian for the stability of steady states and in the
+  golden record; it is not used by the fit.
+- The `amici` environment installs conda's `binutils` on linux-64: CMake takes `ar` and `ranlib` from the
+  compiler's folder before the system's, and AMICI 1.3.0 did not build with a system whose `/usr/bin/ranlib` does
+  not run. AMICI 1.3.0 builds in `pixi install -e amici`, and the PEtab-export check of a two-condition pyPESTO
+  fit (`tests/test_multicondition_run.py`, `PHOSKINTIME_E2E=1`) passes.
+- The Explorer's scenario check (`app.explorer`) asks sbmlutils for libSBML's full verdict
+  (`ValidationOptions(backend="libsbml")`): sbmlutils 0.27 made a partial Rust check the default.
+- Tutorial 12 counts the model's elements with `sbmlutils.native.inspect_document` (`sbmlutils.report` was removed
+  in sbmlutils 0.25).
+- Credits: `exchange.credits` names the new versions and their release DOIs (sbmlutils 0.28.0, libsbgnpy 0.8.0,
+  sbml2cellml 0.7.2, sbmlsim 0.84.0, and libSBML 5.22.0, the pinned version, where it still named 5.21.2), each
+  checked on Zenodo and DataCite. sbmlsim-core is named in one version, the pinned one, in `TOOLS` and `REFERENCES`
+  (it said 0.58.0 in one and 0.93.0 in the other). The docstrings, `cite.md`, `standards.md`, `index.md`, the
+  README, THIRD_PARTY.md, `docs/references.toml` and the References page follow.
+
 ### Library interface
 
 - `phoskintime.networkmodel.run.api` has 24 new names, all wrappers of existing functions (no behaviour change):
