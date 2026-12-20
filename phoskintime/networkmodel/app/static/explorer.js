@@ -621,7 +621,7 @@
           + 'web app with sbmlsim-web (MIT, © Matthias König).'),
         el('div', {}, el('b', {}, 'All plots (CBC 2026 style) '),
           el('button', { type: 'button', onclick: () => saveFigure('trajectories', X.selected, 'pdf') }, 'PDF'))));
-    bar.replaceChildren(
+    bar.replaceChildren(...[ // replaceChildren writes a null as the text "null": the absent ones are left out
       scen.length > 1 ? el('label', { title: 'scenarios drawn' }, scenSel) : null,
       el('label', {}, sel('xp-q', Object.entries(QLABEL), X.view.quantity, 'quantity')),
       el('label', { title: 'x axis' }, 'x ', sel('xp-xs', scales, X.view.xscale, 'xscale')),
@@ -630,7 +630,7 @@
       el('label', { title: 'changepoints: where a curve or the observed points change level (exact Gaussian mean changes, MBIC penalty; in the figures too)' },
         el('input', { type: 'checkbox', checked: X.view.changepoints, onchange: set('changepoints') }), ' changepoints'),
       el('button', { type: 'button', onclick: drawAll, title: 'drag: pan · wheel: zoom x (Shift+wheel: y) · Shift+drag: box zoom' }, 'Reset zoom'),
-      menu);
+      menu].filter(Boolean));
     status(`${X.result.meta.abbr || ''} · ${X.result.scenarios.length} scenario(s) to ${X.result.t_end} min · ${X.result.fine
       ? `plotted ${X.result.fine.n_times.toLocaleString()} points, others ${X.result.n_times.toLocaleString()}`
       : `${X.result.n_times.toLocaleString()} points`}`, 'ok');
@@ -895,7 +895,7 @@
     const changed = new Set(rows.map((r) => r.v));
     const go = (v) => { const card = [...$('#xp-plots').children].find((c) => c.v === v); if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
     const shown = rows.slice(0, 400);
-    box.replaceChildren(
+    box.replaceChildren(...[ // no null: replaceChildren would write it as text
       el('summary', {}, el('b', {}, 'Changepoints'), ` · ${rows.length} in ${changed.size} of ${X.selected.length} plotted variable(s)`
         + (rows.length ? ` · first at t = ${fmtT(rows[0].x.t)} min` : '')),
       rows.length ? el('div', { class: 'xp-cps-body' }, el('table', { class: 'data' },
@@ -917,7 +917,7 @@
         : el('p', { class: 'hint' }, 'none: no plotted curve changes its level by more than its noise (and 10 % of its range).'),
       rows.length ? el('div', { class: 'xp-cps-actions' }, el('button', { type: 'button', title: 'every changepoint of the plotted variables, as a table',
         onclick: () => cpCsv(rows) }, 'Save CSV')) : null,
-      el('p', { class: 'hint' }, 'Exact changepoints in the mean of each curve (Gaussian cost, MBIC penalty, DUST pruning; noise from the differences of the series, at least 10 % of its range); a gradual change, which this model fits as several steps the same way with no plateau between, counts as one. Found in this page by cpdust.wasm on the curves as drawn. t: the first time point after a step, or past the half-way level of a gradual change; over: the time points it lies between, or the span of the gradual change.'));
+      el('p', { class: 'hint' }, 'Exact changepoints in the mean of each curve (Gaussian cost, MBIC penalty, DUST pruning; noise from the differences of the series, at least 10 % of its range); a gradual change, which this model fits as several steps the same way with no plateau between, counts as one. Found in this page by cpdust.wasm on the curves as drawn. t: the first time point after a step, or past the half-way level of a gradual change; over: the time points it lies between, or the span of the gradual change.')].filter(Boolean));
     box.hidden = false;
   }
 

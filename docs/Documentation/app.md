@@ -43,22 +43,44 @@ them has a command, and the app's page lists them too:
 The Explorer runs the same presets on the run, in the page, without writing an experiment bundle. Plots of a whole
 run, from its bundle, are in [PhosKinTime-Vis](https://biovisforge.github.io/phoskintime-vis/).
 
+The Experiment Explorer and the web app are the same as in v0.7.1: every control, plot and export of them below is
+still there. What went with the panels:
+
+| Removed | What replaces it |
+|---|---|
+| the steps bar (1–6) and its ☰ toggle, the project and run chips, the workspace shown in the side bar | one page: "Open a run" until a run is open, then the Explorer; the chip `run: <name>` or `bundle: <name>` |
+| the runs of a project, to choose the one the Explorer opens | `phoskintime app RUN_FOLDER` for one run; any number of bundles dropped on the page, each replacing the last |
+| the buttons Create the example project, Create an empty project, the uploads, Save the settings, Undo changes, the read-only `config.toml` | `phoskintime example`, editing `config.toml` |
+| Check the data, Start the run, Stop the run, See the results, the live log | `phoskintime validate`, `phoskintime run` (its log on the console, Ctrl+C) |
+| the summary, the Parameters / Multistart / Not in this run tables, Create and check the bundle, Download | the run folder's tables; `phoskintime bundle create\|verify\|inspect` |
+| Run, Progress, Stop of each analysis, its log | `phoskintime analyze NAME` |
+| the experiment routes (the Experiments card itself had left the page in v0.7.1) | `phoskintime simulate run` |
+| `python -m phoskintime.networkmodel.app --max-upload-mb`; `Session(max_upload_bytes=)`, `serve(max_upload_bytes=)` | dropped: the only upload is a run bundle, at most 1 GB |
+| `--workspace` as the folder of projects and runs | `--workspace` holds only what the app derives (opened bundles, built web apps) |
+
+The routes of the panels (`/api/project`, `/api/project/input`, `/api/upload`, `/api/settings`, `/api/config`,
+`/api/validate`, `/api/run`, `/api/stop`, `/api/runs`, `/api/job`, `/api/results`, `/api/bundle`, `/api/analysis`,
+`/api/experiment`, `/api/experiments`, `/api/experiment-bundle`) answer 404; `/api/state` reports only the version,
+the workspace and the opened run. The Explorer's own routes (`/api/explorer/...`) and `/webapp` are unchanged, except
+that they take a run name or a bundle id and no project.
+
 ## Video tutorial
 
-The three ways to use PhosKinTime on the synthetic example (`phoskintime example`), about 5 minutes, no sound (the
-captions are part of the recording; waits are cut). It was recorded with v0.7, when the app was still the guided
-page: its first part shows the project, settings, validation, run, results and experiments panels, which are now the
-commands above; the Explorer is the same.
+The app on a run of the synthetic example (`phoskintime example`), about 2½ minutes, no sound (the captions are part of the
+recording; waits are cut):
 
-1. the app: project, settings, validation, run (the fit in sbmlsim), results, the **Experiments** card, the
-   `profiles` analysis and the run bundle;
-2. a Python script with `phoskintime.networkmodel.run.api` and `phoskintime.networkmodel.sim`
-   ([example_library.py](../assets/video/example_library.py)): fit, tables, a drug washed out, a removed edge, a dose
-   response, and the figure it draws;
-3. the command line: `phoskintime example`, `validate`, `run`, `bundle verify`, `simulate run` / `show`,
-   `analyze summary` and the identifiability counts of the profiles.
+1. `phoskintime app` started without a run, and the page that says how to open one;
+2. a run bundle dragged onto the page, which opens it in the Explorer;
+3. the time course with uncertain drives after the data (the Gaussian-process band), the variables of one gene,
+   the changepoints, the observed points, a formula in LaTeX, a plot covering the window;
+4. the SBGN map of the scenario, a PDF figure, a kinase knockout and its impact panels;
+5. **Web app ↗**: the run as an sbmlsim-web app, simulated in the page.
 
-The example's values are invented curves, so neither the fit nor any prediction means anything.
+It was recorded with the reduced app (`tools/record_app_video.cjs`, which says how). The drag from the desktop is
+drawn by the recording script; the drop it then makes is the page's own drag-and-drop. The web app is shown in the
+same window, where the app opens a window of its own. The example's values are invented curves, so neither the fit
+nor any prediction means anything. The library and the command line have their own pages ([Library](library.md),
+[Command line](cli.md)); the earlier video, which also showed them, showed the removed panels.
 
 <video controls preload="metadata" width="100%">
   <source src="../assets/video/phoskintime-app.webm" type="video/webm">

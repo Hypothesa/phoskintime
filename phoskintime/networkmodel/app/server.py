@@ -392,7 +392,7 @@ def serve(port: int = 8765, open_browser: bool = True, workspace=None, source=No
     link = url(httpd, session)
     opened = session.source or {}
     what = (f"run {opened['run']['path']}" if "run" in opened else
-            f"bundle {opened['bundle']['file']}" if "bundle" in opened else "no run yet (open a bundle in the page)")
+            f"bundle {opened['bundle']['file']}" if "bundle" in opened else "no run yet: drop a run bundle on the page")
     print(f"PhosKinTime app ({what}), workspace {session.workspace}")
     print(f"Open (the link contains this session's token; do not share it): {link}")
     print("Stop with Ctrl+C.", flush=True)
