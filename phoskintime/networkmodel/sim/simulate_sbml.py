@@ -208,8 +208,9 @@ class SbmlModel:
           simulation keeps the conserved totals of ``guess`` (the actual initial state); no moiety analysis.
         - ``"simulation+newton"``: the same, then Newton steps on the conservation-reduced system; the polished point
           is kept only if it lowers max |dy/dt|, stays >= −``tol`` and keeps the conserved totals.
-        - ``"newton"`` (v0.7.x, what older runs used): roadrunner's Newton solver (NLEQ2) from ``guess``, on the
-          moiety-reduced system (totals set from ``guess``) when the model has conservation laws.
+        - ``"newton"`` (v0.7.x, what older runs used; only a finished run's rebuild may use it, KNOWN_ISSUES V65):
+          roadrunner's Newton solver (NLEQ2) from ``guess``, on the moiety-reduced system (totals set from ``guess``)
+          when the model has conservation laws.
 
         Accepted with PhosKinTime's rule: max |dy/dt| <= ``tol``, every state >= −``tol`` and every eigenvalue of the
         Jacobian (of the conservation-reduced system) with a negative real part. The Jacobian is by central

@@ -335,10 +335,12 @@ KNOWN_ISSUES V57; `phoskintime.networkmodel.sim.steady`):
   ≥ −`steady_state_tol` and keeps every conserved total; otherwise the simulated point is kept and the record says
   why.
 - `"newton"`: roadrunner's Newton solver (NLEQ2) alone, v0.7.x's method (on the moiety-reduced system with
-  conservation laws). A finished run that did not record `steady_state_method` is rebuilt with it. roadrunner's
-  solver resets the model time to 0, so it solves under the inputs at time 0: the same as at t₀ for the drives of a
-  run (they hold their first value before the first knot), but not for an input that changes before t₀; the
-  acceptance check at t₀ then refuses the point.
+  conservation laws), kept only to rebuild old runs (KNOWN_ISSUES V65): a finished run that did not record
+  `steady_state_method` is rebuilt with it, exactly as it ran. A new run cannot select it: the config key, the
+  `--steady-state-method` flag and the library (`sim.steady.SteadyStateOptions`) refuse it with a message that
+  names the default `"simulation"` and `"simulation+newton"`. roadrunner's solver resets the model time to 0, so it
+  solves under the inputs at time 0: the same as at t₀ for the drives of a run (they hold their first value before
+  the first knot), but not for an input that changes before t₀; the acceptance check at t₀ then refuses the point.
 
 **Limits.** A simulation stops at `steady_state_max_time` minutes of model time after t₀ (default 1e7, about 19
 years) or after `steady_state_wall_time` seconds (default 60; one budget for the simulation, the polish and the

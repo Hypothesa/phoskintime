@@ -20,6 +20,10 @@ the autonomous system ``dy/dt = f(t0, y)``, the same system roadrunner's Newton 
   orthonormal basis of the null space of the conservation matrix Γ; without laws ``Z = I``), with a backtracking
   line search. The polished point is kept only if it lowers the RHS norm, stays non-negative (>= −tol) and keeps the
   conserved totals; otherwise the simulated point is kept and the reason recorded.
+- **v0.7.x's method** (``"newton"``, roadrunner's Newton solver alone, which resets the model time to 0): only the
+  rebuild of a finished run uses it (a run that did not record the option ran with it). A new run cannot select it
+  (KNOWN_ISSUES V65): the config key, the command-line flag and ``SteadyStateOptions`` refuse it with
+  ``LEGACY_REFUSAL``.
 - **Stability:** the eigenvalues of the central-difference Jacobian (of ``Zᵀ J Z`` with conservation laws: the
   conserved directions have eigenvalue 0), computed only up to ``EIGEN_MAX_STATES`` states and within the wall-time
   budget; otherwise the check is skipped and the record says so. roadrunner's ``getFullJacobian`` is not used.
@@ -36,9 +40,15 @@ from dataclasses import dataclass
 
 import numpy as np
 
-#: the steady-state methods: forward simulation to rest (default), the same with a Newton polish, and v0.7.x's
-#: roadrunner Newton solve (NLEQ2) alone (what a finished run that did not record the option used)
-METHODS = ("simulation", "simulation+newton", "newton")
+#: the steady-state methods a run can select: forward simulation to rest (default) and the same with a Newton polish
+METHODS = ("simulation", "simulation+newton")
+#: v0.7.x's roadrunner Newton solve (NLEQ2) alone, which resets the model time to 0: only the rebuild of a finished run
+#: uses it (a run that did not record the option ran with it; KNOWN_ISSUES V65, owner decision 2026-12-20)
+LEGACY_METHOD = "newton"
+#: why a new run cannot select LEGACY_METHOD (the config key, the command-line flag and SteadyStateOptions)
+LEGACY_REFUSAL = ('steady_state_method = "newton" (v0.7.x\'s roadrunner steady-state solve, which resets the model time '
+                  'to 0) is kept only to rebuild runs made before the option and cannot be selected for a new run '
+                  '(KNOWN_ISSUES V65): use "simulation" (the default) or "simulation+newton".')
 #: default simulated-time limit, minutes of model time after t0 (about 19 years; a mode with a rate of 1e-5 per minute
 #: decays by a factor e^-100 in it); the run option steady_state_max_time (run.options) has the same default
 DEFAULT_MAX_TIME = 1e7
@@ -59,14 +69,19 @@ T_HOLD = "phoskintime_t_hold"
 @dataclass(frozen=True)
 class SteadyStateOptions:
     """How a steady state is computed: ``method`` (``METHODS``), ``max_time`` (minutes of model time) and
-    ``wall_time`` (seconds)."""
+    ``wall_time`` (seconds). ``finished_run``: the options of a finished run being rebuilt, the only case that takes
+    ``LEGACY_METHOD`` ("newton"; V65); otherwise it is refused with ``LEGACY_REFUSAL``."""
 
     method: str = "simulation"
     max_time: float = DEFAULT_MAX_TIME
     wall_time: float = DEFAULT_WALL_TIME
+    finished_run: bool = False
 
     def __post_init__(self):
-        if self.method not in METHODS:
+        if self.method == LEGACY_METHOD:
+            if not self.finished_run:
+                raise ValueError(LEGACY_REFUSAL)
+        elif self.method not in METHODS:
             raise ValueError(f"steady_state_method must be one of {METHODS}, got {self.method!r}")
         if not (float(self.max_time) > 0.0 and float(self.wall_time) > 0.0):
             raise ValueError(f"steady_state_max_time and steady_state_wall_time must be > 0, got {self.max_time!r} "
@@ -75,8 +90,8 @@ class SteadyStateOptions:
     @classmethod
     def of(cls, sys) -> "SteadyStateOptions":
         """The options of a System: its ``steady_state_options`` dict (the run's ``steady_state_method``,
-        ``steady_state_max_time``, ``steady_state_wall_time``; ``fit.posterior_objective.build_run_system``), else
-        the defaults of the run-option registry."""
+        ``steady_state_max_time``, ``steady_state_wall_time`` and ``finished_run``;
+        ``fit.posterior_objective.build_run_system``), else the defaults of the run-option registry."""
         from phoskintime.networkmodel.run.options import BY_KEY
 
         given = dict(getattr(sys, "steady_state_options", None) or {})
@@ -85,7 +100,7 @@ class SteadyStateOptions:
             return given.get(key, BY_KEY[key].default)
 
         return cls(method=str(get("steady_state_method")), max_time=float(get("steady_state_max_time")),
-                   wall_time=float(get("steady_state_wall_time")))
+                   wall_time=float(get("steady_state_wall_time")), finished_run=bool(given.get("finished_run")))
 
 
 class SteadyStateError(RuntimeError):
@@ -337,7 +352,7 @@ def label(method: str, n_laws: int, *, polished: bool | None = None) -> str:
     """The method of a steady state in words, as the run log and the records give it.
 
     Args:
-        method (str): One of ``METHODS``.
+        method (str): One of ``METHODS``, or ``LEGACY_METHOD``.
         n_laws (int): The model's conservation laws.
         polished (bool | None): For "simulation+newton", whether the polished point was kept (None: not known yet,
             the configured method).

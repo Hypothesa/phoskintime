@@ -1224,7 +1224,8 @@ follows them with every method ([How a steady state is computed](global/README.m
   not those of the SBML file. The Newton polish and the stability check work on the conservation-reduced system:
   the directions orthogonal to the laws, an orthonormal basis of the null space of the conservation matrix. A
   Newton step on the full system would be singular there (one zero eigenvalue per law). v0.7.x's method
-  (`steady_state_method = "newton"`) solves on roadrunner's moiety-reduced system, each conserved total set
+  (`steady_state_method = "newton"`, which only the rebuild of a run made before the option uses) solves on
+  roadrunner's moiety-reduced system, each conserved total set
   explicitly from the actual initial state after the reduced model is built.
 
 roadrunner's own `auto_moiety_analysis` in the steady-state solver is never used. It rebuilds the model and resets

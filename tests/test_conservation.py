@@ -16,6 +16,13 @@ import pytest
 from tests.mechanism_files import written_out
 
 
+def _opts(method):
+    """The options of ``method``; v0.7.x's "newton" only as a finished run's (KNOWN_ISSUES V65)."""
+    from phoskintime.networkmodel.sim.steady import SteadyStateOptions
+
+    return SteadyStateOptions(method=method, finished_run=method == "newton")
+
+
 def _pool_sbml(tmp_path):
     import libsbml
 
@@ -134,7 +141,7 @@ def test_the_rest_point_keeps_the_initial_states_totals_not_the_files(pool, meth
     for i, sites in enumerate(sys_.idx.sites):  # another total for every pool (the protein forms)
         o = int(sys_.idx.offset_y[i])
         guess[o + 1: o + 2 + len(sites)] *= 1.7 + 0.1 * i
-    y = m.steady_state(sys_, t0=0.0, guess=guess, tol=1e-8, options=SteadyStateOptions(method=method))
+    y = m.steady_state(sys_, t0=0.0, guess=guess, tol=1e-8, options=_opts(method))
     assert y is not None, m.last_steady_state
     assert m.last_steady_state["method"] == method
     assert m.last_steady_state["method_label"] == LABELS[method]
@@ -156,7 +163,7 @@ def test_a_failed_solve_says_which_method_and_returns_none(pool, method):
 
     m = model_of(pool.sys)
     guess = np.full_like(np.asarray(pool.sys.y0(), float), np.nan)
-    assert m.steady_state(pool.sys, t0=0.0, guess=guess, tol=1e-8, options=SteadyStateOptions(method=method)) is None
+    assert m.steady_state(pool.sys, t0=0.0, guess=guess, tol=1e-8, options=_opts(method)) is None
     assert m.last_steady_state["method_label"] == LABELS[method]
     assert not m.last_steady_state["accepted"]
     assert LABELS[method] in m.last_steady_state["error"] and "phoskintime_distributive" in m.last_steady_state["error"]
