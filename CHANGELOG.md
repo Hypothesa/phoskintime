@@ -26,6 +26,23 @@ All notable changes to this project are documented here.
   Ds-optimal design). Docstrings only: the code is unchanged.
 - `docs/reference.md` lists `model.explain`, `model.provenance`, `model.theta_v07`, `exchange.petab_conditions`,
   `model.form_table`, `model.templates`, `model.edges`, `model.conservation` and `fit.dirichlet`.
+- Every command has a function: `run.api` gains `resolved_bounds` (`bounds show`), `compare_runs` (`compare`),
+  `analyses` and `analyze`, `exports`, `export` and `export_standards`, `load_draws`, `read_experiment_bundle`,
+  `compile_web` and `conformance` (`simulate`) and `write_synthetic_bundles` (`bundle create --synthetic-fixtures`),
+  all wrappers of what the command runs. `api.CLI_EQUIVALENTS` maps each command (visible or hidden, every
+  analysis, export format and `simulate` subcommand) to its function, or records why it has none (`app`, `prep`,
+  `clean`). `tests/test_cli_equivalence.py` fails when a command is missing from it, and runs each command and its
+  function on the same input and compares the files written or the values printed; the `run` comparison runs with
+  `PHOSKINTIME_E2E=1`. The Library page shows the table and a section on what phoskintime-models needs.
+- References: every DOI the code cites (65 works) was resolved in OpenAlex, DataCite for the Zenodo releases, and
+  checked against its citation; the set is `docs/references.toml`, rendered as the page References in the code
+  (`docs/Documentation/references.md`), with four citations that have no DOI and why. `tests/test_references.py`
+  fails when the code cites a DOI that is not in the file. The docstrings, `cite.md`, `index.md` and the README now
+  cite the pinned releases of sbmlsim (0.81.0), sbmlutils (0.24.0), pymetadata (0.10.0) and sbmlode (0.3.4), as
+  `exchange.credits` does, instead of older ones.
+- `model.templates`: the saturation family's rate laws S·P/(1 + P) and C·R/(1 + R) are named as what they are,
+  rectangular hyperbolas in the dimensionless amount with the half-saturation fixed at one unit, not
+  Michaelis-Menten kinetics with a Km of its own (docstring only).
 
 ### Named parameters (no-hardcoding run, phase 1)
 - **θ is ordered and named by the model's parameter table.** A mechanism file declares the groups it has, in any
