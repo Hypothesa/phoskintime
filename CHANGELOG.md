@@ -221,16 +221,36 @@ All notable changes to this project are documented here.
   conditions on `api.problem`: the parameter table, per-group coordinates and priors, `fc_floor` and
   `rna_reference_time`, noise models, normalisation with scale and offset, optional layers, `State` rows, the weight
   adapter, Dirichlet weights, and the PEtab export and a design file with several conditions.
-- **Tutorials tab and tables:** the site uses `navigation.tabs`, so each top-level nav entry is a tab, Tutorials
-  included. The tutorials overview has two tables, rendered by `tools/build_tutorials.py` through
+- **Tutorial tables:** the tutorials overview has two tables, rendered by `tools/build_tutorials.py` through
   `tools/tutorial_tables.py` from `notebooks/tutorials.toml`. The first lists every tutorial; the second maps every
   feature of this run to its tutorial section, example file and docs section. `tests/test_tutorial_tables.py` checks
   each row against the notebooks, the CHANGELOG, `models/examples/` and the docs.
+- **Tutorial pages:** the site-wide tabs (`navigation.tabs`) are gone again. A tutorial page hides the left
+  navigation and the table of contents (front matter written by `tools/build_tutorials.py`); the overview keeps the
+  normal layout. A link to a tutorial opens it in a new tab with `rel="noopener"`, from the overview, the navigation
+  and every other page (`docs/js/tutorial-links.js`, checked in headless Firefox by
+  `tests/test_tutorial_links_browser.py`).
+- **One table helper:** `phoskintime.common.utils.display.markdown_table` and `show_table` write a DataFrame, Series
+  or list of rows as a Markdown table, rounded to significant digits, with the columns asked for and at most
+  `max_rows` rows ("showing N of M rows"). Every table of the tutorials 00-14 is shown with it, and so are the
+  overview's and the A–Z page's tables; `tests/test_notebook_tables.py` fails when a notebook shows a table any
+  other way. A table wider than the page scrolls inside itself (`docs/styles/overrides.css`).
+- **Tutorial 09 runs in about five minutes** (it took more than the 900 s limit): one profile without restarts, two
+  chains of 50 steps and no exports; the text says what each shortcut costs.
 - **A–Z index** (`docs/Documentation/a_to_z.md`, linked from the nav and the home page): every concept, config key
   (the `[networkmodel]` registry and loader), mechanism-file table and key, command and bundle table, with one line
   and a link each. `tools/build_a_to_z.py` generates it from the code, and `tests/test_a_to_z.py` fails when the
   page is stale, a key is missing or a link names no heading. The Command line page gains a row for
   `phoskintime build`.
+- **A–Z examples, tested:** every entry but a concept has an example: a config key its TOML line with the default, a
+  mechanism-file key a line of a model file or a small fragment, a command an invocation, a bundle table how to read
+  it. `tests/test_a_to_z.py` runs each through the config loader, the mechanism loader, the command line (and its
+  `--help`) or `api.read_bundle` on a synthetic bundle.
+- **The docs' code examples are tested** (`tests/test_docs_examples.py`, `tools/docs_examples.py`): every TOML
+  example through its loader (mechanism fragments, config, priors, design file), every JSON example parsed, every
+  `phoskintime` line against its command and options, `pixi run` tasks and environments, Python examples parsed with
+  their `phoskintime` names resolved. Fixed on the way: a code fence on the Mechanism files page that swallowed a
+  heading, two multi-line inline tables (not TOML 1.0) and an incomplete parameterisation example.
 
 ### Fixed (no-hardcoding run)
 - A group's own `parameterisation` belongs to its problem. Before, building a second problem in the same process
