@@ -10,7 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "docs" / "assets" / "video"
-ORDER = ("intro", "app", "python", "cli", "outro")
+ORDER = ("intro", "app", "outro")
 
 
 def ffmpeg(*args):
