@@ -734,3 +734,40 @@ own branch from c68487b, `nh2/<part>`, and is merged here with the same gates.
   looked at stills: the Explorer with its changepoint table, and the web app's curves; no paths and no token.
 - **Merge gate:** golden ×3, app, Explorer, panels, both browser files and CLI equivalence: 203 passed, 1 skipped,
   1 xfailed (the existing `app = main`); `check-import` ok.
+
+### Round 2: docs (agent, branch `nh2/docs`, merged at 270f704)
+
+- **Tutorials, as the owner asked:**
+  - the site-wide tabs are reverted;
+  - tutorial pages hide the left navigation and the right table of contents (`hide: [navigation, toc]`, checked in
+    the built HTML); the overview keeps the normal layout;
+  - a tutorial link opens a new browser tab with `rel="noopener"`: attr_list on the overview (works without
+    JavaScript), and `docs/js/tutorial-links.js` for every other link. `tests/test_tutorial_links_browser.py`
+    clicks one in headless Firefox and fails with an empty script.
+- **One table helper:** `phoskintime.common.utils.display.markdown_table`/`show_table`, which rounds, picks the
+  columns that matter, and caps the rows with a "showing N of M rows" note.
+  - Every table of tutorials 00–14, the overview and the A–Z page goes through it; `tests/test_notebook_tables.py`
+    keeps it that way (115 findings at c68487b, none now).
+  - CSS fallback: tables scroll inside the page instead of widening it.
+- **Notebook 09:**
+  - `profile_restarts = 0`, 50-step chains with thin 2, `--exports none`; the text says what each shortcut costs;
+  - its `api.run` cell took 283 s and the notebook 297–307 s, at load 11–26 on 48 cores (before: over 900 s).
+- **A–Z, every example tested:** every key, command and bundle table has an example, run through the real loaders,
+  typer and `read_bundle` (`tests/test_a_to_z.py`).
+- **Other pages' examples:** the TOML, JSON, CLI, pixi and Python examples are tested by
+  `tests/test_docs_examples.py`. Python blocks that need a run folder are parsed and import-checked, not executed;
+  the list is in the agent's report. This found three broken `mechanisms.md` examples, fixed.
+- **Integrator fixes after the merge:**
+  - **1b7395a:** the TF-network TOML example from `nh2/tfdir` split an inline table over two lines (refused by
+    TOML 1.0; found by the new examples test).
+  - **1b7395a, 790549d:** `tools/build_a_to_z.py` prepended `tools/` to `sys.path` on every call, giving thousands
+    of copies after two builds. The next multiprocessing forkserver in the same process then died (BrokenPipeError
+    in `test_dirichlet_weights` after `test_a_to_z`; the full suite runs them in that order). It now adds `tools/`
+    once, and a test checks that building again adds nothing.
+- **Merge gate:** golden ×3, A–Z, tutorial tables, docs environment, notebook tables, docs examples, tutorial
+  links (browser), `notebooks_execute`, references, Dirichlet and the stable API: 296 passed, 1 skipped. After the
+  test fix: docs examples, A–Z and Dirichlet, 96 passed, 1 skipped.
+- **Open items:**
+  - Python examples that need a fitted run folder are not executed;
+  - notebook runs write their logs to the repository's `results/logs/` (git-ignored);
+  - zeus's corner plot costs about 50 ms per sample (proposal for zeus).
