@@ -24,7 +24,7 @@ The parameters are varied **log-uniformly inside the run's own bounds**, which i
 in (`SamplingType.LOGUNIFORM_LHS`), so a design here explores the space the fit explored.
 
 See Also:
-    - [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.25298577)):
+    - [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.25401963)):
       [docs](https://matthiaskoenig.github.io/sbmlsim/), [sensitivity](https://matthiaskoenig.github.io/sbmlsim-core/sensitivity/)
     - Morris method ([Morris 1991](https://doi.org/10.1080/00401706.1991.10484804))
     - Sobol indices ([Sobol 2001](https://doi.org/10.1016/S0378-4754(00)00270-6))

@@ -45,7 +45,7 @@ of role "error" count as errors.
 Entry points: ``write_sbgn``, ``pd_map``, ``af_map``, ``validate_map``.
 
 See Also:
-    - [libsbgnpy](https://github.com/matthiaskoenig/libsbgnpy) ([König 2026](https://doi.org/10.5281/zenodo.24564255)):
+    - [libsbgnpy](https://github.com/matthiaskoenig/libsbgnpy) ([König 2026](https://doi.org/10.5281/zenodo.25067948)):
       [docs](https://matthiaskoenig.github.io/libsbgnpy/)
     - [SBGN / LibSBGN](https://github.com/sbgn/libsbgn) ([Le Novère et al. 2009](https://doi.org/10.1038/nbt.1558); [van Iersel et al. 2012](https://doi.org/10.1093/bioinformatics/bts270)):
       [docs](https://sbgn.github.io/), [tutorial](https://sbgn.github.io/learning)
@@ -448,7 +448,7 @@ def write_sbgn(plan, out_dir: str | Path, stem: str = "model") -> dict[str, Any]
         the validation of each map and its glyph and arc counts.
 
     See Also:
-        - [libsbgnpy](https://github.com/matthiaskoenig/libsbgnpy) ([König 2026](https://doi.org/10.5281/zenodo.24564255)):
+        - [libsbgnpy](https://github.com/matthiaskoenig/libsbgnpy) ([König 2026](https://doi.org/10.5281/zenodo.25067948)):
           [docs](https://matthiaskoenig.github.io/libsbgnpy/)
         - [SBGN / LibSBGN](https://github.com/sbgn/libsbgn) ([Le Novère et al. 2009](https://doi.org/10.1038/nbt.1558); [van Iersel et al. 2012](https://doi.org/10.1093/bioinformatics/bts270)):
           [docs](https://sbgn.github.io/), [tutorial](https://sbgn.github.io/learning)

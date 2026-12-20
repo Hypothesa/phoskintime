@@ -23,7 +23,7 @@ The likelihood of the PEtab problem equals PhosKinTime's data term plus a consta
 Entry point: ``fit``.
 
 See Also:
-    - [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.25298577)):
+    - [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.25401963)):
       [docs](https://matthiaskoenig.github.io/sbmlsim/), [tutorial](https://matthiaskoenig.github.io/sbmlsim/fitting/)
     - [sbmlsim-core](https://github.com/matthiaskoenig/sbmlsim-core) (König 2026):
       [docs](https://matthiaskoenig.github.io/sbmlsim-core/), [tutorial](https://matthiaskoenig.github.io/sbmlsim-core/simulating/)
@@ -212,7 +212,7 @@ def fit(problem_def, theta_start, *, output_dir: Path, eff: dict, n_starts: int,
         RuntimeError: If no repeat succeeded.
 
     See Also:
-        - [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.25298577)):
+        - [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.25401963)):
           [docs](https://matthiaskoenig.github.io/sbmlsim/), [tutorial](https://matthiaskoenig.github.io/sbmlsim/fitting/)
     """
     from dataclasses import replace
