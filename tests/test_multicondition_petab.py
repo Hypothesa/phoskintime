@@ -209,13 +209,15 @@ def test_condition_ids_and_refusals():
     assert "steady_state_all" in pc.refused_conditions({"initial_condition_policy": "steady_state_all"}, conds)[0]
 
 
-def test_the_runner_still_fits_one_condition(tmp_path):
-    """The export takes several conditions; the runner's fit engines still refuse them (their later steps are not
-    checked with several conditions), and say so."""
+def test_the_fit_engines_take_several_conditions(tmp_path):
+    """The export takes several conditions and so do the fit engines (V49, fixed; the runner's run is
+    tests/test_multicondition_run.py); steady_state_all is still refused, naming the setting."""
     from phoskintime.networkmodel.exchange import petab
     from phoskintime.networkmodel.fit import fit_sbmlsim
 
     problem = _problem(tmp_path, "inhibit:K2@0.6")
     assert petab.refused_settings(problem.settings, {}, problem.prior, conditions=problem.conditions) == []
-    why = fit_sbmlsim.unsupported(problem, problem.settings)
-    assert len(why) == 1 and "2 conditions" in why[0] and "#82" in why[0]
+    assert fit_sbmlsim.unsupported(problem, problem.settings) == []
+    steady = {**problem.settings, "initial_condition_policy": "steady_state_all"}
+    why = fit_sbmlsim.unsupported(problem, steady)
+    assert len(why) == 1 and "steady_state_all" in why[0] and "2 conditions" in why[0]

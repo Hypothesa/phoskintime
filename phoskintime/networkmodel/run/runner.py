@@ -769,21 +769,20 @@ def dense_grid(args, n: int):
     return np.unique(np.concatenate([np.linspace(obs.min(), obs.max(), int(n)), obs]))
 
 
-def write_dense_trajectory(sys, idx, args, n: int):
-    """Write ``model_trajectories_dense.csv``: the fitted model's fold changes on `dense_grid` (no observations).
-
-    The same simulation and measurement as model_trajectories.csv (``sim.trajectory.simulate_and_measure``, at the
-    export solver settings and the run's baseline times), on more times. Columns: type, protein, psite, time,
-    fc_pred.
+def dense_trajectory_table(sys, idx, args, n: int):
+    """The rows of ``model_trajectories_dense.csv``: the fitted model's fold changes on `dense_grid` (no
+    observations), from the same simulation and measurement as model_trajectories.csv
+    (``sim.trajectory.simulate_and_measure``, at the export solver settings and the run's baseline times). Columns:
+    type, protein, psite, time, fc_pred.
 
     Args:
         sys: The fitted System.
         idx: Its index.
-        args: The run's arguments (time grids, output_dir).
+        args: The run's arguments (time grids).
         n (int): Evenly spaced points (``dense_trajectory_points``).
 
     Returns:
-        Path: The written file.
+        tuple: ``(table, grid)``.
     """
     import pandas as pd
 
@@ -799,10 +798,56 @@ def write_dense_trajectory(sys, idx, args, n: int):
             df["psite"] = None
         parts.append(df[["type", "protein", "psite", "time", "fc_pred"]])
     out = pd.concat(parts, ignore_index=True).sort_values(["type", "protein", "psite", "time"], na_position="first")
+    return out, grid
+
+
+def write_dense_trajectory(sys, idx, args, n: int):
+    """Write ``model_trajectories_dense.csv`` (``dense_trajectory_table``) to the run folder.
+
+    Args:
+        sys: The fitted System.
+        idx: Its index.
+        args: The run's arguments (time grids, output_dir).
+        n (int): Evenly spaced points (``dense_trajectory_points``).
+
+    Returns:
+        Path: The written file.
+    """
+    out, grid = dense_trajectory_table(sys, idx, args, n)
     path = Path(args.output_dir) / "model_trajectories_dense.csv"
     out.to_csv(path, index=False)
     logger.info("[Output] Dense trajectory: %d times, %d rows -> %s", len(grid), len(out), path)
     return path
+
+
+def frechet_by_series(observed, predicted) -> dict:
+    """The Fréchet distance of every observed series to its prediction, per layer: ``{"prot"|"rna"|"phospho":
+    {protein or site: distance}}`` (series with fewer than two points on either side are left out).
+
+    Args:
+        observed (tuple): The protein, RNA and phospho observations (``fc``).
+        predicted (tuple): The predictions (``pred_fc``) in the same order; None for a layer without one.
+
+    Returns:
+        dict: The distances.
+    """
+    import numpy as np
+
+    from phoskintime.common.frechet import frechet_distance
+
+    out = {"prot": {}, "rna": {}, "phospho": {}}
+    for key, obs_df, pred_df, col in zip(("prot", "rna", "phospho"), observed, predicted,
+                                         ("protein", "protein", "psite")):
+        if pred_df is None or len(obs_df) == 0:
+            continue
+        for name in obs_df[col].unique():
+            obs = obs_df[obs_df[col] == name][['time', 'fc']].values
+            pred = pred_df[pred_df[col] == name][['time', 'pred_fc']].values
+            obs = obs[np.argsort(obs[:, 0])]
+            pred = pred[np.argsort(pred[:, 0])]
+            if len(obs) > 1 and len(pred) > 1:
+                out[key][name] = frechet_distance(np.ascontiguousarray(obs), np.ascontiguousarray(pred))
+    return out
 
 
 def observed_rows(df, layer: str, prescribed: set):
@@ -1009,6 +1054,162 @@ def _export_after_run(name: str, args) -> str:
     raise RuntimeError(f"no such export: {name}")
 
 
+def _drive_outputs(sys, idx, df_prot, df_rna, df_pho, output_dir) -> None:
+    """The outputs of one fitted System's drive and trajectory: kinase activities, the dense diagnostics, the
+    residuals and the phosphorylation rates with their report, into ``output_dir`` (the run folder, or with several
+    conditions a condition's folder)."""
+    # 1. Export Dynamic Kinase Activities (Mechanism check)
+    export_kinase_activities(sys, idx, output_dir)
+    logger.info("[Output] Saved dynamic kinase activities.")
+    from phoskintime.networkmodel.run.export import export_dense_diagnostics
+    export_dense_diagnostics(sys, idx, output_dir)
+
+    # 3. Residuals (Check for systematic bias in best solution)
+    export_residuals(sys, idx, df_prot, df_rna, df_pho, output_dir)
+    logger.info("[Output] Saved residual analysis.")
+
+    # Save the phosphorylation rates
+    export_S_rates(sys, idx, output_dir, filename="S_rates_picked.csv", long=True)
+    logger.info("[Output] Saved phosphorylation rates for picked solution.")
+
+    plot_s_rates_report(
+        f"{output_dir}/S_rates_picked.csv",
+        f"{output_dir}/S_rates_report.pdf",
+        top_k_sites_per_protein=24,
+        max_sites_per_page=12,
+        ncols=3,
+        normalize_per_site=False,
+        heatmap_per_protein=True,
+        heatmap_cap_sites=80,
+    )
+
+    logger.info(
+        f"[Output] Saved phosphorylation rates report for picked solution {output_dir}/S_rates_report.pdf.")
+
+
+def _goodness_of_fit(args, observed, predicted, output_dir) -> None:
+    """The goodness-of-fit plots of one trajectory into ``output_dir``; the rows the user prescribes (config key
+    ``prescribed``) are model inputs, not observations, and are not in R² (the fit is unchanged)."""
+    from phoskintime.networkmodel.run.options import prescribed_keys as _prescribed_keys
+    _given = _prescribed_keys(getattr(args, "prescribed", ""))
+    _gof = tuple(observed)
+    if _given:
+        _gof = tuple(observed_rows(d, layer, _given) for d, layer in zip(_gof, ("protein", "rna", "phospho")))
+    dfp, dfr, dfph = predicted
+    plot_goodness_of_fit(_gof[0], dfp, _gof[1], dfr, _gof[2], dfph, output_dir=output_dir)
+    logger.info("[Done] Goodness of Fit plot saved.")
+
+
+def _steady_state_outputs(sys, idx, output_dir) -> None:
+    """Fourteen days of one fitted System's dynamics: ``steady_state_summary/`` of ``output_dir`` (the run folder,
+    or with several conditions a condition's folder)."""
+    # 1. Simulate to see long-term behavior
+    with _activity("steady state", "14 days of dynamics, to see where the fit settles"):
+        t_check, Y_check = simulate_until_steady(
+            sys,
+            t_max=24 * 14 * 60,
+        )
+
+        # Whether each protein approximately reached steady state (N11: Y_check is (n_times, n_states); the
+        # check uses the protein's own states over the last 10 time points). This used to be one log line per
+        # protein, 206 of them on a TNBC run, and it was the only place the numbers existed. They go to a table
+        # beside the other steady-state tables now, and the log keeps the part worth acting on: how many
+        # settled, and which did not.
+        _report = steady_state_tail_report(Y_check, idx, window=10, tol=1e-4)
+        _summary_dir = Path(output_dir) / "steady_state_summary"
+        _summary_dir.mkdir(parents=True, exist_ok=True)
+        pd.DataFrame(_report).to_csv(_summary_dir / "steady_state_convergence.csv", index=False)
+        _unsettled = [r["protein"] for r in _report if not r["reached"]]
+        logger.info("[Simulate] Steady state reached by %d of %d proteins (steady_state_convergence.csv)%s",
+                    len(_report) - len(_unsettled), len(_report),
+                    "" if not _unsettled else f"; not reached: {', '.join(map(str, _unsettled[:20]))}"
+                    + (f" and {len(_unsettled) - 20} more" if len(_unsettled) > 20 else ""))
+
+        # 2. The steady-state tables (no per-protein figure since v0.7.1; the Explorer draws any protein)
+        plot_steady_state_all(
+            t_check,
+            Y_check,
+            sys,
+            idx,
+            output_dir=output_dir,
+        )
+
+
+def _condition_inputs(args, problem_def, net) -> None:
+    """Before the fit of a multi-condition run: each condition's drive knots (network_kinase_inputs.csv), initial
+    state (initial_conditions_y0.csv) and network diagnostics, in ``conditions/<id>/`` (issue #82)."""
+    from phoskintime.networkmodel.run import conditions_run as _conds
+
+    for cond, part, _ov in _conds.parts(problem_def):
+        out = _conds.condition_dir(args.output_dir, cond.id)
+        sys_c = part.sys
+        kin = sys_c.kin
+        pd.DataFrame(np.asarray(sys_c.kin_Kmat), index=sys_c.idx.kinases,
+                     columns=[f"t_{t}" for t in np.asarray(sys_c.kin_grid)]).to_csv(out / "network_kinase_inputs.csv")
+        if args.use_initial_condition_from_data:
+            _dump_y0(sys_c, str(out))
+        prot, rna, pho = _conds.frames(cond.id, net.df_prot, net.df_rna, net.df_pho)
+        run_network_diagnostics(idx=net.idx, W_global=sys_c.W_global, tf_mat=sys_c.tf_mat, kin_input=kin,
+                                df_kin=net.df_kin, df_tf=net.df_tf_model, df_prot=prot, df_pho=pho, df_rna=rna,
+                                output_dir=str(out), logger=logger)
+    logger.info("[Conditions] Drive knots, initial states and network diagnostics of %d conditions in %s/",
+                len(problem_def.conditions), _conds.FOLDER)
+
+
+def _condition_outputs(args, problem_def, theta, df_prot, df_rna, df_pho, df_pho_states) -> dict:
+    """After the fit of a multi-condition run: every output of one trajectory, per condition, from the condition's
+    own System at θ̂ (its drive, initial state and declared perturbations; ``conditions_run.system_at``), into
+    ``conditions/<id>/`` (issue #82).
+
+    Returns:
+        dict: ``trajectories`` (the rows of model_trajectories.csv, one block per condition with its ``condition``),
+        ``dense`` (model_trajectories_dense.csv likewise, or None), ``frechet`` (every condition's series, keyed
+        ``<condition>/<series>``, for the run's selection row) and ``frechet_by_condition``.
+    """
+    from phoskintime.common.results import update_metadata
+    from phoskintime.networkmodel.run import conditions_run as _conds
+    from phoskintime.networkmodel.run.export import trajectory_table
+    from phoskintime.networkmodel.sim.trajectory import simulate_state_series
+
+    idx = problem_def.idx
+    traj, dense, by_cond, written = [], [], {}, {}
+    pooled = {"prot": {}, "rna": {}, "phospho": {}}
+    n_dense = int(getattr(args, "dense_trajectory_points", 0) or 0)
+    for cond, part, _ov in _conds.parts(problem_def):
+        out = _conds.condition_dir(args.output_dir, cond.id)
+        written[str(cond.id)] = str(out.relative_to(Path(args.output_dir)))
+        prot, rna, pho, pho_states = _conds.frames(cond.id, df_prot, df_rna, df_pho, df_pho_states)
+        sys_c = _conds.system_at(part, theta)
+        # the condition's own time axis (the times it observed, with the baselines), as its objective solves it
+        grids = _conds.condition_times((args.time_points_protein, args.time_points_rna, args.time_points_phospho),
+                                       (prot, rna, pho), getattr(sys_c, "baseline_times", None))
+        with sys_c.hold():
+            dfp, dfr, dfph = simulate_and_measure(sys_c, idx, *grids)
+        br = frechet_by_series((prot, rna, pho), (dfp, dfr, dfph))
+        by_cond[str(cond.id)] = br
+        for key, scores in br.items():
+            pooled[key].update({f"{cond.id}/{name}": v for name, v in scores.items()})
+        _drive_outputs(sys_c, idx, prot, rna, pho, str(out))
+        run_trajectory_feature_export(df_prot_pred=dfp, df_rna_pred=dfr, df_pho_pred=dfph, df_prot_obs=prot,
+                                      df_rna_obs=rna, df_pho_obs=pho, output_dir=str(out), logger=logger)
+        _goodness_of_fit(args, (prot, rna, pho), (dfp, dfr, dfph), str(out))
+        _steady_state_outputs(sys_c, idx, str(out))
+        states = simulate_state_series(sys_c, idx, pho_states, *grids)
+        traj.append(_conds.with_condition(trajectory_table(prot, rna, pho, dfp, dfr, dfph, state_series=states),
+                                          cond.id))
+        if n_dense > 0:
+            table, _grid = dense_trajectory_table(sys_c, idx, args, n_dense)
+            dense.append(_conds.with_condition(table, cond.id))
+        terms = part.terms(theta)
+        (out / "picked_objectives.json").write_text(json.dumps(
+            {"condition": str(cond.id), "data_term": float(terms["data_term"]),
+             **{k: float(v) for k, v in terms["breakdown"].items()}}, indent=2), encoding="utf-8")
+        logger.info("[Conditions] %s: data term %.10g at θ̂; outputs in %s", cond.id, float(terms["data_term"]), out)
+    update_metadata(args.output_dir, {"conditions_run": _conds.record(problem_def, theta, written)})
+    return {"trajectories": pd.concat(traj, ignore_index=True), "frechet": pooled, "frechet_by_condition": by_cond,
+            "dense": pd.concat(dense, ignore_index=True) if dense else None}
+
+
 def main():
     """Run the networkmodel entry point.
 
@@ -1124,6 +1325,10 @@ def main():
     df_prot, df_rna, df_pho, kin_in = net.df_prot, net.df_rna, net.df_pho, net.kin_in
     W_global, tf_mat, defaults, sys = net.W_global, net.tf_mat, net.defaults, net.sys
     weight_cfg = net.weight_cfg
+    # Several experimental conditions (issue #82, V49): the shared System holds the first condition's drive and
+    # initial state, so every output of one drive or one trajectory is written per condition instead
+    # (phoskintime.networkmodel.run.conditions_run); with one condition `_multi` is False and nothing changes.
+    _multi = len(tuple(getattr(net, "conditions", ()) or ())) > 1
 
     # N7: the scaled observations used by the fit are saved with the run (raw input files are untouched).
     _obs_dir = os.path.join(args.output_dir, "observations_scaled")
@@ -1144,9 +1349,10 @@ def main():
     logger.info("[Weights] Protein weighting scheme: %s", weight_cfg["protein"])
     logger.info("[Weights] RNA weighting scheme: %s", weight_cfg["rna"])
 
-    run_network_diagnostics(idx=idx, W_global=W_global, tf_mat=tf_mat, kin_input=kin_in, df_kin=df_kin,
-                            df_tf=df_tf_model, df_prot=df_prot, df_pho=df_pho, df_rna=df_rna,
-                            output_dir=args.output_dir, logger=logger)
+    if not _multi:  # several conditions: per condition, once the problem is built (_condition_inputs)
+        run_network_diagnostics(idx=idx, W_global=W_global, tf_mat=tf_mat, kin_input=kin_in, df_kin=df_kin,
+                                df_tf=df_tf_model, df_prot=df_prot, df_pho=df_pho, df_rna=df_rna,
+                                output_dir=args.output_dir, logger=logger)
 
     # Network matrices with labels: W (site × kinase), the TF matrix (target × TF), the kinase drive knots.
     site_labels_arr = np.array([f"{p}_{s}" for i, p in enumerate(idx.proteins) for s in idx.sites[i]])
@@ -1157,11 +1363,12 @@ def main():
     protein_labels_arr = np.array(idx.proteins)
     pd.DataFrame({"Target": protein_labels_arr[tf_coo.row], "Source_TF": protein_labels_arr[tf_coo.col],
                   "Weight": tf_coo.data}).to_csv(os.path.join(args.output_dir, "network_tf_mat.csv"), index=False)
-    pd.DataFrame(kin_in.Kmat, index=idx.kinases, columns=[f"t_{t}" for t in kin_in.grid]).to_csv(
-        os.path.join(args.output_dir, "network_kinase_inputs.csv"))
+    if not _multi:  # several conditions: each condition's own drive knots (_condition_inputs)
+        pd.DataFrame(kin_in.Kmat, index=idx.kinases, columns=[f"t_{t}" for t in kin_in.grid]).to_csv(
+            os.path.join(args.output_dir, "network_kinase_inputs.csv"))
     logger.info("[Output] Exporting network matrices with labels.")
 
-    if args.use_initial_condition_from_data:
+    if args.use_initial_condition_from_data and not _multi:  # several conditions: per condition (_condition_inputs)
         _dump_y0(sys, args.output_dir)
         logger.info("[Model] Initial conditions set from data.")
     if sys.ic_policy == "steady_state_all":
@@ -1325,6 +1532,17 @@ def main():
     )
 
 
+    if _multi:
+        # issue #82: the steps that read one trajectory are refused before any fit, naming the setting to turn off
+        from phoskintime.networkmodel.run import conditions_run as _conds
+
+        _refused = _conds.refused_steps(args, problem_def, nm_prior)
+        if _refused:
+            raise SystemExit(f"This run has {len(problem_def.conditions)} experimental conditions "
+                             f"({', '.join(str(c.id) for c in problem_def.conditions)}), and these steps have no "
+                             "per-condition form yet: " + "; ".join(_refused) + ".")
+        _condition_inputs(args, problem_def, net)
+
     theta_start = theta0  # first start of the fit
     if nm_prior.pools("empirical_bayes"):
         # PHASE_FINAL_ADD7 item 6: the outer loop around sbmlsim fits and sbmlsim's Laplace variances
@@ -1467,21 +1685,16 @@ def main():
     # 11) Fréchet distances of the kept fit (fit_sbmlsim keeps the start with the lowest PhosKinTime objective; there
     # is one kept vector): per layer, weighted by the lambdas into the total (optimization/frechet_selection.csv).
     theta_kept = X[0].astype(float)
-    with sys.hold():      # the update and the simulation that reads it are one critical section (`System.hold`)
-        sys.update(**unpack_params(theta_kept, slices))
-        dfp_temp, dfr_temp, dfph_temp = _simulate_current(theta_kept)
-    frechet_breakdown = {"prot": {}, "rna": {}, "phospho": {}}
-    for key, obs_df, pred_df, col in (("prot", df_prot, dfp_temp, "protein"), ("rna", df_rna, dfr_temp, "protein"),
-                                      ("phospho", df_pho, dfph_temp, "psite")):
-        if pred_df is None or len(obs_df) == 0:
-            continue
-        for name in obs_df[col].unique():
-            obs = obs_df[obs_df[col] == name][['time', 'fc']].values
-            pred = pred_df[pred_df[col] == name][['time', 'pred_fc']].values
-            obs = obs[np.argsort(obs[:, 0])]
-            pred = pred[np.argsort(pred[:, 0])]
-            if len(obs) > 1 and len(pred) > 1:
-                frechet_breakdown[key][name] = frechet_distance(np.ascontiguousarray(obs), np.ascontiguousarray(pred))
+    if _multi:
+        # issue #82: every output of one trajectory, per condition, from the condition's own System at θ̂
+        # (conditions/<id>/); the Fréchet distances of all conditions' series are listed together below
+        _cond_out = _condition_outputs(args, problem_def, theta_kept, df_prot, df_rna, df_pho, df_pho_states)
+        frechet_breakdown = _cond_out["frechet"]
+    else:
+        with sys.hold():  # the update and the simulation that reads it are one critical section (`System.hold`)
+            sys.update(**unpack_params(theta_kept, slices))
+            dfp_temp, dfr_temp, dfph_temp = _simulate_current(theta_kept)
+        frechet_breakdown = frechet_by_series((df_prot, df_rna, df_pho), (dfp_temp, dfr_temp, dfph_temp))
     frechet_total = (args.lambda_protein * sum(frechet_breakdown["prot"].values())
                      + args.lambda_rna * sum(frechet_breakdown["rna"].values())
                      + args.lambda_phospho * sum(frechet_breakdown["phospho"].values()))
@@ -1529,38 +1742,11 @@ def main():
             except Exception as exc:  # noqa: BLE001 - an addition: it never stops a run
                 logger.error("[Sensitivity] By observable: not written (%s: %s)", type(exc).__name__, exc)
 
-    # 1. Export Dynamic Kinase Activities (Mechanism check)
-    export_kinase_activities(sys, idx, args.output_dir)
-    logger.info("[Output] Saved dynamic kinase activities.")
-    from phoskintime.networkmodel.run.export import export_dense_diagnostics
-    export_dense_diagnostics(sys, idx, args.output_dir)
-
-    # 3. Residuals (Check for systematic bias in best solution)
-    export_residuals(sys, idx, df_prot, df_rna, df_pho, args.output_dir)
-    logger.info("[Output] Saved residual analysis.")
-
-    logger.info("[Model] System updated with optimized parameters.")
-
-    # Save the phosphorylation rates
-    export_S_rates(sys, idx, args.output_dir, filename="S_rates_picked.csv", long=True)
-    logger.info("[Output] Saved phosphorylation rates for picked solution.")
-
-    plot_s_rates_report(
-        f"{args.output_dir}/S_rates_picked.csv",
-        f"{args.output_dir}/S_rates_report.pdf",
-        top_k_sites_per_protein=24,
-        max_sites_per_page=12,
-        ncols=3,
-        normalize_per_site=False,
-        heatmap_per_protein=True,
-        heatmap_cap_sites=80,
-    )
-
-    logger.info(
-        f"[Output] Saved phosphorylation rates report for picked solution {args.output_dir}/S_rates_report.pdf.")
-
-    # 12) Export picked solution
-    dfp, dfr, dfph = _simulate_current(theta_best)
+    if not _multi:  # several conditions: written per condition above (_condition_outputs)
+        _drive_outputs(sys, idx, df_prot, df_rna, df_pho, args.output_dir)
+        logger.info("[Model] System updated with optimized parameters.")
+        # 12) Export picked solution
+        dfp, dfr, dfph = _simulate_current(theta_best)
 
     p_out = {k: (v.tolist() if isinstance(v, np.ndarray) else float(v)) for k, v in params.items()}
     with open(os.path.join(args.output_dir, "fitted_params_picked.json"), "w") as f:
@@ -1635,16 +1821,17 @@ def main():
         logger=logger,
     )
 
-    run_trajectory_feature_export(
-        df_prot_pred=dfp,
-        df_rna_pred=dfr,
-        df_pho_pred=dfph,
-        df_prot_obs=df_prot,
-        df_rna_obs=df_rna,
-        df_pho_obs=df_pho,
-        output_dir=args.output_dir,
-        logger=logger,
-    )
+    if not _multi:  # several conditions: per condition (_condition_outputs)
+        run_trajectory_feature_export(
+            df_prot_pred=dfp,
+            df_rna_pred=dfr,
+            df_pho_pred=dfph,
+            df_prot_obs=df_prot,
+            df_rna_obs=df_rna,
+            df_pho_obs=df_pho,
+            output_dir=args.output_dir,
+            logger=logger,
+        )
 
     # Write picked objective values. The fit returns a scalar F with
     # per-modality components captured from the scalar objective breakdown.
@@ -1656,14 +1843,8 @@ def main():
 
     logger.info("[Loss] Picked scalar objective breakdown: %s", picked)
 
-    # rows the user prescribes (config key prescribed) are model inputs, not observations: not in R² (the fit is unchanged)
-    from phoskintime.networkmodel.run.options import prescribed_keys as _prescribed_keys
-    _given = _prescribed_keys(getattr(args, "prescribed", ""))
-    _gof = (df_prot, df_rna, df_pho)
-    if _given:
-        _gof = tuple(observed_rows(d, layer, _given) for d, layer in zip(_gof, ("protein", "rna", "phospho")))
-    plot_goodness_of_fit(_gof[0], dfp, _gof[1], dfr, _gof[2], dfph, output_dir=args.output_dir)
-    logger.info("[Done] Goodness of Fit plot saved.")
+    if not _multi:  # several conditions: per condition (_condition_outputs)
+        _goodness_of_fit(args, (df_prot, df_rna, df_pho), (dfp, dfr, dfph), args.output_dir)
 
     # No per-gene time-course figures. There was one per protein under timeseries_plots/ -- 206 of them on a
     # TNBC run -- and nothing read them: not the run bundle, not the app, not the result-directory contract,
@@ -1671,45 +1852,26 @@ def main():
     # observed points and a hover, from model_trajectories.csv and the run's observations. The goodness-of-fit
     # figures, which the docs show and `plots/` carries, are written above.
 
-    # 1. Simulate to see long-term behavior
-    with _activity("steady state", "14 days of dynamics, to see where the fit settles"):
-        t_check, Y_check = simulate_until_steady(
-            sys,
-            t_max=24 * 14 * 60,
-        )
+    if not _multi:  # several conditions: per condition (_condition_outputs)
+        _steady_state_outputs(sys, idx, args.output_dir)
 
-        # Whether each protein approximately reached steady state (N11: Y_check is (n_times, n_states); the
-        # check uses the protein's own states over the last 10 time points). This used to be one log line per
-        # protein, 206 of them on a TNBC run, and it was the only place the numbers existed. They go to a table
-        # beside the other steady-state tables now, and the log keeps the part worth acting on: how many
-        # settled, and which did not.
-        _report = steady_state_tail_report(Y_check, idx, window=10, tol=1e-4)
-        _summary_dir = Path(args.output_dir) / "steady_state_summary"
-        _summary_dir.mkdir(parents=True, exist_ok=True)
-        pd.DataFrame(_report).to_csv(_summary_dir / "steady_state_convergence.csv", index=False)
-        _unsettled = [r["protein"] for r in _report if not r["reached"]]
-        logger.info("[Simulate] Steady state reached by %d of %d proteins (steady_state_convergence.csv)%s",
-                    len(_report) - len(_unsettled), len(_report),
-                    "" if not _unsettled else f"; not reached: {', '.join(map(str, _unsettled[:20]))}"
-                    + (f" and {len(_unsettled) - 20} more" if len(_unsettled) > 20 else ""))
-
-        # 2. The steady-state tables (no per-protein figure since v0.7.1; the Explorer draws any protein)
-        plot_steady_state_all(
-            t_check,
-            Y_check,
-            sys,
-            idx,
-            output_dir=args.output_dir,
-        )
-
-    if dfp is not None and dfr is not None and dfph is not None:
+    if _multi:
+        # the parameter tables of the shared θ̂; model_trajectories.csv is the conditions' blocks, each with its
+        # condition (bundle trajectories), and model_trajectories_dense.csv likewise (trajectories_dense)
+        export_results(sys, idx, None, None, df_pho, None, None, None, args.output_dir, param_status=param_status,
+                       trajectories=_cond_out["trajectories"])
+        if _cond_out["dense"] is not None:
+            _cond_out["dense"].to_csv(Path(args.output_dir) / "model_trajectories_dense.csv", index=False)
+            logger.info("[Output] Dense trajectory of %d conditions: %d rows", len(problem_def.conditions),
+                        len(_cond_out["dense"]))
+    elif dfp is not None and dfr is not None and dfph is not None:
         from phoskintime.networkmodel.sim.trajectory import simulate_state_series
 
         state_series = simulate_state_series(sys, idx, df_pho_states, args.time_points_protein,
                                              args.time_points_rna, args.time_points_phospho)
         export_results(sys, idx, df_prot, df_rna, df_pho, dfp, dfr, dfph, args.output_dir,
                        param_status=param_status, state_series=state_series)
-    if int(getattr(args, "dense_trajectory_points", 0) or 0) > 0:
+    if int(getattr(args, "dense_trajectory_points", 0) or 0) > 0 and not _multi:
         write_dense_trajectory(sys, idx, args, int(args.dense_trajectory_points))
     # the data the data-driven TFs read, beside the drive's value: not observations (they left the loss), so not in
     # model_trajectories.csv, whose readers score fc_obs against fc_pred
@@ -1806,6 +1968,10 @@ def main():
         "selected": [True]})
     os.makedirs(os.path.join(args.output_dir, "optimization"), exist_ok=True)
     _sel.to_csv(os.path.join(args.output_dir, "optimization", "frechet_selection.csv"), index=False)
+    if _multi:  # the selection row above is the sum over the conditions; each condition's own distances
+        _conds.frechet_table(_cond_out["frechet_by_condition"], {
+            "protein": args.lambda_protein, "rna": args.lambda_rna, "phospho": args.lambda_phospho}).to_csv(
+            Path(args.output_dir) / _conds.FOLDER / _conds.FRECHET_FILE, index=False)
     logger.info("[Output] Saved the Fréchet distances of the fit: optimization/frechet_selection.csv")
 
     if getattr(args, "export_fluxes", False) and not getattr(args, "export_time_resolved", False):
@@ -1822,7 +1988,8 @@ def main():
     try:
         from phoskintime.networkmodel.exchange.sbml import write_fitted_model
 
-        logger.info(f"[Output] Saved the fitted model: {write_fitted_model(problem_def, best_x, args.output_dir)}")
+        _write_model = _conds.write_fitted_model if _multi else write_fitted_model
+        logger.info(f"[Output] Saved the fitted model: {_write_model(problem_def, best_x, args.output_dir)}")
     except Exception as exc:  # noqa: BLE001
         logger.warning(f"[Output] Fitted model not written: {exc}")
 

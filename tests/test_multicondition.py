@@ -371,20 +371,18 @@ def test_the_conditions_file_is_in_the_dataset_manifest(two_condition_case):
 
 
 # --------------------------------------------------------------------------------------------------------------------
-# the boundary of this work: the PEtab export writes the conditions (tests/test_multicondition_petab.py); the
-# runner's fit engines still refuse them, and say so
+# the fit engines take several conditions (V49, fixed): the runner fits them (tests/test_multicondition_run.py)
 # --------------------------------------------------------------------------------------------------------------------
-def test_the_fit_engines_refuse_a_multi_condition_problem(two_condition_case):
-    """The PEtab export takes several conditions (no-hardcoding phase 5); the runner's fit engines, whose later
-    steps are not checked with several conditions, refuse them, naming the issue -- so a multi-condition input set
-    is never pooled onto one trajectory by accident."""
+def test_the_fit_engines_take_a_multi_condition_problem(two_condition_case):
+    """The PEtab export writes several conditions (no-hardcoding phase 5) and the fit engines fit them: nothing in
+    ``unsupported`` is about conditions (the runner's own steps after the fit are per condition or refused by
+    ``run.conditions_run.refused_steps``)."""
     from phoskintime.networkmodel.fit import fit_sbmlsim
     from phoskintime.networkmodel.exchange import petab
 
     problem, _theta = two_condition_case
     assert petab.refused_settings(problem.settings, {}, problem.prior, conditions=problem.conditions) == []
-    why = fit_sbmlsim.unsupported(problem, problem.settings)
-    assert any("conditions" in line and "#82" in line for line in why)
+    assert fit_sbmlsim.unsupported(problem, problem.settings) == []
 
 
 def test_a_removed_edge_leaves_the_conditions_own_network(two_condition_case):
