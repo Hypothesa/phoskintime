@@ -56,10 +56,14 @@ the same kind and scope as a preset reaction takes that reaction's place (satura
 `[[parameters]]` entry with the same id takes that group's place, so the θ order is the preset's. A file without
 `skeleton` lists every reaction itself, as before.
 
-The four shipped files hold the skeleton written out, unchanged. Written with the preset they load to the same
-mechanism (`tests/test_skeleton.py` checks all four, and for distributive the reactions and the symbolic right-hand
-side): distributive and sequential use it as it is, saturation and combinatorial redeclare `translation` and `C_i`,
-and combinatorial leaves out `protein_decay` (its decay is per form).
+The four shipped files take the preset: distributive and sequential use it as it is, saturation and combinatorial
+redeclare `translation` and `C_i`, and combinatorial leaves out `protein_decay` (its decay is per form). Before
+this change they held the skeleton written out; the switch changed no model. Each family compiles from its file and
+from its written-out form to the same SBML math, state order, parameter table, right-hand side and Jacobian
+(`tests/test_skeleton_equivalence.py`, on the synthetic example's network and a 12-protein invented one), and loads
+to the same mechanism (`tests/test_skeleton.py`). The files' sha256 changed, so a run recorded with
+`--mechanism models/<family>.toml` before the switch names a changed file (see the changelog). An error in one of
+the file's own entries points at its line; one in a preset entry points at the `skeleton` line.
 
 `phoskintime mechanism explain` names a file's preset and its sha256, and the run's bounds record
 (`mechanism.skeleton`) does too. Error messages count `[[reactions]] #n` over the merged list, the preset's reactions
@@ -634,7 +638,7 @@ names the line:
 
 ```text
 my_model.toml:45: [[reactions]] #3 (translation): rate reads {C} (C_i), a parameter group the file does not
-declare; add its [[parameters]] entry (copy it from models/distributive.toml) or change the rate
+declare; add its [[parameters]] entry (copy it from models/skeletons/mrna_protein.toml) or change the rate
 ```
 
 Parameters are named `<group>[<entity>]` (`A_i[EGFR]`, `Dp_i[EGFR_Y_1068]`), or by the group's id for a global
@@ -1337,7 +1341,9 @@ comments, and it loads the result before writing it. A family that is not one of
 
 ## Writing your own file
 
-1. Copy the shipped file of the family you want, e.g. `models/distributive.toml`.
+1. Copy the shipped file of the family you want, e.g. `models/distributive.toml`. It takes the mRNA → protein
+   reactions and `A_i`..`D_i` from the skeleton preset (`skeleton = "mrna_protein"`); to change one of them, add your
+   own entry of the same kind and scope, or the same id, which takes the preset's place (see Skeleton presets).
 2. Change `[mechanism] name`, and `[ptm]` for another modification type. Rename the modification and demodification
    reactions' `kind` to match.
 3. Change the rate laws. Each rate may use only the symbols of its scope, and every species it uses must be listed in

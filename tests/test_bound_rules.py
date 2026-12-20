@@ -11,6 +11,7 @@ from phoskintime.networkmodel.model import bound_rules as br
 from phoskintime.networkmodel.model import mechanism as mech
 from phoskintime.networkmodel.model.expressions import ExpressionError, parse
 from tests.test_design_bounds import GRIDS
+from tests.mechanism_files import written_out
 
 CODES = {"distributive": 0, "sequential": 1, "combinatorial": 2, "saturation": 4}
 
@@ -94,7 +95,7 @@ def test_a_non_finite_or_inverted_bound_is_an_error():
 
 def test_the_loader_takes_any_groups_but_every_group_the_rates_read(tmp_path):
     # named parameters (phase 1): a file declares the groups it has, any subset, but every group its formulas read
-    text = (mech.MODELS_DIR / "distributive.toml").read_text()
+    text = written_out("distributive")  # the skeleton written out: the file's own [[parameters]] are all of them
     head = text.split("\n# ---- parameter bounds")[0]
     (tmp_path / "none.toml").write_text(head)
     m = mech.load(tmp_path / "none.toml")

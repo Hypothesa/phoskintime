@@ -1,7 +1,7 @@
 """The shipped family files and their skeleton form compile to the same model (owner decision, round 2).
 
 Each family is compiled twice: from its file with the skeleton written out and from its form with
-``skeleton = "mrna_protein"`` (``tests.test_skeleton._written_out`` and ``_skeleton_form``: one of them is the shipped
+``skeleton = "mrna_protein"`` (``tests.mechanism_files._written_out`` and ``_skeleton_form``: one of them is the shipped
 file, the other made from it, text for text; ``test_the_two_forms_are_each_others_text`` checks that the two
 rewrites are inverse). Both are built without data (``model.unfitted``)
 on two networks: the synthetic example's (``run.example``) and the invented network of ``tools/bench_network.py``
@@ -24,7 +24,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from tests.test_skeleton import _skeleton_form, _skeleton_form_of, _written_out, _written_out_of
+from tests.mechanism_files import _skeleton_form, _skeleton_form_of, _written_out, _written_out_of
 
 ROOT = Path(__file__).resolve().parents[1]
 FAMILIES = ("distributive", "sequential", "combinatorial", "saturation")

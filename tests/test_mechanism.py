@@ -19,6 +19,7 @@ import pytest
 
 import phoskintime.networkmodel.exchange.sbml as ex
 from phoskintime.networkmodel.model import mechanism as mc
+from tests.mechanism_files import written_out
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tests"))
@@ -51,7 +52,7 @@ def _write(tmp_path, text: str) -> Path:
     return p
 
 
-BASE = (mc.MODELS_DIR / "distributive.toml").read_text(encoding="utf-8")
+BASE = written_out("distributive")  # the skeleton written out: the edits below reach its reactions and groups
 
 
 @pytest.mark.parametrize("edit, message", [

@@ -45,10 +45,27 @@ def test_scan_finds_tables_entries_and_keys():
 
 
 def test_an_error_in_a_rate_law_names_file_and_line(tmp_path):
+    # the shipped file takes the skeleton preset: its third own reaction (phospho_decay) is #7 of the merged list
+    # (the preset's four first), and the line is the file's own
     n = _line_of(r"^rate\s*=", 3)
-    bad = _edit(tmp_path, n, 'rate = "{C} * {R} * {nope}"')
-    with pytest.raises(M.MechanismError, match=rf"^{re.escape(str(bad))}:{n}: \[\[reactions\]\] #3 .*nope.*allowed"):
+    bad = _edit(tmp_path, n, 'rate = "{E} * {X} * {nope}"')
+    with pytest.raises(M.MechanismError,
+                       match=rf"^{re.escape(str(bad))}:{n}: \[\[reactions\]\] #7 \(phospho_decay\): .*nope.*allowed"):
         M.load(bad)
+
+
+def test_an_error_in_a_preset_entry_points_at_the_skeleton_line(tmp_path):
+    from phoskintime.networkmodel.model.mechanism import with_line
+
+    text = SHIPPED.read_text(encoding="utf-8")
+    path = tmp_path / "m.toml"
+    path.write_text(text, encoding="utf-8")
+    line = _line_of(r"^skeleton\s*=")
+    msg = f"{path}: [[reactions]] #2 (mrna_decay): rate must be a string"
+    assert with_line(path, msg) == f"{path}:{line}: [[reactions]] #2 (mrna_decay): rate must be a string"
+    # an own entry of the file: its own line (the first own reaction, #5 of the merged list)
+    assert with_line(path, f"{path}: [[reactions]] #5 (phosphorylation): x") == \
+        f"{path}:{_line_of(r'^\[\[reactions\]\]')}: [[reactions]] #5 (phosphorylation): x"
 
 
 def test_an_error_in_a_table_key_names_its_line(tmp_path):

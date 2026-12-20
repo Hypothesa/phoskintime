@@ -269,6 +269,38 @@ All notable changes to this project are documented here.
   it. `models/examples/nuclear_transport.toml` states `compartment = "cyt"`: its SBML model is unchanged (compared
   with the code before this change; only the commit line differs). The presets and every file without compartments
   are unchanged. `tests/test_templates.py`.
+- **The four shipped family files take the skeleton preset** (owner decision: switch if a test shows identical
+  compiled SBML math). `models/{distributive,sequential,saturation,combinatorial}.toml` now start with
+  `skeleton = "mrna_protein"` (combinatorial: `[skeleton] without = ["protein_decay"]`) and no longer write out the
+  preset's blocks; saturation and combinatorial keep their own `translation` and `C_i`. No model changed:
+  `tests/test_skeleton_equivalence.py` compiles each family from the written-out file and from the new one, without
+  data, on the synthetic example's network and on `tools/bench_network.py`'s at 12 proteins, and finds the same SBML
+  math (species, parameters, initial assignments, rules, reactions, kinetic laws), state order, parameter table,
+  right-hand side and Jacobian at two states (`==`); the three golden tests are bit-identical. The files' sha256
+  changed (`sha256sum`):
+
+  | File | sha256 before (written out, as of 1693900) | sha256 after |
+  |---|---|---|
+  | `models/distributive.toml` | `a699ca3954533e35f0a1cd974466510da940a06375ccdd6a416fcccfbb30f540` | `bf5d1ffd59f7d872ace660796da460f5ef772c1a76e372f23e6768b74714cb30` |
+  | `models/sequential.toml` | `9cc6fc7b7359ea38f60f326f5e438e348aab2d034f9793b7ae7ba7557e101d56` | `54985d4e4261ffa8f6d97a2099df75fb293c3371e77897f0d4c328add19b7154` |
+  | `models/combinatorial.toml` | `e78a8f227e3fe3d6043b47555355e76b62619a7ee57b1e31bacefea0db05147e` | `45dfc31aab2b5a1da5be56e8d05efdfbfb871bc868c68d7ea6da9c4a9ef8b994` |
+  | `models/saturation.toml` | `aea966a8a8ecbf6eb9dd5a91ac07826c6fd204f79080d3146d432c0c8b18f5ba` | `88e88e7136f75926b9b60f8cbfde57ce0d6d86cc2d763b83c899f1482e17e39c` |
+  | `models/skeletons/mrna_protein.toml` (comment only) | `9ead93ab0f4a55fd64a3518054528b1ffc87293d645ca91a31981695d7c40b71` | `cf5380c0b663c505f67ea3c3ba17b59ee9ab77eeabeed2b9c7e8087d2c262572` |
+
+  An error in a file with a skeleton preset now has its line: `[[reactions]] #n` and `[[parameters]] #n` still
+  count over the merged list (the preset's entries first), and `file:line:` is the file's own entry, or the
+  `skeleton` line for a preset entry (`mechanism._file_entry`); before, an error in the file's own entries came
+  without a line. Tests that edit the text of a skeleton reaction or group now edit the written-out form
+  (`tests/mechanism_files.written_out`).
+
+  Where a recorded sha256 is read: a run's bounds record and `phoskintime mechanism explain` show it (informational),
+  and the SBML notes carry its first 12 characters. A run on the shipped file without `--mechanism` records no
+  mechanism input, so it rebuilds as before. A run started with `--mechanism models/<family>.toml` recorded the file
+  as an input: loading it (`fit.problem.load_problem`) refuses the file as changed, and a bundle made from it
+  references the file by its recorded sha256 instead of copying it (warning `input_changed`); give the run the
+  file it recorded to rebuild it (its sha256 names it; the written-out files are in the history, e.g.
+  `git show 1693900:models/distributive.toml`). Bundles already made are unaffected (`bundle verify` checks their own
+  copies). The conformance files in `phoskintime/networkmodel/sim/golden/` keep the old sha256 in their notes.
 
 ### Fixed (no-hardcoding run)
 - A group's own `parameterisation` belongs to its problem. Before, building a second problem in the same process
