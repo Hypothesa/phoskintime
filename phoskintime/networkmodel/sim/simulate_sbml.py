@@ -20,9 +20,24 @@ from __future__ import annotations
 
 import shutil
 import tempfile
+import threading
 from pathlib import Path
 
 import numpy as np
+
+#: Building a model (libSBML's writer, roadrunner's constructor) sets the process's C locale and restores it: two
+#: threads building at once (uncertainty.sensitivity's pool) can each restore the other's "C" and leave the process in
+#: the C locale (every later text decode in ASCII), or crash in glibc. Every build here holds this lock.
+_BUILD_LOCK = threading.RLock()
+
+
+def new_roadrunner(sbml: str):
+    """A roadrunner instance of ``sbml`` (an SBML string or path), built under ``_BUILD_LOCK``."""
+    import roadrunner
+
+    with _BUILD_LOCK:
+        return roadrunner.RoadRunner(sbml)
+
 
 def _param_keys() -> tuple:
     from phoskintime.networkmodel.model.parameter_table import ParameterTable
@@ -43,9 +58,13 @@ def _parameters(sys) -> dict:
     for g in table_of(sys).groups:
         v = np.asarray(getattr(sys, g.id), dtype=float)
         out[g.id] = float(v.reshape(-1)[0]) if g.per == "global" else v
-    for lam in ("lambda_kin", "lambda_tf"):  # fitted weight smoothing: λ is an SBML parameter (make_plan)
-        if getattr(sys, "smoothing_targets", None) is not None and getattr(sys, f"fitted_{lam}", None) is not None:
-            out[lam] = float(getattr(sys, f"fitted_{lam}"))
+    # fitted weight smoothing: λ is an SBML parameter (make_plan). Always, once the System has the targets: a model
+    # built before the first update (the runner reads its conservation laws early, model_of caches it) must still
+    # follow the λ every later update pushes (set_parameters); λ = 0 until then, W(0) = W0, the System's own weights.
+    for lam in ("lambda_kin", "lambda_tf"):
+        if getattr(sys, "smoothing_targets", None) is not None:
+            fitted = getattr(sys, f"fitted_{lam}", None)
+            out[lam] = 0.0 if fitted is None else float(fitted)
     return out
 
 
@@ -102,8 +121,10 @@ class SbmlModel:
 
     def __init__(self, sys, model_code: int, *, drive_extrapolation: str | None = None,
                  drive_baseline_tau: float | None = None):
-        import roadrunner
+        with _BUILD_LOCK:
+            self._build(sys, model_code, drive_extrapolation, drive_baseline_tau)
 
+    def _build(self, sys, model_code, drive_extrapolation, drive_baseline_tau) -> None:
         from phoskintime.networkmodel.exchange import sbml as ex
         from phoskintime.networkmodel.exchange import sbml_model as sm
 
@@ -119,7 +140,7 @@ class SbmlModel:
             self.sbml = (tmp / "model.xml").read_text(encoding="utf-8")
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
-        self.rr = roadrunner.RoadRunner(self.sbml)
+        self.rr = new_roadrunner(self.sbml)
         self.state_map = list(plan.state_map)
         self._lambdas = {lam for lam in ("lambda_kin", "lambda_tf") if lam in plan.parameters}
         # initial amounts read by the formulas ({P0}, {R0}, {x0}; exchange.sbml): initial assignments, evaluated
@@ -409,12 +430,10 @@ class SbmlModel:
     def _frozen_runner(self):
         """The roadrunner instance of the model held at a time (``sim.steady.frozen_time_sbml``; built once): the
         steady-state simulation's."""
-        import roadrunner
-
         from phoskintime.networkmodel.sim import steady as S
 
         if getattr(self, "_rr_frozen", None) is None:
-            self._rr_frozen = roadrunner.RoadRunner(S.frozen_time_sbml(self.sbml))
+            self._rr_frozen = new_roadrunner(S.frozen_time_sbml(self.sbml))
         return self._rr_frozen
 
     def _start_frozen(self, rr, sys, t0: float, y0) -> None:
@@ -425,10 +444,8 @@ class SbmlModel:
         rr.model[T_HOLD] = float(t0)
     def _steady_runner(self):
         """The moiety-reduced roadrunner instance of a model with conservation laws (built once)."""
-        import roadrunner
-
         if getattr(self, "_rr_reduced", None) is None:
-            rr = roadrunner.RoadRunner(self.sbml)
+            rr = new_roadrunner(self.sbml)
             rr.conservedMoietyAnalysis = True
             self._rr_reduced = rr
             _log().info(f"[SteadyState] the model has {len(self.conservation_laws)} conservation law(s): steady "
@@ -504,7 +521,12 @@ def model_of(sys) -> SbmlModel:
     from phoskintime.networkmodel.run.config import MODEL
 
     m = getattr(sys, "_sbml_model", None)
-    if m is None:
+    if m is not None:
+        return m
+    with _BUILD_LOCK:  # one model per System, also when threads ask at once
+        m = getattr(sys, "_sbml_model", None)
+        if m is not None:
+            return m
         # the System's own mechanism (a model without data: model.unfitted) names its family; a run's agrees with
         # MODEL (mechanism.for_run refuses a mismatch)
         code = getattr(getattr(sys, "mechanism", None), "model_code", None)
