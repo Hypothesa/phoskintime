@@ -532,3 +532,24 @@ distributive, 25 proteins, θ 195, load average 3.6–4.1:
     panels; whether to re-record them is the owner's call.
   - Notebook 09's `api.run` cell exceeds the 900 s cell timeout in the docs agent's builds. It is being timed on
     develop (2e702d3) and on the integration head.
+
+## Docs merged; notebook 09
+
+- **Docs** (agent, branch `nh/docs`, merged at 0de0481):
+  - the tutorials in a tab of their own (`navigation.tabs`: every top-level nav entry becomes a tab);
+  - the two tutorial tables, generated from `notebooks/tutorials.toml` and tested;
+  - tutorials 13 (model structure) and 14 (observation, parameters and conditions), which use the synthetic
+    example only;
+  - the A–Z index (`tools/build_a_to_z.py`, 374 entries), regenerated after the merge (04aadb0) and tested.
+- **Old app wording:** the pages that still described the guided app were rewritten for the reduced app (98c95a9):
+  `cli.md`, `architecture.md`, `repository/layout.md`, `Learn/three_ways.md`, `index.md`, `README.md`,
+  notebook 00 and `CLAUDE.md`. The tutorial range now reads 00–14.
+- **Notebook 09:** the cell that runs the fit, a profile, Laplace and MCMC exceeds the 900 s cell timeout of
+  `test-notebooks` and of the tutorial builder.
+  - Timed with nbmake and a 3600 s cell limit, one run each, started one after the other on an otherwise idle
+    machine: develop 2e702d3 took 1074.6 s for the whole notebook, the integration head 1146.6 s (+6.7 %, one sample
+    each). The timeout is therefore not caused by this run.
+  - Develop was not timed cell by cell. The docs agent's timeline (fit 87 s, profile about 6 min, two MCMC chains of
+    about 3 min each) puts that one cell above 900 s on both.
+  - **Owner's choice:** raise the cell timeout (in `pixi.toml` and `tools/build_tutorials.py`), or make the
+    notebook's run smaller (fewer MCMC steps, or no profile), which changes the tutorial.
