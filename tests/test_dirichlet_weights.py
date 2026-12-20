@@ -409,8 +409,10 @@ def test_a_model_without_data_refuses_the_tf_network():
 
 
 # kinase-only λ option 4 at c68487b (before the TF network was added), on the synthetic example: the parameter
-# names, the objective at θ_start and at a θ with moved v (float.hex, bit-identical) and the matrices
-KINASE_ONLY_AT_C68487B = {"value_start": "0x1.b1f3019c79db0p+15", "value_2": "0x1.b33b4ca9302ffp+15"}
+# names, the objective at θ_start and at a θ with moved v (float.hex, bit-identical) and the matrices. The two values
+# were re-recorded for sbmlsim-core's Rust SBML writer (owner decision 2026-12-20; libSBML's numbers gave
+# 0x1.b1f3019c79db0p+15 and 0x1.b33b4ca9302ffp+15, 1.1e-14 and 2.7e-15 relative)
+KINASE_ONLY_AT_C68487B = {"value_start": "0x1.b1f3019c79d5bp+15", "value_2": "0x1.b33b4ca9302eap+15"}
 
 
 def test_kinase_only_option_4_is_unchanged(tmp_path):
