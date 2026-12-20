@@ -882,3 +882,62 @@ own branch from c68487b, `nh2/<part>`, and is merged here with the same gates.
       other such test: the others edit `written_out(...)`.
   - `test_wheel_dependencies`: `display.show_table` (from `nh2/docs`) imports IPython, which nothing declared. It is
     now the optional extra `notebooks = ["ipython>=9.19,<10"]`.
+
+### Round 2: the SBML ecosystem's latest releases (agent, branch `nh2/sbml`, merged at a3f41ae)
+
+The owner's request "update sbmlecosystem to latest releases", with the owner's decisions of 2026-12-20.
+
+| package | before | now |
+|---|---|---|
+| sbmlsim | 0.81.0 | 0.84.0 |
+| sbmlsim-core | 0.93.0 | 0.99.0 |
+| sbmlutils | 0.24.0 | 0.28.0 |
+| sbml2cellml | 0.6.0 | 0.7.2 |
+| libsbgnpy | 0.7.3 | 0.8.0 |
+| libroadrunner | 2.12.0.dev757 | 2.12.0.post0.dev793 |
+| amici (extra) | 1.2.0 | 1.3.0 (builds with conda binutils; the machine's /usr/bin/ranlib is broken) |
+
+Already at their latest releases: python-libsbml 5.22.0, python-libsedml 2.0.34, pymetadata 0.10.0, sbmlode 0.3.4,
+libcellml 0.7.2, petab 0.11.0, pypesto 0.8.0 and fides 0.8.2.
+
+- **Code changes the upgrade needed:**
+  - the Explorer's scenario check asks for libSBML's full verdict (`backend="libsbml"`; sbmlutils 0.27 made a
+    partial check the default);
+  - tutorial 12 counts the model's elements with `sbmlutils.native.inspect_document` (`sbmlutils.report` was
+    removed in 0.25);
+  - the release DOIs were checked on Zenodo and DataCite (credits, docstrings, cite page, references). The
+    python-libsbml entry said 5.21.2 while 5.22.0 was pinned; fixed.
+- **Owner decisions, and what they changed:**
+  - **The new Rust SBML writer** (sbmlutils ≥ 0.26; numbers at full round-trip precision). The export, likelihood
+    and mechanism goldens were re-recorded; only numbers changed, no text. The largest difference is 4.5e-12
+    (observables); the CHANGELOG has the table per golden file. Three objective pins were re-recorded for the same
+    reason (each bit-identical under libSBML's writer): the multi-condition record 7.2e-14, Dirichlet 1.1e-14,
+    State reference 1.7e-14. The sim conformance records pass unchanged.
+  - **The combinatorial `rhs.json`** was re-recorded for libroadrunner's Jacobian at a zero state: J[5][4]
+    −0.4044442477 → −0.4044444384 (4.7e-7; converged value −0.4044444444; upstream PRs #1495/#1496).
+  - **The synthetic test fit:** under sbmlsim-core ≥ 0.94 with libSBML's writer, both repeats ran into sbmlsim's
+    default evaluation limit, and 62 test setups errored. With the new writer they converge (151 and 205
+    evaluations), so no limit was raised. The limit is sbmlsim's own default, not a test value.
+  - **The design-file parity test:** 1e-10 → 1e-9. The two design scorers now agree to 4.9e-10 to 5.7e-10, against
+    1.1e-11 with libSBML's writer; the owner judged this acceptable.
+  - **`fit_pypesto`:** the starts are given to pyPESTO as full vectors when the PEtab fixes parameters
+    (`full_guesses`; it failed before, a bug not caused by the upgrade). A fast test fails without the fix.
+  - **The pyPESTO vs sbmlsim e2e test** starts pyPESTO from sbmlsim's own starts and compares start by start at
+    1e-3: 0.107945 vs 0.107726, and 0.0789934 vs 0.0789910. It checks that both exported the same problem.
+- **The pyPESTO e2e tests ran here for the first time** (amici environment), including the two-condition fit
+  against its PEtab export (passes).
+- **Full suite on the merged head (a3f41ae): 2331 passed, 0 failed, 0 errors** (76 skipped, 1 xfailed, 27 min).
+  Docs build exit 0, 11 warning lines (the baseline).
+- **Not changed:** `CITATION.cff` still names libsbgnpy 0.7.3, sbml2cellml and libSBML 5.21.2 (owner-only
+  file). `validation/petab/` (its own pixi project, amici 1.2.0) was not updated.
+
+### Round 2: the docs deploy's pixi (integrator, branch `nh2/ci`)
+
+- The owner saw warnings in the docs deploy: `[system-requirements]` deprecated, lock format v6, post-link scripts
+  skipped. Only `deploy-docs.yml` installed `pixi-version: latest` (v0.87.0); the test and publish workflows and
+  the install page use v0.67.2, which prints none of them.
+  - Pinned to v0.67.2. `tests/test_ci_pixi.py` keeps every workflow on one pinned pixi, the one the install page
+    shows; it fails with `latest`.
+  - The post-link notice is pixi's safe default, which does not run packages' install scripts (MPI configuration;
+    the docs do not use MPI). Left as it is.
+  - Moving to a newer pixi (the `platforms` syntax, lock v7) is a step for all workflows together; not done.
