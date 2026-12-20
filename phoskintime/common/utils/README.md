@@ -4,6 +4,11 @@ Helpers in `phoskintime/common/utils/`.
 
 ### `display.py`
 - `format_duration(seconds)`: human-readable durations for the log formatter (`phoskintime/config/logconf.py`).
+- `markdown_table(data, columns=None, *, digits=4, max_rows=20, index=None, na="", raw=())`: a DataFrame, Series or
+  list of rows as one Markdown table: numbers rounded to `digits` significant digits, the `columns` asked for, at
+  most `max_rows` rows with the note "showing N of M rows", cells escaped (`raw` columns written as they are).
+- `show_table(...)`: the same as an IPython `Markdown` object. Every table of the tutorial notebooks is shown with it
+  (`tests/test_notebook_tables.py`); the tutorials overview and the A–Z page are written with `markdown_table`.
 
 ### `tables.py`
 - **Purpose**: Generates hierarchical tables for alpha and beta values of a KinOpt result workbook and saves them in

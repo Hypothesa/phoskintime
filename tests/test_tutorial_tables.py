@@ -101,3 +101,36 @@ def test_tutorial_links_to_the_docs_resolve():
                 elif anchor and anchor not in {s.anchor for s in sections(page)}:
                     bad.append((stem, f"{page}#{anchor}"))
     assert not bad, bad
+
+
+def test_the_overview_links_open_each_tutorial_in_a_new_tab():
+    text = "\n".join(T.render({stem: stem for stem in NOTEBOOKS}, set(NOTEBOOKS)))
+    links = re.findall(r"\]\((\d\d_[^)]+\.md(?:#[^)]*)?)\)(\{[^}]*\})?", text)
+    assert len(links) == len(META["tutorial"]) + len(META["feature"])
+    assert all(attrs == T.NEW_TAB for _, attrs in links), links
+    assert 'target="_blank"' in T.NEW_TAB and 'rel="noopener"' in T.NEW_TAB
+
+
+def test_tutorial_pages_hide_the_navigation_and_the_table_of_contents():
+    import tomllib
+
+    import build_tutorials as B
+
+    front = B.FRONT_MATTER
+    assert front.startswith("---\n") and "hide:\n  - navigation\n  - toc\n" in front
+    source = (ROOT / "tools" / "build_tutorials.py").read_text(encoding="utf-8")
+    assert 'write_text(FRONT_MATTER + ' in source  # the tutorial pages, not index.md
+    assert '(OUT / "index.md").write_text("\\n".join(index)' in source
+    site = tomllib.loads((ROOT / "zensical.toml").read_text(encoding="utf-8"))["project"]
+    assert "navigation.tabs" not in site["theme"].get("features", [])  # no site-wide top-level tabs
+    assert "js/tutorial-links.js" in site["extra_javascript"]
+    assert (ROOT / "docs" / "js" / "tutorial-links.js").is_file()
+
+
+def test_no_table_widens_the_page():
+    css = (ROOT / "docs" / "styles" / "overrides.css").read_text(encoding="utf-8")
+    rule = re.search(r"\.md-typeset table:not\(\[class\]\)\s*\{([^}]*)\}", css)
+    assert rule, "the table fallback rule is missing from docs/styles/overrides.css"
+    body = " ".join(rule.group(1).split())
+    for decl in ("display: block;", "max-width: 100%;", "overflow-x: auto;"):
+        assert decl in body
