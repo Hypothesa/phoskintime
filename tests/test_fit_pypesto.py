@@ -48,6 +48,28 @@ def test_starts_are_seeded_and_independent_of_which_run():
         assert sorted(strata) == list(range(6))
 
 
+def test_the_starts_of_a_problem_with_fixed_parameters_are_full_guesses():
+    """A PEtab with estimate = 0 rows: the starts are drawn for the free parameters and given to pyPESTO as full
+    vectors (the free ones at x_free_indices, the fixed ones at their values); the reduced rows are refused."""
+    pypesto = pytest.importorskip("pypesto", reason="pyPESTO is in the amici environment")
+
+    lb, ub = np.full(5, -3.0), np.full(5, 2.0)
+    problem = pypesto.Problem(objective=pypesto.Objective(fun=lambda x: float(np.sum(x ** 2))), lb=lb, ub=ub,
+                              x_fixed_indices=[1, 3], x_fixed_vals=[0.5, -1.5])
+    assert problem.dim == 3 and problem.dim_full == 5
+    for n in (2, 5):  # 5 = dim_full: a 2-D array of that many rows must not pass as one full vector
+        x0 = fit_pypesto.starts(problem, n, 7)
+        assert x0.shape == (n, 3)
+        with pytest.raises(ValueError, match="dim_full"):
+            problem.set_x_guesses(x0)
+        full = fit_pypesto.full_guesses(problem, x0)
+        assert full.shape == (n, 5)
+        np.testing.assert_array_equal(full[:, problem.x_free_indices], x0)
+        np.testing.assert_array_equal(full[:, problem.x_fixed_indices], np.tile([0.5, -1.5], (n, 1)))
+        problem.set_x_guesses(full)
+        np.testing.assert_array_equal(problem.x_guesses, x0)
+
+
 e2e = pytest.mark.skipif(os.environ.get("PHOSKINTIME_E2E") != "1" or fit_pypesto.available() is not None,
                          reason="end-to-end AMICI runs: PHOSKINTIME_E2E=1 in the amici environment")
 
