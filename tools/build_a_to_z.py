@@ -806,11 +806,16 @@ COMMAND_EXAMPLES = {
 _BUNDLE_COMMON = ("workflow", "scenario", "sample_id")
 
 
+#: Columns only a multi-condition bundle has (contract 1.5); an example must read on every run's bundle.
+_BUNDLE_MULTI_ONLY = ("condition",)
+
+
 def bundle_columns(name: str) -> list:
-    """The first three columns of a bundle table (newest contract) after the common ones."""
+    """The first three columns of a bundle table (newest contract) after the common ones and those only a
+    multi-condition bundle has."""
     doc = json.loads((CONTRACTS / contract_version() / "tables.json").read_text(encoding="utf-8"))
     cols = [c["name"] for c in doc["tables"][name]["columns"]]
-    return [c for c in cols if c not in _BUNDLE_COMMON][:3]
+    return [c for c in cols if c not in _BUNDLE_COMMON and c not in _BUNDLE_MULTI_ONLY][:3]
 
 
 def bundle_example(name: str) -> str:
