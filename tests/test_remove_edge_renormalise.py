@@ -298,7 +298,7 @@ def test_the_explorer_passes_the_option(models):
             {"kinase": "K1", "site": "B_Y_4", "renormalise": "true"}]}, TIMES)
 
 
-def test_the_variant_syntax_reads_the_option_and_a_condition_refuses_it():
+def test_the_variant_syntax_and_a_condition_read_the_option():
     from phoskintime.networkmodel.data.conditions import parse_perturbations
     from phoskintime.networkmodel.sim.panels_bundle import structural_spec
 
@@ -308,7 +308,7 @@ def test_the_variant_syntax_reads_the_option_and_a_condition_refuses_it():
     assert [ps[0].renormalise for _, _, ps in got] == [False, True, True]
     assert (got[2][2][0].tf, got[2][2][0].gene) == ("MYC", "ABL2")
     assert parse_perturbations("MAPK1->EGFR_T_693")[0].renormalise is False
+    # a condition reads the option too (KNOWN_ISSUES V61, owner decision): tests/test_condition_remove_edge.py
     for cell in ("renormalise:MAPK1->EGFR_T_693",
                  '[{"kind": "remove_edge", "tf": "MYC", "gene": "ABL2", "renormalise": true}]'):
-        with pytest.raises(SpecError, match="renormalise is an in-silico experiment option"):
-            parse_perturbations(cell)
+        assert parse_perturbations(cell)[0].renormalise is True

@@ -618,8 +618,10 @@ class System:
             from phoskintime.networkmodel.fit.dirichlet import weights_of
 
             W = self.W_global.tocsr(copy=True)
+            gone = (getattr(self, "removed_edges", None) or {}).get("site_kinases", ())  # a condition's remove_edge
             for (r, c), w in weights_of(dirichlet["site_kinases"], self.v_site_kinases).items():
-                W[r, c] = w
+                if (r, c) not in gone:
+                    W[r, c] = w
             self.W_global = W
         if dirichlet and "v_regulators" in values:
             # λ option 4 on the TF network: the TF matrix at the fitted shares, each edge with its given sign. A row
@@ -627,8 +629,10 @@ class System:
             from phoskintime.networkmodel.fit.dirichlet import weights_of
 
             TF = self.tf_mat.tocsr(copy=True)
+            gone = (getattr(self, "removed_edges", None) or {}).get("regulators", ())  # a condition's remove_edge
             for (r, c), w in weights_of(dirichlet["regulators"], self.v_regulators).items():
-                TF[r, c] = w
+                if (r, c) not in gone:
+                    TF[r, c] = w
             self.tf_mat = TF
         targets = getattr(self, "smoothing_targets", None)
         if targets is not None and (lambda_kin is not None or lambda_tf is not None):

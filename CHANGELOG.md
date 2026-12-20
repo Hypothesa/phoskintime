@@ -21,6 +21,12 @@ All notable changes to this project are documented here.
   byte-identical. `bundle verify` and `api.read_bundle` read 1.0 to 1.5. Published by `pixi run build-contract`.
 - **The State-reference check (V55) runs for every condition at build** (KNOWN_ISSUES V59): each condition's State
   rows against its own data initial state; the error starts with the condition's id.
+- **A condition's `remove_edge` has `phoskintime simulate`'s meaning** (KNOWN_ISSUES V61, owner decision): the
+  removed edge's contribution is lost and a TF input keeps its degree (before, a condition recomputed the degree, so
+  the remaining TFs took over the removed one's share); `renormalise = true` is accepted in a condition with the
+  experiment's meaning (refused on a λ-4 fitted row). Under λ option 4 a parameter update no longer writes a removed
+  edge back. This changes the objective of a multi-condition fit whose conditions remove a TF edge (new in this
+  branch, in no release).
 - New library entry points: `sim.time_resolved.load_run_conditions`, `run.conditions_run.sensitivity`,
   `data.tf_orphans.condition_drive`, `data.conditions.per_condition`,
   `fit.problem.refuse_unreferenced_state_rows_per_condition`; `uncertainty.sensitivity.run_sensitivity_analysis`
