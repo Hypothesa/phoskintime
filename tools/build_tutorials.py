@@ -153,9 +153,10 @@ def main(argv=None) -> int:
              "series and say where each step takes its inputs from those tools. Each page links its notebook; in a "
              "clone, open them with the Python kernel of the `dev` environment (`pixi run -e dev jupyter lab "
              "notebooks/`), or build them all with `pixi run -e docs docs-tutorials`.", ""]
-    for path in notebooks():
-        if (OUT / f"{path.stem}.md").is_file():
-            index.append(f"- [{_title(nbformat.read(path, as_version=4))}]({path.stem}.md)")
+    from tutorial_tables import render  # the two tables, from notebooks/tutorials.toml
+
+    titles = {path.stem: _title(nbformat.read(path, as_version=4)) for path in notebooks()}
+    index += render(titles, {path.stem for path in notebooks() if (OUT / f"{path.stem}.md").is_file()})
     (OUT / "index.md").write_text("\n".join(index) + "\n", encoding="utf-8")
     shutil.rmtree(sandbox, ignore_errors=True)
     print(f"{len(selected)} tutorial(s) built in {OUT} ({len(todo)} executed, {len(selected) - len(todo)} cached)")
