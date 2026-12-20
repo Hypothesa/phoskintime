@@ -115,7 +115,7 @@
         },
         "steady_state_method": {
           "type": "string",
-          "description": "How the run's steady states are solved, following conservation_laws: 'newton, full system (no conservation laws)' or 'newton, moiety-reduced (conserved totals from the initial state)'."
+          "description": "How the run's steady states are solved, in words (phoskintime.networkmodel.sim.steady.label): the method ('simulation', 'simulation + newton' or v0.7.x's 'newton') and how conservation_laws enter, for example 'simulation, full system (no conservation laws)', 'simulation + newton, conservation-reduced (2 laws, conserved totals from the initial state)', 'newton, full system (no conservation laws)' or 'newton, moiety-reduced (conserved totals from the initial state)'."
         }
       }
     },
