@@ -32,7 +32,25 @@ All notable changes to this project are documented here.
   | `likelihood/*/likelihood_*.json` | objective and breakdown at both θ, and the PEtab files as above | 2.4e-13 (objective), 4.5e-12 (files) |
 
   Unchanged: `bounds.json`, `s_rates.json`, and the PEtab tables, YAML and conditions. The sim conformance records
-  (`phoskintime/networkmodel/sim/golden`) pass unchanged and were not re-recorded.
+  (`phoskintime/networkmodel/sim/golden`) pass unchanged and were not re-recorded. Three objective values pinned in
+  tests were re-recorded for the same reason (each reproduced bit for bit with libSBML's writer):
+  `tests/fixtures/multicondition_golden/single_condition.json` (objective 19042.84092144981 → 19042.840921448445,
+  7.2e-14), the kinase-only pins of `tests/test_dirichlet_weights.py` (1.1e-14 and 2.7e-15) and the State-reference
+  pins of `tests/test_state_reference.py` (1.7e-14).
+- **Open, the owner's decision: the design-file parity test fails with the new writer.**
+  `tests/test_design_file.py::test_parity_with_score_designs` asks the design-file scorer (`design_file.score`,
+  central differences on the design's simulation grid) and `experiment_design.score_designs` (central differences
+  on the solver times) for the same Δ log det F to 1e-10 relative. With libSBML's numbers they agree to 1.1e-11; with
+  the Rust writer's, 4.9e-10 at the same θ̂ and 5.7e-10 at the new θ̂ (5.316174766660424 against
+  5.316174763622932). Bisected: sbmlsim-core 0.99 alone keeps 1.1e-11; sbmlutils 0.28 with it (the writer) gives
+  4.9e-10; sbmlsim 0.84 and libRoadRunner change nothing. The tolerance was not changed.
+- **Open, the owner's decision: the two fit engines end at different optima.**
+  `tests/test_fit_pypesto.py::test_pypesto_fit_records_resumes_and_matches_sbmlsim` (`PHOSKINTIME_E2E=1`, amici
+  environment) now runs to its end: the records, the constant offset, AMICI's gradient against central differences
+  and the resume pass. Its last check, that the best objectives of a 2-start pyPESTO fit and a 2-start sbmlsim fit
+  agree to 1e-3, does not: pyPESTO's starts end at 0.1026 and 0.1079 (fides, "Converged according to fval
+  difference", 31 and 35 iterations), sbmlsim's at 0.1077 and 0.0790. The two engines draw different starts. The
+  two-condition pyPESTO test passes.
 - **sbmlsim-core 0.94 changed the course of the shared synthetic test fit; the writer change brings it back.**
   CVODES's first automatic step no longer depends on the output grid (sbmlsim-core 0.94.0). With libSBML's numbers,
   both repeats of `tests/cov_analysis_helpers.synthetic_run` (`log_fc_gaussian`, `priors_likelihood.toml`, seed 3)
