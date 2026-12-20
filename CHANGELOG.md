@@ -256,6 +256,8 @@ All notable changes to this project are documented here.
   `phoskintime build`.
 
 ### Fixed (no-hardcoding run)
+
+- **A simulation of a model read as a relative `model/model.xml` crashed** while looking for its run bundle (`sim.bundle._parent` took `parents[2]` of the unresolved path: IndexError). The path is resolved first; `tests/test_sim_bundle_parent.py`.
 - A group's own `parameterisation` belongs to its problem. Before, building a second problem in the same process
   (another mechanism file, other per-group coordinates) changed the value of an objective built earlier at the
   same θ. A run builds one problem per process and was not affected; the library, the app and notebooks were.
