@@ -532,16 +532,12 @@ def write_sbml(plan, sys_obj, path: str | Path, **kwargs) -> dict[str, Any]:
     import libsbml
     from sbmlutils.factory import create_model
 
-    from sbmlutils.native import use_python
-
     path = Path(path)
     model = build_model(plan, sys_obj, **kwargs)
-    # libSBML writes the file, as up to sbmlutils 0.25. From 0.26 on (with sbmlsim-core >= 0.97) create_model
-    # writes through sbmlsim-core's Rust writer by default, which writes every number with its shortest round-trip
-    # repr (0.10000000000000002) where libSBML writes 15 significant digits (0.1): the model's numbers, and every
-    # simulation of it, change in the last digits (up to 4.5e-12 relative on the golden observables).
-    with use_python():
-        create_model(model, filepath=path, validate=False)
+    # From sbmlutils 0.26 on (with sbmlsim-core >= 0.97) create_model writes through sbmlsim-core's Rust writer,
+    # which writes every number with its shortest round-trip repr (0.10000000000000002), where libSBML wrote 15
+    # significant digits (0.1); the goldens were re-recorded for it (owner decision, 2026-12-20).
+    create_model(model, filepath=path, validate=False)
     return validate_sbml(path) | {"path": str(path)}
 
 
