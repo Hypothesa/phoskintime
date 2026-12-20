@@ -1,6 +1,6 @@
 # Command line
 
-PhosKinTime is used in three ways: this command line, the [guided app](app.md) in the browser, and the
+PhosKinTime is used in three ways: this command line, the [app](app.md) in the browser (a finished run in the Experiment Explorer and as a web app), and the
 [library](library.md) (`phoskintime.networkmodel.run.api`). All three run the same code on the same files: a `config.toml` and a run
 folder.
 
@@ -35,7 +35,7 @@ pixi run phoskintime bundle inspect my-project/results/results.pkt.zip
 | `bounds show <config.toml> [--mechanism FILE] [--bounds-table FILE] [--changed] [--out table.csv]` | The resolved bounds of every parameter, without fitting: lower, upper, fixed, the level that set them (rule, `[[bounds]]` selector, symbol or instance, the bounds table) and the reason ([Per-parameter bounds](mechanisms.md#per-parameter-bounds-bounds)). `--changed`: only the parameters `[[bounds]]` or the table change. |
 | `compare <run> <run> ... [--out table.csv]` | AIC, AICc and BIC of finished runs on the same data (`phoskintime.networkmodel.analysis.compare`), from each run's `model_spec/`: the likelihood rows n, the free parameters k (estimated σ included), the negative log-likelihood at θ̂, the criteria, their Δ and the Akaike weights. Needs `observation_model = "log_fc_gaussian"`; runs on different data are refused. With a prior, θ̂ is the posterior mode, and the table says so. n is the raw row count, not the autocorrelation n_eff. |
 | `simulate run\|show\|web\|conformance` | [In-silico experiments](experiments.md) on a fitted model: interventions, bands, the experiment bundle, the browser engine and its conformance suite. |
-| `app [--port 8765] [--no-browser] [--workspace DIR]` | The [guided app](app.md) in the browser (local only). |
+| `app [RUN_FOLDER \| RUN.pkt.zip] [--port 8765] [--no-browser] [--workspace DIR]` | A finished run in the [app](app.md) in the browser: the Experiment Explorer and the web app (local only). |
 | `prep` | Preprocessing of the raw inputs (`phoskintime.processing.cleanup`): writes `input1.csv` … `input4.csv` to `data/` ([Processing](processing/README.md)). |
 | `clean` | Removes Python/Numba caches and build artifacts (never `.pixi/` or `.git/`). |
 

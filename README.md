@@ -86,7 +86,7 @@ pixi run phoskintime validate --conf my-project/config.toml   # what a run would
 pixi run phoskintime run --conf my-project/config.toml        # one network-model run
 ```
 
-Then follow the [tutorials](https://bibymaths.github.io/phoskintime/tutorials/index.html) (00–12), which go through the model step by step on the same
+Then follow the [tutorials](https://bibymaths.github.io/phoskintime/tutorials/index.html) (00–14), which go through the model step by step on the same
 synthetic example.
 
 ## Three ways to use it
@@ -96,7 +96,7 @@ All three run the same code on the same files: a `config.toml` and a run folder.
 | way | start | reference |
 |---|---|---|
 | **Command line** | `pixi run phoskintime --help`: `example`, `validate`, `run`, `bundle`, `analyze`, `simulate`, `export`, `app`, `prep`, `clean` | [Command line](https://bibymaths.github.io/phoskintime/Documentation/cli.html) |
-| **App** | `pixi run app`: a guided page in your browser (local only) to set up, run, browse, analyse and experiment; its Experiment Explorer plots any variable of a fitted model, with uncertain drives after the data and changepoints; with a video tutorial | [The PhosKinTime app](https://bibymaths.github.io/phoskintime/Documentation/app.html) |
+| **App** | `pixi run app RUN_FOLDER`: a finished run in your browser (local only), in the Experiment Explorer, which plots any variable of the fitted model, with uncertain drives after the data and changepoints; with a video tutorial | [The PhosKinTime app](https://bibymaths.github.io/phoskintime/Documentation/app.html) |
 | **Library** | `from phoskintime.networkmodel.run import api`: `validate_inputs`, `run`, `read_results`, `make_bundle`, `check_bundle`, `simulate` | [Library](https://bibymaths.github.io/phoskintime/Documentation/library.html) |
 
 ## The model

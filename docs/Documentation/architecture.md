@@ -101,7 +101,7 @@ flowchart TD
 | `phoskintime/config/` | CLI, constants, logging, shared configuration helpers |
 | `phoskintime/config_loader.py` | Loader of `configs/config.toml` (or a project's `config.toml`; LRU-cached) |
 | `phoskintime/networkmodel/analysis/`, `phoskintime/networkmodel/exchange/` | Post-run analyses (`phoskintime analyze`) and SBML/PEtab exports (`phoskintime export`) |
-| `phoskintime/networkmodel/app/` | The guided app (`phoskintime app`) |
+| `phoskintime/networkmodel/app/` | The app (`phoskintime app`): the Experiment Explorer and the web app of a finished run |
 
 
 ---
@@ -135,7 +135,7 @@ flowchart TD
 │   │   ├── run/            The run, its settings, the library interface, its outputs
 │   │   ├── analysis/       Post-run analyses (phoskintime analyze)
 │   │   ├── exchange/       SBML, PEtab, SBGN, CellML, SED-ML, COMBINE archives
-│   │   └── app/            The guided app (phoskintime app)
+│   │   └── app/            The app: Explorer, web app (phoskintime app)
 │   ├── networkpruning/     Network preprocessing and pruning
 │   └── common/             Shared helpers (Fréchet distance, result provenance, external result-file contract)
 ├── configs/                config.toml and the prior files
