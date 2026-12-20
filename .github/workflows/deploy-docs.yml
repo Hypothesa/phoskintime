@@ -31,7 +31,9 @@ jobs:
       - name: Set up Pixi (docs environment, pinned Zensical)
         uses: prefix-dev/setup-pixi@v0.11.3
         with:
-          pixi-version: latest
+          # the pixi the other workflows and docs/Learn/install.md use (tests/test_ci_pixi.py): "latest" warned
+          # about manifest syntax and a lock-file format that v0.67.2 does not have
+          pixi-version: v0.67.2
           cache: true
           environments: docs
 
