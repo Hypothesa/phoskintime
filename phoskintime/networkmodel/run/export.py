@@ -415,6 +415,7 @@ def export_results(
         output_dir,
         param_status=None,
         state_series=None,
+        trajectories=None,
 ):
     """Export fitted trajectories and the parameter tables.
 
@@ -437,12 +438,18 @@ def export_results(
             MS input with a State, each predicted from the forms of its pattern). When it has rows they follow the
             marginal rows in model_trajectories.csv as type Phosphorylation with their ``state_pattern`` (a column
             that is empty for every other row); otherwise the file is as before, without that column.
+        trajectories (pd.DataFrame | None): The rows of model_trajectories.csv, written as given instead of being
+            built from the observed and predicted tables (a run over several conditions: one block per condition
+            with its ``condition`` column, ``run.conditions_run``). None (the default) builds them as before.
     """
     os.makedirs(output_dir, exist_ok=True)
 
     logger.info("[Output] Exporting Trajectories...")
-    full_traj = trajectory_table(df_prot_obs, df_rna_obs, df_phos_obs, df_pred_p, df_pred_r, df_pred_ph,
-                                 state_series=state_series)
+    if trajectories is None:
+        full_traj = trajectory_table(df_prot_obs, df_rna_obs, df_phos_obs, df_pred_p, df_pred_r, df_pred_ph,
+                                     state_series=state_series)
+    else:
+        full_traj = trajectories
 
     full_traj.to_csv(os.path.join(output_dir, "model_trajectories.csv"), index=False)
 

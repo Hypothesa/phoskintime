@@ -472,11 +472,18 @@ class Problem:
             theta (array-like): Raw θ.
 
         Returns:
-            dict: objective, data_term, prior_term and breakdown (floats).
+            dict: objective, data_term, prior_term and breakdown (floats); with several conditions also
+            ``per_condition`` ({condition: its breakdown}), and the breakdown holds the terms summed over the
+            conditions only (issue #82).
         """
         r = self.numpy_objective().terms(theta)
-        r["breakdown"] = {k: float(v) for k, v in r["breakdown"].items()}
-        return {k: (float(v) if k != "breakdown" else v) for k, v in r.items()}
+        per = r.pop("per_condition", None)
+        # several conditions: the breakdown also carries each condition's own (a dict), kept in per_condition
+        r["breakdown"] = {k: float(v) for k, v in r["breakdown"].items() if not isinstance(v, dict)}
+        out = {k: (float(v) if k != "breakdown" else v) for k, v in r.items()}
+        if per is not None:
+            out["per_condition"] = {str(c): {k: float(v) for k, v in br.items()} for c, br in per.items()}
+        return out
 
     # ---- likelihood pieces (LK-2, PEtab) ------------------------------------------------------------------------
     def layer_noise(self):

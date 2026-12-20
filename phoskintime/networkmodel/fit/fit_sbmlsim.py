@@ -92,14 +92,9 @@ def unsupported(problem_def, eff: dict) -> list[str]:
                          for t in problem_def.prior.dirichlet)
         why.append(f"network weights fitted with a Dirichlet prior on {sets} (λ option 4; PEtab has no Dirichlet "
                    "prior)")
-    if len(conditions) > 1:
-        # the PEtab problem has one condition each (exchange.petab_conditions); the runner's steps after the fit
-        # (profiles, posterior, result tables) are not yet checked with several conditions, so the runner refuses
-        ids = ", ".join(str(getattr(c, "id", c)) for c in conditions)
-        why.append(f"the input set declares {len(conditions)} conditions ({ids}); the runner's steps after the fit "
-                   "are not yet checked with several conditions, so the runner does not fit them (GitHub issue #82). "
-                   "Its PEtab problem exports (phoskintime.networkmodel.exchange.petab.export_problem, one condition "
-                   "each) and fits through phoskintime.networkmodel.data.conditions.MultiConditionObjective")
+    # Several conditions (issue #82, V49): fitted. The PEtab problem has one conditions-table row per condition
+    # (exchange.petab_conditions), and what it refuses is in refused_settings above; the runner's own steps after
+    # the fit are per condition or refused by run.conditions_run.refused_steps.
     return why
 
 
@@ -381,7 +376,10 @@ def fit_once(problem_def, theta_start, folder: Path, *, eff: dict, cores: int = 
                      runs_dir=folder / "runs", sampling=SamplingType.START, **lsq_options(eff))
     row = OptimizationResult.from_directory(folder / "runs").df_fits.iloc[0]
     theta = _raw_vector(problem_def, {c: row[c] for c in row.index})
-    terms = Objective(problem_def, prior_off=not posterior).terms(theta)
+    if len(tuple(getattr(problem_def, "conditions", ()) or ())) > 1:  # issue #82: the sum over the conditions
+        terms = problem_def.numpy_objective(prior_off=not posterior).terms(theta)
+    else:
+        terms = Objective(problem_def, prior_off=not posterior).terms(theta)
     return {"theta": theta, "success": bool(row.get("success", True)) and np.isfinite(float(row["cost"])),
             "sbmlsim_cost": float(row["cost"]), "objective": float(terms["objective"]),
-            "terms": {k: float(v) for k, v in terms["breakdown"].items()}}
+            "terms": {k: float(v) for k, v in terms["breakdown"].items() if not isinstance(v, dict)}}

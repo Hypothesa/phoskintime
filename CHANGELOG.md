@@ -137,6 +137,32 @@ All notable changes to this project are documented here.
 - `[[inputs]]` ids other than `kinase_drive` are global inputs and need `per = "global"` (before: refused as an
   unknown id).
 
+### Runs over several conditions (no-hardcoding round 2; KNOWN_ISSUES V49 fixed)
+- **`phoskintime run` fits a multi-condition input set** (#82): `fit_sbmlsim.unsupported` no longer refuses several
+  conditions, so both engines (sbmlsim and pyPESTO) fit the run's multi-condition PEtab problem, every kinetic
+  parameter shared (owner's decision of 2026-12-02), and score every repeat with `MultiConditionObjective`.
+- **The steps after the fit are per condition or refused** (`run/conditions_run.py`, new). Per condition, from the
+  condition's own System at θ̂ and on its own time axis: `model_trajectories.csv` and
+  `model_trajectories_dense.csv` (first column `condition`, the bundle's condition columns), the Fréchet distances
+  (`conditions/frechet_by_condition.csv`; the selection row is their sum), residuals, goodness of fit, kinase
+  activities, `diagnostics/`, S rates, trajectory features, the 14-day steady state, and before the fit the drive
+  knots, initial state and network diagnostics (`conditions/<id>/`). `model/model.xml` is the merged SBML of the
+  PEtab export at θ̂, with `model/conditions.tsv` (also copied into the bundle's provenance). `fit.json` and
+  `Problem.terms` gain `per_condition`; `metadata.json` gains `conditions_run`. Refused before the fit, each naming
+  the setting to turn off: profiles, the Laplace posterior and MCMC, empirical-Bayes pooling, sensitivity, the
+  time-resolved export, the exports after the run, `normalize_fc_steady`, `initial_condition_policy =
+  "steady_state_all"` and data-driven TFs. The bundle lists `kinase_activity` and `steady_state` (no condition
+  column) in `missing` with the per-condition files named. The list is in `docs/Documentation/metrics.md`.
+- Tests: `tests/test_multicondition_run.py` (PHOSKINTIME_E2E=1): an e2e run on the synthetic two-condition set; the
+  reported objective at θ̂ and θ_start equals the multi-condition objective, and sbmlsim's −llh of the run's PEtab
+  export equals its data term × `data_term_factor` + `constant_offset` (rel ≤ 1e-7; observed 3e-9 and 1e-12); the
+  bundle passes `bundle verify` with its conditions; the refusals name their settings. The pyPESTO variant needs the
+  amici environment.
+- **Single-condition runs are unchanged**: the runner takes its old path (a few blocks moved into helpers,
+  `_drive_outputs`, `_goodness_of_fit`, `_steady_state_outputs`, `frechet_by_series`, `dense_trajectory_table`, with
+  the same calls); golden tests bit-identical. `export_results` takes an optional `trajectories=` (default: built
+  as before).
+
 ### Conditions in PEtab and in design files (no-hardcoding run, phase 5)
 - **The PEtab export writes several conditions** (#82; `exchange/petab_conditions.py`, new): one SBML model, one
   conditions-table row per condition. `condition_index` selects each condition's kinase drive and removed edges;
