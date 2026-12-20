@@ -76,6 +76,27 @@ All notable changes to this project are documented here.
   the record, the options) and the conserved-pool tests of `tests/test_conservation.py` (every method; a naive
   Newton step is singular there).
 
+### Round-3 fixes: MCMC seeds, the prior's structure, the Newton steady state (KNOWN_ISSUES V63, V64, V65 fixed)
+
+- **A seeded MCMC run is reproducible** (V63). zeus draws from numpy's global stream and, in `DifferentialMove`,
+  from Python's `random.sample`, which the run never seeded, so two runs with one seed gave different chains. Each
+  chain now seeds both global streams from its own `numpy.random.Generator` (seed + 1000 k + rank, the one that
+  draws its start) and the number of saved steps, and restores them after the chain
+  (`uncertainty.posterior_zeus.zeus_streams`). The chains for a given seed differ from before; the target
+  (`LogPosterior`) is unchanged. `tests/test_mcmc_reproducible.py`.
+- **The prior's group structure is built once per prior** (V64). `fit.priors.PriorPlan` holds the rows per family,
+  scale and group with their centre and width arrays, `n_free` and the constant of `neg_log_density` per strength; it
+  is built again when the rows change (a new prior from `replace`, `with_pool_values` or `independent`, as empirical
+  Bayes makes; `Prior.forget_plan` after an in-place edit). Every number is bit-identical: `float.hex` of the term,
+  the density, the residuals and the objective's terms over 14 priors at 22 θ (`tests/golden/prior_groups/`,
+  `tests/test_prior_groups_bit_identical.py`). The prior term at 100 proteins: 1.9 → 0.24 ms per evaluation (one
+  evaluation 57 → 55 ms; load 2.5–3 on 48 cores; not a benchmark).
+- **`steady_state_method = "newton"` only rebuilds old runs** (V65, owner decision 2026-12-20). A run that did not
+  record the key still rebuilds with v0.7.x's roadrunner Newton solve, exactly as it ran; a new run cannot select it:
+  the config key, `--steady-state-method` and the library (`sim.steady.SteadyStateOptions`, `run.options.effective`)
+  refuse it with a message that names the default `"simulation"` and `"simulation+newton"`.
+  `tests/test_steady_state_v65.py`.
+
 ### SBML ecosystem update (no-hardcoding round 2)
 
 - **The SBML ecosystem moves to its latest releases** (PyPI and the roadrunner-wheels index, 2026-12-20), in
