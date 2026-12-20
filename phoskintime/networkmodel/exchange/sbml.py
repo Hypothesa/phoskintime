@@ -712,6 +712,9 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
         return {f"tf.{g.sbml}": sid(g.sbml, source) for g in ptable.groups if g.per == "protein"
                 and (not g.where or source in position[g.id])}
 
+    # λ option 4 on the TF network: {(target row, TF column): w id}; {} when its weights are given
+    fitted_tf = dirichlet_weights(plan, sys_obj, ptable, fitted, add_group_param, add_param, add_assignment,
+                                  edge_set="regulators")
     for i, gene in enumerate(genes):
         reg_edges = []
         regulators = []
@@ -742,7 +745,8 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
                 driver_expr = sid("Ptotal", source)
                 regulators.extend(protein_states[source])
             reg_edges.append({"w": float(w), "driver": driver_expr, "source": source, **tf_blend.get(int(pidx), {}),
-                              **regulator_params(source)})
+                              **regulator_params(source),
+                              **({"w_sym": fitted_tf[(i, int(pidx))]} if (i, int(pidx)) in fitted_tf else {})})
         # the per-protein assignments of the mechanism file (model.assignments; the defaults are v0.7.1's
         # TFinput, q, Ptotal and synth: backend.py::_synth)
         env = protein_env(i, gene)
@@ -1508,35 +1512,39 @@ def main(argv=None) -> int:
     return 0
 
 
-def dirichlet_weights(plan, sys_obj, ptable, fitted, add_group_param, add_param, add_assignment) -> dict:
-    """λ option 4 (``fit.dirichlet``): the fitted weights of the kinase network as SBML. Per fitted edge the parameter
-    ``v_site_kinases_<protein>_<site>_<kinase>`` (θ) and the assignment ``w_site_kinases_<protein>_<site>_<kinase> =
-    s · sign · v / Σ_row v``; the site's ``sum(site_kinases, ...)`` reads the w. {(W row, column): w id}, {} without
-    λ option 4."""
-    prep = (getattr(sys_obj, "dirichlet", None) or {}).get("site_kinases")
+def dirichlet_weights(plan, sys_obj, ptable, fitted, add_group_param, add_param, add_assignment,
+                      edge_set: str = "site_kinases") -> dict:
+    """λ option 4 (``fit.dirichlet``): the fitted weights of a built-in network as SBML. Per fitted edge the parameter
+    ``v_<set>_<row>_<source>`` (θ) and the assignment ``w_<set>_<row>_<source> = s · sign · v / Σ_row v``; the
+    target's ``sum(<set>, ...)`` reads the w. ``edge_set`` is ``site_kinases`` (rows ``<protein>_<site>``, sources the
+    kinases: the columns of W) or ``regulators`` (rows the target proteins, sources the TFs: the columns of the TF
+    matrix, indexed like ``idx.proteins``). {(row, column): w id}, {} when the set's weights are given."""
+    prep = (getattr(sys_obj, "dirichlet", None) or {}).get(edge_set)
     if not prep:
         return {}
-    group = ptable.group("v_site_kinases")
-    values = np.asarray(fitted["v_site_kinases"], dtype=float).reshape(-1)
-    kinases = list(map(str, sys_obj.idx.kinases))
+    group = ptable.group(f"v_{edge_set}")
+    values = np.asarray(fitted[f"v_{edge_set}"], dtype=float).reshape(-1)
+    sources = list(map(str, sys_obj.idx.kinases if edge_set == "site_kinases" else sys_obj.idx.proteins))
+    what = "kinase-network" if edge_set == "site_kinases" else "TF-network"
     out, k = {}, 0
     for r in prep["rows"]:
         v_ids = []
-        for (label, kinase) in r["entities"]:
-            v_ids.append(sid(group.sbml, label, kinase))
+        for (label, source) in r["entities"]:
+            v_ids.append(sid(group.sbml, label, source))
             add_group_param(group, v_ids[-1], float(values[k + len(v_ids) - 1]))
         total = " + ".join(v_ids)
-        for c, s, v_id, (label, kinase) in zip(r["columns"], r["signs"], v_ids, r["entities"]):
-            if kinases[c] != kinase:
-                raise ValueError(f"λ option 4: the fitted edge {label}|{kinase} is not column {c} of W")
-            w_id = sid("w_site_kinases", label, kinase)
+        for c, s, v_id, (label, source) in zip(r["columns"], r["signs"], v_ids, r["entities"]):
+            if sources[c] != source:
+                raise ValueError(f"λ option 4: the fitted edge {label}|{source} is not column {c} of the {what} matrix")
+            w_id = sid(f"w_{edge_set}", label, source)
             add_param(w_id, None)
             plan.dimensionless.add(w_id)
             add_assignment(w_id, f"{num(r['scale'] * s)} * {v_id} / ({total})")
             out[(r["row"], int(c))] = w_id
         k += len(v_ids)
-    plan.notes.append(f"λ option 4: {k} kinase-network weights in {len(prep['rows'])} rows are fitted shares "
-                      "(w_site_kinases_* = s · v / Σ_row v; fit.dirichlet).")
+    rule = "s · v / Σ_row v" if edge_set == "site_kinases" else "s · sign · v / Σ_row v, the sign of the given w"
+    plan.notes.append(f"λ option 4: {k} {what} weights in {len(prep['rows'])} rows are fitted shares "
+                      f"(w_{edge_set}_* = {rule}; fit.dirichlet).")
     return out
 
 

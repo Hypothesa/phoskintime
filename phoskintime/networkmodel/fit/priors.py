@@ -1076,7 +1076,7 @@ class Prior:
         if self.dirichlet:
             from phoskintime.networkmodel.fit.dirichlet import refuse_petab
 
-            raise ValueError(refuse_petab("the PEtab parameter table"))
+            raise ValueError(refuse_petab("the PEtab parameter table", [t["edge_set"] for t in self.dirichlet]))
 
         if self.n_hyper and self.mode != "penalty":
             raise ValueError("pooling fixed_tau (fitted hyperparameter mu) is defined in mode 'penalty' only")
