@@ -589,3 +589,26 @@ Optional runs. These are not validations, and their example values are illustrat
   phase 3b the bundle is 1.4.
 - **Species templates:** `models/examples/nuclear_transport.toml`, then `kinase_complex.toml`. Check that the PEtab
   export's `observable_self_check_max_rel` ≤ 1e-10, and that `bundle create` and `bundle verify` pass.
+
+## Round 2: the owner's review (2026-12-20)
+
+The owner pushed c68487b to `develop` and sent a second list of requirements and decisions. Each part runs on its
+own branch from c68487b, `nh2/<part>`, and is merged here with the same gates.
+
+| branch | part |
+|---|---|
+| `nh2/docs` | tutorials as the owner asked (each opens in a new browser tab; no left navigation or right table of contents on tutorial pages; the overview keeps the normal layout); one Markdown table helper with a CSS fallback; site-wide tabs reverted; notebook 09 shrunk well under 900 s; every A–Z example tested |
+| `nh2/app` | the list of what was removed; drag and drop and the Explorer's top features checked in the browser; the app video re-recorded |
+| `nh2/api` | the full public API with a CLI-equivalence test; every docstring reference verified by DOI, with a list of what could not be verified; what phoskintime-models needs; the exact rate form in `templates.py` |
+| `nh2/science` | V54 fixed; V55 refused at build, with an explicit reference option; no defaults for TF activity with compartments or for the initial rule of independent groups; the shipped files switched to the skeleton preset if their compiled SBML math is identical (sha256 old → new in the CHANGELOG) |
+| `nh2/tfdir` | λ option 4 on the TF network |
+| `nh2/multicond` | the runner accepts multi-condition input sets; the objective matches the PEtab export (rel ≤ 1e-7) |
+| `nh2/bench` | a benchmark at the owner's network size, through `tests/synthetic_network.py`: compile, one objective, one Jacobian and one multistart start, before (2e702d3) and after |
+
+**Multi-condition fits, the facts:**
+- #82 (v0.7.1) added the conditions table, the per-condition simulation and the summed objective
+  (`MultiConditionObjective`).
+- Both fit engines go through the PEtab export, which wrote one condition, so `phoskintime run` refused a
+  multi-condition input set (KNOWN_ISSUES V49).
+- Phase 5 added the multi-condition PEtab export, but the runner still refused.
+- So the objective existed, and the fit through `phoskintime run` did not. `nh2/multicond` closes that gap.
