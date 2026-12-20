@@ -15,7 +15,7 @@ sbmlutils and checked in roadrunner.
 See Also:
     - [SBML](https://github.com/sbmlteam/sbml-specifications) ([Keating et al. 2020](https://doi.org/10.15252/msb.20199110)):
       [docs](https://sbml.org/documents/specifications/)
-    - [sbmlutils](https://github.com/matthiaskoenig/sbmlutils) ([König 2026](https://doi.org/10.5281/zenodo.24630290)):
+    - [sbmlutils](https://github.com/matthiaskoenig/sbmlutils) ([König 2026](https://doi.org/10.5281/zenodo.25298246)):
       [docs](https://matthiaskoenig.github.io/sbmlutils/), [tutorial](https://matthiaskoenig.github.io/sbmlutils/creation/)
     - [libSBML](https://github.com/sbmlteam/libsbml) ([Bornstein et al. 2008](https://doi.org/10.1093/bioinformatics/btn051); [Bergmann et al. 2026](https://doi.org/10.5281/zenodo.22812584)):
       [docs](https://sbml.org/software/libsbml/), [tutorial](https://sbml.org/software/libsbml/5.18.0/docs/formatted/python-api/)

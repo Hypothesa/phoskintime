@@ -13,7 +13,7 @@ pymetadata does not write OMEX metadata (RDF); the archive's ``README.md`` and t
 the creators, licence and provenance.
 
 See Also:
-    - [pymetadata](https://github.com/matthiaskoenig/pymetadata) ([König 2026](https://doi.org/10.5281/zenodo.24630578)):
+    - [pymetadata](https://github.com/matthiaskoenig/pymetadata) ([König 2026](https://doi.org/10.5281/zenodo.25068557)):
       [docs](https://matthiaskoenig.github.io/pymetadata/), [tutorial](https://matthiaskoenig.github.io/pymetadata/omex/)
     - [COMBINE archive (OMEX)](https://github.com/combine-org/combine-specifications) ([Bergmann et al. 2014](https://doi.org/10.1186/s12859-014-0369-z)):
       [docs](https://co.mbine.org/standards/omex/)
@@ -154,7 +154,7 @@ def write_omex(path, entries: list[Entry]) -> Path:
         ValueError: Without exactly one master, or a master that is not SBML.
 
     See Also:
-        - [pymetadata](https://github.com/matthiaskoenig/pymetadata) ([König 2026](https://doi.org/10.5281/zenodo.24630578)):
+        - [pymetadata](https://github.com/matthiaskoenig/pymetadata) ([König 2026](https://doi.org/10.5281/zenodo.25068557)):
           [docs](https://matthiaskoenig.github.io/pymetadata/), [tutorial](https://matthiaskoenig.github.io/pymetadata/omex/)
         - [COMBINE archive (OMEX)](https://github.com/combine-org/combine-specifications) ([Bergmann et al. 2014](https://doi.org/10.1186/s12859-014-0369-z)):
           [docs](https://co.mbine.org/standards/omex/)

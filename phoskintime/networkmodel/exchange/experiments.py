@@ -22,7 +22,7 @@ tensor once with its coordinate labels; ``sensitivity_frame`` is the same values
 ``run_experiment`` is what a reader of the archive does: load the JSON, simulate it in sbmlsim.
 
 See Also:
-    - [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.24731998)):
+    - [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.25298577)):
       [docs](https://matthiaskoenig.github.io/sbmlsim/), [tutorial](https://matthiaskoenig.github.io/sbmlsim/experiments/)
     - Morris method ([Morris 1991](https://doi.org/10.1080/00401706.1991.10484804)):
       [docs](https://salib.readthedocs.io/en/latest/user_guide/basics.html)
