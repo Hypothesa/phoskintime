@@ -1009,10 +1009,12 @@ def unused_groups(mech: Mechanism) -> list[str]:
     texts = [r.rate for r in mech.reactions] + [a.formula for a in (mech.assignments or ())]
     templates = getattr(mech.forms, "templates", None)
     texts += templates.texts() if templates is not None else []  # model.templates: transport and complex rates
+    spec = getattr(mech.forms, "spec", None)  # the generator's [[crosstalk]] rates (model.form_table)
+    texts += [c.rate for c in (getattr(spec, "crosstalk", None) or ()) if c.rate]
     for text in texts:
-        read.update(m.group(1) for m in re.finditer(r"\{([A-Za-z_][A-Za-z0-9_]*)\}", text))
-    if "D_state" in read:  # a pattern's decay: D + the Dp of its modified sites (exchange.sbml.make_plan)
-        read.update(("D", "Dp"))
+        read |= _reads(text)  # {D_state} / {D_form}: D + the Dp of the modified sites (exchange.sbml.make_plan)
+        # a dotted placeholder reads the group after the dot: {tf.Kd} is the TF's Kd (model.assignments)
+        read.update(m.group(1) for m in re.finditer(r"\{[A-Za-z_][A-Za-z0-9_]*\.([A-Za-z_][A-Za-z0-9_]*)\}", text))
     observed = {g for o in (mech.observables or ()) for g in (getattr(o, "scale", ""), getattr(o, "offset", "")) if g}
     return [g.id for g in parameter_groups_of(mech) if g.sbml not in read and g.id not in observed]
 

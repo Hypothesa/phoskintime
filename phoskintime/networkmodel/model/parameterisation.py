@@ -126,6 +126,24 @@ def set_coordinates(coords) -> None:
     _COORDS = coords if coords is not None and coords.overrides() else None
 
 
+class using_coordinates:  # noqa: N801 (used as ``with using_coordinates(c):``)
+    """Context manager: the conversions inside use ``coords`` (a problem's own per-parameter coordinates), and the
+    coordinates in effect before are restored on exit. ``coords`` None: the run's mode for every position."""
+
+    def __init__(self, coords):
+        self.coords = coords
+
+    def __enter__(self):
+        global _COORDS
+        self._keep, _COORDS = _COORDS, self.coords
+        return self.coords
+
+    def __exit__(self, *exc):
+        global _COORDS
+        _COORDS = self._keep
+        return False
+
+
 def get_coordinates():
     """The current `Coordinates` (None: every parameter follows the mode).
 
