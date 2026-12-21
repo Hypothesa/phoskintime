@@ -24,7 +24,18 @@ lambda_m·sigma_m²/N_m is equal across modalities and an approximation otherwis
 tau hyperprior: ln tau ~ N(ln tau0, s_tau²), tau0 = 1, s_tau = 1, MAP taken in ln tau (no 1/tau Jacobian), so a pool
 without information stays at tau0.
 
+Acceleration (opt-in, ``acceleration = "squarem"``; KNOWN_ISSUES N33, owner decision 2026-12-21): the outer loop is
+a fixed-point map F of x = (mu_g, ln tau_g) over the pools, and it contracts linearly. SQUAREM (Varadhan & Roland 2008,
+scheme S3) takes two map steps x1 = F(x0), x2 = F(x1), r = x1 − x0, v = x2 − x1 − r, α = −‖r‖/‖v‖ (at most −1), and
+jumps to x′ = x0 − 2αr + α²v; the next inner fit starts the following cycle at x′ (its map step is SQUAREM's
+stabilisation step). α = −1 gives x′ = x2, plain EM. The fixed point is F's, so the same as plain EM's; the stop rule
+reads the residual |F(x) − x| of every inner fit, as without acceleration, and every inner fit counts towards
+max_iter. An extrapolated point that is not finite or has a tau at or below tau_min falls back to x2; a pool without a
+variance in either step is not extrapolated (the whole cycle falls back to x2).
+
 See Also:
+    - Varadhan R, Roland C (2008). Simple and globally convergent methods for accelerating the convergence of any EM
+      algorithm. Scandinavian Journal of Statistics 35(2):335–353. https://doi.org/10.1111/j.1467-9469.2007.00585.x
     - [SciPy](https://github.com/scipy/scipy) ([Virtanen et al. 2020](https://doi.org/10.1038/s41592-019-0686-2)):
       [docs](https://docs.scipy.org/doc/scipy/), [tutorial](https://docs.scipy.org/doc/scipy/tutorial/index.html)
 """
@@ -42,6 +53,7 @@ TAU_MIN = 0.05  # safety floor: reaching it is a failure of the run, not a resul
 MAX_ITER = 50
 TOL = 1e-3
 CONSECUTIVE = 2  # settled iterations in a row needed to call it converged
+ACCELERATIONS = ("none", "squarem")
 AT_INDEFINITE = 1e-8  # squared eigenvector component above which a coordinate lies in a non-positive direction
 
 
@@ -126,8 +138,34 @@ def pool_update(m, V, tau0: float = TAU0, s_tau: float = S_TAU, indefinite=None)
     return mu, tau_update(S, int(ok.sum()), tau0, s_tau), int(ok.sum())
 
 
+def _vector(values, pools):
+    """(mu, ln tau) of the pools, in order, as one vector."""
+    return np.array([c for g in pools for c in (values[g][0], math.log(values[g][1]))], float)
+
+
+def squarem_step(x0, x1, x2):
+    """SQUAREM's extrapolation (Varadhan & Roland 2008, scheme S3): (x′, α) from x0 and two map steps x1, x2.
+
+    r = x1 − x0, v = x2 − x1 − r, α = −‖r‖/‖v‖ capped at −1, x′ = x0 − 2αr + α²v. With v = 0 (or α = −1) x′ = x2.
+
+    Args:
+        x0, x1, x2 (array-like): The point and its two map steps.
+
+    Returns:
+        tuple: (x′ as an array, α).
+    """
+    x0, x1, x2 = (np.asarray(x, float) for x in (x0, x1, x2))
+    r, v = x1 - x0, x2 - 2.0 * x1 + x0
+    nv = float(np.linalg.norm(v))
+    if nv == 0.0:
+        return x2.copy(), -1.0
+    alpha = min(-1.0, -float(np.linalg.norm(r)) / nv)
+    return x0 - 2.0 * alpha * r + alpha ** 2 * v, alpha
+
+
 def run_empirical_bayes(initial, inner, *, theta0, max_iter: int = MAX_ITER, tol: float = TOL,
-                        tau_min: float = TAU_MIN, logger=None, history=None, on_iteration=None) -> dict:
+                        tau_min: float = TAU_MIN, logger=None, history=None, on_iteration=None,
+                        acceleration: str = "none") -> dict:
     """Run the EM-style outer loop.
 
     ``initial``: {pool: (mu, tau)}. ``inner(values, theta_start)`` fits with those values fixed and returns
@@ -146,12 +184,17 @@ def run_empirical_bayes(initial, inner, *, theta0, max_iter: int = MAX_ITER, tol
         logger (logging.Logger | None): Logs one line per iteration.
         history (list | None): List to append the iteration records to (kept by the caller if the loop fails).
         on_iteration (Callable | None): Called with the history after each iteration.
+        acceleration (str): "none" (plain EM, the default) or "squarem" (see the module docstring).
 
     Returns:
         dict: {status: "converged" | "empirical_bayes_floor" | "empirical_bayes_not_converged", iterations, values (the
             updated mu, tau), values_fit (those of the last inner fit), theta, objective, history}.
     """
+    if acceleration not in ACCELERATIONS:
+        raise ValueError(f"acceleration must be one of {ACCELERATIONS}, got {acceleration!r}")
     values = {g: (float(mu), float(tau)) for g, (mu, tau) in initial.items()}
+    pools = list(values)
+    cycle = []  # SQUAREM: the cycle's start and its map steps, as (values, had every pool a variance)
     theta, previous, settled_in_a_row = np.asarray(theta0, float), None, 0
     history = [] if history is None else history  # the caller's list survives a failure
     status = "empirical_bayes_not_converged"
@@ -191,7 +234,29 @@ def run_empirical_bayes(initial, inner, *, theta0, max_iter: int = MAX_ITER, tol
                                   for g in new))
         settled_in_a_row = settled_in_a_row + 1 if change < tol and not empty else 0
         floored = any(tau <= tau_min for _, tau in new.values())
-        fitted, values, previous = values, new, objective
+        fitted, values, previous, last_map = values, new, objective, new
+        if acceleration == "squarem" and not floored and settled_in_a_row < CONSECUTIVE:
+            if not cycle:
+                cycle.append((fitted, True))
+            cycle.append((new, not empty))
+            if len(cycle) == 3:  # x0, F(x0), F(F(x0)): extrapolate; the next inner fit is the stabilisation step
+                ok = all(flag for _, flag in cycle[1:])
+                x2 = values
+                if ok:
+                    xs, alpha = squarem_step(*(_vector(v, pools) for v, _ in cycle))
+                    jump = {g: (float(xs[2 * k]), float(math.exp(xs[2 * k + 1]))) for k, g in enumerate(pools)}
+                    if np.all(np.isfinite(xs)) and all(t > tau_min for _, t in jump.values()):
+                        values = jump
+                    else:
+                        alpha = None
+                else:
+                    alpha = None
+                entry["squarem"] = {"alpha": alpha, "extrapolated": values is not x2,
+                                    "next": {g: {"mu": values[g][0], "tau": values[g][1]} for g in values}}
+                if logger:
+                    logger.info("[EmpiricalBayes] SQUAREM: alpha %s, %s", "n/a" if alpha is None else f"{alpha:.3g}",
+                                "extrapolated" if values is not x2 else "plain step (no extrapolation)")
+                cycle = []
         if on_iteration is not None:
             on_iteration(history)
         if floored:
@@ -200,7 +265,8 @@ def run_empirical_bayes(initial, inner, *, theta0, max_iter: int = MAX_ITER, tol
         if settled_in_a_row >= CONSECUTIVE:
             status = "converged"
             break
-    return {"status": status, "iterations": len(history), "values": values, "values_fit": fitted, "theta": theta,
+    # "values": the last map step F(x) (an extrapolated point not yet fitted is never returned)
+    return {"status": status, "iterations": len(history), "values": last_map, "values_fit": fitted, "theta": theta,
             "objective": history[-1]["objective"], "history": history}
 
 

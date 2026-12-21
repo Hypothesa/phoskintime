@@ -94,6 +94,8 @@ PhosKinTime, write the input paths and `output_dir` as **absolute paths**; `phos
 | `fit_engine` | `sbmlsim` | `sbmlsim`: sbmlsim's least-squares fit (trust-region reflective) \| `pypesto`: AMICI sensitivities with pyPESTO's fides optimizer; needs the `amici` environment (`pixi run -e amici ...`) |
 | `fit_tolerance` | `1e-12` | `ftol`, `xtol` and `gtol` of sbmlsim's least squares in every fit (main fit, profile reference refits, empirical Bayes); sbmlsim's own default (1e-8) stops above the minimum (KNOWN_ISSUES V40) |
 | `n_starts` | `20` | multistart repeats; the start values are drawn log-uniformly in the bounds (Latin hypercube in ln θ) |
+| `empirical_bayes_acceleration` | `none` | the empirical-Bayes outer loop (a prior group with `pooling = "empirical_bayes"`): `none`, plain EM-style updates \| `squarem`, SQUAREM extrapolation ([Varadhan & Roland 2008](https://doi.org/10.1111/j.1467-9469.2007.00585.x), scheme S3): the same fixed point in fewer inner fits (KNOWN_ISSUES N33) |
+| `empirical_bayes_max_iter` | `50` | inner fits the outer loop may take; a loop that has not settled by then is recorded and flagged as `empirical_bayes_not_converged` |
 
 Either engine scores every repeat with PhosKinTime's own objective, and the repeat with the lowest objective among the
 successful ones is kept. Profiles, the posterior and empirical Bayes run in sbmlsim with either engine.

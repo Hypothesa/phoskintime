@@ -96,6 +96,13 @@ OPTIONS: tuple[Option, ...] = (
          "the profiles' refits and empirical Bayes), 0 for sbmlsim's default of 100 per estimated parameter. A fit "
          "that reaches the limit stops with MaxEvaluations and is recorded as not converged.", low=0,
          run_default=0),
+    _opt("empirical_bayes_acceleration", "choice", "none",
+         "Acceleration of the empirical-Bayes outer loop (pooling = \"empirical_bayes\"): none (plain EM-style "
+         "updates, the default) | squarem (Varadhan & Roland 2008, scheme S3: the same fixed point in fewer inner "
+         "fits; KNOWN_ISSUES N33).", choices=("none", "squarem"), run_default="none"),
+    _opt("empirical_bayes_max_iter", "int", 50,
+         "Inner fits the empirical-Bayes outer loop may take before it stops as not converged (flagged).", low=1,
+         run_default=50),
     _opt("fit_serial", "bool", False,
          "Run the repeats on one thread whatever `cores` says (`run_optimization(serial=)`), for a reproducible "
          "trace or a shared machine. The result of a seed does not depend on the number of threads either way.",

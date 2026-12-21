@@ -107,7 +107,8 @@ def _fit_and_laplace(problem_def, prior, theta_start, folder: Path, *, eff, core
 
 
 def fit_pools_sbmlsim(problem_def, *, theta0, output_dir, eff: dict, cores: int = 1, rtol: float | None = None,
-                      atol: float | None = None, logger=None, max_iter: int = MAX_ITER, on_iteration=None) -> dict:
+                      atol: float | None = None, logger=None, max_iter: int | None = None, on_iteration=None,
+                      acceleration: str | None = None) -> dict:
     """The empirical-Bayes outer loop with sbmlsim fits (see the module docstring).
 
     Args:
@@ -120,7 +121,8 @@ def fit_pools_sbmlsim(problem_def, *, theta0, output_dir, eff: dict, cores: int 
         rtol (float | None): Integration tolerances (default: the run's ``[networkmodel.solver]``).
         atol (float | None): Absolute tolerance.
         logger (logging.Logger | None): Progress logger.
-        max_iter (int): Maximum outer iterations.
+        max_iter (int | None): Maximum outer iterations (inner fits); None: the run's ``empirical_bayes_max_iter``.
+        acceleration (str | None): "none" or "squarem"; None: the run's ``empirical_bayes_acceleration``.
         on_iteration (Callable | None): Progress callback with the record so far (status "running").
 
     Returns:
@@ -151,6 +153,10 @@ def fit_pools_sbmlsim(problem_def, *, theta0, output_dir, eff: dict, cores: int 
     def ln_theta(raw):
         return np.log(np.asarray(P.to_physical_np(np.asarray(raw, float)), float))
 
+    if max_iter is None:
+        max_iter = int(eff.get("empirical_bayes_max_iter", MAX_ITER) or MAX_ITER)
+    if acceleration is None:
+        acceleration = str(eff.get("empirical_bayes_acceleration", "none") or "none")
     t0 = time.perf_counter()
     theta_none, f_none, _, _ = _fit_and_laplace(problem_def, prior.independent(), theta0, work / "none", laplace=False,
                                                 **kw)
@@ -182,7 +188,7 @@ def fit_pools_sbmlsim(problem_def, *, theta0, output_dir, eff: dict, cores: int 
     record = {"variance_method": "sbmlsim Laplace (Gauss-Newton precision + prior Hessian)",
               "tau_hyperprior": f"ln tau ~ N(ln {TAU0:g}, {S_TAU:g}^2), MAP in ln tau", "tau_min": TAU_MIN,
               "mu_update": "unweighted mean of ln theta over the pool", "variance_factor": factor,
-              "engine": "sbmlsim", "none_objective": float(f_none), "none_wall_s": wall_none}
+              "engine": "sbmlsim", "acceleration": acceleration, "none_objective": float(f_none), "none_wall_s": wall_none}
     history = []
 
     def _flat(entries):
@@ -197,7 +203,8 @@ def fit_pools_sbmlsim(problem_def, *, theta0, output_dir, eff: dict, cores: int 
 
     try:
         res = run_empirical_bayes(prior.initial_pool_values(), inner, theta0=theta_none, logger=logger,
-                                  history=history, max_iter=max_iter, on_iteration=_progress)
+                                  history=history, max_iter=max_iter, on_iteration=_progress,
+                                  acceleration=acceleration)
     except Exception as exc:
         error = exc if isinstance(exc, EmpiricalBayesError) else EmpiricalBayesError(f"empirical_bayes failed: {exc}")
         error.record = {**record, "status": "empirical_bayes_failed", "error": str(exc), "iterations": len(history),
