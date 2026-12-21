@@ -1304,3 +1304,26 @@ and N37 (`r4/n37`) in worktrees, and both branches were reviewed and merged. Not
   owner: keep `data_drive_fallback = "state"` as the default, or make it "drop" now that the state is a constant.
 - For comparison, under the default (TFs driven by their mRNA) and per-layer start: B4 0.03007, B5 0.03157,
   B6 0.03009 (N18 table).
+
+### Round-4 review: fitted R(0) at 100 nodes (benchmark, 2026-12-21)
+
+The owner asked for fitted R(0) at 100 nodes, about 8,000 trajectories and 150–200 parameters: the parameter
+count, the time per fit and the identifiability of the extra parameters. Synthetic networks (generator seed 1;
+protein and phospho times 0…960, 13 points; mRNA 4…960, 9 points, so no gene has an mRNA point at t₀):
+
+| network | proteins / kinases / TFs | sites | observations | parameters, per_layer | parameters, fitted R(0) |
+|---|---|---|---|---|---|
+| 100 proteins | 100 / 20 / 10 | 412 | 7,556 | 933 | 1,033 (100 `Rstart`) |
+| 25 proteins | 25 / 5 / 2 | 56 | 1,278 | 187 | 212 (25 `Rstart`) |
+
+- The three targets do not hold together: the five per-protein groups alone are 500 parameters at 100 proteins,
+  so 100 proteins with about 8,000 observations means about 900 parameters, and 150–200 parameters means about
+  25 proteins. Fitted R(0) adds one parameter per gene without an mRNA point at t₀.
+- No fit finished. 4 starts × 4 cores, `fit_tolerance` 1e-12 (the shipped value), on a machine at load 9–14 from
+  other work: the 100-protein runs had no finished start after 30 min, the 25-protein runs none after 65 min.
+  `benchmarks/README.md` records 10 evaluations in 900 s at 916 parameters; each trust-region step needs a
+  finite-difference Jacobian of about p + 1 simulations, and the budget is 100 × p evaluations. A fit at this size
+  takes hours or more per start.
+- Not measured, so the identifiability of the `Rstart` parameters at this size is open: their profiles need a
+  finished fit. To measure, cap the fit (`fit_timeout`, or a fixed `fit_max_evaluations`; a start that reaches it
+  is now `budget_exhausted`), use fewer starts, or an idle machine.
