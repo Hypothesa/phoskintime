@@ -4,6 +4,42 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Study folders** (`phoskintime.study`; `phoskintime study init|check|run`; owner decisions 2026-12-21). One
+  folder holds `config.toml` (with a `[study]` table), `mechanism.toml`, `data.xlsx` (and/or ptmcurve bundles) and a
+  ptmweave network, and paths are relative to the folder. Docs: Documentation, "Study folders".
+  - Sources:
+    - Sheets are mapped through `[[observables]] sheet / bundle / where` (new keys, read only by the study).
+    - Each layer has one source; ambiguity is an error.
+    - Each source declares `time_unit` and `value_type` (the `meta` sheet, a bundle's `metadata.json`,
+      `[study.sources]`). A missing or conflicting declaration is an error, and every conversion is recorded.
+  - Raw data only: every replicate and condition. A ptmcurve bundle contributes its `observations.csv` rows with
+    `used = true`. An intensity bundle's fold changes are taken over the same replicate's observation at the
+    reference time (`contrasts.csv` `ref_time`, else `statistics.ref_time`). `curves.csv` and `series.csv` are not
+    read.
+  - Identifiers: data and network are joined only on ptmweave's canonical id (`P04637-S-15-phospho`). A `ptm_id`
+    wins over the readable columns; a mismatch is an error. Gene names are display only.
+  - The ptmweave adapter takes the kinase → phospho-site and TF → gene edges. It reports phosphatase edges, other
+    PTM types and protein–protein edges, and it lists unmatched entities and the network files' sha256.
+    Scores are read with the manifest's `score_kind` per source (a source without one is an error) and are never
+    weights. The adapter is tested against ptmweave 0.2.0's example network (copied into
+    `tests/fixtures/ptmweave_example_network`).
+  - A study without a network (`network = "none"`) is labelled "no network". Its entities come from the data (new
+    option `entities_from = "data"`). Its dynamics are written in the mechanism file: `study init --no-network`
+    writes constant synthesis and the per-site basal inflow, and the engine adds neither.
+  - The run records the study in `metadata.json` (`study`, `run_label`). The bundle carries the folder under
+    `provenance/study/`, and its manifest has a `study` entry with the sha256 of every file. This fits bundle
+    schema 1.6, so there is no contract change.
+- **Replicates.**
+  - An optional `Replicate` column in the MS and RNA inputs: each replicate is an observation of its own (the
+    duplicate-key rule includes it).
+  - The initial state, the drives and the bounds take the replicate means, and the loss uses every replicate row.
+  - Inputs without the column are unchanged.
+- **A model without kinases** builds and runs: a parameter group with no element needs no bounds, and the kinase
+  drive, the parameter table and the steady-state tables accept none. Runs with kinases are unchanged (KNOWN_ISSUES
+  V73).
+- Proposals, with no change to those tools: ptmcurve canonical ids, phoskintime-models on study folders, KinOpt and
+  TFOpt reading ptmweave networks (`docs/Documentation/decisions/study/`).
+
 - **Round 4 (owner review 2026-12-21).**
   - The evaluation budget scales with the estimated parameters (`fit_evaluations_per_parameter`, 100: sbmlsim's own
     rule, so earlier fits are unchanged; `fit_max_evaluations` sets a fixed budget). A start that uses it up has the

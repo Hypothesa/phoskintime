@@ -417,6 +417,10 @@ DESCRIPTIONS = {
     ("inputs", "values"): "`table`, `pchip`: the values at the knots, one list or a table per kinase",
     ("table", "observables.states"): "phospho: the MS rows of one State with another reference than the layer's",
     ("observables", "states"): "phospho: per State, another reference (`[[observables.states]]`)",
+    ("observables", "sheet"): "study folders: the data.xlsx sheet that feeds the layer (default: the layer's name)",
+    ("observables", "bundle"): "study folders: the ptmcurve bundle that feeds the layer (its raw observations)",
+    ("observables", "where"): "study folders: the rows of the sheet or bundle that feed the layer "
+                              "(`{ ptm = \"phospho\" }`)",
     ("observables.states", "doc"): _DOC,
     ("observables.states", "state"): "the State as the MS input writes it (`me2`, `K_4:me2`)",
     ("observables.states", "normalise"): "`relative`, `absolute` or `none` (not the layer's fold change)",
@@ -570,6 +574,17 @@ def config_default(key: str):
 #: mechanism-file examples for the keys no model file and no example of the Mechanism files page uses:
 #: (fragment, {file name: text}); each fragment loads merged into one of the model files (docs_examples.check_fragment)
 EXTRA_MECHANISM_EXAMPLES = [
+    ('''[[observables]]
+layer = "phospho"
+value = "sum(forms_with_site)"
+bundle = "ptmcurve/sites"
+where = { ptm = "phospho" }
+
+[[observables]]
+layer = "protein"
+value = "sum(forms)"
+sheet = "protein"
+''', {}),
     ('''[[observables]]
 layer = "phospho"
 value = "sum(forms_with_site)"

@@ -276,6 +276,9 @@ with `PHOSKINTIME_E2E=1`, as the other end-to-end runner tests.
 | `phoskintime convert-times` | `convert_times` | --grid takes the times from a list of the config's [networkmodel.timepoints] |
 | `phoskintime bounds show` | `resolved_bounds` |  |
 | `phoskintime compare` | `compare_runs` |  |
+| `phoskintime study init` | none | the study folders' own package: phoskintime.study.init(path, network=...) writes the folder and returns its config.toml |
+| `phoskintime study check` | none | the study folders' own package: phoskintime.study.check(path) returns the report the command prints (study record, validation) |
+| `phoskintime study run` | none | the study folders' own package: phoskintime.study.run(path) writes the inputs and calls run; it returns the run folder |
 | `phoskintime bundle create` | `make_bundle` | --synthetic-fixtures is write_synthetic_bundles |
 | `phoskintime bundle verify` | `check_bundle` |  |
 | `phoskintime bundle inspect` | `inspect_bundle` | the command prints the summary; the function returns it |
