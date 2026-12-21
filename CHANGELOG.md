@@ -51,6 +51,34 @@ All notable changes to this project are documented here.
   | `models/combinatorial.toml` | `45dfc31aab2b5a1da5be56e8d05efdfbfb871bc868c68d7ea6da9c4a9ef8b994` | `19a2f0a64c9be1f81303527f1b889c5e55208f6660b3a4f07994e30fd47db340` |
   | `models/saturation.toml` | `aea966a8a8ecbf6eb9dd5a91ac07826c6fd204f79080d3146d432c0c8b18f5ba` | `e1de9828128776f16649edbd3b49e473d0efb81240bfb6b011a99f3074dc069d` |
   | `models/saturation.toml` | `88e88e7136f75926b9b60f8cbfde57ce0d6d86cc2d763b83c899f1482e17e39c` | `e1de9828128776f16649edbd3b49e473d0efb81240bfb6b011a99f3074dc069d` |
+- **Input handling, owner decision N37 (2026-12-21); breaking, see "Migrating from v0.7.2" below.**
+  - **Time columns are named by their time** (`0`, `0.5`, `4`, `960`) in the MS and RNA files, in the unit of the new
+    key `[networkmodel] time_unit` (`min`, the default, `h` or `s`; also `--time-unit`). Each header is matched to a
+    time of its layer's grid in `[networkmodel.timepoints]` (minutes); the grids stay the declaration of what is
+    simulated. A column off the grid, two columns of one time, and (under `fc_start`/`robust_fc`) no column for the
+    first grid time are errors; a grid time without a column is a warning. Columns named `x1`, `x2`, ... are refused,
+    with the command that converts the file.
+  - **`phoskintime convert-times FILE --times 0,0.5,... | --grid protein [--conf] [-o] [--overwrite]`** (and
+    `api.convert_times`) converts a file in the old layout once: `x<i>` (and `x<i>_<suffix>`) becomes the i-th time,
+    every value copied as written. Read back, the converted file gives the same tables as the old file read by
+    position.
+  - **`input_strictness` defaults to `strict`** and `legacy` is removed: the config key and the flag refuse it. The
+    rebuild of a run made with v0.7.2 or earlier still reads its inputs with `legacy` (positional `x` columns
+    included), so old runs rebuild unchanged.
+  - **Relative paths in `config.toml` resolve against the config file's folder**, `output_dir` included
+    (`config_loader.CONFIG_RELATIVE_KEYS`; `[paths] data_dir` too). Paths on the command line stay relative to the
+    working directory. The shipped `configs/config.toml` now names `../data/...`, `../results_...`; the example
+    project and tutorial 12 write paths relative to the project.
+  - `phoskintime prep` writes `input1.csv` (and the `_wstd` file) with the protein grid's times as headers (`0_std`,
+    ... for the deviations) and `input3.csv` with the contrast's minutes (`Hr8vsCtrl` → `480`).
+  - Results are unchanged: the tidy time of a value is the grid's own float, so the golden numbers are bit-identical.
+    KinOpt reads `x1`..`x14` by name and does not read the new prep files yet; TFOpt reads by position and does
+    (proposals in `docs/Documentation/decisions/N37_proposals.md`).
+- **Migrating from v0.7.2.** (1) Rewrite relative paths in your `config.toml` relative to its folder (a config in
+  `configs/` names `../data/input1.csv`); (2) convert each MS and RNA file once with
+  `phoskintime convert-times data/input1.csv --grid protein --out data/input1_times.csv` (`--grid rna` for input3)
+  and point `ms`/`rna` at the new files; (3) delete `input_strictness = "legacy"`. `phoskintime validate` reports
+  what is left. Details: Configuration reference, "Migrating a config and its inputs from v0.7.2".
 - **A mechanism file declares species of its own** (`[[species]]`, KNOWN_ISSUES V51, owner decision 2026-12-21):
   a drug, a ligand, a scaffold, one state per model with an initial amount (SBML species `sp_<id>`). Reactions of
   every scope list them among their reactants, products and modifiers; the new scope `per = "global"` runs a

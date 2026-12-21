@@ -69,9 +69,10 @@ def test_custom_conf_is_used_for_networkmodel_defaults(tmp_path, monkeypatch):
 
     assert args.config_source == "custom"
     assert Path(args.resolved_config_path) == conf.resolve()
-    assert args.kinase_net == "custom/kinase_network.csv"
-    assert args.tf_net == "custom/tf_network.csv"
-    assert args.output_dir == outdir.as_posix()
+    # N37: relative paths of the config resolve against the config file's folder
+    assert args.kinase_net == str(conf.resolve().parent / "custom" / "kinase_network.csv")
+    assert args.tf_net == str(conf.resolve().parent / "custom" / "tf_network.csv")
+    assert args.output_dir == str(outdir)
     assert args.cores == 7
     assert args.lambda_prior == pytest.approx(0.31)
     assert args.lambda_protein == pytest.approx(0.41)
@@ -105,7 +106,7 @@ def test_cli_flags_override_custom_conf(tmp_path):
     assert args.output_dir == str(cli_outdir)
     assert args.lambda_rna == pytest.approx(9.5)
     assert args.cores == 2
-    assert args.kinase_net == "custom/kinase_network.csv"
+    assert args.kinase_net == str(conf.resolve().parent / "custom" / "kinase_network.csv")
 
 
 def test_default_config_is_used_when_conf_is_omitted():
@@ -136,7 +137,7 @@ def test_networkmodel_initialization_writes_resolved_config_and_metadata(tmp_pat
     assert metadata["supplied_config_path"] == str(conf)
     assert metadata["resolved_config_path"] == str(conf.resolve())
     assert metadata["config_source"] == "custom"
-    assert metadata["effective_inputs"]["kinase_net"] == "custom/kinase_network.csv"
+    assert metadata["effective_inputs"]["kinase_net"] == str(conf.resolve().parent / "custom" / "kinase_network.csv")
     assert metadata["effective_settings"]["lambda_rna"] == pytest.approx(0.51)
     assert metadata["effective_settings"]["time_points_protein"] == [0.0, 10.0, 20.0]
 

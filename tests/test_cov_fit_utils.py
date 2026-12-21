@@ -39,7 +39,7 @@ def test_fold_changes_are_divided_by_the_series_value_at_time_zero(psite):
 
 def _wide():
     return pd.DataFrame({"protein": [" a ", "b", "c"], "psite": [" S_1", None, "T_2"],
-                         "x2": [4.0, 3.0, 0.0], "x1": [2.0, 0.0, 0.0], "x3": [6.0, 9.0, 0.0], "x4": [1.0, 1.0, 1.0]})
+                         "5": [4.0, 3.0, 0.0], "0": [2.0, 0.0, 0.0], "10": [6.0, 9.0, 0.0], "20": [1.0, 1.0, 1.0]})
 
 
 @pytest.mark.parametrize("method, first_row", [
@@ -53,7 +53,7 @@ def _wide():
 ])
 def test_scaling_methods_of_the_wide_tables(method, first_row):
     report = {}
-    out = U.process_and_scale_raw_data(_wide().drop(columns="x4"), [0.0, 5.0, 10.0], ["protein", "psite"],
+    out = U.process_and_scale_raw_data(_wide().drop(columns="20"), [0.0, 5.0, 10.0], ["protein", "psite"],
                                        scale_method=method, epsilon=0.5, report=report)
     assert list(out.columns) == ["protein", "psite", "time", "fc"] and set(out["time"]) == {0.0, 5.0, 10.0}
     a = out[out["protein"] == "A"].sort_values("time")
@@ -267,11 +267,17 @@ def test_a_refit_holds_the_profiled_parameter_and_reports_a_failure(monkeypatch,
 
 
 def test_more_time_columns_than_time_points_is_an_error():
-    """KNOWN_ISSUES V14: the helper refuses surplus x-columns, as the readers do, where it dropped them silently."""
+    """KNOWN_ISSUES V14 and N37: a time column whose time is not on the grid is refused, as the readers do; a grid
+    time without a column has no values; positional x1.. columns are refused with the conversion command."""
     from phoskintime.networkmodel.data.io import InputError
 
-    with pytest.raises(InputError, match=r"4 time columns \(x1..x4\) but 3 time points"):
+    with pytest.raises(InputError, match=r"1 time column\(s\) not on the input time grid: \['20'\]"):
         U.process_and_scale_raw_data(_wide(), [0.0, 5.0, 10.0], ["protein", "psite"])
-    out = U.process_and_scale_raw_data(_wide().drop(columns="x4"), [0.0, 5.0, 10.0, 20.0], ["protein", "psite"],
+    out = U.process_and_scale_raw_data(_wide().drop(columns="20"), [0.0, 5.0, 10.0, 20.0], ["protein", "psite"],
                                        scale_method="raw")
-    assert set(out["time"]) == {0.0, 5.0, 10.0}  # fewer columns than points: the first points, as before
+    assert set(out["time"]) == {0.0, 5.0, 10.0}  # a grid time without a column has no values
+    positional = pd.DataFrame({"protein": ["a"], "x1": [1.0], "x2": [2.0]})
+    with pytest.raises(InputError, match="phoskintime convert-times"):
+        U.process_and_scale_raw_data(positional, [0.0, 5.0], ["protein"])
+    out = U.process_and_scale_raw_data(positional, [0.0, 5.0], ["protein"], scale_method="raw", positional_ok=True)
+    assert out["time"].tolist() == [0.0, 5.0]  # the rebuild of a run made with v0.7.2 or earlier

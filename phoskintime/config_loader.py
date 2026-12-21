@@ -4,6 +4,13 @@ clone, ``config.toml`` in a project folder of your own).
 ``load`` returns one table (with its ``modes`` overrides merged) plus the ``[paths]`` table and the project root;
 ``phoskintime.config.constants`` uses it. ``load_config_toml`` parses and validates the `[networkmodel]` table into a
 ``PhosKinConfig``; ``phoskintime.networkmodel.run.config`` uses it.
+
+Relative paths in a config.toml resolve against the folder of that config file, not the working directory (owner
+decision N37, 2026-12-21): ``load_config_toml`` makes every key of ``CONFIG_RELATIVE_KEYS`` absolute, given or
+default, so ``configs/config.toml`` names ``../data/input1.csv``. Absolute paths and the markers of an absent input
+("", "NA", "-", ...) are kept. ``mechanism``, ``bounds_table`` and ``prior_file`` keep their own lookup, which already
+starts in the config file's folder (then PhosKinTime's own files). Paths given on the command line stay relative to
+the working directory.
 """
 from __future__ import annotations
 
@@ -162,8 +169,9 @@ def load(mode: str, section: str) -> dict[str, Any]:
     Load configuration for a specific mode and section.
 
     Reads the configuration file of the project root (``_project_root``, ``find_config``; none: empty tables), takes the table ``section``, merges
-    ``<section>.modes.<mode>`` over it (recursively) and adds ``_paths`` (the ``[paths]`` table) and ``_root`` (the
-    project root as a string). Results are cached per (mode, section).
+    ``<section>.modes.<mode>`` over it (recursively) and adds ``_paths`` (the ``[paths]`` table), ``_root`` (the
+    project root as a string) and ``_config_dir`` (the config file's folder, against which its relative paths
+    resolve). Results are cached per (mode, section).
 
     Args:
         mode (str): The mode to load configuration for.
@@ -185,8 +193,29 @@ def load(mode: str, section: str) -> dict[str, Any]:
 
     merged["_paths"] = raw.get("paths", {}) or {}
     merged["_root"] = str(root)
+    merged["_config_dir"] = str(config.resolve().parent) if config else str(root)
 
     return merged
+
+
+#: Path keys of ``[networkmodel]`` that ``load_config_toml`` resolves against the config file's folder (N37): the
+#: inputs, the output folder and the path options of the run-option registry. ``mechanism``, ``bounds_table`` and
+#: ``prior_file`` are looked up by their own readers (the config file's folder first).
+CONFIG_RELATIVE_KEYS = ("kinase_net", "tf_net", "ms", "rna", "kinopt", "tfopt", "output_dir", "collectri", "conditions",
+                        "dataset_manifest", "kinopt_run_dir")
+#: Values of a path key that mean "no file" (as ``phoskintime.networkmodel.data.io`` reads them); kept as written.
+_ABSENT_PATH_VALUES = {"", "none", "null", "na", "n/a", "nan", "-"}
+
+
+def _resolve_config_relative(value, base: Path):
+    """``value`` as an absolute path: a relative path joined to ``base`` (the config file's folder) and normalised;
+    an absolute path (after ``~`` expansion) as it is; None and the absent markers unchanged."""
+    import os
+
+    if value is None or str(value).strip().lower() in _ABSENT_PATH_VALUES:
+        return value
+    p = Path(str(value).strip()).expanduser()
+    return str(p) if p.is_absolute() else os.path.normpath(str(base / p))
 
 
 # Phokintime Global Config
@@ -200,7 +229,8 @@ def load(mode: str, section: str) -> dict[str, Any]:
 class PhosKinConfig:
     """Parsed and validated `[networkmodel]` table of config.toml (built by ``load_config_toml``).
 
-    Field names mostly follow the TOML keys; the exceptions are listed here. Paths are kept as given (not resolved).
+    Field names mostly follow the TOML keys; the exceptions are listed here. The paths of ``CONFIG_RELATIVE_KEYS`` are
+    absolute: a relative one was resolved against the config file's folder (N37).
 
     Attributes:
         kinase_net (str | Path): Kinase network file (key ``kinase_net``).
@@ -463,7 +493,8 @@ def _warn_misplaced_networkmodel_keys(cfg: dict) -> None:
 def load_config_toml(path: str | Path) -> PhosKinConfig:
     """Parse and validate the `[networkmodel]` table of a config.toml.
 
-    Missing keys take the defaults of the code (e.g. inputs ``data/input1.csv`` to ``data/input4.csv``). The deprecated
+    Missing keys take the defaults of the code (e.g. inputs ``data/input1.csv`` to ``data/input4.csv``). Relative paths
+    of ``CONFIG_RELATIVE_KEYS``, given or default, resolve against the config file's folder (N37). The deprecated
     key ``phospho`` gives a ``FutureWarning``; known keys in a sub-table give a ``UserWarning``; keys removed in v0.7.0
     (``RETIRED_KEYS``) are refused.
 
@@ -482,6 +513,10 @@ def load_config_toml(path: str | Path) -> PhosKinConfig:
 
     with path.open("rb") as f:
         full_cfg = tomllib.load(f)
+    base = path.expanduser().resolve().parent  # N37: relative paths resolve against the config file's folder
+
+    def _here(value):
+        return _resolve_config_relative(value, base)
 
     cfg = (full_cfg or {}).get("networkmodel", {}) or {}
     check_retired_keys(cfg)
@@ -494,10 +529,10 @@ def load_config_toml(path: str | Path) -> PhosKinConfig:
     # -------------------------
     # 1) Inputs
     # -------------------------
-    kinase_net = cfg.get("kinase_net", "data/input2.csv")
-    tf_net = cfg.get("tf_net", "data/input4.csv")
-    ms_data = cfg.get("ms", "data/input1.csv")
-    rna_data = cfg.get("rna", "data/input3.csv")
+    kinase_net = _here(cfg.get("kinase_net", "data/input2.csv"))
+    tf_net = _here(cfg.get("tf_net", "data/input4.csv"))
+    ms_data = _here(cfg.get("ms", "data/input1.csv"))
+    rna_data = _here(cfg.get("rna", "data/input3.csv"))
 
     if "phospho" in cfg:
         import warnings
@@ -506,13 +541,13 @@ def load_config_toml(path: str | Path) -> PhosKinConfig:
         warnings.warn("[networkmodel] phospho is not an input any more and is ignored: phosphosite rows are read from "
                       "the MS file (ms); remove the key.", FutureWarning, stacklevel=2)
 
-    kinopt_res = cfg.get("kinopt", "data/kinopt_results.xlsx")
-    tfopt_res = cfg.get("tfopt", "data/tfopt_results.xlsx")
+    kinopt_res = _here(cfg.get("kinopt", "data/kinopt_results.xlsx"))
+    tfopt_res = _here(cfg.get("tfopt", "data/tfopt_results.xlsx"))
 
     # -------------------------
     # 2) Output & Run Settings
     # -------------------------
-    res_dir = cfg.get("output_dir", cfg.get("output_directory", "results_global"))
+    res_dir = _here(cfg.get("output_dir", cfg.get("output_directory", "results_global")))
     cores = int(cfg.get("cores", 0))
     seed = int(cfg.get("seed", 42))
 
@@ -610,6 +645,7 @@ def load_config_toml(path: str | Path) -> PhosKinConfig:
         check_combinations(options, scaling_method=scaling_method, initial_condition_policy=initial_condition_policy)
     except OptionError as exc:
         raise ValueError(str(exc)) from exc
+    options.update({k: _here(options[k]) for k in CONFIG_RELATIVE_KEYS if k in options})
     tf_orphan_policy = options["tf_orphan_policy"]
     tf_data_drive_measurement = options["tf_data_drive_measurement"]
     data_drive_fallback = options["data_drive_fallback"]

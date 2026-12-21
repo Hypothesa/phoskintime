@@ -111,7 +111,7 @@ KinOpt and TFOpt. This page is the reference for developers of readers.
 | `provenance` | since 1.2: the top-level `[provenance]` table of the run's config.toml, copied unchanged; absent without one |
 | `portable_paths` | since 1.2: `true` when the provenance copies and `inputs[].source_path` had their absolute paths replaced (`.` project folder, `phoskintime==<version>` code root, `~` home); absent otherwise |
 | `initial_state` | since 1.2: `{policy, max_pho_frac}`, the run's `initial_condition_policy` (`data`, `steady_state_all`, `model_defaults`; since 1.6 also `per_layer`) and phosphorylated-fraction cap |
-| `input_strictness` | since 1.2: `strict` or `lenient` when the run checked its inputs so; absent for the default `legacy` |
+| `input_strictness` | since 1.2: `strict` or `lenient` when the run checked its inputs so; absent for a run made with v0.7.2 or earlier under its default `legacy` (removed for new runs, N37) |
 | `conditions` | since 1.2: the run's conditions table, `[{id, stimulus, perturbation, dose, description, ...}]` in its order; the `condition` columns name these ids. Absent for one implicit condition (the columns are then null) |
 | `fitted` | since 1.3: `false` for a model without data (its values are given, not estimated) |
 | `observations` | since 1.3: the number of observed `trajectories` rows (`value_obs` not null, role not `prescribed`); 0 without data |

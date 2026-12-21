@@ -6,6 +6,11 @@ Rout_LimmaTable.csv), writes input1.csv (phosphosite/protein time series, fold c
 ids to symbols with MyGene.info (network access), then moves input1-4 to ``<repo>/data/``. Importing the module
 changes the working directory to ``processing/`` (``os.chdir``); the intermediate files are written there.
 
+The time columns of input1 and input3 are named by their time in minutes (KNOWN_ISSUES N37): the MS file's
+``unit_time`` 0, 1, ... is the i-th time of ``[networkmodel.timepoints] protein`` of the project's config.toml
+(``ms_times``), and an RNA contrast's time is read from its name (``Min4vsCtrl`` 4, ``Hr16vsCtrl`` 960;
+``contrast_minutes``). input1_wstd.csv names its standard deviations ``<time>_std``.
+
 Steps (run in this order by ``__main__``): ``process_collecttri``, ``process_msgauss``, ``process_msgauss_std``,
 ``process_routlimma``, ``update_gene_symbols`` and ``move_processed_files``.
 
@@ -16,6 +21,7 @@ See Also:
       [docs](https://docs.mygene.info/projects/mygene-py/en/latest/)
 """
 import os
+import re
 import shutil
 import pandas as pd
 import numpy as np
@@ -23,6 +29,7 @@ import mygene, os, concurrent.futures
 import progressbar
 from pathlib import Path
 from phoskintime.config.logconf import setup_logger
+from phoskintime.networkmodel.data.time_columns import format_time
 
 logger = setup_logger()
 
@@ -103,12 +110,46 @@ def format_site(site):
         return site.upper()
 
 
+def ms_times(n: int) -> list[float]:
+    """Minutes of the MS file's ``unit_time`` 0..n-1: the protein grid of the project's config.toml
+    (``[networkmodel.timepoints] protein``), which must have ``n`` points.
+
+    Raises:
+        ValueError: No config, or a grid of another length.
+    """
+    import tomllib
+
+    from phoskintime.config_loader import find_config
+
+    conf = find_config(ROOT)
+    if conf is None:
+        raise ValueError(f"no config.toml under {ROOT}: the MS times come from [networkmodel.timepoints] protein")
+    with open(conf, "rb") as fh:
+        grid = ((tomllib.load(fh).get("networkmodel") or {}).get("timepoints") or {}).get("protein") or []
+    if len(grid) != n:
+        raise ValueError(f"the MS file has {n} unit_time values, the protein grid of {conf} {len(grid)} times")
+    return [float(t) for t in grid]
+
+
+def contrast_minutes(name: str) -> float:
+    """The time of an RNA contrast from its name: ``Min15vsCtrl`` 15, ``Hr2vsCtrl`` 120 (minutes).
+
+    Raises:
+        ValueError: A name without Min<n> or Hr<n>.
+    """
+    m = re.match(r"^(Min|Hr)(\d+(?:\.\d+)?)vs", str(name))
+    if not m:
+        raise ValueError(f"not a time contrast: {name!r}")
+    return float(m.group(2)) * (60.0 if m.group(1) == "Hr" else 1.0)
+
+
 def process_msgauss():
     """
     Processes the MS Gaussian data file to generate time series data.
 
     Reads ``raw/MS_Gaussian_updated_09032023.csv``, converts ``predict_mean`` to ``2**predict_mean``, pivots to one
-    row per (GeneID, Psite) with the 14 ``unit_time`` values as columns ``x1``-``x14``, formats the sites with
+    row per (GeneID, Psite) with the 14 ``unit_time`` values as columns named by their time (``ms_times``), formats
+    the sites with
     ``format_site`` and writes ``input1.csv``, keeping rows whose site starts with ``Y_``, ``S_`` or ``T_`` or is
     empty.
     """
@@ -132,8 +173,9 @@ def process_msgauss():
         aggfunc='first'
     ).reset_index()
 
-    # Rename time point columns to x1 to x14 and format the Psite column
-    new_names = {i: f'x{i + 1}' for i in range(14)}
+    # Name the time columns by their time in minutes (N37) and format the Psite column
+    levels = sorted(df['unit_time'].unique())
+    new_names = {u: format_time(t) for u, t in zip(levels, ms_times(len(levels)))}
     pivot_df = pivot_df.rename(columns=new_names)
     pivot_df['Psite'] = pivot_df['Psite'].apply(format_site)
 
@@ -174,7 +216,9 @@ def process_msgauss_std():
         aggfunc='first'
     ).reset_index()
 
-    pivot_trans = pivot_trans.rename(columns={i: f'x{i + 1}' for i in range(14)})
+    levels = sorted(df['unit_time'].unique())
+    names = {u: format_time(t) for u, t in zip(levels, ms_times(len(levels)))}  # N37: named by the time
+    pivot_trans = pivot_trans.rename(columns=names)
 
     # Pivot for the transformed standard deviations
     pivot_std = df.pivot_table(
@@ -183,7 +227,7 @@ def process_msgauss_std():
         values='predict_trans_std',
         aggfunc='first'
     ).reset_index()
-    pivot_std = pivot_std.rename(columns={i: f'x{i + 1}_std' for i in range(14)})
+    pivot_std = pivot_std.rename(columns={u: f'{n}_std' for u, n in names.items()})
 
     # Merge the two pivot tables and format Psite
     result = pd.merge(pivot_trans, pivot_std, on=['GeneID', 'Psite'])
@@ -202,8 +246,9 @@ def process_routlimma():
     """
     Processes the Rout Limma table to generate time series data for mRNA.
 
-    Reads ``raw/Rout_LimmaTable.csv``, keeps the nine contrasts 4 min to 16 h against control as ``x1``-``x9``,
-    converts them with ``2**value`` and writes ``input3.csv``.
+    Reads ``raw/Rout_LimmaTable.csv``, keeps the nine contrasts 4 min to 16 h against control as columns named by
+    their time in minutes (``contrast_minutes``: 4 ... 960), converts them with ``2**value`` and writes
+    ``input3.csv``.
     """
 
     # Load Rout_LimmaTable.csv and select desired columns
@@ -215,21 +260,11 @@ def process_routlimma():
     ]
     df_new = df[selected_cols]
 
-    # Rename the condition columns to x1 to x9
-    rename_mapping = {
-        'Min4vsCtrl': 'x1',
-        'Min8vsCtrl': 'x2',
-        'Min15vsCtrl': 'x3',
-        'Min30vsCtrl': 'x4',
-        'Hr1vsCtrl': 'x5',
-        'Hr2vsCtrl': 'x6',
-        'Hr4vsCtrl': 'x7',
-        'Hr8vsCtrl': 'x8',
-        'Hr16vsCtrl': 'x9'
-    }
+    # Name the contrast columns by their time in minutes (N37)
+    rename_mapping = {c: format_time(contrast_minutes(c)) for c in selected_cols[1:]}
     df_new = df_new.rename(columns=rename_mapping)
 
-    # Convert each value in x1 to x9 as 2^(value)
+    # Convert each time column as 2^(value)
     for col in rename_mapping.values():
         # FC
         df_new[col] = 2 ** df_new[col]

@@ -161,7 +161,7 @@ def test_every_function_is_compared_or_says_why():
 
 
 #: The commands the tests below compare (each test adds its own); checked by the test above.
-COMPARED = {"example", "validate", "mechanism check", "mechanism explain", "mechanism convert", "build",
+COMPARED = {"example", "validate", "mechanism check", "mechanism explain", "mechanism convert", "convert-times", "build",
             "bounds show", "bundle create", "bundle verify", "bundle inspect", "analyze", "analyze counts", "export",
             "export sbml", "export petab", "compare", "simulate run", "simulate show", "simulate conformance", "run"}
 
@@ -230,6 +230,15 @@ def test_mechanism_convert(tmp_path):
         (tmp_path / w).mkdir()
     invoke(["mechanism", "convert", tmp_path / "old.toml", "-o", tmp_path / "cli" / "new.toml"])
     api.convert_mechanism(tmp_path / "old.toml", tmp_path / "api" / "new.toml")
+    same_files(tmp_path / "cli", tmp_path / "api")
+
+
+def test_convert_times(tmp_path):
+    (tmp_path / "old.csv").write_text("GeneID,Psite,x1,x2,x3\nA,,1.0,2.5,0.125\nA,S_1,1,,3\n", encoding="utf-8")
+    for w in ("cli", "api"):
+        (tmp_path / w).mkdir()
+    invoke(["convert-times", tmp_path / "old.csv", "--times", "0,0.5,4", "-o", tmp_path / "cli" / "ms.csv"])
+    api.convert_times(tmp_path / "old.csv", [0.0, 0.5, 4.0], tmp_path / "api" / "ms.csv")
     same_files(tmp_path / "cli", tmp_path / "api")
 
 

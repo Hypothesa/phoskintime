@@ -36,7 +36,7 @@ A network-model run writes into its own `output_dir` (below), its logs included;
 |---|---|
 | `kinase_net` | kinase–site network (input2) |
 | `tf_net` | TF–target network (input4) |
-| `ms` | mass-spectrometry table (input1): rows with an empty `Psite` are protein observations, rows with a site are phosphosite observations |
+| `ms` | mass-spectrometry table (input1): rows with an empty `Psite` are protein observations, rows with a site are phosphosite observations; one column per time, named by the time ([time columns](#time-columns-of-the-ms-and-rna-files)) |
 | `rna` | mRNA table (input3); `""` when there are no mRNA data |
 | `kinopt`, `tfopt` | KinOpt and TFOpt result workbooks (the fixed network weights α and β) |
 | `mechanism` | mechanism file of the model's reactions; empty: `models/<default_model>.toml` ([Mechanism files](mechanisms.md)) |
@@ -46,17 +46,55 @@ The run records every input with its sha256 in `model_spec/spec.json`; a rebuild
 
 #### How relative paths are resolved
 
-The rules differ by key, and v0.7.1 does not change them (a single rule is planned):
+One rule since N37 (owner decision 2026-12-21): **a relative path in `config.toml` is relative to the folder of that
+config file**, not to the working directory. Absolute paths are used as they are; `""`, `"NA"`, `"-"` and the other
+markers of an absent input stay what they are.
 
 | keys | a relative path is taken from |
 |---|---|
-| `kinase_net`, `tf_net`, `ms`, `rna`, `kinopt`, `tfopt`, `conditions`, `output_dir`, `[paths] data_dir` | the runner's working directory. `phoskintime run` and `phoskintime.networkmodel.run.api.run` start the runner in the **code root** (the folder holding the `phoskintime` package: the checkout, or for an installed package its `site-packages`), not in the folder you call them from |
-| `mechanism`, `prior_file` | the config file's folder first, then the code root (`models/`, `configs/`) |
+| `kinase_net`, `tf_net`, `ms`, `rna`, `kinopt`, `tfopt`, `output_dir`, `collectri`, `conditions`, `dataset_manifest`, `kinopt_run_dir`, `[paths] data_dir` | the config file's folder (`phoskintime.config_loader.CONFIG_RELATIVE_KEYS`; the loader makes them absolute, given or default) |
+| `mechanism`, `bounds_table`, `prior_file` | the config file's folder first, then PhosKinTime's own files (`models/`, `configs/`) |
+| `--kinase-net`, `--ms`, `--output-dir`, ... on the command line | the runner's working directory (`phoskintime run` starts it in the code root) |
+| the paths of a dataset manifest | the manifest's folder |
 
-So the shipped `configs/config.toml` writes `ms = "data/input1.csv"` (from the checkout) but
-`prior_file = "priors_lognormal.toml"` (beside the config). For a project of your own, and for any installed
-PhosKinTime, write the input paths and `output_dir` as **absolute paths**; `phoskintime example` writes them so.
-`phoskintime validate` reports a path it cannot find.
+`output_dir` follows the same rule as the inputs, so a project folder can be moved as a whole: `config.toml` with
+`ms = "data/ms.csv"` and `output_dir = "results"` reads and writes inside its own folder wherever it is run from
+(`phoskintime example` writes such a project). The shipped `configs/config.toml` lies in `configs/`, so it names the
+repository's files `../data/input1.csv` and its run folder `../results_ABL2_network_hybrid`.
+
+#### Time columns of the MS and RNA files
+
+Each time column of `ms` and `rna` is **named by its time**: `0`, `0.5`, `4`, `960` (KNOWN_ISSUES N37). A header is a
+time column when it reads as a number; the numbers are in `time_unit` and are converted to minutes, the model's unit.
+
+| key | default | values |
+|---|---|---|
+| `time_unit` | `min` | `min` \| `h` \| `s`: the unit of the time headers of `ms` and `rna`. The grids in `[networkmodel.timepoints]` are always in minutes. |
+
+- Each time column must be a time of its layer's grid (`[networkmodel.timepoints]`, compared numerically: `4`, `4.0`
+  and, with `time_unit = "h"`, `0.0666666666666667` all name 4 min). The value's time is the grid's own value.
+- A column whose time is not on the grid, two columns of one time, and (with `scaling_method = "fc_start"` or
+  `"robust_fc"`) no column for the grid's first time are errors. A grid time without a column has no data (validation
+  rule `time_columns_below_grid`, a warning).
+- The grids stay the declaration of what the model simulates and fits (the rate bounds, the kinase drive and the
+  baselines read them before any file is loaded); the headers say which column is which time. They are not derived
+  from the files.
+- Columns named `x1`, `x2`, ... (by position, the layout up to v0.7.2) are refused. The error names the command that
+  converts the file once: `phoskintime convert-times old.csv --times 0,0.5,... --out new.csv` (or
+  `--grid protein --conf config.toml` to take the config's list; [command line](cli.md)). The rebuild of a run made
+  with v0.7.2 or earlier still reads its original files by position.
+
+#### Migrating a config and its inputs from v0.7.2
+
+1. **Paths.** Rewrite every relative path of the keys above relative to the config file's folder. A config in
+   `configs/` that named `data/input1.csv` (from the repository root) names `../data/input1.csv`; a config at the
+   project root keeps its paths. Do the same for `output_dir`, or the run folder moves next to the config.
+2. **Time columns.** Convert each MS and RNA file once: `phoskintime convert-times data/input1.csv --grid protein
+   --out data/input1_times.csv` (then `--grid rna` for input3), check the new header against how the data were
+   measured, and point `ms` and `rna` at the new files. Set `time_unit` if the times are not minutes.
+3. **Strictness.** Remove `input_strictness = "legacy"`: it is refused. The default is now `strict` (an error-level
+   input rule stops the run); `lenient` drops and counts the rows such a rule names. `phoskintime validate` shows which
+   rules fire.
 
 ### Network weights and regulators
 
@@ -69,9 +107,9 @@ PhosKinTime, write the input paths and `output_dir` as **absolute paths**; `phos
 | `kinopt_ensemble_member` | `-1` | KinOpt start used by `ensemble_member` |
 | `tf_sign_source` | `beta` | `beta` \| `network` (CollecTRI) \| `none` |
 | `tf_sign_policy_missing` | `activating` | `activating` \| `drop` \| `error` |
-| `collectri` | `processing/raw/CollecTRI.csv` | CollecTRI file for `tf_sign_source = "network"` |
+| `collectri` | `processing/raw/CollecTRI.csv` (relative to the config file's folder) | CollecTRI file for `tf_sign_source = "network"` |
 | `conditions` | `""` | conditions table of a multi-condition input set (`condition`, `stimulus`, `perturbation`, `dose`, `description`); empty means the observations form one implicit condition ([DATA_SCHEMA.md](https://github.com/bibymaths/phoskintime/blob/develop/DATA_SCHEMA.md) v1.1, [#82](https://github.com/bibymaths/phoskintime/issues/82)); with several conditions the run fits them with shared kinetics, runs the parameter steps on the joint objective and the prediction steps per condition, and refuses `steady_state_all` ([a run over several conditions](metrics.md#a-run-over-several-conditions-phoskintime-run)) |
-| `input_strictness` | `legacy` | `legacy` \| `strict` \| `lenient`: what the input rules of [DATA_SCHEMA.md](https://github.com/bibymaths/phoskintime/blob/develop/DATA_SCHEMA.md) do when they fire (count only, stop the run, or drop and count the offending rows) |
+| `input_strictness` | `strict` | `strict` \| `lenient`: what the input rules of [DATA_SCHEMA.md](https://github.com/bibymaths/phoskintime/blob/develop/DATA_SCHEMA.md) do when they fire (stop the run, or drop and count the offending rows). `legacy` (count only, the default up to v0.7.2) is refused; runs made with it are rebuilt with it (N37) |
 | `dataset_manifest` | `""` | a dataset manifest to read the input set from instead of the six input keys; the run records its hash |
 | `ck_prior_centre` | `kinopt_beta` | `kinopt_beta` \| `design` |
 | `tf_orphan_policy` | `data_drive` | `data_drive`, the only policy since v0.7.0 (KNOWN_ISSUES N31) |
@@ -250,9 +288,11 @@ default (`enable_hyperedge_preprocessing = false`). Keys: `hyperedge_discovery_t
 
 | key | meaning |
 |---|---|
-| `protein` | protein observation times (minutes) |
+| `protein` | protein observation times (minutes); every time column of `ms` is one of them |
 | `phospho_protein` | phosphosite observation times |
-| `rna` | mRNA observation times |
+| `rna` | mRNA observation times (minutes); every time column of `rna` is one of them |
+
+The time headers of the files are in `time_unit`; these grids are always minutes ([time columns](#time-columns-of-the-ms-and-rna-files)).
 
 ## Parameter bounds
 

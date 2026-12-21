@@ -32,6 +32,8 @@ import pandas as pd
 import requests
 from omnipath.requests import Enzsub
 
+from phoskintime.networkmodel.data.time_columns import parse_time_header  # time columns (N37)
+
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "networks" / "kinase_tf_sites"
 DATA = ROOT / "data"
@@ -64,8 +66,8 @@ def main() -> int:
     for df, col in ((i1, "GeneID"), (i2, "GeneID"), (i3, "GeneID"), (i4, "Source"), (i4, "Target")):
         df[col] = df[col].astype(str).str.upper()
     tfs = sorted(set(i4.Source))
-    t1 = [c for c in i1.columns if c.startswith("x")]
-    t3 = [c for c in i3.columns if c.startswith("x")]
+    t1 = [c for c in i1.columns if parse_time_header(c) is not None]
+    t3 = [c for c in i3.columns if parse_time_header(c) is not None]
 
     # ---- 1. download -------------------------------------------------------------------------------------------
     raw = Enzsub.get(**REQUEST)

@@ -13,6 +13,7 @@ me1 starts at 0. Pooled, the shared System's initial state is "a"'s, and the che
 """
 from __future__ import annotations
 
+from phoskintime.networkmodel.data.time_columns import parse_time_header  # time columns (N37)
 import logging
 import os
 from pathlib import Path
@@ -47,7 +48,7 @@ def _inputs(work: Path, conf: Path, *, b_has_marginal: bool) -> list:
     measures the marginal of A S_1 only when ``b_has_marginal``."""
     ms = pd.read_csv(conf.parent / "data" / "ms.csv")
     rna = pd.read_csv(conf.parent / "data" / "rna.csv")
-    xs = [c for c in ms.columns if c.startswith("x")]
+    xs = [c for c in ms.columns if parse_time_header(c) is not None]
     ms.insert(2, "State", "")
     site = (ms.GeneID == "A") & (ms.Psite == "S_1")
     me1 = ms[site].copy()

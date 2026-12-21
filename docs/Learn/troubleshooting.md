@@ -39,10 +39,25 @@ error: the network cannot be built: kinase network .../kn_bad.csv: needs columns
 Rename the column.
 
 ```text
-error: the network cannot be built: MS file .../ms7.csv: 7 time columns (x1..x7) but the MS time grid has 6 points; set the grid in [networkmodel.timepoints] (...)
+error: the network cannot be built: MS file .../ms7.csv: 1 time column(s) not on the MS time grid: ['240'] (headers in min; the grid in [networkmodel.timepoints], minutes: 0,5,15,30,60,120). ...
 ```
 
-The number of `x` columns and of time points differ. (Fewer columns than points is not reported: count them.)
+A column's time is not in `[networkmodel.timepoints]`: add the time to the grid or remove the column. Check
+`time_unit` if the headers are hours or seconds. A grid time without a column is only a warning.
+
+```text
+error: the network cannot be built: MS file .../ms.csv: the time columns are named x1..x6 (by position). After v0.7.2 a time column is named by its time ... Convert the file once with: phoskintime convert-times .../ms.csv --times 0,5,15,30,60,120 --out .../ms_times.csv ...
+```
+
+A file in the layout up to v0.7.2. Run the command it names (the times are the grid the columns were read on), check
+the new header, and point `ms` (or `rna`) at the new file.
+
+```text
+ValueError: input_strictness = "legacy" was removed after v0.7.2 (owner decision N37): ...
+```
+
+Delete `input_strictness = "legacy"` from `config.toml`; the default `strict` stops on an error-level input rule,
+`lenient` drops and counts the rows it names.
 
 ```text
 error: kinopt: KinOpt result file .../notbook.xlsx could not be read as an Excel workbook: Excel file format cannot be determined, you must specify an engine manually.. See the 'External tools' page ...

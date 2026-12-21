@@ -16,7 +16,7 @@ STABLE = {
                                          "simulate", "validate_inputs", "write_example",
                                          # the interface of a project kit (phoskintime-models)
                                          "MechanismCheck", "build_model", "bundle_contract", "check_mechanism",
-                                         "convert_mechanism", "experiment_preset", "explain_mechanism",
+                                         "convert_mechanism", "convert_times", "experiment_preset", "explain_mechanism",
                                          "export_petab", "export_sbml", "inspect_bundle", "load_mechanism",
                                          "load_model", "load_problem", "model_parameters", "parameter_provenance",
                                          "parameter_table", "presets", "read_bundle", "read_experiments",
@@ -48,6 +48,7 @@ SIGNATURES = {
     ("phoskintime.networkmodel.run.api", "check_mechanism"): ["path"],
     ("phoskintime.networkmodel.run.api", "explain_mechanism"): ["path"],
     ("phoskintime.networkmodel.run.api", "convert_mechanism"): ["src", "out", "overwrite"],
+    ("phoskintime.networkmodel.run.api", "convert_times"): ["src", "times", "out", "overwrite"],
     ("phoskintime.networkmodel.run.api", "parameter_table"): ["mechanism", "kinase_edges", "tf_edges"],
     ("phoskintime.networkmodel.run.api", "presets"): [],
     ("phoskintime.networkmodel.run.api", "skeleton_presets"): [],

@@ -55,10 +55,11 @@ No TF regulation? Give a file with only the line `Source,Target`. An empty path 
 
 ## MS table: proteins and phosphosites
 
-One row per time series. Time values go into the columns `x1`, `x2`, `x3`, ...
+One row per time series. Each time point is one column, **named by its time**: `0`, `5`, `15`, ... (in minutes unless
+`time_unit` in `config.toml` says `h` or `s`).
 
 ```csv
-GeneID,Psite,x1,x2,x3,x4,x5,x6
+GeneID,Psite,0,5,15,30,60,120
 KINA,,1.0,1.8,2.2,1.9,1.4,1.1
 SUB,S_10,1.0,2.4,3.0,2.5,1.7,1.2
 ```
@@ -68,27 +69,29 @@ SUB,S_10,1.0,2.4,3.0,2.5,1.7,1.2
 | `GeneID` | the protein |
 | `Psite` | empty: this row is the **protein** level. A site name: this row is that **phosphosite** |
 | `State` (optional) | empty: the site's marginal (every form that carries it). A state pattern (`K4:me2`, `S15:p+T18:p`) is reserved for per-state data; it needs the state generator and is refused for now, naming the rows |
-| `x1` ... `xn` | the values at the 1st ... n-th time of `[networkmodel.timepoints]` |
+| `0`, `5`, ... | the values at that time; each must be a time of `[networkmodel.timepoints] protein` |
 
 Rules for the values:
 
 - **Linear scale**, not logarithms. If your table holds log2 ratios, convert them first (`2 ** value`).
-- With the default `scaling_method = "fc_start"`, every row is divided by its own first value. So `x1` is the baseline
-  (usually the unstimulated time 0). A row whose first value is zero or missing is skipped, with a warning.
+- With the default `scaling_method = "fc_start"`, every row is divided by its own first value. So the column of the
+  grid's first time is the baseline (usually the unstimulated time 0) and must be there. A row whose first value is zero or missing is skipped, with a warning.
 - **Give every kinase a protein row.** The kinase's activity curve is made from it. Without it the kinase is a flat
   line at 1, and no warning tells you.
 - Phosphosite rows for sites that are not in the kinase network are dropped (`Mechanistic site filter`).
-- Give exactly as many `x` columns as there are time points. More is an error. Fewer is accepted without a warning,
-  so count them yourself.
+- A column whose time is not in `[networkmodel.timepoints]` is an error; a grid time without a column is a warning
+  (that time has no data). Columns may come in any order.
+- Columns named `x1`, `x2`, ... (by position, as up to v0.7.2) are refused. Convert such a file once:
+  `pixi run phoskintime convert-times old.csv --times 0,5,15,30,60,120 --out new.csv`.
 
 ## RNA table
 
 ```csv
-GeneID,x1,x2,x3,x4
+GeneID,0,30,60,120
 SUB,1.0,1.4,1.9,1.7
 ```
 
-Same idea; the `x` columns follow the `rna` time points. It has its own list of times. No mRNA data: set `rna = ""`
+Same idea; the column names are times of the `rna` time points. It has its own list of times. No mRNA data: set `rna = ""`
 **and** `lambda_rna = 0.0` in `config.toml`.
 
 ## KinOpt and TFOpt workbooks (optional)
@@ -145,7 +148,7 @@ TFA,SUB
 END
 
 cat > mymodel/data/ms.csv <<'END'
-GeneID,Psite,x1,x2,x3,x4,x5,x6
+GeneID,Psite,0,5,15,30,60,120
 KINA,,1.0,1.8,2.2,1.9,1.4,1.1
 KINB,,1.0,1.1,1.4,1.8,1.6,1.3
 SUB,,1.0,1.0,1.05,1.1,1.2,1.25
@@ -156,7 +159,7 @@ TFA,S_5,1.0,1.2,1.5,1.9,1.7,1.4
 END
 
 cat > mymodel/data/rna.csv <<'END'
-GeneID,x1,x2,x3,x4
+GeneID,0,30,60,120
 SUB,1.0,1.4,1.9,1.7
 END
 ```
@@ -186,7 +189,7 @@ sed -i.bak -e 's/^kinopt = .*/kinopt = ""/' -e 's/^tfopt = .*/tfopt = ""/' \
   -e 's/^rna = \[.*/rna = [0.0, 30.0, 60.0, 120.0]/' mymodel/config.toml
 ```
 
-The other file paths already point at `mymodel/data/`. The two unused `.xlsx` files may stay.
+The other file paths already point at `data/`, relative to the folder of `config.toml` (`mymodel/`). The two unused `.xlsx` files may stay.
 
 Check and fit:
 

@@ -29,6 +29,8 @@ import numpy as np
 import pytest
 from tests.policy_pin import pin_data
 
+from phoskintime.networkmodel.data.time_columns import format_time
+
 ROOT = Path(__file__).resolve().parents[1]
 GOLDEN = Path(__file__).resolve().parent / "fixtures" / "multicondition_golden" / "single_condition.json"
 
@@ -167,16 +169,16 @@ def _write_two_condition_inputs(folder, *, values=None):
         keep_rna = len(RT) - MISSING_TAIL.get(cond, 0)
         for kinase, (amp, tau) in drives.items():  # the drive is data, never a model observable: never regenerated
             ms.append({"GeneID": kinase, "Psite": "", "Condition": cond,
-                       **{f"x{i + 1}": v for i, v in enumerate(_curve(amp, tau, PT))}})
+                       **{format_time(t): v for t, v in zip(PT, _curve(amp, tau, PT))}})
         for gene, psite, amp, tau in (("A", "", 0.4, 30.0), ("B", "", -0.2, 60.0), ("A", "S_1", 1.1, 4.0),
                                       ("A", "S_2", 0.6, 16.0), ("B", "Y_4", 0.8, 8.0)):
             v = (values or {}).get((cond, gene, psite), _curve(amp, tau, PT))
             ms.append({"GeneID": gene, "Psite": psite, "Condition": cond,
-                       **{f"x{i + 1}": (v[i] if i < keep_ms else np.nan) for i in range(len(PT))}})
+                       **{format_time(t): (v[i] if i < keep_ms else np.nan) for i, t in enumerate(PT)}})
         for gene, amp, tau in (("A", 0.5, 60.0), ("B", 0.3, 120.0)):
             v = (values or {}).get((cond, gene, "rna"), _curve(amp, tau, RT))
             rna.append({"GeneID": gene, "Condition": cond,
-                        **{f"x{i + 1}": (v[i] if i < keep_rna else np.nan) for i in range(len(RT))}})
+                        **{format_time(t): (v[i] if i < keep_rna else np.nan) for i, t in enumerate(RT)}})
     pd.DataFrame(ms).to_csv(folder / "ms.csv", index=False)
     pd.DataFrame(rna).to_csv(folder / "rna.csv", index=False)
     with pd.ExcelWriter(folder / "kinopt_results.xlsx") as w:

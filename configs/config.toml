@@ -13,8 +13,8 @@
 
 [paths]
 
-# Directory containing input data files.
-# Most workflow-specific input paths are resolved relative to this directory.
+# Directory containing input data files (phoskintime.config.constants.DATA_DIR; not read by the network model).
+# A relative path is relative to this file's folder; empty: <project root>/data.
 data_dir = ""
 
 
@@ -28,7 +28,9 @@ data_dir = ""
 # ------------------------------------------------------------
 # INPUT FILES
 # ------------------------------------------------------------
-# Relative paths are read from the working directory (run from the project root).
+# Relative paths are relative to the folder of this file (here configs/, so the repository's data/ is ../data/),
+# not to the working directory; absolute paths are used as they are. The same holds for output_dir, collectri,
+# conditions, dataset_manifest, kinopt_run_dir, mechanism, bounds_table and prior_file (KNOWN_ISSUES N37).
 #
 # The inputs are read by phoskintime.networkmodel.data.io.load_data() (one loader per input; documented in phoskintime/networkmodel/io.py and on
 # the docs page "Configuration reference"). Rows of the MS file with an empty Psite are protein observations, rows with a Psite phosphosite
@@ -40,44 +42,52 @@ data_dir = ""
 # Required.
 # Columns GeneID, Psite, Kinase ("{K1, K2}" lists one edge per kinase).
 # Builds the kinase -> site inflow S = W·(c_k·K) of every site.
-kinase_net = "results_node_subnetworks/ABL2/ABL2_input2.csv"
+kinase_net = "../results_node_subnetworks/ABL2/ABL2_input2.csv"
 
 # TF-gene regulatory network: columns Source, Target.
 # Without TF regulation, give a file with the header line only (Source,Target); an empty string is not accepted.
-tf_net = "results_node_subnetworks/ABL2/ABL2_input4.csv"
+tf_net = "../results_node_subnetworks/ABL2/ABL2_input4.csv"
 
 # Mass-spec input table.
 # The mass-spectrometry observations (input1).
 #
 # Scenario A: mixed protein + phospho MS file
-#   ms = "data/input1.csv"
+#   ms = "../data/input1.csv"
 #   - protein rows: Psite empty
 #   - phospho rows: Psite non-empty
 #
 # Scenario B: protein-only MS file
-#   ms = "data/input1_protein_only.csv"
+#   ms = "../data/input1_protein_only.csv"
 #   - all retained rows have empty Psite
 #   - protein observations only; set lambda_phospho = 0.0
 #
 # Scenario C: phospho-only MS file
-#   ms = "data/input1_phospho_only.csv"
+#   ms = "../data/input1_phospho_only.csv"
 #   - all retained rows have non-empty Psite
 #   - phosphosite observations only; set lambda_protein = 0.0
 #
 # Do not label a phospho-only file as protein MS data.
-ms = "data/input1.csv"
+#
+# Time columns (MS and RNA): one column per time, named by the time (0, 0.5, 4, 960), in time_unit below; each must
+# be a time of its grid in [networkmodel.timepoints]. Columns x1, x2, ... (by position, up to v0.7.2) are refused;
+# convert such a file once: phoskintime convert-times old.csv --times 0,0.5,... --out new.csv
+ms = "../data/input1.csv"
 
 # RNA / transcriptomics input table.
 #
 # Scenario A: RNA available
-#   rna = "data/rna.csv"
-#   - columns GeneID and one column per time in [networkmodel.timepoints] rna
+#   rna = "../data/rna.csv"
+#   - columns GeneID and one column per time, named by the time, on [networkmodel.timepoints] rna
 #   - contributes to the data term if lambda_rna > 0
 #
 # Scenario B: RNA unavailable
 #   rna = ""
 #   - the run has no mRNA observations (an empty table); set lambda_rna = 0.0
-rna = "data/input3.csv"
+rna = "../data/input3.csv"
+
+# Unit of the time headers of ms and rna: "min" (default) | "h" | "s". The headers are converted to minutes, the
+# model's unit, and matched to the grids in [networkmodel.timepoints], which are always in minutes.
+time_unit = "min"
 
 # ------------------------------------------------------------
 # PRIOR OPTIMIZATION RESULTS
@@ -95,8 +105,8 @@ rna = "data/input3.csv"
 #
 # Leave as "" if no results are available: every edge then gets alpha = 1.0 (logged, metadata.json
 # "external_results").
-kinopt = "data/kinopt_results.xlsx"
-tfopt  = "data/tfopt_results.xlsx"
+kinopt = "../data/kinopt_results.xlsx"
+tfopt  = "../data/tfopt_results.xlsx"
 
 # Mechanism file: the reactions and rate laws of the model, per protein (models/*.toml, format
 # phoskintime-mechanism/2; phoskintime/networkmodel/mechanism.py). Empty (default): PhosKinTime's own file of default_model
@@ -130,7 +140,7 @@ kinopt_ensemble_member = -1
 # tf_sign_policy_missing: an edge without a CollecTRI sign is "activating" (default) | "drop" | "error".
 tf_sign_source = "beta"
 tf_sign_policy_missing = "activating"
-collectri = "processing/raw/CollecTRI.csv"
+collectri = "../processing/raw/CollecTRI.csv"
 
 # Centre of the c_k prior and c_k's starting value: "kinopt_beta" (default: KinOpt's kinase-level beta) | "design" (the
 # geometric middle of the c_k design box). KinOpt's beta is a share inside its activity mixture, not a scale (N38).
@@ -143,8 +153,9 @@ ck_prior_centre = "kinopt_beta"
 # Directory where all outputs, logs, plots, fitted parameters,
 # diagnostics, and the run bundle will be written.
 #
-# Use a scenario-specific name to avoid overwriting previous runs.
-output_dir = "results_ABL2_network_hybrid"
+# Use a scenario-specific name to avoid overwriting previous runs. Relative to this file's folder (configs/), as every
+# path here; --output-dir on the command line is relative to the runner's working directory.
+output_dir = "../results_ABL2_network_hybrid"
 
 # Number of CPU cores/workers used for parallel parts of the workflow.
 #
@@ -515,8 +526,9 @@ max_triplets = 0
 # ------------------------------------------------------------
 # Time grids used by the model and loss mapping.
 #
-# These must match the experimental sampling times after preprocessing.
-# Units must be consistent across protein, phospho, and RNA data.
+# These must match the experimental sampling times after preprocessing. Minutes, the model's unit; the time headers
+# of the MS and RNA files (in time_unit) must each be a time of their grid. A grid time without a column has no data
+# (validation rule time_columns_below_grid).
 #
 # protein:
 #   Time points for protein-level MS observations.

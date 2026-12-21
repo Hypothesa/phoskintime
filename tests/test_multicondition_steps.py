@@ -17,6 +17,7 @@ catalytic gain at 40 %) takes all of the steps at once, at the smallest settings
 """
 from __future__ import annotations
 
+from phoskintime.networkmodel.data.time_columns import parse_time_header  # time columns (N37)
 import functools
 import json
 import os
@@ -269,7 +270,7 @@ def _with_orphan_tf(base: Path, paths: dict) -> dict:
     tf = pd.read_csv(new["tf_net"])
     pd.concat([tf, pd.DataFrame({"Source": ["T"], "Target": ["B"]})]).to_csv(new["tf_net"], index=False)
     rna = pd.read_csv(new["rna"])
-    xs = [c for c in rna.columns if c.startswith("x")]
+    xs = [c for c in rna.columns if parse_time_header(c) is not None]
     rows = []
     for cid, amp in (("ctrl", 0.8), ("inh", 0.2)):
         rows.append({"GeneID": "T", "Condition": cid, **{x: 1.0 + amp * (1.0 - np.exp(-t / 30.0))
