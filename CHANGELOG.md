@@ -4,6 +4,19 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **KinOpt/TFOpt edge weights: the N32 rules** (owner decision 2026-12-21). Default λ stays 0, and every zero-weight
+  edge is listed with its row (`metadata.json` `regulators.zero_weight_edges`). A negative kinase weight never makes
+  a negative phosphorylation flux: `negative_kinase_weights = "drop"` (default; the edge is removed and listed),
+  `"inhibit"` (it divides the site's drive; needs a mechanism such as T2) or `"keep"` (the former behaviour).
+  Negative TF weights are repressors: `weight_smoothing_signed = "groups"` (new default) smooths activators and
+  repressors within their own sign group, signs never flip. `weight_smoothing_kin_source = "data"` (opt-in) sets λ
+  per site from the spread of KinOpt's α across its starts, λ_r = v_r / (v_r + d_r); the TF side refuses it (TFOpt
+  has no per-start results). A site whose kinase weights are all zero gets a fitted basal rate of an unknown kinase,
+  `k_basal[<site>]` (`sites_without_kinase = "basal"`, default; a new group in the four shipped mechanism files, per
+  site with `where = "no_kinase"`), or is excluded with its observations (`"exclude"`); its weights no longer become
+  uniform. `kinopt_alpha_source = "ensemble_mean"` is the recommended setting (docs). A network without a negative
+  kinase weight or an all-zero site computes what it did (goldens unchanged); runs made before the options rebuild
+  with the former behaviour.
 - **A mechanism file declares species of its own** (`[[species]]`, KNOWN_ISSUES V51, owner decision 2026-12-21):
   a drug, a ligand, a scaffold, one state per model with an initial amount (SBML species `sp_<id>`). Reactions of
   every scope list them among their reactants, products and modifiers; the new scope `per = "global"` runs a

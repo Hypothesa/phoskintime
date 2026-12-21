@@ -718,6 +718,9 @@ Three more keys of a file's own group:
 
 - `where = "kinase"` (per protein or site): the group has values only for the proteins that are kinases of the
   network and their sites. `where = "tf"`: only for the TFs of the network (the regulators of the TF edges).
+  `where = "no_kinase"` (per site): only for the sites whose kinase weights are all zero, under
+  `sites_without_kinase = "basal"` (KNOWN_ISSUES N32). A network without such a site has no parameter of the group
+  (not in θ, no bounds, no prior entry).
 - `value = "kinopt_beta"`: the values come from the run's KinOpt workbook ("Beta Values"): per protein or kinase the
   kinase-level row (empty Psite), per site the row of the kinase's own phosphosite (0 without one). The run needs the
   workbook.
@@ -734,6 +737,31 @@ Three more keys of a file's own group:
   and `metadata.json` (`zero_influence.derived_by_mechanism`) name it. The group takes no `value`, `prior` or
   `estimate`. Example T3 computes A so that the mRNA is at rest at t0,
   `initial = "{B} * {R0} * (1 + {ACT} + {REP}) / (1 + {rho_tx} * {ACT})"`.
+
+#### The basal rate of a site without kinase inflow (`k_basal`)
+
+The four shipped files declare one group of their own after the eight (owner decision N32, 2026-12-21):
+
+```toml
+[[parameters]]
+id = "k_basal"
+per = "site"
+where = "no_kinase"                # only the sites whose kinase weights are all zero
+sbml = "kb"                        # kb_<gene>_<site>
+unit = "per_min"
+tags = ["rate", "basal_inflow", "nonnegative"]
+label = "basal phosphorylation rate of an unknown kinase"
+bounds = { lower = "k_min_phospho", upper = "k_max_phospho" }
+value = 0.1
+prior = { family = "lognormal", center = 0.1, width = 2.0, source = "..." }
+```
+
+The tag `basal_inflow` makes it the site's basal inflow: PhosKinTime adds it to the site's S
+(S = (the file's S) + kb_<site>), so no formula of the file reads it, and it is not an unused group. The tag needs
+`per = "site"` and `where = "no_kinase"`. Under `sites_without_kinase = "basal"` (the default) a run whose network
+has a site without kinase weight refuses a mechanism file without such a group; a file of your own copies the entry.
+Without such a site the group has no parameter, and the model, its θ and its records are those of a file without it.
+[External tools](external_tools.md#sites-without-kinase-weight-sites_without_kinase) has the rule.
 
 Example T1 (`models/examples/site_weighted_activity.toml`) holds KinOpt's β (`where = "kinase"`,
 `value = "kinopt_beta"`, `estimate = false`); `site_weighted_activity_fit_beta.toml` fits the site weights with the
