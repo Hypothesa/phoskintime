@@ -87,7 +87,7 @@ def parse_perturbations(text, *, dose=None, what: str = "a condition") -> tuple:
       ``knockout:MAPK1``         the same with fraction 1
       ``knockdown:ABL2@0.7``     the gene ABL2's basal transcription reduced by 70 %
       ``set:D_i@ABL2=0.3``       the named parameter of the named entity set to 0.3
-      ``pulse:EGFR@30``          the stimulus of EGFR withdrawn at 30 min (``@<t_off>[/<tau>]``)
+      ``pulse:EGFR@30/60``       the stimulus of EGFR withdrawn at 30 min, relaxing with tau 60 min (both required)
       ``MAPK1->EGFR_T_693``      the kinase MAPK1 leaves that site's inflow
       ``tf:MYC->ABL2``           the TF MYC leaves that gene's TF input
       =========================  ====================================================================
@@ -152,7 +152,7 @@ def _compact(entry: str, *, dose, what: str) -> tuple:
     kind, sep, body = (s.strip() for s in entry.partition(":"))
     if not sep:
         raise SpecError(f"{what}: {entry!r} is not a perturbation; write '<kind>:<target>[@<number>]', "
-                        "'<kinase>-><gene>_<site>', 'tf:<tf>-><gene>' or 'pulse:<kinase>@<t_off>'")
+                        "'<kinase>-><gene>_<site>', 'tf:<tf>-><gene>' or 'pulse:<kinase>@<t_off>/<tau>'")
     # "<group>@<entity>=<value>" keeps its entity in the target; "<target>@<number>" does not
     target, number = ((body.rpartition("=")[0].strip(), body.rpartition("=")[2].strip()) if "=" in body
                       else tuple(s.strip() for s in body.partition("@"))[::2])

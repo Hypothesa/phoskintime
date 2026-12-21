@@ -247,7 +247,7 @@ def test_load_data_accepts_bundles_as_the_kinopt_and_tfopt_inputs(tmp_path):
     args = SimpleNamespace(kinase_net=str(kin), tf_net=str(tf), ms=str(ms), rna=str(rna),
                            kinopt=str(_bundle(tmp_path / "kb", "KinOpt")),
                            tfopt=str(_bundle(tmp_path / "tb", "TFOpt")),
-                           scaling_method="raw", time_points_protein=np.array([0.0, 1.0]),
+                           scaling_method="raw", time_points_protein=np.array([0.0, 1.0]), time_unit="min",
                            time_points_rna=np.array([0.0, 1.0]), missing_alpha_policy="one")
     df_kin, df_tf, *_rest, kin_beta, tf_beta = io_mod.load_data(args)
     assert sorted(zip(df_kin["kinase"], df_kin["alpha"])) == [("K1", 0.75), ("K2", 0.25)]

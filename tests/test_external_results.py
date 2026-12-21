@@ -142,7 +142,7 @@ def network_args(tmp_path, kinopt, tfopt):
                   **{format_time(t): [1.0, 1.0] for t in TIME_POINTS_PROTEIN}}).to_csv(ms, index=False)
     return SimpleNamespace(kinase_net=str(kin), tf_net=str(tf), ms=str(ms), rna="", phospho="",
                            kinopt=None if kinopt is None else str(kinopt),
-                           tfopt=None if tfopt is None else str(tfopt))
+                           tfopt=None if tfopt is None else str(tfopt), time_unit="min")
 
 
 def test_networkmodel_loads_priors_from_valid_workbooks(tmp_path, nm_io):

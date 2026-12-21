@@ -59,6 +59,7 @@ def _inputs(tmp_path, *, kin_rows=None, tf_rows=None, ms_extra_col=False, kinopt
 
 
 def _args(paths, **opts):
+    opts.setdefault("time_unit", "min")  # round 4: the unit is declared, never assumed
     return SimpleNamespace(**paths, scaling_method="raw", time_points_protein=PT, time_points_rna=RT, **opts)
 
 
@@ -262,10 +263,11 @@ def _assert_golden(label: str, tup, report=None):
 
 
 def _default_options() -> dict:
-    """The registered run options at their defaults (what a run uses without a config)."""
+    """The registered run options at their defaults, with the time unit declared (round 4: never assumed; the
+    goldens were recorded in minutes)."""
     from phoskintime.networkmodel.run.options import OPTIONS
 
-    return {o.key: o.default for o in OPTIONS}
+    return {**{o.key: o.default for o in OPTIONS}, "time_unit": "min"}
 
 
 def _example_args(tmp_path, **extra):

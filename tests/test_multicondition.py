@@ -107,7 +107,8 @@ def test_single_condition_tables_keep_their_columns(tmp_path):
                            ms=str(data / "ms.csv"), rna=str(data / "rna.csv"),
                            kinopt=str(data / "kinopt_results.xlsx"), tfopt=str(data / "tfopt_results.xlsx"),
                            scaling_method="fc_start", time_points_protein=example.PROTEIN_TIMES,
-                           time_points_rna=example.RNA_TIMES, **{o.key: o.default for o in OPTIONS})
+                           time_points_rna=example.RNA_TIMES,
+                           **{**{o.key: o.default for o in OPTIONS}, "time_unit": "min"})
     kin, tf, prot, pho, rna, _kb, _tb = io_mod.load_data(args)
     assert list(prot.columns) == ["protein", "time", "fc"]
     assert list(pho.columns) == ["protein", "psite", "time", "fc"]

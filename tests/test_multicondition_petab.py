@@ -72,7 +72,7 @@ CASES = {
     # the example conditions file: every perturbation kind at once, log parameters (as the sbmlsim fit exports)
     "example_all_kinds": dict(perturbation=None, flags=(), log_parameters=True),
     "inhibit": dict(perturbation="inhibit:K2@0.6", flags=(), log_parameters=False),
-    "pulse_log_model": dict(perturbation="pulse:K1@30; knockdown:A@0.3",
+    "pulse_log_model": dict(perturbation="pulse:K1@30/60; knockdown:A@0.3",
                             flags=("--observation-model", "log_fc_gaussian", "--prior-file",
                                    str(ROOT / "configs" / "priors_likelihood.toml")), log_parameters=False),
 }
@@ -228,7 +228,7 @@ def test_the_fit_engines_take_several_conditions(tmp_path):
 STEADY = ("--initial-condition-policy", "steady_state_all")
 
 
-@pytest.mark.parametrize("perturbation", [None, "pulse:K1@30; knockdown:A@0.3"], ids=["example_all_kinds", "pulse"])
+@pytest.mark.parametrize("perturbation", [None, "pulse:K1@30/60; knockdown:A@0.3"], ids=["example_all_kinds", "pulse"])
 def test_each_condition_starts_from_its_own_rest_point(perturbation, tmp_path):
     """KNOWN_ISSUES V62: under steady_state_all every condition is pre-equilibrated in its own ``pre_<id>`` condition
     (its drives held at t0, its perturbations applied), and sbmlsim's cost of the export equals the multi-condition

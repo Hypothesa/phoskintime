@@ -40,7 +40,7 @@ The design file (TOML)::
   with the drive, initial state and declared perturbations of its base condition -- a condition of the run, by
   default the one of the same id, else the run's only condition -- plus its own ``perturbation`` cell, in the
   vocabulary of the input set's conditions table (``data.conditions.parse_perturbations``: ``inhibit:K@0.5``,
-  ``knockdown:G@0.7``, ``set:D_i@G=0.3``, ``K->G_S_1``, ``tf:A->B``, ``pulse:K@30`` or JSON), applied as the fit
+  ``knockdown:G@0.7``, ``set:D_i@G=0.3``, ``K->G_S_1``, ``tf:A->B``, ``pulse:K@30/60`` or JSON), applied as the fit
   applies a condition's (``data.conditions``): known changes, nothing fitted. The parameters are shared, so the rows
   of every condition are stacked into one Fisher information. A model without data has one base condition, its own.
   Without the table the design has one condition and is scored exactly as before.
