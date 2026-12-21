@@ -26,6 +26,31 @@ All notable changes to this project are documented here.
   KNOWN_ISSUES N33, owner decision 2026-12-21; Varadhan & Roland 2008, scheme S3): on the synthetic
   normal-normal test the plain loop needs 173 inner fits, SQUAREM 12, to the same fixed point.
   `empirical_bayes_max_iter` (default 50) sets the outer loop's limit.
+- **KinOpt/TFOpt edge weights: the N32 rules** (owner decision 2026-12-21). Default λ stays 0, and every zero-weight
+  edge is listed with its row (`metadata.json` `regulators.zero_weight_edges`). A negative kinase weight never makes
+  a negative phosphorylation flux: `negative_kinase_weights = "drop"` (default; the edge is removed and listed),
+  `"inhibit"` (it divides the site's drive; needs a mechanism such as T2) or `"keep"` (the former behaviour).
+  Negative TF weights are repressors: `weight_smoothing_signed = "groups"` (new default) smooths activators and
+  repressors within their own sign group, signs never flip. `weight_smoothing_kin_source = "data"` (opt-in) sets λ
+  per site from the spread of KinOpt's α across its starts, λ_r = v_r / (v_r + d_r); the TF side refuses it (TFOpt
+  has no per-start results). A site whose kinase weights are all zero gets a fitted basal rate of an unknown kinase,
+  `k_basal[<site>]` (`sites_without_kinase = "basal"`, default; a new group in the four shipped mechanism files, per
+  site with `where = "no_kinase"`), or is excluded with its observations (`"exclude"`); its weights no longer become
+  uniform. `kinopt_alpha_source = "ensemble_mean"` is the recommended setting (docs). A network without a negative
+  kinase weight or an all-zero site computes what it did (goldens unchanged); runs made before the options rebuild
+  with the former behaviour. The four files' sha256 changed; a run that recorded an earlier file (v0.7.x, or the
+  skeleton-preset file) rebuilds from the current one (`fit.problem.SHIPPED_FILE_SHA256`):
+
+  | File | sha256 recorded by the run | sha256 now |
+  |---|---|---|
+  | `models/distributive.toml` | `a699ca3954533e35f0a1cd974466510da940a06375ccdd6a416fcccfbb30f540` | `887f2fa1df6d0fdaa2f51342d5fb4b425f22a9b9649662709ff77986bd2b32f8` |
+  | `models/distributive.toml` | `bf5d1ffd59f7d872ace660796da460f5ef772c1a76e372f23e6768b74714cb30` | `887f2fa1df6d0fdaa2f51342d5fb4b425f22a9b9649662709ff77986bd2b32f8` |
+  | `models/sequential.toml` | `9cc6fc7b7359ea38f60f326f5e438e348aab2d034f9793b7ae7ba7557e101d56` | `36fad44ac4b3ffc1d4a9a5a9a4e01ff8702ecf366f082ed15fcc825dfbada0ed` |
+  | `models/sequential.toml` | `54985d4e4261ffa8f6d97a2099df75fb293c3371e77897f0d4c328add19b7154` | `36fad44ac4b3ffc1d4a9a5a9a4e01ff8702ecf366f082ed15fcc825dfbada0ed` |
+  | `models/combinatorial.toml` | `e78a8f227e3fe3d6043b47555355e76b62619a7ee57b1e31bacefea0db05147e` | `19a2f0a64c9be1f81303527f1b889c5e55208f6660b3a4f07994e30fd47db340` |
+  | `models/combinatorial.toml` | `45dfc31aab2b5a1da5be56e8d05efdfbfb871bc868c68d7ea6da9c4a9ef8b994` | `19a2f0a64c9be1f81303527f1b889c5e55208f6660b3a4f07994e30fd47db340` |
+  | `models/saturation.toml` | `aea966a8a8ecbf6eb9dd5a91ac07826c6fd204f79080d3146d432c0c8b18f5ba` | `e1de9828128776f16649edbd3b49e473d0efb81240bfb6b011a99f3074dc069d` |
+  | `models/saturation.toml` | `88e88e7136f75926b9b60f8cbfde57ce0d6d86cc2d763b83c899f1482e17e39c` | `e1de9828128776f16649edbd3b49e473d0efb81240bfb6b011a99f3074dc069d` |
 - **A mechanism file declares species of its own** (`[[species]]`, KNOWN_ISSUES V51, owner decision 2026-12-21):
   a drug, a ligand, a scaffold, one state per model with an initial amount (SBML species `sp_<id>`). Reactions of
   every scope list them among their reactants, products and modifiers; the new scope `per = "global"` runs a

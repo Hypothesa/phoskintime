@@ -669,7 +669,8 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
     def site_env(i, gene, j, site):
         env = protein_env(i, gene)
         env["site"] = site
-        env.update({g.sbml: sid(g.sbml, gene, site) for g in ptable.groups if g.per == "site" and has(g, gene)})
+        env.update({g.sbml: sid(g.sbml, gene, site) for g in ptable.groups if g.per == "site"
+                    and (has(g, gene) if g.where != "no_kinase" else (gene, site) in position[g.id])})
         env.update({a.id: sid(a.id, gene, site) for a in assigns if a.per == "site" and has(a, gene)})
         return env
 
@@ -677,6 +678,8 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
     if tf_deg.shape != (len(genes),):
         raise ValueError("TF degree length mismatch")
 
+    # sites_without_kinase = "basal" (N32): the group tagged basal_inflow (per site, where = "no_kinase")
+    basal = next((g for g in ptable.groups if "basal_inflow" in g.tags), None)
     # Explicit phosphorylating kinases are derived from W and the fitted c_k.
     W = sys_obj.W_global.tocsr()
     kinase_by_index = {i: k for i, k in enumerate(kinases)}
@@ -719,7 +722,11 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
             for a in assigns:
                 if a.per == "site" and has(a, gene):
                     add_param(sid(a.id, gene, site), None)
-                    add_assignment(sid(a.id, gene, site), _expand(a, env, sets))
+                    expr = _expand(a, env, sets)
+                    if a.id == "S" and basal is not None and (gene, site) in position[basal.id]:
+                        # N32: a site whose kinase weights are all zero gets the basal rate of an unknown kinase
+                        expr = f"({expr}) + {sid(basal.sbml, gene, site)}"
+                    add_assignment(sid(a.id, gene, site), expr)
             site_modifiers[(gene, site)] = mods
             site_edges[(gene, site)] = edges
 

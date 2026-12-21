@@ -68,7 +68,7 @@ def _slices(idx, aux=()):
 def test_every_family_file_declares_the_same_table(family):
     t = ParameterTable.of(M.load(M.MODELS_DIR / f"{family}.toml"))
     assert t == ParameterTable.default()
-    assert t.ids == list(M.PARAMETER_GROUPS)
+    assert t.ids == [*M.PARAMETER_GROUPS, "k_basal"]  # N32: the basal rate, a file's own group after the eight
 
 
 def test_the_table_gives_v0_7_1_s_names_and_ids():
@@ -84,10 +84,10 @@ def test_the_table_gives_v0_7_1_s_names_and_ids():
 def test_the_table_gives_the_sbml_prefixes_of_the_modules():
     t = ParameterTable.default()
     assert t.sbml_prefixes() == {"A_i": "A", "B_i": "B", "C_i": "C", "D_i": "D", "E_i": "E", "c_k": "ck",
-                                 "tf_scale": "tf_scale", "Dp_i": "Dp"}
+                                 "tf_scale": "tf_scale", "Dp_i": "Dp", "k_basal": "kb"}
     from phoskintime.networkmodel.exchange.standards import KINETIC_GLOBALS, KINETIC_PREFIXES
 
-    assert set(KINETIC_PREFIXES) == {"ck_", "A_", "B_", "C_", "D_", "E_", "Dp_"} and KINETIC_GLOBALS == ("tf_scale",)
+    assert set(KINETIC_PREFIXES) == {"ck_", "A_", "B_", "C_", "D_", "E_", "Dp_", "kb_"} and KINETIC_GLOBALS == ("tf_scale",)
     from phoskintime.networkmodel.data.conditions import SET_GROUPS
 
     assert SET_GROUPS == ("A_i", "B_i", "C_i", "D_i", "E_i", "c_k")

@@ -126,15 +126,20 @@ def parse_parameter_name(name: str) -> tuple[str, str]:
     return name, ""
 
 
-def with_declared(spec: dict, mechanism) -> dict:
+def with_declared(spec: dict, mechanism, present=None) -> dict:
     """The spec with the prior of every parameter group the mechanism file declares (``[[parameters]] prior``) as
-    its ``[group.<id>]`` entry. A priors file that names such a group is refused: the file's own prior is the one."""
+    its ``[group.<id>]`` entry. A priors file that names such a group is refused: the file's own prior is the one.
+
+    ``present`` (the model's group ids, optional): a declared group without parameters in this model (``where`` keeps
+    no entity, e.g. k_basal of a network without a site lacking kinase weight, N32) gets no entry."""
     declared = getattr(mechanism, "declared", None) or {}
     if not declared:
         return spec
     groups = dict(spec.get("group") or {})
     for gid, d in declared.items():
         if not d.get("prior"):  # estimate = false: held at its value, no prior
+            continue
+        if present is not None and gid not in present:
             continue
         if gid in groups or any(str(k).split(":", 1)[0] == gid for k in (spec.get("entity") or {})):
             raise PriorSpecError(f"the priors file names {gid!r}, a group the mechanism file declares with its own "

@@ -30,7 +30,9 @@ IDX = SimpleNamespace(proteins=["A", "B", "K1"], sites=[["S_1", "S_2"], ["Y_4"],
 def _defaults(table, idx=IDX):
     n_sites = sum(len(s) for s in idx.sites)
     size = {"protein": len(idx.proteins), "kinase": len(idx.kinases), "site": n_sites}
-    return {g.id: (1.0 if g.per == "global" else np.linspace(0.1, 0.9, size[g.per])) for g in table.groups}
+    # k_basal (where = "no_kinase", N32): no site of IDX lacks kinase weight, so the group has no parameter
+    return {g.id: (1.0 if g.per == "global" else np.linspace(0.1, 0.9, size[g.per])) for g in table.groups
+            if g.where != "no_kinase"}
 
 
 def _bounds(defaults):
@@ -40,7 +42,7 @@ def _bounds(defaults):
 # ---- the layout ------------------------------------------------------------------------------------------------------
 def test_the_presets_keep_the_order_and_names_of_v0_7():
     table = ParameterTable.default()
-    assert table.ids == list(PRESET_GROUPS)
+    assert table.ids == [*PRESET_GROUPS, "k_basal"]  # N32: the basal rate, empty without a site lacking kinase weight
     d = _defaults(table)
     theta, lay, lo, hi = init_raw_params(d, _bounds(d), table=table)
     assert list(lay) == list(PRESET_GROUPS)

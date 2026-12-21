@@ -393,6 +393,43 @@ def _kinopt_ensemble(args, a_df, b_df):
     return mean[:na], mean[na:], rec
 
 
+def kinopt_start_alpha(path, run_dir, tol: float = 0.01):
+    """KinOpt's α per start, for the data-driven λ (``weight_smoothing_kin_source = "data"``, N32): (edges, α of the
+    ensemble's starts, record).
+
+    The starts are the ensemble of ``kinopt_alpha_source = "ensemble_mean"`` (accepted starts within ``tol`` of the
+    best, ``kinopt_ensemble_members``) of the run folder, which must belong to the workbook (``read_kinopt_starts``).
+
+    Args:
+        path (str | Path): The KinOpt result workbook or run bundle.
+        run_dir (str | Path): The KinOpt run folder.
+        tol (float): kinopt_ensemble_tol.
+
+    Returns:
+        tuple: (pd.DataFrame ``[protein, psite, kinase]`` in the workbook's α order, np.ndarray ``[n_members,
+            n_alpha]``, dict {run_dir, members, n_members, tol}).
+
+    Raises:
+        InputError: No workbook, or the run folder does not belong to it.
+    """
+    if is_absent(path):
+        raise InputError("weight_smoothing_kin_source = 'data' needs the KinOpt workbook (kinopt) and its run folder.")
+    contract = bundle_contract_for(path)
+    if contract is not None:
+        a_df, b_df, _ = _sheets_from_bundle(path, contract, "kinase priors (networkmodel)", {})
+    else:
+        res = read_external_results(path, KINOPT, sheets=("Alpha Values", "Beta Values"))
+        a_df, b_df = res.sheets["Alpha Values"].copy(), res.sheets["Beta Values"].copy()
+    params, summary, rec = read_kinopt_starts(run_dir, len(a_df), len(b_df), a_df["Alpha"].to_numpy(float),
+                                              b_df["Beta"].to_numpy(float))
+    ids = [int(x) for x in summary["start_id"]]
+    members = kinopt_ensemble_members(summary, tol)
+    alpha = params[[ids.index(m) for m in members]][:, :len(a_df)]
+    edges = pd.DataFrame({"protein": _norm_upper(a_df["Gene"]), "psite": a_df["Psite"].astype(str).str.strip(),
+                          "kinase": _norm_upper(a_df["Kinase"])})
+    return edges, alpha, {"run_dir": rec["run_dir"], "members": members, "n_members": len(members), "tol": float(tol)}
+
+
 def _sheets_from_bundle(path, contract, role: str, report: dict):
     """(α sheet, β sheet, provenance) of a KinOpt/TFOpt **run bundle**, in the columns of the result workbook.
 

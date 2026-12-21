@@ -117,6 +117,10 @@ _PARAMETER = {"id", "per", "sbml", "unit", "tags", "label", "bounds", "bounds_wi
 VALUE_SOURCES = ("kinopt_beta",)
 #: a value from a tool below this is written as it (θ is log / softplus; KinOpt's simplex β can be exactly 0, N32)
 VALUE_FLOOR = 1e-12
+#: the tag of the group whose value is a site's basal rate of an unknown kinase (sites_without_kinase = "basal", N32):
+#: per site, where = "no_kinase" (only the sites whose kinase weights are all zero); exchange.sbml.make_plan adds it to
+#: the site's inflow S
+BASAL_TAG = "basal_inflow"
 #: names a declared parameter group cannot take (the weight-smoothing λ and the prior's hyperparameters)
 _RESERVED_GROUPS = ("lambda_kin", "lambda_tf", "sigma", "alpha", "beta")  # alpha/beta: the network's weights
 #: The eight parameter groups of v0.7.x (model.params.PRESET_GROUPS): the groups of the shipped families, whose start
@@ -960,11 +964,18 @@ def _groups(entries, where: str) -> tuple:
         if not isinstance(tags, list) or not all(isinstance(t, str) and t.isidentifier() for t in tags):
             raise MechanismError(f"{where}: {what}: tags must be a list of names, got {tags!r}")
         where_ = e.get("where", "")
-        if where_ and (e["id"] in PARAMETER_GROUPS or where_ not in ("kinase", "tf")
-                       or per not in ("protein", "site")):
+        if where_ == "no_kinase" and (e["id"] in PARAMETER_GROUPS or per != "site"):
+            raise MechanismError(f"{where}: {what}: where = \"no_kinase\" is for a file's own group per site (only the "
+                                 f"sites whose kinase weights are all zero, sites_without_kinase = \"basal\"), got "
+                                 f"per {per!r}")
+        if where_ and where_ != "no_kinase" and (e["id"] in PARAMETER_GROUPS or where_ not in ("kinase", "tf")
+                                                  or per not in ("protein", "site")):
             raise MechanismError(f"{where}: {what}: where = \"kinase\" or \"tf\" is for a file's own group per protein "
                                  f"or site (only the proteins that are kinases, or TFs, of the network, and their sites), "
                                  f"got where = {where_!r} per {per!r}")
+        if BASAL_TAG in tags and (per != "site" or where_ != "no_kinase"):
+            raise MechanismError(f"{where}: {what}: the tag {BASAL_TAG!r} (the basal rate of an unknown kinase, added "
+                                 "to the site's S) is for a group per = \"site\" with where = \"no_kinase\"")
         from phoskintime.networkmodel.model.parameterisation import KINDS
 
         kind, interval = e.get("parameterisation", ""), e.get("interval")
@@ -1111,7 +1122,9 @@ def unused_groups(mech: Mechanism) -> list[str]:
         read.update(m.group(1) for m in re.finditer(r"\{[A-Za-z_][A-Za-z0-9_]*\.([A-Za-z_][A-Za-z0-9_]*)\}", text))
     observed = {g for o in (mech.observables or ()) for g in (getattr(o, "scale", ""), getattr(o, "offset", "")) if g}
     read.add(RSTART_SBML)  # the fitted mRNA start: read by the per-layer initial assignments (exchange.sbml; N18)
-    return [g.id for g in parameter_groups_of(mech) if g.sbml not in read and g.id not in observed]
+    # a group tagged basal_inflow is read by the site inflow S of exchange.sbml.make_plan, not by a formula (N32)
+    return [g.id for g in parameter_groups_of(mech) if g.sbml not in read and g.id not in observed
+            and BASAL_TAG not in g.tags]
 
 
 def _shipped_of(mech: Mechanism) -> Mechanism:

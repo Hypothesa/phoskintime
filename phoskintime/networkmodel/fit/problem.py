@@ -171,19 +171,31 @@ def _file_record(path, run_dir) -> dict:
     return {"path": relative_to_run(path, run_dir), "sha256": sha256(path)}
 
 
-#: The shipped family files switched to the mrna_protein skeleton preset (no-hardcoding run, round 2): sha256 of the
-#: v0.7.x file -> sha256 of the file that replaced it. The two compile to the same model (tests/
-#: test_skeleton_equivalence.py), so a run that recorded the old file rebuilds from the new one; the rebuild still checks
-#: the objective at theta_hat against fit.json. Table in CHANGELOG.md.
+#: The shipped family files switched to the mrna_protein skeleton preset (no-hardcoding run, round 2), and then gained
+#: the basal-rate group k_basal (N32, owner decision 2026-12-21; per site with where = "no_kinase", so a network without
+#: a site lacking kinase weight -- every run made before N32, which rebuilds with sites_without_kinase = "keep" -- has no
+#: parameter of it): sha256 of an earlier shipped file -> sha256 of the file that replaced it. They compile to the same
+#: model (tests/test_skeleton_equivalence.py, the goldens), so a run that recorded an earlier file rebuilds from the
+#: current one; the rebuild still checks the objective at theta_hat against fit.json. Table in CHANGELOG.md.
 SHIPPED_FILE_SHA256 = {
+    # v0.7.x -> the current file
     "a699ca3954533e35f0a1cd974466510da940a06375ccdd6a416fcccfbb30f540":
-        "bf5d1ffd59f7d872ace660796da460f5ef772c1a76e372f23e6768b74714cb30",  # models/distributive.toml
+        "887f2fa1df6d0fdaa2f51342d5fb4b425f22a9b9649662709ff77986bd2b32f8",  # models/distributive.toml
     "9cc6fc7b7359ea38f60f326f5e438e348aab2d034f9793b7ae7ba7557e101d56":
-        "54985d4e4261ffa8f6d97a2099df75fb293c3371e77897f0d4c328add19b7154",  # models/sequential.toml
+        "36fad44ac4b3ffc1d4a9a5a9a4e01ff8702ecf366f082ed15fcc825dfbada0ed",  # models/sequential.toml
     "e78a8f227e3fe3d6043b47555355e76b62619a7ee57b1e31bacefea0db05147e":
-        "45dfc31aab2b5a1da5be56e8d05efdfbfb871bc868c68d7ea6da9c4a9ef8b994",  # models/combinatorial.toml
+        "19a2f0a64c9be1f81303527f1b889c5e55208f6660b3a4f07994e30fd47db340",  # models/combinatorial.toml
     "aea966a8a8ecbf6eb9dd5a91ac07826c6fd204f79080d3146d432c0c8b18f5ba":
-        "88e88e7136f75926b9b60f8cbfde57ce0d6d86cc2d763b83c899f1482e17e39c",  # models/saturation.toml
+        "e1de9828128776f16649edbd3b49e473d0efb81240bfb6b011a99f3074dc069d",  # models/saturation.toml
+    # the skeleton-preset files (v0.7.2) -> the current file
+    "bf5d1ffd59f7d872ace660796da460f5ef772c1a76e372f23e6768b74714cb30":
+        "887f2fa1df6d0fdaa2f51342d5fb4b425f22a9b9649662709ff77986bd2b32f8",  # models/distributive.toml
+    "54985d4e4261ffa8f6d97a2099df75fb293c3371e77897f0d4c328add19b7154":
+        "36fad44ac4b3ffc1d4a9a5a9a4e01ff8702ecf366f082ed15fcc825dfbada0ed",  # models/sequential.toml
+    "45dfc31aab2b5a1da5be56e8d05efdfbfb871bc868c68d7ea6da9c4a9ef8b994":
+        "19a2f0a64c9be1f81303527f1b889c5e55208f6660b3a4f07994e30fd47db340",  # models/combinatorial.toml
+    "88e88e7136f75926b9b60f8cbfde57ce0d6d86cc2d763b83c899f1482e17e39c":
+        "e1de9828128776f16649edbd3b49e473d0efb81240bfb6b011a99f3074dc069d",  # models/saturation.toml
 }
 
 
@@ -821,7 +833,10 @@ def fit_prior(problem: Problem, args, *, output_dir, log) -> Any:
     from phoskintime.networkmodel.fit.priors import with_declared
 
     spec = with_ck_centre(load_spec(prior_path), str(getattr(args, "ck_prior_centre", "kinopt_beta")))
-    spec = with_declared(spec, getattr(getattr(problem, "sys", None), "mechanism", None))  # the file's own groups
+    from phoskintime.networkmodel.fit.priors import parse_parameter_name
+
+    spec = with_declared(spec, getattr(getattr(problem, "sys", None), "mechanism", None),  # the file's own groups
+                         present={parse_parameter_name(str(n))[0] for n in problem.parameter_names})
     from phoskintime.networkmodel.fit.priors import with_edges
 
     spec = with_edges(spec, getattr(getattr(problem, "sys", None), "mechanism", None))  # λ option 4's groups

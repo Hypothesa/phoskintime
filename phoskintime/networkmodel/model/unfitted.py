@@ -167,6 +167,9 @@ def _values(table, idx, parameters: dict, provenance: dict, drawn=None) -> tuple
     drawn = drawn or {}
     out, prov = {}, {}
     for g in table.groups:
+        if getattr(g, "where", "") == "no_kinase" and not table.entities(g, idx):  # N32: no flagged site, no value
+            out[g.id], prov[g.id] = np.zeros(0), []
+            continue
         if g.id not in parameters:
             raise UnfittedError(f"no value for parameter group {g.id!r} ({g.label}); give every group of "
                                 f"{table.ids} (a number, a list in entity order or a table by entity), or draw the "
@@ -239,7 +242,8 @@ def draw_from_prior(table, mech, idx, tf_mat, groups, draw: Draw) -> tuple[dict,
     from phoskintime.networkmodel.model.mechanism import MODELS_DIR, bound_rules_of
 
     path = Path(draw.priors) if draw.priors else MODELS_DIR.parent / "configs" / "priors_lognormal.toml"
-    spec = P.with_declared(P.load_spec(path), mech)
+    spec = P.with_declared(P.load_spec(path), mech,
+                           present={g.id for g in table.groups if g.id in groups and table.names_of(g, idx)})
     q = br.quantities(idx, tf_mat=tf_mat, has_data=False)
     bounds, _ = br.evaluate(bound_rules_of(mech), q)
     names, lower, upper, owner = [], [], [], []

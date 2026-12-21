@@ -57,10 +57,11 @@ def without_species_initial_assignments(sbml: str) -> str:
 def _param_keys() -> tuple:
     from phoskintime.networkmodel.model.parameter_table import ParameterTable
 
-    return tuple(ParameterTable.default().ids)
+    return tuple(g.id for g in ParameterTable.default().groups if getattr(g, "where", "") != "no_kinase")
 
 
-#: The parameter groups of the shipped parameter table (a System of another mechanism: ``table_of(sys).ids``).
+#: The parameter groups of the shipped parameter table (a System of another mechanism: ``table_of(sys).ids``),
+#: without the basal rate of the sites without kinase weight (k_basal, N32: only a network with such a site has it).
 PARAM_KEYS = _param_keys()
 
 
@@ -71,6 +72,9 @@ def _parameters(sys) -> dict:
 
     out = {}
     for g in table_of(sys).groups:
+        if getattr(g, "where", "") == "no_kinase" and not hasattr(sys, g.id):  # N32: no flagged site, no value
+            out[g.id] = np.zeros(0)
+            continue
         v = np.asarray(getattr(sys, g.id), dtype=float)
         out[g.id] = float(v.reshape(-1)[0]) if g.per == "global" else v
     # fitted weight smoothing: λ is an SBML parameter (make_plan). Always, once the System has the targets: a model

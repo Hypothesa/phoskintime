@@ -123,6 +123,11 @@ class ParameterTable:
             return [p for p in idx.proteins if keep is None or str(p) in keep]
         if g.per == "kinase":
             return list(idx.kinases)
+        if g.per == "site" and where == "no_kinase":  # N32: the sites with all kinase weights zero (Index order)
+            flagged = {(str(p), str(s)) for p, s in (getattr(idx, "no_kinase_sites", None) or ())}
+            if not flagged:
+                return []
+            return [(p, s) for p, sites in zip(idx.proteins, idx.sites) for s in sites if (str(p), str(s)) in flagged]
         if g.per == "site":
             return [(p, s) for p, sites in zip(idx.proteins, idx.sites) for s in sites if keep is None or str(p) in keep]
         return [None]

@@ -63,7 +63,7 @@ PhosKinTime, write the input paths and `output_dir` as **absolute paths**; `phos
 | key | default | values |
 |---|---|---|
 | `missing_alpha_policy` | `one` | `one` \| `row_mean` \| `drop`: an edge without a KinOpt/TFOpt α (KNOWN_ISSUES N35) |
-| `kinopt_alpha_source` | `workbook` | `workbook` \| `ensemble_mean` \| `ensemble_member` |
+| `kinopt_alpha_source` | `workbook` | `workbook` \| `ensemble_mean` (recommended, with `kinopt_run_dir`: [External tools](external_tools.md#weight-smoothing-weight_smoothing_kin-weight_smoothing_tf)) \| `ensemble_member` |
 | `kinopt_run_dir` | `""` | KinOpt run folder with the per-start results (for the ensemble sources) |
 | `kinopt_ensemble_tol` | `0.01` | relative objective window of the KinOpt ensemble |
 | `kinopt_ensemble_member` | `-1` | KinOpt start used by `ensemble_member` |
@@ -80,8 +80,12 @@ PhosKinTime, write the input paths and `output_dir` as **absolute paths**; `phos
 | `tf_kinase_input` | `drive` | `drive` \| `activity` (the former default): how a TF that is a kinase enters the TF input (KNOWN_ISSUES V33) |
 | `tf_data_drive_measurement` | `mrna` | `mrna` \| `protein` \| `phospho` |
 | `weight_smoothing_kin`, `weight_smoothing_tf` | `0.0` | λ in [0, 1] |
-| `weight_smoothing_signed` | `exclude` | `exclude` \| `magnitude` |
+| `weight_smoothing_signed` | `groups` | `groups` (activators and repressors smoothed within their own sign group; signs never flip) \| `exclude` (the former default) \| `magnitude` |
 | `weight_smoothing_estimate` | `false` | fit λ_kin and λ_tf as parameters |
+| `weight_smoothing_kin_source` | `fixed` | `fixed` (`weight_smoothing_kin`) \| `data`: λ per site from the spread of KinOpt's α across its starts (needs `kinopt_run_dir`) |
+| `weight_smoothing_tf_source` | `fixed` | `fixed`; `data` is refused (TFOpt publishes no per-start results) |
+| `negative_kinase_weights` | `drop` | `drop` (edge removed and listed) \| `inhibit` (divides the site's drive; needs a mechanism such as T2) \| `keep` (the former behaviour) |
+| `sites_without_kinase` | `basal` | `basal` (a fitted basal rate `k_basal` per site whose kinase weights are all zero) \| `exclude` (the site and its observations leave the model, listed) \| `keep` (the former behaviour) |
 
 [Network model options](global/options_v0_7.md) explains each option.
 

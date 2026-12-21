@@ -29,7 +29,11 @@ are unchanged (see the External tools page). New:
 
 | key | values | meaning |
 |---|---|---|
-| `weight_smoothing_signed` | `exclude` (default) \| `magnitude` | a row with a negative weight is left unsmoothed, or smoothed on \|w\| with each edge keeping its sign (target sign·Σ\|w\|/n) |
+| `weight_smoothing_signed` | `groups` (default since N32) \| `exclude` (the former default) \| `magnitude` | `groups`: activators are smoothed toward the activators' mean \|w\|, repressors toward the repressors' (signs never flip; a zero-weight edge joins its network or β sign, else the activators); `exclude`: a row with a negative weight is left unsmoothed; `magnitude`: smoothed on \|w\| over the row with each edge keeping its sign (target sign·Σ\|w\|/n). Runs made before N32 rebuild with `exclude` |
+| `weight_smoothing_kin_source` | `fixed` (default) \| `data` | `data`: λ_r per site from the spread of KinOpt's α across its starts, λ_r = v_r / (v_r + d_r) ([External tools](../external_tools.md#weight-smoothing-weight_smoothing_kin-weight_smoothing_tf)) |
+| `weight_smoothing_tf_source` | `fixed` (default) | `data` is refused: TFOpt publishes no per-start results |
+| `negative_kinase_weights` | `drop` (default) \| `inhibit` \| `keep` | a negative kinase weight is removed and listed, divides the site's drive (a mechanism whose S is Σ₊/(1 + Σ₋), T2), or subtracts from S (the former behaviour, assumed for older runs) |
+| `sites_without_kinase` | `basal` (default) \| `exclude` \| `keep` | a site whose kinase weights are all zero gets a fitted basal rate `k_basal`, is left out with its observations, or keeps no inflow (the former behaviour, assumed for older runs) |
 | `weight_smoothing_estimate` | `false` (default) \| `true` | λ_kin and λ_tf become two fitted parameters (`lambda_kin`, `lambda_tf`; box `[1e-6, 1]`, flat prior); the model uses W(λ) = (1 − λ)·W + λ·W₁ at every evaluation; they can be profiled |
 
 ## Fit engine and multistart

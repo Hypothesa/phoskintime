@@ -633,7 +633,7 @@ def parameter_table(mechanism, kinase_edges=None, tf_edges=None):
 
     Returns:
         pandas.DataFrame: Per group: ``group``, ``per`` (protein, site, kinase, global, edge), ``sbml`` (the rate-law
-            symbol), ``unit``, ``tags`` (comma-separated), ``label``, ``where`` (kinase/tf restriction),
+            symbol), ``unit``, ``tags`` (comma-separated), ``label``, ``where`` (kinase/tf/no_kinase restriction),
             ``parameterisation`` ("" = the run's), ``interval`` (logit). With edges, also ``parameter``,
             ``protein``, ``psite``, ``kinase`` and ``sbml_id``, one row per parameter.
 
@@ -644,7 +644,7 @@ def parameter_table(mechanism, kinase_edges=None, tf_edges=None):
     Example:
         >>> from phoskintime.networkmodel.run import api
         >>> list(api.parameter_table(api.presets()["distributive"])["group"])
-        ['A_i', 'B_i', 'C_i', 'D_i', 'E_i', 'c_k', 'tf_scale', 'Dp_i']
+        ['A_i', 'B_i', 'C_i', 'D_i', 'E_i', 'c_k', 'tf_scale', 'Dp_i', 'k_basal']
     """
     import pandas as pd
 

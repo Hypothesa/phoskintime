@@ -503,6 +503,14 @@ def mechanism_bounds(mech, idx, df_prot, df_rna, tf_mat, kin_in, *, time_points=
     q = br.quantities(idx, tf_mat=tf_mat, kin_in=kin_in, df_prot=df_prot, df_rna=df_rna, time_points=time_points,
                       delta=delta)
     bounds, groups = br.evaluate(rules, q)
+    from phoskintime.networkmodel.model.parameter_table import ParameterTable
+
+    # a group of the basal rate (where = "no_kinase", N32) without a flagged site has no parameter: no bounds either,
+    # so a network without such a site records exactly what it did before the group existed
+    for g in ParameterTable.of(mech).groups:
+        if getattr(g, "where", "") == "no_kinase" and not ParameterTable.entities(g, idx):
+            bounds.pop(g.id, None)
+            groups.pop(g.id, None)
     from phoskintime.networkmodel.model import edges as _edges
 
     for es in _edges.estimated(mech):  # λ option 4: the boxes the [[edges]] entry declares (fit.dirichlet)
