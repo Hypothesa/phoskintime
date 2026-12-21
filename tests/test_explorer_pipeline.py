@@ -160,7 +160,7 @@ def test_fraction_is_the_part_inhibited_not_the_part_left(explorer):
 def test_every_preset_runs(explorer):
     for preset, target in (("d5", None), ("knockout", "MAPK1"), ("knockdown", "EGFR"), ("dose_response", "EGFR"),
                            ("pulse", "EGFR")):
-        key = run(explorer, preset=preset, target=target, fraction=0.5, t_off=20.0)
+        key = run(explorer, preset=preset, target=target, fraction=0.5, t_off=20.0, tau=30.0)
         info = explorer.result_info(key)
         assert len(info["scenarios"]) >= 2, (preset, info["scenarios"])
         assert info["ready"] == info["scenarios"], preset

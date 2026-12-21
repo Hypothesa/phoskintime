@@ -72,7 +72,9 @@ def test_inhibition_window_restores_the_parameter(model):
 
 def test_unknown_targets_and_specs_are_refused(model):
     with pytest.raises(SpecError, match="no ck_NOPE"):
-        sim.simulate(model, sim.preset("knockout", model, target="NOPE"))
+        sim.simulate(model, sim.preset("knockout", model, target="NOPE", times=TIMES))
+    with pytest.raises(SpecError, match="no output times"):  # round 4: a bare SBML file has no observed times
+        sim.simulate(model, sim.preset("timecourse", model))
     with pytest.raises(SpecError):
         sim.Perturbation("inhibit", "EGFR", fraction=1.5)
     with pytest.raises(SpecError):
@@ -109,7 +111,7 @@ def test_api_and_command_line(tmp_path):
     assert (tmp_path / "api" / "manifest.json").is_file() and len(res.trajectories)
     cli = [sys.executable, "-m", "phoskintime.config.cli", "simulate"]
     p = subprocess.run([*cli, "run", "--model", str(GOLDEN), "--preset", "knockout", "--target", "MAPK1",
-                        "--out", str(tmp_path / "ko.pke.zip")], cwd=ROOT, capture_output=True, text=True, timeout=600)
+                        "--times", "0,10,60", "--out", str(tmp_path / "ko.pke.zip")], cwd=ROOT, capture_output=True, text=True, timeout=600)
     assert p.returncode == 0, p.stdout + p.stderr
     p = subprocess.run([*cli, "show", str(tmp_path / "ko.pke.zip")], cwd=ROOT, capture_output=True, text=True,
                        timeout=600)
@@ -123,7 +125,7 @@ def test_browser_engine_compile_and_go_no_go(tmp_path, model):
     out = compile_web(model, tmp_path / "web")
     for f in ("model.wasm", "model.json", "engine.wasm", "mathlib.wasm", "sbmlsim-core.js", "lineage.json"):
         assert (out / f).is_file(), f
-    report = go_no_go(model, repeat=5)
+    report = go_no_go(model, [sim.Experiment("timecourse", times=TIMES)], repeat=5)
     assert report["go"], report
 
 

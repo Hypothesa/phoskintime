@@ -437,7 +437,7 @@ def delta_band(y, jac, cov, *, level: float = LEVEL, log_state: bool = True) -> 
     return low, v, high
 
 
-def forward_sensitivities(sbml, curves, parameters, *, start: float = 0.0, end: float = 960.0,
+def forward_sensitivities(sbml, curves, parameters, *, end: float, start: float = 0.0,
                           steps: int = 96, workers: int = 1, backend: str | None = None, **integrator):
     """``{curve: (nt, k)}``: dx/dp integrated along with the states, exactly.
 

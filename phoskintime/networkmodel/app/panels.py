@@ -535,7 +535,7 @@ def build(run_dir, *, genes=None, end: float | None = None, points: int = 300, d
             from ``model`` alone (a test, or a model without a run).
         genes (list | None): The genes to give a page, in order. ``None`` takes up to ``DEFAULT_MAX_GENES``, the
             genes with phosphosites first (only they have experiments), each group in the model's order.
-        end (float | None): The last time (minutes); the run's observed last time when it can be read, else 960.
+        end (float | None): The last time (minutes); None: the run's last observed time (required without a run).
         points (int): Points per curve.
         data (bool): Attach the observed points.
         model: A ``FittedModel``; read from ``run_dir`` when omitted.
@@ -641,9 +641,13 @@ def _tf_drives(model) -> list:
 
 
 def _last_time(run_dir, condition: str | None = None) -> float:
-    """The last observed time of a run, or of one of its conditions (minutes); 960 when it cannot be read."""
+    """The last observed time of a run, or of one of its conditions (minutes).
+
+    Raises:
+        ValueError: Without a run folder or its observation tables (pass ``end``; no time is built into the engine).
+    """
     if run_dir is None:
-        return 960.0
+        raise ValueError("no run folder: give the panel's end time (minutes)")
     import pandas as pd
 
     best = 0.0
@@ -656,7 +660,9 @@ def _last_time(run_dir, condition: str | None = None) -> float:
                     best = max(best, float(times.max()))
             except (OSError, ValueError, KeyError):
                 continue
-    return best or 960.0
+    if not best:
+        raise ValueError(f"{run_dir}: no observed times in observations_scaled/; give the panel's end time (minutes)")
+    return best
 
 
 def _rows_of(frame, condition: str | None):

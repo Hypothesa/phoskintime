@@ -289,7 +289,7 @@ def structural_spec(text) -> tuple:
     |---|---|
     | ``MAPK1->EGFR_T_693`` | the kinase MAPK1 leaves the inflow of the site ``EGFR_T_693`` (``<kinase>-><gene>_<site>``) |
     | ``tf:MYC->ABL2`` | the transcription factor MYC leaves the TF input of the gene ABL2 |
-    | ``pulse:EGFR@30`` | the stimulus of the kinase EGFR is withdrawn at 30 min (``@<t_off>[/<tau>]``, tau 60) |
+    | ``pulse:EGFR@30/60`` | the stimulus of the kinase EGFR is withdrawn at 30 min and relaxes with tau 60 min (``@<t_off>/<tau>``, both required) |
     | ``renormalise:MAPK1->EGFR_T_693``, ``renormalise:tf:MYC->ABL2`` | the interaction removed with ``renormalise``: the other edges of its row take over its share (`experiments`) |
 
     The ids are the model's own names, as a perturbation of `experiments` takes them; a target the model does not
@@ -318,9 +318,10 @@ def structural_spec(text) -> tuple:
             t_off, _, tau = timing.partition("/")
             try:
                 off = float(t_off)
-                relax = float(tau) if tau.strip() else 60.0
+                relax = float(tau)
             except ValueError:
-                raise ValueError(f"{entry!r}: a pulse is '<kinase>@<t_off>' in minutes, e.g. 'pulse:EGFR@30'") from None
+                raise ValueError(f"{entry!r}: a pulse is '<kinase>@<t_off>/<tau>' in minutes, e.g. 'pulse:EGFR@30/60' "
+                                 "(no default time scale)") from None
             vid = f"pulse_{sbml_id(kinase.strip())}_{off:g}"
             out.append((vid, f"{kinase.strip()} withdrawn at {off:g} min",
                         [Perturbation("pulse", kinase.strip(), t_off=off, tau=relax)]))
@@ -449,7 +450,8 @@ def condition_model(run_dir, condition):
 
 
 def project_of(run_dir, out_dir, *, genes=None, points: int = 300, data: bool = True, model=None,
-               bands: bool = True, structural=None, condition: str | None = None, _perturbed: dict | None = None):
+               bands: bool = True, structural=None, condition: str | None = None, _perturbed: dict | None = None,
+               end: float | None = None):
     """The ``sbmlsim.project.Project`` of a run, with its enriched SBML copy written into ``out_dir``.
 
     Args:
@@ -463,6 +465,7 @@ def project_of(run_dir, out_dir, *, genes=None, points: int = 300, data: bool = 
             band the reader's own engine samples (``write_bands``).
         structural (iterable | None): Structural experiments to carry as variants (``structural_variants``);
             ``None`` takes `structural_default`.
+        end (float | None): The curves' last time (minutes); None: the run's last observed time (required without a run).
         condition (str | None): One experimental condition of a multi-condition run: the model is the condition's
             own (``condition_model``, unless ``model`` is given), the band's members carry its perturbations, the
             observed points are its rows only. None: a run of one condition, as always.
@@ -503,13 +506,13 @@ def project_of(run_dir, out_dir, *, genes=None, points: int = 300, data: bool = 
     if condition is None:
         declared = write_bands(run_dir, copy) if bands else 0
         app, panel_map = P.build(run_dir, genes=genes, points=points, data=data, model=model,
-                                 uncertainty=declared > 0)
+                                 uncertainty=declared > 0, end=end)
         data_path = write_datasets(run_dir, out_dir / "data") if data else None
     else:
         # θ is shared, so the multistart is every condition's; each member carries this condition's perturbations
         declared = write_bands(run_dir, copy, perturbed=perturbed) if bands else 0
         app, panel_map = P.build(run_dir, genes=genes, points=points, data=data, model=model,
-                                 uncertainty=declared > 0, condition=condition,
+                                 uncertainty=declared > 0, condition=condition, end=end,
                                  title=f"{run_dir.name} ({condition})")
         data_path = write_datasets(run_dir, out_dir / "data", condition=condition) if data else None
     extra = {"data_path": data_path} if data_path is not None else {}
@@ -532,7 +535,8 @@ def project_of(run_dir, out_dir, *, genes=None, points: int = 300, data: bool = 
 
 
 def export(run_dir, out_dir, *, genes=None, points: int = 300, data: bool = True, model=None,
-           model_id: str = MODEL_ID, bands: bool = True, structural=None, condition: str | None = None) -> Path:
+           model_id: str = MODEL_ID, bands: bool = True, structural=None, condition: str | None = None,
+           end: float | None = None) -> Path:
     """Write the static bundle of a run and return its directory (``out_dir/<model_id>``).
 
     Args:
@@ -548,6 +552,7 @@ def export(run_dir, out_dir, *, genes=None, points: int = 300, data: bool = True
         structural (iterable | None): Structural experiments to carry as variants a reader switches to
             (``structural_variants``); each costs one more SBML and one more compiled model. ``None`` takes
             `structural_default`, which reads the environment.
+        end (float | None): The curves' last time (minutes); None: the run's last observed time (required without a run).
         condition (str | None): One experimental condition of a multi-condition run, whose web app this is: the
             condition's own model at θ̂ (drive, initial state, declared perturbations; ``condition_model``), the
             run's multistart band with the condition's perturbations, and the condition's observed points only. A
@@ -577,10 +582,11 @@ def export(run_dir, out_dir, *, genes=None, points: int = 300, data: bool = True
         if model is None:
             model, perturbed, _record = condition_model(run_dir, condition)
         project, app = project_of(run_dir, out_dir / "sbml", genes=genes, points=points, data=data, model=model,
-                                  bands=bands, structural=structural, condition=condition, _perturbed=perturbed)
+                                  bands=bands, structural=structural, condition=condition, _perturbed=perturbed,
+                                  end=end)
     else:
         project, app = project_of(run_dir, out_dir / "sbml", genes=genes, points=points, data=data, model=model,
-                                  bands=bands, structural=structural)
+                                  bands=bands, structural=structural, end=end)
     registry = ModelRegistry({model_id: ModelEntry(id=model_id, project=project, title=app.title)})
     written = export_bundles(registry, out_dir)
     bundle_dir = written[0]

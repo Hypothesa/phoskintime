@@ -1427,7 +1427,7 @@ conditions = "conditions.tsv"           # optional: several conditions (below)
 | `conditionId` | required; the measurements' `simulationConditionId` |
 | `conditionName` | optional, free text |
 | `baseCondition` | optional: the run's condition whose drive, initial state and declared perturbations it takes; default the run's condition of the same id, else the run's only condition |
-| `perturbation` | optional: further known changes, in the vocabulary of the input set's conditions table (`inhibit:K1@0.5`, `knockdown:B@0.5`, `set:D_i@A=0.3`, `K1->A_S_1`, `tf:A->B`, `pulse:K1@30`, or JSON) |
+| `perturbation` | optional: further known changes, in the vocabulary of the input set's conditions table (`inhibit:K1@0.5`, `knockdown:B@0.5`, `set:D_i@A=0.3`, `K1->A_S_1`, `tf:A->B`, `pulse:K1@30/60`, or JSON) |
 
 ```text
 conditionId  conditionName                       baseCondition  perturbation

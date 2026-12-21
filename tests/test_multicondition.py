@@ -341,8 +341,10 @@ def test_perturbations_reuse_the_panels_parser_for_the_structural_forms():
     """``pulse:`` and ``->`` are read by the parser the Explorer's panels use, not by a second vocabulary."""
     from phoskintime.networkmodel.data.conditions import parse_perturbations
 
-    pulse, = parse_perturbations("pulse:EGFR@30")
+    pulse, = parse_perturbations("pulse:EGFR@30/60")
     assert (pulse.kind, pulse.target, pulse.t_off, pulse.tau) == ("pulse", "EGFR", 30.0, 60.0)
+    with pytest.raises(ValueError, match="no default time scale"):
+        parse_perturbations("pulse:EGFR@30")  # round 4: no time scale is built in
     edge, = parse_perturbations("MAPK1->EGFR_T_693")
     assert (edge.kind, edge.kinase, edge.site) == ("remove_edge", "MAPK1", "EGFR_T_693")
     tf_edge, = parse_perturbations("tf:MYC->ABL2")

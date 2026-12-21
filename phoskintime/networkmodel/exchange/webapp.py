@@ -57,9 +57,9 @@ def main(argv=None) -> int:
                          "contribution is lost). Repeatable. "
                          "Each costs one more SBML and one more compiled model in the folder, and appears in the "
                          "page's Structure picker beside 'all interactions'.")
-    ap.add_argument("--pulse", action="append", default=[], metavar="KINASE@T_OFF",
-                    help="A withdrawn stimulus as a structural variant: '<kinase>@<t_off>[/<tau>]' in minutes "
-                         "(tau 60). Repeatable; costs as much as --remove-edge.")
+    ap.add_argument("--pulse", action="append", default=[], metavar="KINASE@T_OFF/TAU",
+                    help="A withdrawn stimulus as a structural variant: '<kinase>@<t_off>/<tau>' in minutes (both "
+                         "required; no time scale is built in). Repeatable; costs as much as --remove-edge.")
     args = ap.parse_args(argv)
 
     from phoskintime.networkmodel.sim import panels_bundle

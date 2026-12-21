@@ -107,7 +107,7 @@ def _bundle(tmp_path, code=1):
     from phoskintime.networkmodel.sim import panels_bundle
 
     model = _model(code, tmp_path)
-    return panels_bundle.build(None, tmp_path / "export", model=model, points=20, data=False), model
+    return panels_bundle.build(None, tmp_path / "export", model=model, points=20, data=False, end=10.0), model
 
 
 def test_the_bundle_carries_the_declaration_and_a_compiled_model(tmp_path):
@@ -729,7 +729,7 @@ def test_a_bundle_of_a_variant_carries_a_model_of_it_the_page_can_switch_to(tmp_
     from phoskintime.networkmodel.sim import panels_bundle as pb
 
     model = _model(1, tmp_path)
-    out = pb.build(None, tmp_path / "export", model=model, points=20, data=False,
+    out = pb.build(None, tmp_path / "export", model=model, points=20, data=False, end=10.0,
                    structural=pb.structural_spec("MAPK1->EGFR_T_693"))
     d = Path(out["path"])
     assert out["variants"] == ["default", "no_MAPK1_EGFR_T_693"]
@@ -890,7 +890,7 @@ def test_the_knob_reproduces_the_inhibit_preset(fraction, tmp_path):
     from phoskintime.networkmodel.sim.run import TOLERANCES, _simulate_one
 
     model = _model(1, tmp_path)
-    out = panels_bundle.build(None, tmp_path / "export", model=model, points=20, data=False)
+    out = panels_bundle.build(None, tmp_path / "export", model=model, points=20, data=False, end=10.0)
     exported = Path(out["path"]) / "models" / "default" / "model.xml"
     plain = tmp_path / "plain.xml"
     plain.write_text(panels_sbml.enriched(model, knobs=False))

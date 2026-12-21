@@ -48,6 +48,9 @@ class FittedModel:
         species (list): Species ids that are not boundary species (the states).
         kinases (list): Kinase ids (``K_<kinase>`` species).
         genes (list): Gene ids (``R_<gene>`` species).
+        times (tuple): The run's observed times (minutes, sorted, with 0), read from its
+            ``observations_scaled/*.csv`` when the source is a run folder; empty otherwise. The default output times of
+            an experiment (no times are built into the engine: round-4 principle check).
     """
 
     sbml: str
@@ -57,6 +60,7 @@ class FittedModel:
     species: list = field(default_factory=list)
     kinases: list = field(default_factory=list)
     genes: list = field(default_factory=list)
+    times: tuple = ()
 
     @classmethod
     def from_sbml(cls, text: str, source: str = "<string>") -> "FittedModel":
@@ -94,6 +98,25 @@ def _zip_member(path: Path, wanted) -> str | None:
     return None
 
 
+def observed_times(run_dir) -> tuple:
+    """The sorted observed times of a run folder (minutes, 0 included), from ``observations_scaled/*.csv``.
+
+    Returns:
+        tuple: Empty when the folder has no observation tables.
+    """
+    import pandas as pd
+
+    seen = set()
+    for name in ("phospho", "protein", "rna"):
+        f = Path(run_dir) / "observations_scaled" / f"{name}.csv"
+        if f.is_file():
+            try:
+                seen |= {float(t) for t in pd.read_csv(f, usecols=["time"])["time"].dropna()}
+            except (OSError, ValueError, KeyError):
+                continue
+    return tuple(sorted(seen | {0.0})) if seen else ()
+
+
 def load(source) -> FittedModel:
     """Load the fitted model of ``source`` (see the module docstring).
 
@@ -113,6 +136,8 @@ def load(source) -> FittedModel:
     for rel in (BUNDLE_MODEL, "model.xml", *RUN_MODELS):
         f = p / rel
         if f.is_file():
-            return FittedModel.from_sbml(f.read_text(encoding="utf-8"), str(f))
+            model = FittedModel.from_sbml(f.read_text(encoding="utf-8"), str(f))
+            model.times = observed_times(p)
+            return model
     raise ModelError(f"{p}: no SBML model ({', '.join(RUN_MODELS)}); for an older run use "
                      "`phoskintime export sbml --run <run>` first")

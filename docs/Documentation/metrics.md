@@ -157,7 +157,7 @@ An input conditions table such as
 ```text
 condition,stimulus,perturbation
 ctrl,EGF,
-inh,EGF,inhibit:K2@0.6; knockdown:B@0.5; set:D_i@A=0.3; K1->A_S_1; tf:A->B; pulse:K1@30
+inh,EGF,inhibit:K2@0.6; knockdown:B@0.5; set:D_i@A=0.3; K1->A_S_1; tf:A->B; pulse:K1@30/60
 ```
 
 (`tests/fixtures/conditions_example/conditions.csv`) gives a conditions table with the columns `conditionId`,

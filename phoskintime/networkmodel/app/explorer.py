@@ -271,8 +271,12 @@ def build_experiments(model, spec: dict, times: tuple) -> list:
     from phoskintime.networkmodel.sim.model import sbml_id
 
     name = str(spec.get("preset") or "custom")
+    t_off = tau = None
     if name == "pulse":  # the preset adds t_off to its times: every scenario shares one grid
-        times = tuple(sorted(set(times) | {float(spec.get("t_off", 30.0))}))
+        if spec.get("t_off") in (None, "") or spec.get("tau") in (None, ""):
+            raise SpecError("pulse: give the withdrawal time and tau (minutes; no time scale is built in)")
+        t_off, tau = float(spec["t_off"]), float(spec["tau"])
+        times = tuple(sorted(set(times) | {t_off}))
     out = [Experiment("baseline", times=times, description="the fitted model, unperturbed")]
     if name != "custom":
         if name not in EXPERIMENT_PRESETS:
@@ -280,7 +284,7 @@ def build_experiments(model, spec: dict, times: tuple) -> list:
         if name == "timecourse":
             return out
         return out + preset(name, model, target=spec.get("target") or None, fraction=float(spec.get("fraction", 0.5)),
-                            times=times, t_off=float(spec.get("t_off", 30.0)))
+                            times=times, t_off=t_off, tau=tau)
     perts = []
     for c in spec.get("controls") or []:
         key = c.get("control")
@@ -656,6 +660,15 @@ def rules_of(model) -> dict:
 
 
 # -------------------------------------------------------------------------------------------- simulation
+
+
+def _last_observed(model) -> float:
+    """The run's last observed time (minutes): the default end of a simulation (no time is built into the engine)."""
+    times = tuple(getattr(model, "times", ()) or ())
+    if not times or times[-1] <= 0:
+        raise ValueError("the run has no observation tables (observations_scaled/); give the simulation's end "
+                         "(grid.t_end)")
+    return float(times[-1])
 
 class _Stopped(Exception):
     pass
@@ -1239,7 +1252,8 @@ class Explorer:
             run = self._source(run, bundle)[1]
             spec = {**spec, "run": run}
         grid = spec.get("grid") or {}
-        t_end, n, spacing = float(grid.get("t_end", 960.0)), int(grid.get("n", 1000)), grid.get("spacing", "log")
+        t_end = float(grid["t_end"]) if grid.get("t_end") is not None else _last_observed(model)
+        n, spacing = int(grid.get("n", 1000)), grid.get("spacing", "log")
         fine = dense_grid(t_end, n, spacing) if n > COARSE_POINTS else None
         coarse = dense_grid(t_end, min(n, COARSE_POINTS), spacing)
         experiments = build_experiments(model, spec, coarse)
@@ -1456,7 +1470,8 @@ class Explorer:
         before it is simulated: its model is built and loaded there (the drives' GPs are fitted when the run is
         opened). Returns at once."""
         _run_dir, model, _info = self._model(spec.get("run"), spec.get("bundle") or None)
-        t_end = float((spec.get("grid") or {}).get("t_end", spec.get("t_end", 960.0)))
+        given = (spec.get("grid") or {}).get("t_end", spec.get("t_end"))
+        t_end = float(given) if given is not None else _last_observed(model)
         scheme = "mixed" if (spec.get("after_data") or {}).get("mode") == "gp_mixed" else "per_drive"
         path = self._last_model
         if path and t_end > 0:

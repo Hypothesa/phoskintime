@@ -112,7 +112,7 @@ def exported(tmp_path_factory):
     from tests.test_panels import _model
 
     model = _model(1, tmp)
-    report = panels_bundle.build(None, tmp / "export", model=model, points=20, data=False)
+    report = panels_bundle.build(None, tmp / "export", model=model, points=20, data=False, end=10.0)
     folder = Path(report["path"])
     assert (folder / "index.html").is_file(), sorted(p.name for p in folder.iterdir())
     return folder
@@ -258,7 +258,7 @@ def exported_generated(tmp_path_factory):
     tmp = tmp_path_factory.mktemp("webapp-generated")
     folder, _ = _unfitted(tmp)
     model = FittedModel.from_sbml((folder / "model.xml").read_text(), "model.xml")
-    report = panels_bundle.build(None, tmp / "export", model=model, points=20, data=False)
+    report = panels_bundle.build(None, tmp / "export", model=model, points=20, data=False, end=10.0)
     out = Path(report["path"])
     assert (out / "index.html").is_file(), sorted(p.name for p in out.iterdir())
     return out

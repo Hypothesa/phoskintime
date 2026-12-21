@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from phoskintime.networkmodel.sim.experiments import Experiment, SpecError, apply_structure, parameter_changes
+from phoskintime.networkmodel.sim.experiments import Experiment, SpecError, apply_structure, parameter_changes, times_for
 from phoskintime.networkmodel.sim.model import FittedModel, load, sbml_id
 
 #: integrator settings of every experiment (as the standards archive and the parity checks)
@@ -156,18 +156,19 @@ def simulate(model, experiments, *, draws: pd.DataFrame | None = None, quantiles
     with tempfile.TemporaryDirectory(prefix="phoskintime_sim_") as tmp:
         k = 0
         for exp in experiments:
+            exp_times = times_for(exp, model)
             for scenario, perts in exp.scenarios():
                 path = Path(tmp) / f"s{k}.xml"
                 k += 1
                 path.write_text(apply_structure(model, perts), encoding="utf-8")
-                t, y = _simulate_one(simulator, path, model, exp.times, perts, variables)
+                t, y = _simulate_one(simulator, path, model, exp_times, perts, variables)
                 fc = _fold(y)
                 traj.append(pd.DataFrame({"scenario": scenario, "time": np.repeat(t, len(variables)),
                                           "variable": np.tile(variables, t.size), "value": y.ravel(),
                                           "fold_change": fc.ravel()}))
                 if draws is None or not len(draws):
                     continue
-                stack = np.stack([_fold(_simulate_one(simulator, path, model, exp.times, perts, variables,
+                stack = np.stack([_fold(_simulate_one(simulator, path, model, exp_times, perts, variables,
                                                       values=dict(row))[1]) for row in draws.to_dict("records")])
                 q = np.nanquantile(stack, quantiles, axis=0)
                 frame = {"scenario": scenario, "time": np.repeat(t, len(variables)),

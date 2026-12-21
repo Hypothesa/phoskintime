@@ -208,7 +208,9 @@
         ['inhibit', 'knockdown'].includes(p) ? el('label', {}, 'Fraction ',
           el('input', { id: 'xp-fraction', type: 'number', min: '0', max: '1', step: '0.05', value: '0.5' })) : null,
         p === 'pulse' ? el('label', {}, 'Withdraw at (min) ',
-          el('input', { id: 'xp-toff', type: 'number', min: '1', step: 'any', value: '30' })) : null,
+          el('input', { id: 'xp-toff', type: 'number', min: '0', step: 'any', required: true, placeholder: 'required' })) : null,
+        p === 'pulse' ? el('label', {}, 'τ (min) ',
+          el('input', { id: 'xp-pulse-tau', type: 'number', min: '0', step: 'any', required: true, placeholder: 'required' })) : null,
         p === 'd5' ? el('p', { class: 'hint' }, 'Every kinase inhibited to 50 % and every gene\'s transcription halved, one scenario each.') : null,
       ].filter(Boolean));
       return;
@@ -310,7 +312,8 @@
     if (p !== 'custom') {
       if ($('#xp-target')) s.target = $('#xp-target').value;
       if ($('#xp-fraction')) s.fraction = Number($('#xp-fraction').value);
-      if ($('#xp-toff')) s.t_off = Number($('#xp-toff').value);
+      if ($('#xp-toff') && $('#xp-toff').value !== '') s.t_off = Number($('#xp-toff').value);
+      if ($('#xp-pulse-tau') && $('#xp-pulse-tau').value !== '') s.tau = Number($('#xp-pulse-tau').value);
       return s;
     }
     s.controls = [];

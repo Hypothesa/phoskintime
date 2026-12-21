@@ -53,8 +53,21 @@ from phoskintime.networkmodel.sim.model import FittedModel, ModelError, sbml_id
 
 KINDS = ("inhibit", "knockout", "knockdown", "remove_edge", "set", "pulse")
 SPEC_FORMAT = "phoskintime.experiment/1"
-#: default output times (minutes): the sampling times of a phosphoproteomics time course, then one day
-DEFAULT_TIMES = (0.0, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0, 30.0, 60.0, 120.0, 240.0, 480.0, 960.0, 1440.0)
+#: no output times are built in: an experiment without times takes the run's observed times (``FittedModel.times``)
+DEFAULT_TIMES = ()
+
+
+def times_for(exp, model) -> tuple:
+    """The output times of ``exp`` on ``model``: its own, else the run's observed times.
+
+    Raises:
+        SpecError: When neither is known (a bare SBML file and no times given).
+    """
+    times = tuple(exp.times) or tuple(getattr(model, "times", ()) or ())
+    if not times:
+        raise SpecError(f"experiment {exp.name!r}: no output times; give them (the spec's \"times\", or --times) "
+                        "or simulate from a run folder, whose observed times are the default")
+    return times
 
 
 class SpecError(ValueError):
@@ -71,7 +84,8 @@ class Perturbation:
     value: float | None = None
     t_on: float | None = None
     t_off: float | None = None
-    tau: float = 60.0
+    #: pulse only, minutes; no default (no time scale is built into the engine)
+    tau: float | None = None
     kinase: str | None = None
     site: str | None = None
     tf: str | None = None
@@ -90,8 +104,8 @@ class Perturbation:
             raise SpecError(f"{self.kind} {self.target}: fraction must be in [0, 1]")
         if self.kind == "set" and self.value is None:
             raise SpecError(f"set {self.target}: needs value")
-        if self.kind == "pulse" and (self.t_off is None or self.t_off <= 0 or self.tau <= 0):
-            raise SpecError(f"pulse {self.target}: needs t_off > 0 and tau > 0")
+        if self.kind == "pulse" and (self.t_off is None or self.tau is None or self.t_off <= 0 or self.tau <= 0):
+            raise SpecError(f"pulse {self.target}: needs t_off > 0 and tau > 0 (minutes; neither has a default)")
         if self.kind == "remove_edge" and not ((self.kinase and self.site) or (self.tf and self.gene)):
             raise SpecError("remove_edge: needs kinase and site, or tf and gene")
         if self.t_on is not None and self.t_off is not None and not self.t_off > self.t_on >= 0:
@@ -105,7 +119,7 @@ class Experiment:
     Attributes:
         name (str): Scenario name.
         perturbations (tuple): ``Perturbation``s, applied together.
-        times (tuple): Output times (minutes), from 0.
+        times (tuple): Output times (minutes), from 0; empty: the run's observed times (``times_for``).
         scan (tuple): Fractions of the first perturbation, one scenario each (dose-response); empty: one scenario.
         description (str): Free text.
     """
@@ -174,7 +188,7 @@ def read_spec(path) -> list:
 
 
 def preset(name: str, model: FittedModel, *, target: str | None = None, fraction: float = 0.5,
-           times=DEFAULT_TIMES, t_off: float = 30.0, tau: float = 60.0) -> list:
+           times=DEFAULT_TIMES, t_off: float | None = None, tau: float | None = None) -> list:
     """The built-in experiments.
 
     - ``timecourse``: the fitted model, unperturbed (the sustained stimulus);
@@ -205,8 +219,11 @@ def preset(name: str, model: FittedModel, *, target: str | None = None, fraction
         return [Experiment(f"dose_{target}", (Perturbation("inhibit", target, fraction=0.0),), times,
                            scan=(0.0, 0.1, 0.25, 0.5, 0.75, 0.9, 1.0))]
     if name == "pulse":
+        if t_off is None or tau is None:
+            raise SpecError("preset 'pulse' needs t_off and tau (minutes; --t-off, --tau)")
+        base = tuple(times) or tuple(model.times)
         return [Experiment(f"pulse_{target}_{t_off:g}", (Perturbation("pulse", target, t_off=t_off, tau=tau),),
-                           tuple(sorted(set(times) | {float(t_off)})))]
+                           tuple(sorted(set(base) | {float(t_off)})) if base else ())]
     raise SpecError(f"unknown preset {name!r}")
 
 
