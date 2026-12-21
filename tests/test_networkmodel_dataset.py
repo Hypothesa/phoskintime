@@ -98,7 +98,8 @@ def _append(table: dict, **row) -> dict:
 #: rule id -> what to change in the clean set so that exactly this rule fires.
 FIXTURES = {
     "required_column_missing": lambda t: t.update(kin={k: v for k, v in t["kin"].items() if k != "Kinase"}),
-    "time_columns_exceed_grid": lambda t: t["ms"].update({"99": [1.0] * 7}),  # t = 99 is not on the grid
+    "time_columns_exceed_grid": lambda t: t["ms"].update({"99": [1.0] * 7}),
+    "time_unit_assumed": lambda t: None,  # the tables are clean; the spec sets no time_unit (UNIT_RULES)  # t = 99 is not on the grid
     "time_columns_below_grid": lambda t: t["ms"].pop("x3"),
     "empty_identifier_cell": lambda t: t.update(kin=_append(t["kin"], GeneID=None, Psite="S_9", Kinase="{K1}")),
     "duplicate_observation_key": lambda t: t.update(
@@ -147,11 +148,15 @@ def _fixture(tmp_path: Path, rule: str | None = None) -> dict:
     return _write(tmp_path / (rule or "base"), tables)
 
 
-def _spec(paths, **extra):
+UNIT_RULES = {"time_unit_assumed"}  # fired by an unset time_unit, not by a table
+
+
+def _spec(paths, unit="min", **extra):
     from phoskintime.networkmodel.data.dataset import DatasetSpec
 
+    opts = {"missing_alpha_policy": "one", "tf_sign_source": "beta", **({"time_unit": unit} if unit else {})}
     return DatasetSpec(**paths, time_points={"protein": tuple(PT), "rna": tuple(RT)}, scaling_method="raw",
-                       options={"missing_alpha_policy": "one", "tf_sign_source": "beta"}, **extra)
+                       options=opts, **extra)
 
 
 # --------------------------------------------------------------------------------------------------------------------
@@ -164,7 +169,8 @@ def test_load_dataset_and_the_wrapper_agree(tmp_path):
 
     paths = _fixture(tmp_path)
     args = SimpleNamespace(**paths, scaling_method="raw", time_points_protein=np.array(PT),
-                           time_points_rna=np.array(RT), missing_alpha_policy="one", tf_sign_source="beta")
+                           time_points_rna=np.array(RT), missing_alpha_policy="one", tf_sign_source="beta",
+                           time_unit="min")
     wrapper = io_mod.load_data(args)
     direct = load_dataset(DatasetSpec.from_args(args)).as_tuple()
     for a, b in zip(wrapper[:5], direct[:5]):
@@ -179,7 +185,7 @@ def test_the_module_reports_stay_filled(tmp_path):
     import phoskintime.networkmodel.data.io as io_mod
 
     args = SimpleNamespace(**_fixture(tmp_path), scaling_method="raw", time_points_protein=np.array(PT),
-                           time_points_rna=np.array(RT))
+                           time_points_rna=np.array(RT), time_unit="min")
     io_mod.load_data(args)
     ds = io_mod.LAST_DATASET
     assert io_mod.INPUT_REPORT["ms"]["rows"] == 7 and ds.counts["ms"]["rows"] == 7
@@ -210,7 +216,7 @@ def test_one_fixture_per_rule(tmp_path, rule):
         with pytest.raises(InputError):
             load_dataset(_spec(paths, strictness="lenient"))
         return
-    ds = load_dataset(_spec(paths, strictness="lenient"))
+    ds = load_dataset(_spec(paths, strictness="lenient", unit=None if rule in UNIT_RULES else "min"))
     counts = ds.report.counts()
     assert rule in counts and counts[rule] > 0, counts
     finding = next(f for f in ds.report.findings if f.rule == rule)
@@ -218,6 +224,19 @@ def test_one_fixture_per_rule(tmp_path, rule):
     if BY_ID[rule].level == "error":  # strict, the default (N37), stops at it
         with pytest.raises(InputError, match=rule):
             load_dataset(_spec(paths))
+
+
+def test_an_unset_time_unit_stops_a_strict_load_and_is_reported_otherwise(tmp_path):
+    """Round 4: no unit is assumed. Strict refuses an unset time_unit; lenient reads minutes and says so."""
+    from phoskintime.networkmodel.data.dataset import load_dataset
+    from phoskintime.networkmodel.data.io import InputError
+
+    paths = _fixture(tmp_path, "time_unit_assumed")
+    with pytest.raises(InputError, match="time_unit is not set"):
+        load_dataset(_spec(paths, unit=None))
+    assert load_dataset(_spec(paths, unit=None, strictness="lenient")).report.counts() == {"time_unit_assumed": 1}
+    assert load_dataset(_spec(paths, unit="unset", strictness="lenient")).report.counts() == {"time_unit_assumed": 1}
+    assert load_dataset(_spec(paths)).report.counts() == {}
 
 
 def test_every_rule_has_a_fixture():
@@ -333,7 +352,7 @@ def test_a_dataset_can_be_read_back_from_its_manifest(tmp_path):
                 "files": {role: {**rec, "path": Path(rec["path"]).name} for role, rec in man["files"].items()}}
     p = write_manifest(folder / "dataset_manifest.json", relative)
 
-    spec = spec_from_manifest(p, options={"missing_alpha_policy": "one"})
+    spec = spec_from_manifest(p, options={"missing_alpha_policy": "one", "time_unit": "min"})
     # the hash is of the input set, not of where its files are: the same files under other paths hash the same
     assert spec.manifest_sha256 == manifest_sha256(relative) == manifest_sha256(man)
     again = load_dataset(spec)
@@ -401,5 +420,7 @@ def test_the_new_options_are_registered():
     assert BY_KEY["input_strictness"].default == "strict"  # owner decision N37
     assert BY_KEY["input_strictness"].choices == ("strict", "lenient")
     assert BY_KEY["input_strictness"].assumed_for_old_runs() == "legacy"  # a run made with v0.7.2 or earlier
-    assert BY_KEY["time_unit"].default == "min" and BY_KEY["time_unit"].choices == ("min", "h", "s")
+    # round 4: no unit is assumed; a run made before the option read minutes
+    assert BY_KEY["time_unit"].default == "unset" and BY_KEY["time_unit"].choices == ("unset", "min", "h", "s")
+    assert BY_KEY["time_unit"].assumed_for_old_runs() == "min"
     assert BY_KEY["dataset_manifest"].default == ""

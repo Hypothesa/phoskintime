@@ -108,6 +108,10 @@ OPTIONS: tuple[Option, ...] = (
     _opt("empirical_bayes_max_iter", "int", 50,
          "Inner fits the empirical-Bayes outer loop may take before it stops as not converged (flagged).", low=1,
          run_default=50),
+    _opt("empirical_bayes_tol", "float", 1e-3,
+         "Stop rule of the empirical-Bayes outer loop: mu and tau change by less than this (relative; mu absolute "
+         "while |mu| < 1) in two consecutive iterations (KNOWN_ISSUES N33; 1e-3 as before).", low=0.0,
+         run_default=1e-3),
     _opt("fit_serial", "bool", False,
          "Run the repeats on one thread whatever `cores` says (`run_optimization(serial=)`), for a reproducible "
          "trace or a shared machine. The result of a seed does not depend on the number of threads either way.",
@@ -215,13 +219,15 @@ OPTIONS: tuple[Option, ...] = (
          "inputs/validation_report.json. legacy (count only, the default up to v0.7.2) is refused for a new run; "
          "runs made with v0.7.2 or earlier are rebuilt with it.",
          choices=("strict", "lenient"), run_default="legacy"),
-    _opt("time_unit", "choice", "min",
-         "Unit of the time headers of the MS and RNA files (ms, rna): min (default) | h | s. Each time column is "
+    _opt("time_unit", "choice", "unset",
+         "Unit of the time headers of the MS and RNA files (ms, rna): min | h | s; no unit is assumed (round 4): "
+         "under input_strictness = \"strict\" a run whose unit is unset stops with an error, under \"lenient\" it "
+         "is read as min and the assumption is written to the validation report. Each time column is "
          "named by its time (0, 0.5, 4, 960), converted to minutes and matched to its grid in "
          "[networkmodel.timepoints], which is always in minutes, the model's unit (N37; "
          "phoskintime.networkmodel.data.time_columns). Columns x1, x2, ... are refused: convert such a file once "
          "with phoskintime convert-times.",
-         choices=("min", "h", "s"), run_default="min"),
+         choices=("unset", "min", "h", "s"), run_default="min"),
     _opt("dataset_manifest", "path", "",
          "A dataset manifest (inputs/dataset_manifest.json of an earlier run, or one written by "
          "phoskintime.networkmodel.data.dataset.dataset_manifest) to read the input set from instead of the six input "

@@ -490,6 +490,66 @@ def _warn_misplaced_networkmodel_keys(cfg: dict) -> None:
             )
 
 
+# Every key and sub-table the [networkmodel] table may hold (round 4: an unknown or misplaced key is an error under
+# input_strictness = "strict"). [networkmodel.posterior] is checked by phoskintime.networkmodel.run.sections.
+_NETWORKMODEL_SUBTABLES = {
+    "timepoints": frozenset({"protein", "rna", "phospho_protein"}),
+    "solver": frozenset({"absolute_tolerance", "relative_tolerance", "max_timesteps"}),
+    "regularization": frozenset({"lambda", "protein", "rna", "phospho"}),
+    "models": frozenset({"default_model"}),
+    "hyperedge_preprocessing": frozenset({"enable_hyperedge_preprocessing", "hyperedge_discovery_threshold",
+                                          "hyperedge_pruning_threshold", "identifiability_preprocessing",
+                                          "max_triplets", "motif_detection", "sparse_tensor_export"}),
+    "posterior": None,
+}
+_NETWORKMODEL_KNOWN_KEYS = _NETWORKMODEL_TOP_LEVEL_KEYS | {"model", "phospho", "lambda", "solver", "bounds",
+                                                          "drive_extrapolation", "drive_baseline_tau", "fit_engine",
+                                                          "regularization"} | frozenset(_NETWORKMODEL_SUBTABLES)
+
+
+def check_config_keys(cfg: dict, strictness: str | None = None) -> list[str]:
+    """Unknown and misplaced keys of the ``[networkmodel]`` table (round 4).
+
+    Args:
+        cfg (dict): The ``[networkmodel]`` table.
+        strictness (str | None): The run's ``input_strictness``; None: the table's own (default "strict").
+
+    Returns:
+        list[str]: One line per problem (with ``strictness`` "lenient": also issued as a ``UserWarning``).
+
+    Raises:
+        ValueError: Under "strict", naming every unknown or misplaced key.
+    """
+    import difflib
+    import warnings
+
+    strictness = str(strictness or cfg.get("input_strictness", "strict") or "strict").strip().lower()
+    problems = []
+    for key, value in cfg.items():
+        if key.startswith("_"):
+            continue
+        if key in _NETWORKMODEL_SUBTABLES and isinstance(value, dict):
+            allowed = _NETWORKMODEL_SUBTABLES[key]
+            if allowed is None:
+                continue
+            for sub in value:
+                if sub in allowed:
+                    continue
+                where = ("it is read from [networkmodel]" if sub in _NETWORKMODEL_TOP_LEVEL_KEYS
+                         else f"allowed: {sorted(allowed)}")
+                problems.append(f"[networkmodel.{key}] {sub}: not a key of this table ({where})")
+        elif key not in _NETWORKMODEL_KNOWN_KEYS:
+            near = difflib.get_close_matches(key, sorted(_NETWORKMODEL_KNOWN_KEYS), n=1)
+            hint = f"; did you mean {near[0]!r}?" if near else ""
+            problems.append(f"[networkmodel] {key}: unknown key{hint}")
+    if problems and strictness == "strict":
+        raise ValueError("config: unknown or misplaced keys (input_strictness = \"strict\"; each would be ignored):\n"
+                         + "\n".join(f"  - {p}" for p in problems))
+    for line in problems:
+        warnings.warn(f"config: {line}; ignored", UserWarning, stacklevel=3)
+    return problems
+
+
 def load_config_toml(path: str | Path) -> PhosKinConfig:
     """Parse and validate the `[networkmodel]` table of a config.toml.
 
@@ -520,7 +580,11 @@ def load_config_toml(path: str | Path) -> PhosKinConfig:
 
     cfg = (full_cfg or {}).get("networkmodel", {}) or {}
     check_retired_keys(cfg)
-    _warn_misplaced_networkmodel_keys(cfg)
+    if str(cfg.get("input_strictness", "strict") or "strict").strip().lower() == "strict":
+        check_config_keys(cfg, "strict")  # round 4: an unknown or misplaced key is an error
+    else:
+        _warn_misplaced_networkmodel_keys(cfg)
+        check_config_keys(cfg)
 
     # -------------------------
     # 0) Metadata

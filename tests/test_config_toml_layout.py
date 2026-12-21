@@ -34,6 +34,10 @@ def test_misplaced_known_key_warns(tmp_path):
     p = tmp_path / "c.toml"
     p.write_text(src.replace("[networkmodel.hyperedge_preprocessing]\n",
                              "[networkmodel.hyperedge_preprocessing]\nn_starts = 3\n", 1))
+    # round 4: under strict inputs (the default) a misplaced key is an error, under lenient ones a warning
+    with pytest.raises(ValueError, match=r"n_starts: not a key of this table \(it is read from \[networkmodel\]\)"):
+        load_config_toml(p)
+    p.write_text(p.read_text().replace("[networkmodel]\n", '[networkmodel]\ninput_strictness = "lenient"\n', 1))
     with pytest.warns(UserWarning, match="X8"):
         load_config_toml(p)
 

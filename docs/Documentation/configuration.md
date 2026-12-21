@@ -69,7 +69,7 @@ time column when it reads as a number; the numbers are in `time_unit` and are co
 
 | key | default | values |
 |---|---|---|
-| `time_unit` | `min` | `min` \| `h` \| `s`: the unit of the time headers of `ms` and `rna`. The grids in `[networkmodel.timepoints]` are always in minutes. |
+| `time_unit` | none (must be set) | `min` \| `h` \| `s`: the unit of the time headers of `ms` and `rna`. No unit is assumed: under `input_strictness = "strict"` a config without it stops with an error; under `lenient` the headers are read as minutes and the report says so (rule `time_unit_assumed`). Runs made before round 4 are rebuilt as minutes. The grids in `[networkmodel.timepoints]` are always in minutes. |
 
 - Each time column must be a time of its layer's grid (`[networkmodel.timepoints]`, compared numerically: `4`, `4.0`
   and, with `time_unit = "h"`, `0.0666666666666667` all name 4 min). The value's time is the grid's own value.
@@ -91,10 +91,16 @@ time column when it reads as a number; the numbers are in `time_unit` and are co
    project root keeps its paths. Do the same for `output_dir`, or the run folder moves next to the config.
 2. **Time columns.** Convert each MS and RNA file once: `phoskintime convert-times data/input1.csv --grid protein
    --out data/input1_times.csv` (then `--grid rna` for input3), check the new header against how the data were
-   measured, and point `ms` and `rna` at the new files. Set `time_unit` if the times are not minutes.
+   measured, and point `ms` and `rna` at the new files. Declare `time_unit` (`"min"`, `"h"` or `"s"`): no unit
+   is assumed.
 3. **Strictness.** Remove `input_strictness = "legacy"`: it is refused. The default is now `strict` (an error-level
    input rule stops the run); `lenient` drops and counts the rows such a rule names. `phoskintime validate` shows which
    rules fire.
+4. **Unknown and misplaced keys.** Under `strict`, a `[networkmodel]` key the engine does not read, or a key in a
+   sub-table where it is not read (`n_starts` under `[networkmodel.hyperedge_preprocessing]`), stops the run with
+   the list of such keys and the nearest known name. Such a key was ignored before. Under `lenient` each is a warning.
+   The constants `output_subdir`, `batch_size`, `plot_generation` and `csv_export` of
+   `[networkmodel.hyperedge_preprocessing]` (fixed since v0.7.0) count as unknown: delete them.
 
 ### Network weights and regulators
 
@@ -138,6 +144,7 @@ time column when it reads as a number; the numbers are in `time_unit` and are co
 | `fit_tolerance` | `1e-12` | `ftol`, `xtol` and `gtol` of sbmlsim's least squares in every fit (main fit, profile reference refits, empirical Bayes); sbmlsim's own default (1e-8) stops above the minimum (KNOWN_ISSUES V40) |
 | `n_starts` | `20` | multistart repeats; the start values are drawn log-uniformly in the bounds (Latin hypercube in ln θ) |
 | `empirical_bayes_acceleration` | `none` | the empirical-Bayes outer loop (a prior group with `pooling = "empirical_bayes"`): `none`, plain EM-style updates \| `squarem`, SQUAREM extrapolation ([Varadhan & Roland 2008](https://doi.org/10.1111/j.1467-9469.2007.00585.x), scheme S3): the same fixed point in fewer inner fits (KNOWN_ISSUES N33) |
+| `empirical_bayes_tol` | `1e-3` | stop rule of the outer loop: μ and τ change by less than this (relative; μ absolute while \|μ\| < 1) in two consecutive iterations |
 | `empirical_bayes_max_iter` | `50` | inner fits the outer loop may take; a loop that has not settled by then is recorded and flagged as `empirical_bayes_not_converged` |
 
 Either engine scores every repeat with PhosKinTime's own objective, and the repeat with the lowest objective among the

@@ -106,6 +106,9 @@ RULES: tuple[Rule, ...] = (
          "the reader)"),
     Rule("time_columns_below_grid", "warning", "observations",
          "a wide file has no column for some times of its time grid: those times have no data"),
+    Rule("time_unit_assumed", "warning", "observations",
+         "time_unit is not set and the headers were read as minutes (input_strictness = \"lenient\"; strict "
+         "refuses an unset unit)"),
     Rule("empty_identifier_cell", "error", "edges",
          "a network row with an empty identifier cell (dropped and counted by the reader)"),
     Rule("duplicate_observation_key", "error", "observations",
@@ -379,7 +382,15 @@ def load_dataset(spec: DatasetSpec) -> Dataset:
 
     if spec.strictness not in (*STRICTNESS, REBUILD_ONLY):
         raise nm_io.InputError(f"input_strictness must be one of {STRICTNESS}, got {spec.strictness!r}")
-    tcol = {"time_unit": str(spec.option("time_unit", "min") or "min"),
+    unit = str(spec.option("time_unit", "unset") or "unset").strip().lower()
+    assumed_unit = False
+    if unit == "unset":  # round 4: no unit is assumed under strict inputs
+        if spec.strictness == "strict":
+            raise nm_io.InputError("time_unit is not set: declare the unit of the time headers of ms and rna in "
+                                   "[networkmodel] (time_unit = \"min\", \"h\" or \"s\"); no unit is assumed under "
+                                   "input_strictness = \"strict\"")
+        unit, assumed_unit = "min", spec.strictness != REBUILD_ONLY
+    tcol = {"time_unit": unit,
             "positional_ok": spec.strictness == REBUILD_ONLY}  # N37: x1.. only for a run made with v0.7.2 or earlier
     args = spec.to_namespace()
     nm_io.EXTERNAL_RESULTS_PROVENANCE.clear()
@@ -428,6 +439,8 @@ def load_dataset(spec: DatasetSpec) -> Dataset:
                  scaling={k: dict(v) for k, v in nm_io.SCALING_REPORT.items()},
                  provenance=[dict(p) for p in nm_io.EXTERNAL_RESULTS_PROVENANCE],
                  report=ValidationReport(strictness=spec.strictness))
+    if assumed_unit:
+        _fire(ds, "time_unit_assumed", 1, "time headers of ms and rna read as min")
     validate(ds, alpha_tables={"kinase": kin_alpha, "tf": tf_alpha})
     _enforce(ds)
     return ds
