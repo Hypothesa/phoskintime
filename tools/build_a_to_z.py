@@ -376,6 +376,8 @@ DESCRIPTIONS = {
     ("mechanism", "doc"): _DOC,
     ("mechanism", "family"): "a label for the records (the model code of a shipped family, the SBML model id); "
                              "default: the name",
+    ("mechanism", "initial_condition_policy"): "optional: the start the file's formulas need (per_layer, data or "
+                                               "steady_state_all), used when the run leaves the policy at its default",
     ("mechanism", "name"): "the mechanism's name",
     ("forms", "doc"): _DOC,
     ("forms", "max_forms_per_protein"): "generated forms: at most this many forms per protein (default 4096)",

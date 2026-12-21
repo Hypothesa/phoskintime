@@ -20,7 +20,7 @@ a file of your own. The ODE system of each shipped family, generated from its SB
 | `models/examples/acetylation_mm.toml` | `singletons` | `distributive` (0) | example: lysine acetylation with saturating deacetylation E·X/(1+X) |
 | `models/examples/site_weighted_activity.toml` | `singletons` | `distributive` (0) | example T1: S = Σ w c_k K_k a_k, a_k the kinase's activity from its own forms (β-weighted, 1 at t0) |
 | `models/examples/saturating_drive.toml` | `singletons` | `distributive` (0) | example T2: non-negative drive Σ₊/(1+Σ₋), saturating P/(1+ρP) and E·X/(1+σX) |
-| `models/examples/activator_repressor.toml` | `singletons` | `distributive` (0) | example T3: synth = A(1+ρ Σ_act)/(1+Σ_act+Σ_rep), no abs()/piecewise, n = 1, A computed at t0 |
+| `models/examples/activator_repressor.toml` | `singletons` | `distributive` (0) | example T3: synth = A(1+ρ Σ_act)/(1+Σ_act+Σ_rep), no abs()/piecewise, n = 1, A computed at t0; declares `initial_condition_policy = "data"` |
 | `models/examples/activator_repressor_n2.toml` | `singletons` | `distributive` (0) | example T3 with n = 2: Σ (w/deg)(x/Kd_tf)², one Kd per TF |
 | `models/examples/constant_mrna.toml` | `singletons` | `constant_mrna` | example: the skeleton preset without transcription and mRNA decay (R constant) |
 
@@ -219,6 +219,8 @@ format = "phoskintime-mechanism/2"
 name = "distributive"
 family = "distributive"     # a label (records, SBML model id); default: the name
 doc = "mRNA -> protein -> one form per modified site (distributive)"
+# initial_condition_policy = "data"   # optional: the start the formulas need (per_layer | data | steady_state_all);
+#                                     # used when the run leaves initial_condition_policy at its default
 
 [forms]
 sets = "singletons"         # singletons | prefixes | subsets

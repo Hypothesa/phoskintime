@@ -238,7 +238,7 @@ def build_parser(config_defaults: dict[str, Any]) -> argparse.ArgumentParser:
                         help="Optimizer coordinate of the positive parameters: softplus (default) or log (T1.1).")
     parser.add_argument("--initial-condition-policy",
                         choices=["per_layer", "data", "steady_state_all", "model_defaults"],
-                        default=config_defaults.get("initial_condition_policy", "per_layer"),
+                        default=config_defaults.get("initial_condition_policy", DEFAULT_INITIAL_CONDITION_POLICY),
                         help="Initial state: per_layer (default: a layer measured at the first time starts there, "
                              "the others at their steady state; N18), data (the first measurement of each layer), "
                              "steady_state_all (every state at rest under the pre-stimulus drive, T1.2) or "
@@ -356,7 +356,44 @@ def parse_runtime_args(argv: list[str] | None = None) -> tuple[argparse.Namespac
     defaults = _config_defaults(config, resolved_config_path, supplied_conf_path)
     parser = build_parser(defaults)
     args = parser.parse_args(argv)
-    return resolve_runtime_config(args, defaults), defaults
+    args = resolve_runtime_config(args, defaults)
+    args.initial_condition_policy_explicit = _policy_explicit(argv, resolved_config_path)
+    return args, defaults
+
+
+#: initial_condition_policy when the run does not choose one (KNOWN_ISSUES N18)
+DEFAULT_INITIAL_CONDITION_POLICY = "per_layer"
+
+
+def apply_declared_policy(args, log=None) -> None:
+    """Round 4: a mechanism file's ``[mechanism] initial_condition_policy`` (the start its formulas need) is used when
+    the run leaves the policy at its default; a run that sets the policy keeps its own. Changes ``args`` in place."""
+    from phoskintime.networkmodel.model.mechanism import declared_policy
+
+    declared = declared_policy(getattr(args, "mechanism", "") or None)
+    if declared and not getattr(args, "initial_condition_policy_explicit", True) \
+            and declared != args.initial_condition_policy:
+        (log or logger).info("[Model] initial_condition_policy %s, declared by the mechanism file %s (the run leaves "
+                             "the policy at its default, %s)", declared, args.mechanism, args.initial_condition_policy)
+        args.initial_condition_policy = declared
+        args.initial_condition_policy_source = "mechanism file"
+        args.use_initial_condition_from_data = declared != "model_defaults"
+
+
+def _policy_explicit(argv, config_path) -> bool:
+    """Whether the run chooses initial_condition_policy itself: on the command line, or in its config with a value
+    other than the default (the shipped config.toml writes the default, per_layer, out; that is not a choice)."""
+    import tomllib
+
+    words = list(sys.argv[1:] if argv is None else argv)
+    if any(str(w).startswith("--initial-condition-policy") for w in words):
+        return True
+    try:
+        with open(config_path, "rb") as fh:
+            value = (tomllib.load(fh).get("networkmodel") or {}).get("initial_condition_policy")
+    except (OSError, TypeError, ValueError):
+        return False
+    return value is not None and value != DEFAULT_INITIAL_CONDITION_POLICY
 
 
 def config_provenance(config_path) -> dict | None:
@@ -534,6 +571,8 @@ def _record_effective_settings(args, custom_bounds, slices, xl, xu, weight_cfg) 
         **({} if getattr(args, "initial_condition_policy", "data") == "data" else
            {"initial_condition_policy": str(args.initial_condition_policy),
             "steady_state_tol": float(args.steady_state_tol)}),
+        **({"initial_condition_policy_source": str(args.initial_condition_policy_source)}
+           if getattr(args, "initial_condition_policy_source", None) else {}),
         "tf_orphan_policy": str(getattr(args, "tf_orphan_policy", "data_drive")),
         "tf_data_drive_measurement": str(getattr(args, "tf_data_drive_measurement", "mrna")),
         "data_drive_fallback": str(getattr(args, "data_drive_fallback", "state")),
@@ -775,6 +814,7 @@ def initialize_run_contract(args: argparse.Namespace) -> argparse.Namespace:
         from phoskintime.networkmodel.model.mechanism import resolve_path
 
         args.mechanism = resolve_path(args.mechanism, getattr(args, "resolved_config_path", None))
+        apply_declared_policy(args)
     if getattr(args, "bounds_table", ""):  # an absolute path, as the run records it (model.bound_select)
         from phoskintime.networkmodel.model.mechanism import resolve_file
 

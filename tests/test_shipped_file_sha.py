@@ -19,14 +19,28 @@ def _sha(path: Path) -> str:
 
 def test_the_new_hashes_are_the_shipped_files():
     # every earlier file (v0.7.x, the skeleton-preset files of v0.7.2) maps to the current one (N32: k_basal added)
-    assert sorted(set(pm.SHIPPED_FILE_SHA256.values())) == sorted(_sha(ROOT / "models" / f"{f}.toml")
-                                                                  for f in FAMILIES)
+    # round 4: and the two activator_repressor examples (they declare [mechanism] initial_condition_policy)
+    assert sorted(set(pm.SHIPPED_FILE_SHA256.values())) == sorted(
+        [_sha(ROOT / "models" / f"{f}.toml") for f in FAMILIES]
+        + [_sha(ROOT / "models" / "examples" / f"{f}.toml") for f in EXAMPLES])
 
 
 def test_the_table_is_the_changelogs():
     text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     for old, new in pm.SHIPPED_FILE_SHA256.items():
         assert f"`{old}` | `{new}`" in text
+
+
+EXAMPLES = ("activator_repressor", "activator_repressor_n2")
+
+
+@pytest.mark.parametrize("name", EXAMPLES)
+def test_a_run_with_the_old_example_rebuilds_from_the_new_one(name, tmp_path):
+    path = ROOT / "models" / "examples" / f"{name}.toml"
+    old = next(o for o, n in pm.SHIPPED_FILE_SHA256.items() if n == _sha(path))
+    shutil.copy(path, tmp_path / "mechanism.toml")
+    spec = {"inputs": {"mechanism": {"path": "mechanism.toml", "sha256": old}}}
+    assert pm.verify_files(spec, tmp_path)["mechanism"] == tmp_path / "mechanism.toml"
 
 
 def _spec(run: Path, family: str, recorded: str) -> dict:

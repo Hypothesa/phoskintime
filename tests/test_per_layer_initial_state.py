@@ -182,3 +182,23 @@ def test_a_fitted_mrna_start(tmp_path):
           for k in range(doc.getNumInitialAssignments())}
     assert all(ia[m.state_map[k]].startswith("Rstart_") for k in mrna)
     assert start.size == 0 or np.all(np.isfinite(start))
+
+
+def test_the_activator_repressor_examples_run_with_the_default(tmp_path):
+    """Round 4: the shipped examples declare the start they need ([mechanism] initial_condition_policy = "data"),
+    so a run that leaves the policy at its default (per_layer) builds; a run that sets the policy keeps its own."""
+    from phoskintime.networkmodel.model import mechanism as M
+    from phoskintime.networkmodel.run import api
+
+    for name in ("activator_repressor", "activator_repressor_n2"):
+        assert M.declared_policy(M.MODELS_DIR / "examples" / f"{name}.toml") == "data"
+    assert M.declared_policy(M.MODELS_DIR / "distributive.toml") is None
+    conf = api.write_example(tmp_path / "proj")
+    prob = api.problem(conf, ["--mechanism", str(M.MODELS_DIR / "examples" / "activator_repressor.toml")],
+                       work_dir=tmp_path / "w")
+    assert np.isfinite(prob.value(np.asarray(prob.theta_start, float)))
+    bad = tmp_path / "bad.toml"
+    bad.write_text((M.MODELS_DIR / "examples" / "activator_repressor.toml").read_text()
+                   .replace('initial_condition_policy = "data"', 'initial_condition_policy = "rest"'))
+    with pytest.raises(M.MechanismError, match="initial_condition_policy must be one of"):
+        M.declared_policy(bad)

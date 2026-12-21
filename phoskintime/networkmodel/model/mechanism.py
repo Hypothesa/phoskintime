@@ -9,7 +9,9 @@ inflow S = W·K, the TF input and the synthesis rate ``synth``.
 Format ``phoskintime-mechanism/1``::
 
     format = "phoskintime-mechanism/1"
-    [mechanism]  name, family (the state layout: distributive | sequential | combinatorial | saturation), doc
+    [mechanism]  name, family (the state layout: distributive | sequential | combinatorial | saturation), doc,
+                 initial_condition_policy (optional: the start policy the formulas need; used when the run leaves
+                 initial_condition_policy at its default, ``declared_policy``)
     [ptm]        name, modification, demodification (reaction kinds of the forward and reverse step)
     [[reactions]]
         kind        reaction kind (SBML reaction id rx_<kind>_<label>, name "<kind> <label>")
@@ -129,7 +131,30 @@ PARAMETER_GROUPS = ("A_i", "B_i", "C_i", "D_i", "E_i", "c_k", "tf_scale", "Dp_i"
 #: their SBML names (the rate-law symbols): a file with [[parameters]] that reads one must declare its group
 PRESET_SBML = {"A_i": "A", "B_i": "B", "C_i": "C", "D_i": "D", "E_i": "E", "c_k": "ck", "tf_scale": "tf_scale",
                "Dp_i": "Dp"}
-_MECH = {"name", "family", "doc"}
+_MECH = {"name", "family", "doc", "initial_condition_policy"}
+#: the start policies a mechanism file may declare ([mechanism] initial_condition_policy, round 4): the one its
+#: formulas need, used when the run leaves initial_condition_policy at its default
+DECLARABLE_POLICIES = ("per_layer", "data", "steady_state_all")
+
+
+def declared_policy(path) -> str | None:
+    """The ``[mechanism] initial_condition_policy`` a mechanism file declares, or None.
+
+    Raises:
+        MechanismError: A value that is none of ``DECLARABLE_POLICIES``.
+    """
+    import tomllib
+
+    if not path:
+        return None
+    with open(path, "rb") as fh:
+        value = (tomllib.load(fh).get("mechanism") or {}).get("initial_condition_policy")
+    if value is None:
+        return None
+    if value not in DECLARABLE_POLICIES:
+        raise MechanismError(f"{path}: [mechanism] initial_condition_policy must be one of {DECLARABLE_POLICIES}, "
+                             f"got {value!r}")
+    return str(value)
 _PTM = {"name", "modification", "demodification"}
 _REACTION = {"kind", "per", "when", "reactants", "products", "modifiers", "rate", "reversible_if_signed_drive", "sbo",
              "go", "move", "ptm", "from_state", "to_state"}

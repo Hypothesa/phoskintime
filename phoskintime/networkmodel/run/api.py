@@ -277,6 +277,9 @@ def problem(config=None, extra_args=(), *, work_dir=None):
         from phoskintime.networkmodel.model.mechanism import resolve_path
 
         args.mechanism = resolve_path(args.mechanism, getattr(args, "resolved_config_path", None))
+        from phoskintime.networkmodel.run.runner import apply_declared_policy
+
+        apply_declared_policy(args)
     if getattr(args, "bounds_table", ""):  # an absolute path, as the run records it (model.bound_select)
         from phoskintime.networkmodel.model.mechanism import resolve_file
 

@@ -28,6 +28,9 @@ format = "phoskintime-mechanism/2"
 [mechanism]
 name = "activator_repressor"
 family = "distributive"   # state layout: distributive | sequential | combinatorial | saturation
+# A is computed from the mRNA's initial amount (initial = ... below), which per_layer would solve from A: a cycle.
+# The file declares the start it needs; a run that sets initial_condition_policy itself keeps its own (round 4).
+initial_condition_policy = "data"
 doc = "distributive, with smooth synthesis from separate activators and repressors (T3)"
 
 [forms]

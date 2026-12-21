@@ -196,6 +196,12 @@ SHIPPED_FILE_SHA256 = {
         "19a2f0a64c9be1f81303527f1b889c5e55208f6660b3a4f07994e30fd47db340",  # models/combinatorial.toml
     "88e88e7136f75926b9b60f8cbfde57ce0d6d86cc2d763b83c899f1482e17e39c":
         "e1de9828128776f16649edbd3b49e473d0efb81240bfb6b011a99f3074dc069d",  # models/saturation.toml
+    # round 4: the examples declare [mechanism] initial_condition_policy = "data" (read when a run starts, not by
+    # the compiled model; a rebuild uses the run's recorded policy)
+    "a7db6224992fb2015f02a2a2b88b95b767cb16280bfba5ec7233fc67767774b4":
+        "9b1956fe2776b62b6d206e43d3bfdf7cda8c8c9777f7d5c44e265c9c98f98c27",  # models/examples/activator_repressor.toml
+    "5f373f3043a6f37649b1a78a9617c519079e2d7cac0460382f69fa2be5661ca3":
+        "477988c1e872c7deaa16876f382edba47e50bd943ac889cedb293f37f0bd587e",  # models/examples/activator_repressor_n2.toml
 }
 
 
