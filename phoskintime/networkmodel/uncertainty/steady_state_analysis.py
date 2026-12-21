@@ -321,7 +321,8 @@ def plot_steady_state_all(t, Y, sys, idx, output_dir):
     # Create table for dominant kinase per site
     df_dom = pd.DataFrame({
         "site": site_labels[:n_sites_total],
-        "dominant_kinase": np.where(best_k >= 0, np.asarray(idx.kinases, dtype=object)[best_k], None),
+        "dominant_kinase": (np.where(best_k >= 0, np.asarray(idx.kinases, dtype=object)[best_k], None)
+                            if len(idx.kinases) else np.full(len(best_k), None, dtype=object)),  # no kinase: none
         "dominant_contrib": best_val,
         "second_contrib": second_val,
         "dominance_ratio": dom_ratio

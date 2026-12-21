@@ -223,6 +223,14 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
     report = {}
 
     df_kin, df_tf, df_prot, df_pho, df_rna, kin_beta_map, tf_beta_map = load_data(args)
+    # replicates (study inputs): the pipeline below works on the replicate means (data.replicates); the loss gets
+    # every replicate row back at the end. Without a replicate column this changes nothing.
+    from phoskintime.networkmodel.data import replicates as _replicates
+
+    _full = {"prot": df_prot, "pho": df_pho, "rna": df_rna}
+    df_prot, df_pho, df_rna = (_replicates.means(df_prot), _replicates.means(df_pho), _replicates.means(df_rna))
+    if any(_replicates.has(v) for v in _full.values()):
+        report["replicates"] = {k: _replicates.counts(v) for k, v in _full.items()}
     from phoskintime.networkmodel.data import weight_adapter as _weights
     from phoskintime.networkmodel.data import io as _nm_io
 
@@ -251,11 +259,15 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
         if len(conditions) > 1:  # each condition's series by its own t = 0 value (KNOWN_ISSUES V58)
             df_prot = _conditions.per_condition(df_prot, normalize_fc_to_t0)
             df_pho = _conditions.per_condition(df_pho, normalize_fc_to_t0)
+            _full = {k: (_conditions.per_condition(v, normalize_fc_to_t0) if k != "rna" and _replicates.has(v)
+                         else v) for k, v in _full.items()}
             log.info("[Data] Normalized protein and phospho FC to t=0, per condition (%d conditions).",
                      len(conditions))
         else:
             df_prot = normalize_fc_to_t0(df_prot)
             df_pho = normalize_fc_to_t0(df_pho)
+            _full = {k: (normalize_fc_to_t0(v) if k != "rna" and _replicates.has(v) else v)
+                     for k, v in _full.items()}
             log.info("[Data] Normalized protein and phospho FC to t=0.")
 
     df_prot_raw = df_prot.copy()
@@ -265,8 +277,15 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
     df_kin["psite"] = df_kin["psite"].astype(str).str.strip()
     df_pho["psite"] = df_pho["psite"].astype(str).str.strip()
 
-    # Mechanistic site filter: phospho rows only for (protein, site) pairs with a kinase edge.
+    # Mechanistic site filter: phospho rows only for (protein, site) pairs with a kinase edge -- or, under
+    # entities_from = "data", every measured site (it then gets the mechanism file's basal inflow, checked below).
     kin_site_pairs = set(zip(df_kin["protein"].values, df_kin["psite"].values))
+    data_entities = None
+    if str(opts.get("entities_from", "network")) == "data":
+        data_entities = {"proteins": sorted({str(p) for d in (df_prot, df_rna, df_pho) if d is not None
+                                             for p in d["protein"].astype(str)}),
+                         "sites": sorted({(str(p), str(s)) for p, s in zip(df_pho["protein"], df_pho["psite"])})}
+        kin_site_pairs |= set(data_entities["sites"])
     df_pho_unfiltered = df_pho.copy()  # orphan TFs' own sites, for tf_data_drive_measurement = "phospho" (N31)
     n_before = len(df_pho)
     pairs = list(zip(df_pho["protein"].values, df_pho["psite"].values))
@@ -313,7 +332,18 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
         measurement=str(opts["tf_data_drive_measurement"]), fallback=str(opts["data_drive_fallback"]),
         lambda_kin=float(opts["weight_smoothing_kin"]), lambda_tf=float(opts["weight_smoothing_tf"]),
         signed=str(opts["weight_smoothing_signed"]), estimate=bool(opts["weight_smoothing_estimate"]), log=log,
-        forms=mechanism.forms, negative_kinase=negative_kinase, no_kinase=no_kinase, kin_starts=kin_starts)
+        forms=mechanism.forms, negative_kinase=negative_kinase, no_kinase=no_kinase, kin_starts=kin_starts,
+        entities=data_entities)
+    if data_entities is not None and tf_info.get("entities_from_data", {}).get("sites_without_kinase_edge"):
+        from phoskintime.networkmodel.model.parameter_table import ParameterTable
+
+        if not any("basal_inflow" in g.tags for g in ParameterTable.of(mechanism).groups):
+            bare = tf_info["entities_from_data"]["sites_without_kinase_edge"]
+            raise _options.OptionError(
+                f"[networkmodel] entities_from = \"data\": {len(bare)} site(s) have no kinase edge (e.g. {bare[0]}), "
+                f"and the mechanism file {mechanism.path} declares no group tagged basal_inflow: write their inflow "
+                "in the mechanism file (a per-site group, where = \"no_kinase\", tags = [\"basal_inflow\"]; "
+                "phoskintime study init writes it)")
     if idx.no_kinase_sites and basal_group(mechanism) is None:
         raise _options.OptionError(
             f"[networkmodel] sites_without_kinase = 'basal': the sites {[f'{p}_{s}' for p, s in idx.no_kinase_sites]} "
@@ -520,6 +550,12 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
                                              df_pho=_conditions.split(df_pho, first))
         sys_obj.set_initial_conditions()
 
+    if any(_replicates.has(v) for v in _full.values()):  # the loss: every replicate of the keys kept above
+        df_prot = _replicates.restore(df_prot, _full["prot"])
+        df_rna = _replicates.restore(df_rna, _full["rna"])
+        df_pho = _replicates.restore(df_pho, _full["pho"])
+        log.info("[Data] Replicates: the loss uses %s protein, %s RNA and %s phospho rows (every replicate); the "
+                 "initial state, drives and bounds use their means", len(df_prot), len(df_rna), len(df_pho))
     return SimpleNamespace(idx=idx, df_kin=df_kin, df_tf_model=df_tf_model, tf_info=tf_info, df_prot=df_prot,
                            df_rna=df_rna, df_pho=df_pho, df_prot_raw=df_prot_raw,
                            df_pho_raw=df_pho_unfiltered, kin_in=kin_in, W_global=W_global,

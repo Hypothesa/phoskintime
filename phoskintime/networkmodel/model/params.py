@@ -200,6 +200,8 @@ def init_raw_params(defaults, custom_bounds=None, *, table=None):
         # Physical bounds come from calculate_bio_bounds (N2); there is no config fallback.
         if k in AUX_SCALAR_GROUPS and k not in custom_bounds:
             custom_bounds = {**custom_bounds, k: LAMBDA_BOUNDS}
+        if k not in custom_bounds and length == 0:  # a group without an element (no kinase: no c_k) has no bounds
+            continue
         if k not in custom_bounds:
             raise ValueError(f"No bounds for parameter group {k!r}: pass calculate_bio_bounds(...) as custom_bounds "
                              "(see KNOWN_ISSUES.md N2).")

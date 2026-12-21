@@ -53,6 +53,13 @@ sample is a model-side step, not a property of the file.
 A site is written `<S|T|Y>_<position>`. Site-level β rows are kept in the schema and counted, and are not used by
 the model (DECISIONS_IO 3.4).
 
+### Replicates (study folders, 2026-12-21)
+
+An MS or RNA file may have a `Replicate` column: then each row is one replicate's series, and every observation table
+gains a `replicate` column (after `condition` and `state`). `(entity, site, time, condition, replicate)` is the key of
+an observation. Each replicate is an observation of the loss. The initial state, the drives and the bounds take the
+replicate means (`phoskintime.networkmodel.data.replicates`). Without the column nothing changes.
+
 ### The conditions (v1.1, issue #82)
 
 | Table | Columns | Key |

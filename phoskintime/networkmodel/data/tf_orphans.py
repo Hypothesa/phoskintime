@@ -643,7 +643,7 @@ def prepare_regulators(df_kin, df_tf, df_prot, df_pho, df_rna, *, kin_beta_map=N
                        policy: str = "data_drive", measurement: str = "mrna", fallback: str = "state",
                        lambda_kin=0.0, lambda_tf: float = 0.0, drive_pho=None, log=None,
                        signed: str = "exclude", estimate: bool = False, forms=None,
-                       negative_kinase: str = "keep", no_kinase: str = "keep", kin_starts=None):
+                       negative_kinase: str = "keep", no_kinase: str = "keep", kin_starts=None, entities=None):
     """Build the model's regulators for a run: (kinase edges, TF edges, Index, info).
 
     ``forms``: the mechanism file's ``[forms]`` (model.forms) for the Index; None: the run's configured mechanism's.
@@ -713,9 +713,23 @@ def prepare_regulators(df_kin, df_tf, df_prot, df_pho, df_rna, *, kin_beta_map=N
                  "regulators.zero_weight_edges", n_zero, info["zero_weight_edges"]["kinase"][:10],
                  info["zero_weight_edges"]["tf"][:10])
     idx = Index(df_kin, tf_interactions=df_tf_model, kin_beta_map=kin_beta_map, tf_beta_map=tf_beta_map,
-                forms=forms)
+                forms=forms, entities=entities)
     idx.no_kinase_sites = tuple((p, s) for p, s in info["sites_without_kinase"]["pairs"]) if no_kinase == "basal" \
         else ()
+    if entities is not None:  # entities_from = "data": the data's sites without a kinase edge (no silent fallback)
+        edged = set(zip(df_kin["protein"].astype(str), df_kin["psite"].astype(str))) if not df_kin.empty else set()
+        bare = sorted({(str(p), str(s)) for p, s in entities.get("sites", ())} - edged)
+        info["entities_from_data"] = {
+            "proteins_added": sorted(set(idx.proteins) - set(df_kin["protein"].astype(str))
+                                     - set(df_tf_model["tf"].astype(str) if "tf" in df_tf_model else ())
+                                     - set(df_tf_model["target"].astype(str) if "target" in df_tf_model else ())),
+            "sites_without_kinase_edge": [f"{p}_{s}" for p, s in bare]}
+        if bare:
+            if no_kinase != "basal":
+                raise ValueError(f"entities_from = \"data\": {len(bare)} site(s) have no kinase edge (e.g. "
+                                 f"{bare[0][0]}_{bare[0][1]}); their inflow must be the mechanism file's basal rate: "
+                                 "set sites_without_kinase = \"basal\"")
+            idx.no_kinase_sites = tuple(dict.fromkeys([*idx.no_kinase_sites, *bare]))
     return df_kin, df_tf_model, idx, info
 
 

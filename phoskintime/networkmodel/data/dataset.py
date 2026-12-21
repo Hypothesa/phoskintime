@@ -471,8 +471,9 @@ def _count(ds: Dataset, *path, default=0):
 def _observation_tables(ds: Dataset):
     """(name, frame, key columns, modality) of the three observation tables. The key gains ``condition`` on a table
     that carries one (issue #82): the same entity, site and time in two conditions are two observations."""
-    def keys(df, base):
-        return [*base, "condition"] if "condition" in getattr(df, "columns", ()) else list(base)
+    def keys(df, base):  # study inputs: a replicate is an observation of its own
+        cols = getattr(df, "columns", ())
+        return [*base, *(["condition"] if "condition" in cols else []), *(["replicate"] if "replicate" in cols else [])]
 
     pho = ["protein", "psite", "time", *(["state"] if "state" in getattr(ds.phospho, "columns", ()) else [])]
     return (("protein", ds.protein, keys(ds.protein, ["protein", "time"]), "protein"),

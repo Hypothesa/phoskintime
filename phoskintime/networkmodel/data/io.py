@@ -695,6 +695,22 @@ def condition_column(df) -> str | None:
     return None
 
 
+def replicate_column(df) -> str | None:
+    """The replicate column of a wide input file, by its own label, or None (study inputs, owner decision
+    2026-12-21: every replicate is an observation of its own; a file without the column has one value per key).
+
+    Args:
+        df (pd.DataFrame): A wide input file as read (labels not normalised).
+
+    Returns:
+        str | None: The file's own label of the replicate column.
+    """
+    for c in df.columns:
+        if str(c).strip().lower().replace(" ", "_") in ("replicate", "replicate_id", "replicateid"):
+            return c
+    return None
+
+
 def read_conditions(path, report: dict | None = None) -> pd.DataFrame | None:
     """The conditions table ``[condition, stimulus, perturbation, dose, description, ...]``; an absent path ("",
     None, "NA", "-") gives None (one implicit condition, ``phoskintime.networkmodel.data.conditions.DEFAULT_CONDITION``).
@@ -839,10 +855,12 @@ def read_ms(path, *, time_points, scaling_method, report: dict | None = None, ti
     tcol = dict(time_unit=time_unit, positional_ok=positional_ok, header=header_cells(path))
     xcols = _check_time_columns(raw, time_points, path, "MS", scale_method=scaling_method, **tcol)
     cond_raw = condition_column(raw)  # issue #82: one row per (entity, site, condition) when the file declares one
+    rep_raw = replicate_column(raw)  # study inputs: one row per replicate, each its own series
     SCALING_REPORT["ms"] = {}
     tidy = _normcols(process_and_scale_raw_data(raw, time_points=time_points,
                                                 id_cols=["GeneID", "Psite", *( [cond_raw] if cond_raw else []),
-                                                         *(["State"] if with_state else [])],
+                                                         *(["State"] if with_state else []),
+                                                         *([rep_raw] if rep_raw else [])],
                                                 scale_method=scaling_method, report=SCALING_REPORT["ms"],
                                                 what="MS", path=path, **tcol))
     gcol, scol = _find_col(tidy, ["geneid", "protein"]), _find_col(tidy, ["psite", "site"])
@@ -854,8 +872,13 @@ def read_ms(path, *, time_points, scaling_method, report: dict | None = None, ti
     else:
         tidy[scol] = tidy[scol].fillna("").astype(str).str.strip().replace({"nan": "", "NaN": ""})
     stcol = _find_col(tidy, ["state"]) if with_state else None
-    out = tidy[[gcol, scol, "time", "fc", *([ccol] if ccol else []), *([stcol] if stcol else [])]].copy()
-    out.columns = ["protein", "psite", "time", "fc", *(["condition"] if ccol else []), *(["state"] if stcol else [])]
+    rcol = _find_col(tidy, ["replicate", "replicate_id", "replicateid"]) if rep_raw else None
+    out = tidy[[gcol, scol, "time", "fc", *([ccol] if ccol else []), *([stcol] if stcol else []),
+                *([rcol] if rcol else [])]].copy()
+    out.columns = ["protein", "psite", "time", "fc", *(["condition"] if ccol else []), *(["state"] if stcol else []),
+                   *(["replicate"] if rcol else [])]
+    if rcol:
+        out["replicate"] = out["replicate"].astype(str).str.strip()
     if stcol:
         out["state"] = out["state"].fillna("").astype(str).str.strip().replace({"nan": ""})
     out["protein"] = out["protein"].astype(str).str.strip().str.upper()
@@ -867,8 +890,9 @@ def read_ms(path, *, time_points, scaling_method, report: dict | None = None, ti
     out = out.dropna(subset=["fc", "time"])
     is_prot = out["psite"].str.len().eq(0)
     tail = ["condition"] if ccol else []
-    df_prot = out.loc[is_prot, ["protein", "time", "fc", *tail]].reset_index(drop=True)
-    df_pho = out.loc[~is_prot, ["protein", "psite", "time", "fc", *tail, *(["state"] if stcol else [])]
+    rtail = ["replicate"] if rcol else []
+    df_prot = out.loc[is_prot, ["protein", "time", "fc", *tail, *rtail]].reset_index(drop=True)
+    df_pho = out.loc[~is_prot, ["protein", "psite", "time", "fc", *tail, *(["state"] if stcol else []), *rtail]
                      ].reset_index(drop=True)
     report.update({"path": str(path), "rows": int(len(raw)), "time_columns": len(xcols),
                    "missing_values_dropped": _n_missing(raw, xcols), "values_after_scaling": int(n),
@@ -876,6 +900,8 @@ def read_ms(path, *, time_points, scaling_method, report: dict | None = None, ti
                    "protein_values": int(len(df_prot)), "phospho_values": int(len(df_pho))})
     if ccol:
         report["conditions"] = sorted(set(out["condition"]))
+    if rcol:
+        report["replicates"] = sorted(set(out["replicate"]))
     return df_prot, df_pho
 
 
@@ -921,9 +947,10 @@ def read_rna(path, *, time_points, scaling_method, report: dict | None = None, t
     xcols = _check_time_columns(raw, time_points, rna_path, "RNA", scale_method=scaling_method, **tcol)
     raw = raw.rename(columns={gcol: "protein"})
     ccol = condition_column(raw)  # issue #82
+    rep = replicate_column(raw)  # study inputs: one row per replicate
     SCALING_REPORT["rna"] = {}
     df = _normcols(process_and_scale_raw_data(raw, time_points=time_points,
-                                              id_cols=["protein", *([ccol] if ccol else [])],
+                                              id_cols=["protein", *([ccol] if ccol else []), *([rep] if rep else [])],
                                               scale_method=scaling_method, report=SCALING_REPORT["rna"],
                                               what="RNA", path=rna_path, **tcol))
     missing = {"protein", "time", "fc"} - set(df.columns)
@@ -933,6 +960,9 @@ def read_rna(path, *, time_points, scaling_method, report: dict | None = None, t
     tail = ["condition"] if ccol else []
     if ccol:
         df = df.rename(columns={_find_col(df, ["condition", "condition_id", "conditionid"]): "condition"})
+    if rep:
+        df = df.rename(columns={_find_col(df, ["replicate", "replicate_id", "replicateid"]): "replicate"})
+        tail = [*tail, "replicate"]
     df = df[["protein", "time", "fc", *tail]].copy()
     df["protein"] = df["protein"].astype(str).str.strip().str.upper()
     df["time"] = pd.to_numeric(df["time"], errors="coerce")
@@ -946,6 +976,9 @@ def read_rna(path, *, time_points, scaling_method, report: dict | None = None, t
                    "non_finite_after_scaling_dropped": int(n - len(df))})
     if ccol:
         report["conditions"] = sorted(set(df["condition"]))
+    if rep:
+        df["replicate"] = df["replicate"].astype(str).str.strip()
+        report["replicates"] = sorted(set(df["replicate"]))
     logger.info(f"[Data] Loaded {len(df)} RNA points.")
     return df
 

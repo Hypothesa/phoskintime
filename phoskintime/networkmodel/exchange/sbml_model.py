@@ -155,9 +155,11 @@ def _kinase_drives(plan, sys_obj) -> dict[str, str]:
 
     grid = np.asarray(plan.raw_kinase_grid, dtype=float)
     Kmat = np.asarray(plan.raw_kinase_matrix, dtype=float)
-    drive = KinaseDrive(grid, Kmat, extrapolation=plan.drive_extrapolation, tau=plan.drive_tau)
-    out = {sid("K", k): drive_formula(grid, Kmat[i], drive.slopes[i], drive.extrapolation, drive.tau)
-           for i, k in enumerate(plan.kinases)}
+    out = {}
+    if len(plan.kinases):  # a model without kinases (a study without a network) has no drive
+        drive = KinaseDrive(grid, Kmat, extrapolation=plan.drive_extrapolation, tau=plan.drive_tau)
+        out = {sid("K", k): drive_formula(grid, Kmat[i], drive.slopes[i], drive.extrapolation, drive.tau)
+               for i, k in enumerate(plan.kinases)}
     for key, formula in {**(getattr(plan, "kinase_formulas", None) or {}),  # [[inputs]]: the formula itself
                          **(getattr(plan, "input_formulas", None) or {})}.items():  # global inputs U_<id>
         # numbers dimensionless, time in minutes as a dimensionless number (as in drive_formula)

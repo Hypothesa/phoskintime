@@ -204,6 +204,12 @@ OPTIONS: tuple[Option, ...] = (
          "that divides the site's drive; needs a mechanism whose S is sum(w > 0) / (1 + sum(w < 0)), as T2 "
          "models/examples/saturating_drive.toml) | keep (the former behaviour: it subtracts from S; runs made "
          "before the option).", choices=("drop", "inhibit", "keep"), run_default="keep"),
+    _opt("entities_from", "choice", "network",
+         "Where the model's proteins and sites come from: network (default: the kinase and TF edges; an entity "
+         "only in the data is dropped and counted) | data (also every protein and site of the observations, "
+         "e.g. a study without a network: a site without a kinase edge then needs the mechanism file's group "
+         "tagged basal_inflow and sites_without_kinase = \"basal\"; nothing is added silently).",
+         choices=("network", "data"), run_default="network"),
     _opt("sites_without_kinase", "choice", "basal",
          "A site whose kinase weights are all zero (N32): basal (default: a fitted basal rate of an unknown kinase, "
          "the mechanism file's group tagged basal_inflow, added to its S; flagged in metadata.json) | exclude (the "

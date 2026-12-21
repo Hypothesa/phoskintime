@@ -99,7 +99,8 @@ def normalize_fc_to_t0(df):
             .replace({"nan": "", "NaN": ""})
         )
 
-    keys = ["protein"] + (["psite"] if has_psite else [])
+    # a replicate is a series of its own (study inputs): divided by its own t = 0 value
+    keys = ["protein"] + (["psite"] if has_psite else []) + (["replicate"] if "replicate" in df.columns else [])
 
     t0 = (
         df.loc[df["time"].eq(0.0), keys + ["fc"]]
@@ -503,8 +504,19 @@ def mechanism_bounds(mech, idx, df_prot, df_rna, tf_mat, kin_in, *, time_points=
     rules = bound_rules_of(mech, log=log)
     q = br.quantities(idx, tf_mat=tf_mat, kin_in=kin_in, df_prot=df_prot, df_rna=df_rna, time_points=time_points,
                       delta=delta)
-    bounds, groups = br.evaluate(rules, q)
     from phoskintime.networkmodel.model.parameter_table import ParameterTable
+
+    try:
+        bounds, groups = br.evaluate(rules, q)
+    except br.BoundRuleError:
+        # a group without a parameter in this network (no kinase: no c_k; a study without a network, phoskintime.study)
+        # has no bounds; its rule may not evaluate (var() of no kinase drive). Only then are the rules evaluated
+        # without those groups, so a run whose rules evaluate keeps exactly its bounds.
+        empty = {g.id for g in ParameterTable.of(mech).groups if not ParameterTable.entities(g, idx)}
+        if not empty & set(rules):
+            raise
+        log.info("[Bounds] groups without a parameter in this network, no bounds: %s", sorted(empty & set(rules)))
+        bounds, groups = br.evaluate({k: v for k, v in rules.items() if k not in empty}, q)
 
     # a group of the basal rate (where = "no_kinase", N32) without a flagged site has no parameter: no bounds either,
     # so a network without such a site records exactly what it did before the group existed

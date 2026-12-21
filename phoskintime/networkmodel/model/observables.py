@@ -70,7 +70,10 @@ MODIFIED = "modified"
 NORMALISE = ("fold_change", "relative", "absolute", "none")
 #: normalise = "relative": the values a layer's observable may be divided by (the same protein's; a site's own protein)
 REFERENCES = {"mrna": ("sum(forms)",), "protein": ("R",), "phospho": ("sum(forms)", "R")}
-_KEYS = {"layer", "per", "value", "normalise", "doc", "noise", "transformation", "baseline", "reference", "scale",
+#: ``sheet``, ``bundle`` and ``where`` say which study data feed the layer (phoskintime.study; the engine reads the
+#: canonical tables the study builds and ignores them)
+STUDY_KEYS = {"sheet", "bundle", "where"}
+_KEYS = {*STUDY_KEYS, "layer", "per", "value", "normalise", "doc", "noise", "transformation", "baseline", "reference", "scale",
          "offset", "compartment", "states"}
 #: ``[[observables.states]]``: the keys of an entry, and the normalisations it may choose (not the layer's fold change:
 #: an entry exists to give the rows of a State another reference, KNOWN_ISSUES V55)

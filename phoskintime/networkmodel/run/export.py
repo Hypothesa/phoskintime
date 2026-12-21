@@ -464,6 +464,8 @@ def export_results(
         v = getattr(sys, gid, None)
         if v is None or gid not in getattr(sys, "parameter_groups", (gid,)):
             return np.full(size, np.nan, dtype=float) if size else float("nan")
+        if size == 0 and np.ndim(v) > 0:  # a per-entity group without entities (no kinase: c_k is empty)
+            return np.asarray(v, dtype=float)
         return float(v) if size == 0 else np.asarray(v, dtype=float)
 
     A, B, C, D, E = (_group(g, N) for g in ("A_i", "B_i", "C_i", "D_i", "E_i"))

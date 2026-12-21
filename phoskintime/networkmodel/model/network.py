@@ -54,7 +54,8 @@ class Index:
                  tf_interactions: pd.DataFrame = None,
                  kin_beta_map: dict = None,
                  tf_beta_map: dict = None,
-                 forms=None):
+                 forms=None,
+                 entities=None):
         """Build the index from the kinase-site and TF edges.
 
         Args:
@@ -64,6 +65,8 @@ class Index:
             tf_interactions (pd.DataFrame | None): TF edges (``tf``, ``target``).
             kin_beta_map (dict | None): Accepted for callers; unused.
             tf_beta_map (dict | None): Accepted for callers; unused.
+            entities (dict | None): ``{"proteins": [...], "sites": [(protein, psite), ...]}`` added to the edges'
+                (run option ``entities_from = "data"``); None: the edges' entities only.
 
         Raises:
             MemoryError: MODEL 2 with more than ``COMBINATORIAL_MAX_STATES_PER_PROTEIN`` states for a protein, or a
@@ -77,6 +80,13 @@ class Index:
                 prots.update(tf_interactions["tf"].unique())
             if "target" in tf_interactions.columns:
                 prots.update(tf_interactions["target"].unique())
+
+        extra_sites = {}
+        if entities:  # entities_from = "data": the observations' proteins and sites beside the edges'
+            prots.update(map(str, entities.get("proteins", ())))
+            for p, s in entities.get("sites", ()):
+                prots.add(str(p))
+                extra_sites.setdefault(str(p), set()).add(str(s))
 
         # Alphabetical sort ensures consistent indexing across runs
         self.proteins = sorted(list(prots))
@@ -103,11 +113,9 @@ class Index:
         for p in self.proteins:
             # Build sites list for each protein (orphans will naturally have empty lists here)
             sub = interactions.loc[interactions["protein"] == p, "psite"]
-            if not sub.empty:
-                s_list = sub.dropna().unique().tolist()
-                self.sites.append(sorted(s_list, key=site_key))
-            else:
-                self.sites.append([])
+            s_list = sub.dropna().unique().tolist() if not sub.empty else []
+            s_list += sorted(extra_sites.get(p, set()) - set(s_list))
+            self.sites.append(sorted(s_list, key=site_key) if s_list else [])
 
         # State and site counters
         self.n_sites = np.array([len(s) for s in self.sites], dtype=np.int32)
