@@ -307,15 +307,23 @@ _ROOT = Path(__file__).resolve().parents[1]
 
 @pytest.mark.skipif(not all((_ROOT / p).is_file() for p in REFERENCE.values()),
                     reason="the reference inputs (data/, unpublished) are not in this checkout")
-def test_golden_tables_reference_inputs():
+def test_golden_tables_reference_inputs(tmp_path):
     """S7: the reference inputs (data/, git-ignored and unpublished), compared through a digest: the shape, the
-    columns and the SHA-256 of each table's CSV, and the size and hash of the two β maps -- never their values."""
+    columns and the SHA-256 of each table's CSV, and the size and hash of the two β maps -- never their values.
+
+    Files still with positional time columns (x1.., before N37) are read through a converted copy in ``tmp_path``
+    (``time_columns.convert_file`` with the config's grids); data/ is not changed."""
     import hashlib
 
     import phoskintime.networkmodel.data.io as io_mod
+    from phoskintime.networkmodel.data import time_columns as TC
     from phoskintime.networkmodel.run.config import SCALING_METHOD, TIME_POINTS_PROTEIN, TIME_POINTS_RNA
 
-    args = SimpleNamespace(**{k: str(_ROOT / v) for k, v in REFERENCE.items()}, scaling_method=SCALING_METHOD,
+    paths = {k: _ROOT / v for k, v in REFERENCE.items()}
+    for key, grid in (("ms", TIME_POINTS_PROTEIN), ("rna", TIME_POINTS_RNA)):
+        if TC.positional_columns(TC.header_cells(paths[key])):
+            paths[key] = TC.convert_file(paths[key], [float(t) for t in grid], tmp_path / f"{key}.csv")
+    args = SimpleNamespace(**{k: str(v) for k, v in paths.items()}, scaling_method=SCALING_METHOD,
                            time_points_protein=TIME_POINTS_PROTEIN, time_points_rna=TIME_POINTS_RNA,
                            **_default_options())
     kin, tf, prot, pho, rna, kin_beta, tf_beta = io_mod.load_data(args)

@@ -157,7 +157,7 @@ def convert_times(
                                     help="A wide MS or RNA file with time columns x1, x2, ... (up to v0.7.2)."),
         times: str = typer.Option("", "--times",
                                   help="The time of each x column, in order, comma-separated (e.g. 0,0.5,4,960)."),
-        grid: str = typer.Option("", "--grid", help="Take the times from a list of [networkmodel.timepoints] of "
+        grid: str = typer.Option("", "--grid", help="Take the times from a list of \\[networkmodel.timepoints] of "
                                                     "--conf instead: protein, phospho_protein or rna."),
         conf: Path = typer.Option(ROOT / "configs" / "config.toml", "--conf", dir_okay=False,
                                   help="config.toml for --grid."),
