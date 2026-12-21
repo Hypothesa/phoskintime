@@ -1,0 +1,298 @@
+"""A study folder: the config, the mechanism, the data and the network in one folder (owner decision 2026-12-21).
+
+```
+my_study/
+  config.toml        # PhosKinTime's config, with a [study] table
+  mechanism.toml     # the reactions; its [[observables]] say which sheet or bundle feeds each data layer
+  data.xlsx          # one sheet per layer (+ optional meta and conditions sheets)
+  network/           # a ptmweave network (optional: without one the study is a "no network" study)
+  ptmcurve/<name>/   # ptmcurve bundles named by an [[observables]] bundle (optional)
+```
+
+Paths in ``[study]`` are relative to the folder:
+
+```toml
+[study]
+name = "my_study"
+mechanism = "mechanism.toml"   # default
+data = "data.xlsx"             # default when the file exists
+network = "network"            # default when the folder exists; "none": a study without a network
+
+[study.sources.phospho]        # optional: declarations of a sheet (or bundle path); the data's own must agree
+time_unit = "min"
+value_type = "log2_fc"
+```
+
+Each data layer has one source: an xlsx sheet or a ptmcurve bundle, never both; layers of one study may mix
+sources. ``load`` reads everything, converts it (``study.convert``) and adapts the network (``study.ptmweave``); it
+raises ``StudyError`` on any ambiguity. Nothing here changes the engine's inputs: ``study.materialize`` writes them.
+"""
+from __future__ import annotations
+
+import hashlib
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import pandas as pd
+
+from phoskintime.study import convert, ptmweave, sources
+
+CONFIG = "config.toml"
+DEFAULT_MECHANISM, DEFAULT_DATA, DEFAULT_NETWORK = "mechanism.toml", "data.xlsx", "network"
+NO_NETWORK = "none"
+#: the data layers and whether a layer's rows are sites
+LAYERS = {"mrna": False, "protein": False, "phospho": True}
+_STUDY_KEYS = {"name", "mechanism", "data", "network", "sources", "doc"}
+_OBS_STUDY_KEYS = {"sheet", "bundle", "where"}
+
+
+class StudyError(ValueError):
+    """A study folder that cannot be read unambiguously."""
+
+
+def sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def folder_files(root: Path) -> dict[str, str]:
+    """``{relative path: sha256}`` of every file of the folder (sorted; hidden files and ``results*`` left out)."""
+    out = {}
+    for p in sorted(root.rglob("*")):
+        rel = p.relative_to(root)
+        if p.is_file() and not any(part.startswith(".") or part.startswith("results") for part in rel.parts):
+            out[rel.as_posix()] = sha256(p)
+    return out
+
+
+@dataclass
+class Layer:
+    """One data layer of a study."""
+    name: str
+    source: str               # "xlsx" | "ptmcurve"
+    where_from: str           # sheet name or bundle path (relative)
+    rows: pd.DataFrame        # long table, minutes and linear fold change
+    conversion: dict
+    record: dict = field(default_factory=dict)
+
+
+@dataclass
+class Study:
+    """A loaded study."""
+    root: Path
+    name: str
+    config_path: Path
+    config: dict
+    mechanism: Path
+    data: Path | None
+    network: Path | None
+    layers: dict[str, Layer]
+    conditions: pd.DataFrame | None
+    kinase_edges: pd.DataFrame
+    tf_edges: pd.DataFrame
+    network_record: dict
+    entities: pd.DataFrame
+    files: dict[str, str]
+    warnings: list[str] = field(default_factory=list)
+
+    @property
+    def no_network(self) -> bool:
+        return self.network is None
+
+    def record(self) -> dict:
+        """The study's record for the run's metadata and the bundle (no data values)."""
+        return {"name": self.name, "folder": str(self.root), "label": "no network" if self.no_network else "network",
+                "mechanism": self.mechanism.relative_to(self.root).as_posix(),
+                "data": self.data.relative_to(self.root).as_posix() if self.data else None,
+                "network": self.network.relative_to(self.root).as_posix() if self.network else None,
+                "layers": {k: {"source": v.source, "from": v.where_from, "rows": int(len(v.rows)),
+                               "entities": int(v.rows["id"].nunique()),
+                               "conditions": sorted(map(str, v.rows["condition"].unique())),
+                               "replicates": sorted(map(str, v.rows["replicate"].unique())),
+                               "conversion": v.conversion, **({"bundle": v.record} if v.record else {})}
+                           for k, v in self.layers.items()},
+                "network_record": self.network_record, "files_sha256": self.files, "warnings": self.warnings}
+
+
+def _rel(root: Path, value, what: str, *, must_exist: bool) -> Path:
+    p = (root / str(value)).resolve()
+    if root.resolve() not in (p, *p.parents):
+        raise StudyError(f"[study] {what} = {value!r} points outside the study folder")
+    if must_exist and not p.exists():
+        raise StudyError(f"[study] {what} = {value!r}: {p} not found")
+    return p
+
+
+def _observables(mechanism: Path) -> list[dict]:
+    """The mechanism file's ``[[observables]]`` (raw, with the study keys); the three defaults without any."""
+    try:
+        doc = tomllib.loads(mechanism.read_text(encoding="utf-8"))
+    except tomllib.TOMLDecodeError as err:
+        raise StudyError(f"{mechanism.name}: {err}") from None
+    entries = doc.get("observables") or [{"layer": k} for k in LAYERS]
+    seen = set()
+    for e in entries:
+        layer = e.get("layer")
+        if layer not in LAYERS:
+            raise StudyError(f"{mechanism.name} [[observables]]: layer {layer!r} is not one of {list(LAYERS)}")
+        if layer in seen:
+            raise StudyError(f"{mechanism.name} [[observables]]: layer {layer!r} twice")
+        seen.add(layer)
+        if "sheet" in e and "bundle" in e:
+            raise StudyError(f"{mechanism.name} [[observables]] layer {layer!r}: sheet and bundle; a layer has one "
+                             "source")
+        if "where" in e and not isinstance(e["where"], dict):
+            raise StudyError(f"{mechanism.name} [[observables]] layer {layer!r}: where must be a table "
+                             "(where = {{ ptm = \"phospho\" }})")
+    return entries
+
+
+def load(path) -> Study:
+    """Read a study folder.
+
+    Args:
+        path (str | Path): The study folder (or its config.toml).
+
+    Returns:
+        Study: The study, its data converted and its network adapted.
+
+    Raises:
+        StudyError: Anything missing, unknown or ambiguous (each message names the file and the key).
+    """
+    root = Path(path).expanduser().resolve()
+    if root.is_file():
+        root = root.parent
+    conf = root / CONFIG
+    if not conf.is_file():
+        raise StudyError(f"{root}: no {CONFIG}")
+    try:
+        cfg = tomllib.loads(conf.read_text(encoding="utf-8"))
+    except tomllib.TOMLDecodeError as err:
+        raise StudyError(f"{conf}: {err}") from None
+    st = cfg.get("study")
+    if not isinstance(st, dict):
+        raise StudyError(f"{conf}: no [study] table (phoskintime study init writes one)")
+    unknown = sorted(set(st) - _STUDY_KEYS)
+    if unknown:
+        raise StudyError(f"{conf} [study]: unknown key(s) {unknown}; allowed {sorted(_STUDY_KEYS)}")
+    mech = _rel(root, st.get("mechanism", DEFAULT_MECHANISM), "mechanism", must_exist=True)
+    data = None
+    if "data" in st:
+        data = _rel(root, st["data"], "data", must_exist=True)
+    elif (root / DEFAULT_DATA).is_file():
+        data = root / DEFAULT_DATA
+    net_value = st.get("network", DEFAULT_NETWORK if (root / DEFAULT_NETWORK).is_dir() else NO_NETWORK)
+    network = None if str(net_value).strip().lower() == NO_NETWORK else _rel(root, net_value, "network",
+                                                                             must_exist=True)
+    declared = st.get("sources", {}) or {}
+    sheets = pd.ExcelFile(data).sheet_names if data else []
+    meta = sources.read_meta(data) if data else {}
+    for name in meta:
+        if name not in sheets:
+            raise StudyError(f"{data.name} sheet 'meta' declares sheet {name!r}, which the file does not have")
+
+    layers, used_sheets, warnings = {}, set(), []
+    for e in _observables(mech):
+        layer, site = e["layer"], LAYERS[e["layer"]]
+        where = e.get("where")
+        if "bundle" in e:
+            bpath = _rel(root, e["bundle"], f"[[observables]] {layer} bundle", must_exist=True)
+            if layer in sheets and "sheet" not in e:
+                raise StudyError(f"layer {layer!r}: bundle {e['bundle']!r} and a sheet {layer!r} in {data.name}; "
+                                 "one source per layer (rename or remove the sheet)")
+            try:
+                rows, bdecl, brec = sources.read_ptmcurve(bpath, site=site, where=where)
+                decl = convert.resolve(f"bundle {e['bundle']}", metadata=bdecl,
+                                       config=declared.get(str(e["bundle"])))
+                rows, crec = convert.apply(rows, decl, f"bundle {e['bundle']}")
+            except (sources.SourceError, convert.ConvertError) as err:
+                raise StudyError(str(err)) from None
+            layers[layer] = Layer(layer, "ptmcurve", str(e["bundle"]), rows, crec, brec)
+            continue
+        sheet = e.get("sheet", layer)
+        if sheet not in sheets:
+            if "sheet" in e:
+                raise StudyError(f"[[observables]] layer {layer!r}: sheet {sheet!r} not in "
+                                 f"{data.name if data else 'the study (no data.xlsx)'}")
+            continue  # the layer is not measured
+        if sheet in (sources.META_SHEET, sources.CONDITIONS_SHEET):
+            raise StudyError(f"layer {layer!r}: sheet {sheet!r} is reserved")
+        if sheet in used_sheets:
+            raise StudyError(f"sheet {sheet!r} feeds two layers")
+        used_sheets.add(sheet)
+        try:
+            rows = sources.read_xlsx_sheet(data, sheet, site=site, where=where)
+            decl = convert.resolve(f"{data.name} sheet {sheet!r}", meta=meta.get(sheet), config=declared.get(sheet))
+            rows, crec = convert.apply(rows, decl, f"{data.name} sheet {sheet!r}")
+        except (sources.SourceError, convert.ConvertError) as err:
+            raise StudyError(str(err)) from None
+        layers[layer] = Layer(layer, "xlsx", sheet, rows, crec)
+    stray = sorted(set(sheets) - used_sheets - {sources.META_SHEET, sources.CONDITIONS_SHEET})
+    if stray:
+        raise StudyError(f"{data.name}: sheet(s) {stray} feed no layer (name them in [[observables]] sheet, or "
+                         "remove them)")
+    if not layers:
+        raise StudyError(f"{root}: no data (no layer has a sheet or a bundle)")
+    for k in declared:
+        if k not in used_sheets and k not in {v.where_from for v in layers.values()}:
+            raise StudyError(f"{conf} [study.sources.{k}]: no layer reads {k!r}")
+    _check_layers(layers)
+
+    data_ids = set().union(*(set(v.rows["id"]) for v in layers.values()))
+    for v in layers.values():
+        if v.name == "phospho":
+            data_ids |= set(v.rows["protein"])
+    if network is None:
+        kin = pd.DataFrame(columns=["GeneID", "Psite", "Kinase"])
+        tf = pd.DataFrame(columns=["Source", "Target", "Sign"])
+        net_rec = {"label": "no network"}
+    else:
+        try:
+            kin, tf, net_rec = ptmweave.adapt(ptmweave.read(network), data_ids=data_ids)
+        except ptmweave.NetworkError as err:
+            raise StudyError(str(err)) from None
+        n_un = len(net_rec["unmatched"]["data_only"])
+        if n_un:
+            warnings.append(f"{n_un} data entities are not in the network (listed in the study record, "
+                            "network_record.unmatched.data_only)")
+    conditions = sources.read_conditions(data) if data else None
+    _check_conditions(conditions, layers)
+    ent = pd.concat([v.rows[["id", "protein", "psite", "gene", "ptm"]] for v in layers.values()], ignore_index=True)
+    ent = ent.drop_duplicates(subset=["id"]).sort_values("id", kind="stable").reset_index(drop=True)
+    return Study(root=root, name=str(st.get("name") or root.name), config_path=conf, config=cfg, mechanism=mech,
+                 data=data, network=network, layers=layers, conditions=conditions, kinase_edges=kin, tf_edges=tf,
+                 network_record=net_rec, entities=ent, files=folder_files(root), warnings=warnings)
+
+
+def _check_layers(layers: dict[str, Layer]) -> None:
+    for v in layers.values():
+        rows = v.rows
+        if v.name == "phospho":
+            two = rows.groupby(["protein", "psite"])["ptm"].nunique()
+            if (two > 1).any():
+                p, s = two[two > 1].index[0]
+                raise StudyError(f"layer 'phospho' ({v.where_from}): site {p} {s} has rows of several PTM types; "
+                                 "select one with [[observables]] where = { ptm = \"...\" }")
+        key = ["id", "condition", "replicate", "state", "time"]
+        dup = rows.duplicated(subset=key, keep=False)
+        if dup.any():
+            r = rows.loc[dup].iloc[0]
+            raise StudyError(f"layer {v.name!r} ({v.where_from}): {int(dup.sum())} rows share an id, condition, "
+                             f"replicate and time (e.g. {r['id']} at {r['time']} min); give a replicate column")
+        has_rep = rows["replicate"].ne("")
+        if has_rep.any() and not has_rep.all():
+            raise StudyError(f"layer {v.name!r} ({v.where_from}): some rows have a replicate and some do not")
+
+
+def _check_conditions(conditions: pd.DataFrame | None, layers: dict[str, Layer]) -> None:
+    observed = set().union(*(set(v.rows["condition"]) for v in layers.values()))
+    if conditions is None:
+        return
+    declared = set(map(str, conditions["condition"]))
+    missing = sorted(observed - declared)
+    if missing:
+        raise StudyError(f"conditions sheet: condition(s) {missing} of the data are not declared")

@@ -789,6 +789,18 @@ def _sensitivity_by_observable(args, sys, idx, output_dir=None) -> None:
     logger.info("[Sensitivity] By observable: %d rows (parameter x observable) saved to %s", len(table), path)
 
 
+def _record_study(output_dir) -> None:
+    """A run of a study folder (``phoskintime.study.run``): its record (``study/study.json`` in the run folder, written
+    before the run) goes into metadata.json ``study``, with the label "no network" when the study has none."""
+    from phoskintime.common.results import update_metadata
+
+    path = Path(output_dir) / "study" / "study.json"
+    if path.is_file():
+        rec = json.loads(path.read_text(encoding="utf-8"))
+        update_metadata(output_dir, {"study": rec, "run_label": rec.get("label")})
+        logger.info("[Study] %s (%s): the run of a study folder", rec.get("name"), rec.get("label"))
+
+
 def initialize_run_contract(args: argparse.Namespace) -> argparse.Namespace:
     """Create output/provenance files after config and CLI precedence are resolved.
 
@@ -1367,6 +1379,7 @@ def main():
         if _reason:
             raise SystemExit(_reason)
     args = initialize_run_contract(args)
+    _record_study(args.output_dir)
     _import_runtime_dependencies()
 
     # The monitoring of the run: one sbmlsim reporter for every activity below this point (the fit's own repeats

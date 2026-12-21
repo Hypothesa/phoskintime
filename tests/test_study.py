@@ -1,0 +1,299 @@
+"""Study folders (phoskintime.study): ids, conversions, sources, the ptmweave adapter, the engine's inputs, replicates,
+a study without a network, and one run end to end. The data are invented (tests/study_synthetic.py)."""
+from __future__ import annotations
+
+import json
+import tomllib
+import zipfile
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from phoskintime.study import StudyError, ids, load
+from phoskintime.study import convert
+from phoskintime.study.materialize import materialize
+from tests.study_synthetic import write_network, write_study
+
+
+# --- ids -------------------------------------------------------------------------------------------------------------
+def test_canonical_ids_round_trip():
+    assert ids.site_id("P04637", "s", 15, "Phosphorylation") == "P04637-S-15-phospho"
+    assert ids.parse("P04637-S-15-phospho") == {"kind": "site", "protein": "P04637", "residue": "S", "position": 15,
+                                                "ptm": "phospho"}
+    assert ids.parse("P04637")["kind"] == "protein"
+    assert ids.to_engine("P04637-S-15-phospho") == ("P04637", "S_15")
+    assert ids.from_engine("P04637", "S_15") == "P04637-S-15-phospho"
+    assert ids.parse("S0")["kind"] == "protein"  # an opaque name: a protein id, refused by a site layer
+    for bad in ("P04637_S15", "P04637-S-15", "P04637-S-15-nonsense"):
+        with pytest.raises(ids.IdError):
+            ids.parse(bad)
+
+
+def test_ptm_id_wins_and_a_mismatch_is_an_error():
+    row = {"protein": "P1", "residue": "S", "position": 5, "ptm": "phospho"}
+    assert ids.row_id(row, site=True, where="t") == "P1-S-5-phospho"
+    assert ids.row_id({"ptm_id": "P1-S-5-phospho"}, site=True, where="t") == "P1-S-5-phospho"
+    assert ids.row_id({**row, "ptm_id": "P1-S-5-phospho"}, site=True, where="t") == "P1-S-5-phospho"
+    with pytest.raises(ids.IdError, match="disagree"):
+        ids.row_id({**row, "ptm_id": "P1-T-5-phospho"}, site=True, where="t")
+    with pytest.raises(ids.IdError, match="protein id in a site sheet"):
+        ids.row_id({"ptm_id": "P1"}, site=True, where="t")
+
+
+# --- conversions -----------------------------------------------------------------------------------------------------
+def test_declarations_must_exist_and_agree():
+    with pytest.raises(convert.ConvertError, match="no time_unit"):
+        convert.resolve("s", meta={"value_type": "linear_fc"})
+    with pytest.raises(convert.ConvertError, match="'min' in meta and 'h' in config"):
+        convert.resolve("s", meta={"time_unit": "min", "value_type": "linear_fc"}, config={"time_unit": "hours"})
+    with pytest.raises(convert.ConvertError, match="needs a baseline"):
+        convert.resolve("s", meta={"time_unit": "min", "value_type": "intensity"})
+    d = convert.resolve("s", meta={"time_unit": "min", "value_type": "linear_fc"}, config={"time_unit": "minutes"})
+    assert d["declared_by"] == {"time_unit": ["meta", "config"], "value_type": ["meta"]}
+
+
+def test_log2_intensity_over_each_replicates_own_reference():
+    df = pd.DataFrame({"id": ["a"] * 4, "condition": ["c"] * 4, "replicate": ["r1", "r1", "r2", "r2"],
+                       "time": [0.0, 1.0, 0.0, 1.0], "value": [10.0, 11.0, 12.0, 14.0]})
+    decl = convert.resolve("s", meta={"time_unit": "h", "value_type": "log2_intensity", "baseline": 0})
+    out, rec = convert.apply(df, decl, "s")
+    np.testing.assert_allclose(out["value"], [1.0, 2.0, 1.0, 4.0])
+    np.testing.assert_allclose(out["time"], [0.0, 60.0, 0.0, 60.0])
+    assert rec["conversion"][0] == "2 ** value" and rec["series_without_baseline"] == []
+
+
+# --- the study folder ------------------------------------------------------------------------------------------------
+def test_study_with_replicates_and_network(tmp_path):
+    s = load(write_study(tmp_path / "s"))
+    assert set(s.layers) == {"mrna", "protein", "phospho"}
+    assert sorted(s.layers["phospho"].rows["replicate"].unique()) == ["r1", "r2"]
+    assert not s.no_network and s.record()["label"] == "network"
+    rec = s.network_record
+    assert rec["edges_left_out"]["phosphatase"] == 1 and rec["edges_left_out"]["other_ptm"] == 1
+    assert rec["edges_left_out"]["protein-protein"] == 1
+    assert rec["unmatched"]["network_only"] == ["P10002-K-7-acetyl", "P99999"]
+    assert sorted(s.kinase_edges["Psite"]) == ["S_5", "T_9", "Y_3"]
+    assert list(s.tf_edges[["Source", "Target"]].itertuples(index=False, name=None)) == [("T10001", "P10002")]
+    assert set(s.entities.loc[s.entities["id"] == "P10001", "gene"]) == {"GENEA"}  # display only
+    assert set(rec["files_sha256"]) == {"manifest.json", "nodes.parquet", "edges.parquet"}
+
+
+def test_network_as_csv(tmp_path):
+    root = write_study(tmp_path / "s", network=False)
+    write_network(root / "network", csv=True)
+    cfg = root / "config.toml"
+    cfg.write_text(cfg.read_text(encoding="utf-8").replace('network = "none"', 'network = "network"'), "utf-8")
+    assert len(load(root).kinase_edges) == 3
+
+
+def test_log2_sheet_is_converted(tmp_path):
+    s = load(write_study(tmp_path / "s", log2_protein=True))
+    lay = s.layers["protein"]
+    assert lay.conversion["conversion"] == ["2 ** value"]
+    assert np.allclose(lay.rows.loc[lay.rows["time"] == 0.0, "value"], 1.0)
+
+
+def test_ptmcurve_raw_observations_and_reference_time(tmp_path):
+    s = load(write_study(tmp_path / "s", ptmcurve=True))
+    lay = s.layers["phospho"]
+    assert lay.source == "ptmcurve" and lay.record["reference_time_from"] == "contrasts.csv"
+    assert lay.record["series_baseline_read"] is False and lay.record["curves_read"] is False
+    assert lay.record["rows"] == lay.record["rows_used"] + 1  # the row marked used = false is left out
+    # fold changes of the raw observations over the same replicate at the reference time (not series.csv baseline)
+    assert np.allclose(lay.rows.loc[lay.rows["time"] == 0.0, "value"], 1.0)
+    assert lay.rows["value"].max() < 3.0
+    assert sorted(lay.rows["time"].unique())[:3] == [0.0, 0.5, 1.0]  # hours -> minutes
+
+
+def test_ptmcurve_reference_time_from_statistics_or_declared(tmp_path):
+    root = write_study(tmp_path / "s", ptmcurve=True)
+    b = root / "ptmcurve" / "sites"
+    (b / "contrasts.csv").unlink()
+    with pytest.raises(StudyError, match="needs a baseline"):
+        load(root)
+    meta = json.loads((b / "metadata.json").read_text(encoding="utf-8"))
+    meta["statistics"] = {"ref_time": None}
+    (b / "metadata.json").write_text(json.dumps(meta), encoding="utf-8")
+    assert load(root).layers["phospho"].record["reference_time_from"] == "metadata.json statistics.ref_time"
+
+
+@pytest.mark.parametrize("old_id, message", [("P10001_S5", "not canonical"), ("S0", "protein ids")])
+def test_ptmcurve_ids_must_be_canonical(tmp_path, old_id, message):
+    root = write_study(tmp_path / "s", ptmcurve=True)
+    obs = root / "ptmcurve" / "sites" / "observations.csv"
+    obs.write_text(obs.read_text(encoding="utf-8").replace("P10001-S-5-phospho", old_id), encoding="utf-8")
+    with pytest.raises(StudyError, match=message):
+        load(root)
+
+
+@pytest.mark.parametrize("change, message", [
+    ("sheet_and_bundle", "one source per layer"),
+    ("stray_sheet", "feed no layer"),
+    ("config_conflict", "'min' in meta and 'h' in config"),
+    ("duplicate_rows", "give a replicate column"),
+])
+def test_ambiguity_is_an_error(tmp_path, change, message):
+    root = write_study(tmp_path / "s", ptmcurve=change == "sheet_and_bundle")
+    x = root / "data.xlsx"
+    sheets = pd.read_excel(x, sheet_name=None)
+    if change == "sheet_and_bundle":
+        sheets["phospho"] = sheets["protein"]
+    elif change == "stray_sheet":
+        sheets["extra"] = sheets["protein"]
+    elif change == "duplicate_rows":
+        sheets["protein"] = sheets["protein"].drop(columns=["replicate"])
+    if change == "config_conflict":
+        cfg = root / "config.toml"
+        cfg.write_text(cfg.read_text(encoding="utf-8").replace(
+            "[study]\n", "[study.sources.protein]\ntime_unit = \"h\"\n\n[study]\n", 1), encoding="utf-8")
+    with pd.ExcelWriter(x) as xw:
+        for k, v in sheets.items():
+            v.to_excel(xw, sheet_name=k, index=False)
+    with pytest.raises(StudyError, match=message):
+        load(root)
+
+
+def test_inputs_and_run_config(tmp_path):
+    s = load(write_study(tmp_path / "s", network=False, conditions=("ctrl", "egf")))
+    conf = materialize(s, tmp_path / "run")
+    sd = tmp_path / "run" / "study"
+    ms = pd.read_csv(sd / "inputs" / "ms.csv")
+    assert list(ms.columns[:4]) == ["GeneID", "Psite", "Condition", "Replicate"]
+    cfg = tomllib.loads(conf.read_text(encoding="utf-8"))
+    nm = cfg["networkmodel"]
+    assert nm["entities_from"] == "data" and nm["time_unit"] == "min" and nm["kinopt"] == ""
+    assert "study" not in cfg
+    assert nm["timepoints"]["rna"] == [0.0, 30.0, 60.0, 120.0, 240.0]
+    rec = json.loads((sd / "study.json").read_text(encoding="utf-8"))
+    assert rec["label"] == "no network" and rec["files_sha256"] == s.files
+    assert "data.xlsx" in rec["files_sha256"] and (sd / "folder" / "data.xlsx").is_file()
+    assert pd.read_csv(sd / "inputs" / "conditions.csv")["condition"].tolist() == ["ctrl", "egf"]
+
+
+def test_study_keys_in_networkmodel_are_refused(tmp_path):
+    root = write_study(tmp_path / "s")
+    cfg = root / "config.toml"
+    cfg.write_text(cfg.read_text(encoding="utf-8").replace("[networkmodel]\n", "[networkmodel]\nms = \"x.csv\"\n", 1),
+                   encoding="utf-8")
+    with pytest.raises(StudyError, match="set by the study folder"):
+        materialize(load(root), tmp_path / "run")
+
+
+def test_no_network_template_writes_its_dynamics(tmp_path):
+    root = write_study(tmp_path / "s", network=False)
+    text = (root / "mechanism.toml").read_text(encoding="utf-8")
+    assert 'kind = "transcription"' in text and 'rate = "{A}"' in text.split("study without a network", 1)[1]
+    assert 'where = "no_kinase"' in text
+    from phoskintime.networkmodel.model import mechanism
+
+    mechanism.load(root / "mechanism.toml")  # the file is valid
+
+
+# --- replicates in the engine ----------------------------------------------------------------------------------------
+def test_replicate_means_and_restore():
+    from phoskintime.networkmodel.data import replicates
+
+    df = pd.DataFrame({"protein": ["A"] * 4, "time": [0.0, 0.0, 5.0, 5.0], "fc": [1.0, 3.0, 2.0, 4.0],
+                       "replicate": ["r1", "r2", "r1", "r2"]})
+    m = replicates.means(df)
+    assert m["fc"].tolist() == [2.0, 3.0] and "replicate" not in m
+    kept = m.iloc[1:].assign(w=1.0)
+    back = replicates.restore(kept, df)
+    assert back["fc"].tolist() == [2.0, 4.0] and back["w"].tolist() == [1.0, 1.0]
+    plain = df.drop(columns=["replicate"])
+    assert replicates.means(plain) is plain and replicates.restore(plain, plain) is plain
+
+
+def test_read_ms_keeps_replicates(tmp_path):
+    from phoskintime.networkmodel.data.io import read_ms
+
+    p = tmp_path / "ms.csv"
+    pd.DataFrame({"GeneID": ["A", "A"], "Psite": ["S_1", "S_1"], "Replicate": ["r1", "r2"], "0": [1.0, 1.0],
+                  "5": [2.0, 3.0]}).to_csv(p, index=False)
+    prot, pho = read_ms(p, time_points=[0.0, 5.0], scaling_method="none", time_unit="min")
+    assert sorted(pho["replicate"]) == ["r1", "r1", "r2", "r2"] and len(prot) == 0
+
+
+# --- check and run ---------------------------------------------------------------------------------------------------
+def test_check_builds_the_problem(tmp_path):
+    from phoskintime.study import check
+
+    rep = check(write_study(tmp_path / "s", network=False), work_dir=tmp_path / "w")
+    assert rep["ok"], rep["validation"]["errors"]
+    assert rep["study"]["label"] == "no network"
+
+
+def test_run_end_to_end_bundle_carries_the_study(tmp_path):
+    from phoskintime.common.bundle import check_bundle
+    from phoskintime.study import run
+
+    root = write_study(tmp_path / "s", network=False)
+    out = run(root, output_dir=tmp_path / "run", log=tmp_path / "run.log")
+    meta = json.loads((out / "metadata.json").read_text(encoding="utf-8"))
+    assert meta["run_label"] == "no network" and meta["study"]["name"] == "s"
+    status = pd.read_csv(out / "parameter_status.csv")
+    assert status["group"].eq("k_basal").sum() == 3  # every site of a study without a network: its basal inflow
+    from phoskintime.networkmodel.run.api import bundle_path
+
+    bundle = bundle_path(out)
+    assert check_bundle(bundle).ok
+    with zipfile.ZipFile(bundle) as z:
+        names = z.namelist()
+        man = json.loads(z.read(next(n for n in names if n.endswith("/manifest.json"))))
+    assert man["study"]["label"] == "no network"
+    assert man["study"]["files_sha256"] == meta["study"]["files_sha256"]
+    assert any(n.endswith("provenance/study/folder/data.xlsx") for n in names)
+
+
+# --- ptmweave 0.2.0's example network (tests/fixtures/ptmweave_example_network: copied from ptmweave's
+# tests/fixtures/example_network at its release 0.2.0, not imported) ---------------------------------------------------
+@pytest.mark.parametrize("form", ["parquet", "csv"])
+def test_ptmweave_example_network(tmp_path, form):
+    import shutil
+    from pathlib import Path
+
+    from phoskintime.study import ptmweave
+
+    src = Path(__file__).parent / "fixtures" / "ptmweave_example_network"
+    net_dir = tmp_path / "network"
+    net_dir.mkdir()
+    shutil.copy(src / "manifest.json", net_dir)
+    for name in ("nodes", "edges"):
+        shutil.copy(src / f"{name}.{form}", net_dir)
+    net = ptmweave.read(net_dir)
+    assert net["manifest"]["ptmweave_version"] == "0.2.0"
+    data_ids = {"Q9ZZB2", "Q9ZZB2-S-8-phospho", "Q9ZZB2-T-13-phospho", "Q9ZZC3", "Q9ZZX9"}
+    kin, tf, rec = ptmweave.adapt(net, data_ids=data_ids)
+    assert kin.to_dict("records") == [{"GeneID": "Q9ZZB2", "Psite": "S_8", "Kinase": "{Q9ZZA1}"},
+                                      {"GeneID": "Q9ZZB2", "Psite": "T_13", "Kinase": "{Q9ZZA1}"}]
+    assert tf.to_dict("records") == [{"Source": "Q9ZZC3", "Target": "Q9ZZB2", "Sign": -1}]
+    assert rec["edges_left_out"] == {"phosphatase": 1, "other_ptm": 0, "ptm<->ptm": 1, "protein-protein": 2,
+                                     "unsigned_enzyme": 0, "other": 0}
+    # score_kind from the manifest, per source; the score is never a weight
+    src_rec = rec["edge_sources"]
+    assert src_rec["omnipath"]["score_kind"] == "count" and src_rec["omnipath"]["score_range"] == [0, None]
+    assert src_rec["ptmcode"]["score_kind"] == "none"
+    assert src_rec["omnipath"]["edges_used"] == 3 and src_rec["omnipath"]["edges_left_out"] == 3
+    assert src_rec["ptmcode"]["edges_used"] == 0 and src_rec["ptmcode"]["edges_left_out"] == 1
+    assert rec["score_used_as_weight"] is False
+    assert rec["network_provenance"]["licences"]["non_commercial"] is True
+    assert rec["unmatched"]["data_only"] == ["Q9ZZX9"]
+    assert "Q9ZZC3-S-20-phospho" in rec["unmatched"]["network_only"]
+    assert set(rec["files_sha256"]) == {"manifest.json", f"nodes.{form}", f"edges.{form}"}
+
+
+def test_ptmweave_source_without_score_kind_is_refused(tmp_path):
+    import shutil
+    from pathlib import Path
+
+    from phoskintime.study import ptmweave
+
+    src = Path(__file__).parent / "fixtures" / "ptmweave_example_network"
+    net_dir = tmp_path / "network"
+    shutil.copytree(src, net_dir)
+    man = json.loads((net_dir / "manifest.json").read_text(encoding="utf-8"))
+    del man["sources"]["omnipath"]["score_kind"]
+    (net_dir / "manifest.json").write_text(json.dumps(man), encoding="utf-8")
+    with pytest.raises(ptmweave.NetworkError, match="no score_kind"):
+        ptmweave.adapt(ptmweave.read(net_dir), data_ids=set())

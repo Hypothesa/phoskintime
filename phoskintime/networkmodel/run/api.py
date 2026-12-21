@@ -1451,6 +1451,12 @@ CLI_EQUIVALENTS: dict = {
                                                     "[networkmodel.timepoints]"),
     "bounds show": CliEquivalent("resolved_bounds"),
     "compare": CliEquivalent("compare_runs"),
+    "study init": CliEquivalent(None, "the study folders' own package: phoskintime.study.init(path, network=...) "
+                                      "writes the folder and returns its config.toml"),
+    "study check": CliEquivalent(None, "the study folders' own package: phoskintime.study.check(path) returns the "
+                                       "report the command prints (study record, validation)"),
+    "study run": CliEquivalent(None, "the study folders' own package: phoskintime.study.run(path) writes the inputs "
+                                     "and calls run; it returns the run folder"),
     "bundle create": CliEquivalent("make_bundle", "--synthetic-fixtures is write_synthetic_bundles"),
     "bundle verify": CliEquivalent("check_bundle"),
     "bundle inspect": CliEquivalent("inspect_bundle", "the command prints the summary; the function returns it"),

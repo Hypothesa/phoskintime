@@ -1,0 +1,263 @@
+"""The data sources of a study: sheets of the study xlsx and ptmcurve bundles (owner decision 2026-12-21).
+
+Every source is read into one long table, ``LONG_COLUMNS``: the canonical ``id``, the engine's ``protein`` and
+``psite``, the display ``gene``, the ``ptm`` type, ``condition``, ``replicate``, ``state``, ``time`` (the source's
+unit) and ``value`` (the source's value type). ``study.convert`` then makes minutes and linear fold changes.
+
+**xlsx sheet** (one per data layer; which sheet feeds a layer is the mechanism's ``[[observables]] sheet``):
+
+- the entity: a ``protein`` column (or, without one, the first column), optionally ``gene`` (display only);
+- a site sheet: ``residue`` and ``position`` (or ``site``: ``S15`` / ``S_15``) and ``ptm``; or a ``ptm_id`` column
+  with the canonical id (it wins; readable columns that disagree are an error);
+- optional ``condition``, ``replicate`` and ``state`` columns;
+- every other column a time, named by its value in the sheet's ``time_unit`` (``0``, ``5``, ``30``).
+
+The ``meta`` sheet (optional) declares per sheet ``time_unit``, ``value_type`` and ``baseline``; the ``conditions``
+sheet (optional) holds the per-condition metadata (the engine's conditions table).
+
+**ptmcurve bundle** (raw data only): the rows of ``observations.csv`` with ``used = true``. ``site_id`` must be a
+canonical id. ``metadata.json``'s ``dataset.time_unit`` and ``dataset.value_type`` declare the bundle. A technical
+replicate becomes the replicate ``<replicate>.<tech_replicate>``. ``sigma`` is read and recorded, not used (the noise
+weight from sigma is an opt-in of a later version). The smooth curves (``curves.csv``) are not read.
+"""
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from phoskintime.networkmodel.data.time_columns import parse_time_header
+from phoskintime.study import ids
+
+LONG_COLUMNS = ["id", "protein", "psite", "gene", "ptm", "condition", "replicate", "state", "time", "value"]
+#: reserved sheet names
+META_SHEET, CONDITIONS_SHEET = "meta", "conditions"
+_ID_COLUMNS = {"protein", "gene", "residue", "position", "site", "ptm", "ptm_id", "condition", "replicate", "state"}
+_SITE_TEXT = re.compile(r"^(?P<residue>[A-Za-z])_?(?P<position>[0-9]+)$")
+DEFAULT_CONDITION = "default"
+
+
+class SourceError(ValueError):
+    """A source that cannot be read as declared."""
+
+
+def _clean(v) -> str:
+    s = "" if v is None or (isinstance(v, float) and np.isnan(v)) else str(v).strip()
+    return "" if s in ("nan", "None", "NaN") else s
+
+
+def _label(c) -> str:
+    return str(c).strip().lower().replace(" ", "_")
+
+
+def _where_mask(df: pd.DataFrame, where: dict | None, label: str) -> np.ndarray:
+    """Rows that pass ``where`` (column -> value or list of values; PTM values by their canonical name)."""
+    mask = np.ones(len(df), dtype=bool)
+    for col, want in (where or {}).items():
+        c = _label(col)
+        if c not in df.columns:
+            raise SourceError(f"{label}: where names the column {col!r}, which the source does not have")
+        wanted = want if isinstance(want, (list, tuple)) else [want]
+        if c == "ptm":
+            wanted = [ids.ptm_name(w) for w in wanted]
+            have = df[c].map(lambda v: ids.ptm_name(v) if _clean(v) else "")
+        else:
+            wanted = [str(w) for w in wanted]
+            have = df[c].map(_clean)
+        mask &= have.isin(wanted).to_numpy()
+    return mask
+
+
+def read_xlsx_sheet(path: Path, sheet: str, *, site: bool, where: dict | None = None) -> pd.DataFrame:
+    """One observation sheet as a long table (times and values as written).
+
+    Args:
+        path (Path): The study xlsx.
+        sheet (str): The sheet.
+        site (bool): The sheet's layer is per site (phospho).
+        where (dict | None): The observable's row filter.
+
+    Returns:
+        pd.DataFrame: ``LONG_COLUMNS``.
+
+    Raises:
+        SourceError: A column that is neither an id column nor a time, no time column, or a bad id.
+    """
+    label = f"{path.name} sheet {sheet!r}"
+    raw = pd.read_excel(path, sheet_name=sheet, dtype=object)
+    raw.columns = [_label(c) if _label(c) in _ID_COLUMNS else str(c).strip() for c in raw.columns]
+    if "protein" not in raw.columns and "ptm_id" not in raw.columns:
+        if not len(raw.columns):
+            raise SourceError(f"{label}: empty sheet")
+        raw = raw.rename(columns={raw.columns[0]: "protein"})
+    times, bad = {}, []
+    for c in raw.columns:
+        if c in _ID_COLUMNS:
+            continue
+        t = parse_time_header(c)
+        (bad.append(c) if t is None else times.__setitem__(c, t))
+    if bad:
+        raise SourceError(f"{label}: column(s) {bad} are neither id columns ({sorted(_ID_COLUMNS)}) nor times")
+    if not times:
+        raise SourceError(f"{label}: no time columns")
+    if "site" in raw.columns and ("residue" in raw.columns or "position" in raw.columns):
+        raise SourceError(f"{label}: give a site either as 'site' or as 'residue' and 'position', not both")
+    raw = raw.loc[_where_mask(raw, where, label)].reset_index(drop=True)
+    rows = []
+    for i, r in raw.iterrows():
+        rec = {c: r[c] for c in raw.columns if c in _ID_COLUMNS}
+        if "site" in rec:
+            m = _SITE_TEXT.match(_clean(rec.pop("site")))
+            if m is None and site and "ptm_id" not in rec:
+                raise SourceError(f"{label} row {i + 2}: site {r['site']!r} is not like S15 or S_15")
+            if m is not None:
+                rec["residue"], rec["position"] = m["residue"].upper(), int(m["position"])
+        try:
+            cid = ids.row_id(rec, site=site, where=f"{label} row {i + 2}")
+        except ids.IdError as err:
+            raise SourceError(str(err)) from None
+        protein, psite = ids.to_engine(cid)
+        ptm = ids.parse(cid)["ptm"] or ""
+        base = {"id": cid, "protein": protein, "psite": psite, "gene": _clean(rec.get("gene")), "ptm": ptm,
+                "condition": _clean(rec.get("condition")) or DEFAULT_CONDITION,
+                "replicate": _clean(rec.get("replicate")), "state": _clean(rec.get("state"))}
+        for c, t in times.items():
+            rows.append({**base, "time": t, "value": r[c]})
+    out = pd.DataFrame(rows, columns=LONG_COLUMNS)
+    out["value"] = pd.to_numeric(out["value"], errors="coerce")
+    return out.dropna(subset=["value"]).reset_index(drop=True)
+
+
+def read_meta(path: Path) -> dict:
+    """``{sheet: {time_unit, value_type, baseline}}`` of the xlsx ``meta`` sheet; {} without one."""
+    if META_SHEET not in pd.ExcelFile(path).sheet_names:
+        return {}
+    meta = pd.read_excel(path, sheet_name=META_SHEET, dtype=object)
+    meta.columns = [_label(c) for c in meta.columns]
+    if "sheet" not in meta.columns:
+        raise SourceError(f"{path.name} sheet 'meta': needs a 'sheet' column")
+    unknown = sorted(set(meta.columns) - {"sheet", "time_unit", "value_type", "baseline", "doc"})
+    if unknown:
+        raise SourceError(f"{path.name} sheet 'meta': unknown column(s) {unknown}")
+    out = {}
+    for _, r in meta.iterrows():
+        name = _clean(r["sheet"])
+        if not name:
+            continue
+        if name in out:
+            raise SourceError(f"{path.name} sheet 'meta': sheet {name!r} is declared twice")
+        out[name] = {k: r[k] for k in ("time_unit", "value_type", "baseline") if k in meta.columns
+                     and _clean(r[k])}
+    return out
+
+
+def read_conditions(path: Path) -> pd.DataFrame | None:
+    """The xlsx ``conditions`` sheet (the engine's conditions table), or None."""
+    if CONDITIONS_SHEET not in pd.ExcelFile(path).sheet_names:
+        return None
+    df = pd.read_excel(path, sheet_name=CONDITIONS_SHEET, dtype=object)
+    df.columns = [_label(c) for c in df.columns]
+    if "condition" not in df.columns:
+        raise SourceError(f"{path.name} sheet 'conditions': needs a 'condition' column")
+    return df
+
+
+def reference_time(bundle: Path, meta: dict):
+    """The reference time of a ptmcurve bundle's fold changes, and where it was read: ``contrasts.csv`` (``ref_time``
+    per series; one time for every series gives that time, else ``{(site_id, condition): time}``), else
+    ``metadata.json`` ``statistics.ref_time`` (``null``: each series' earliest time, ``"first"``), else ``(None,
+    None)``. ``series.csv`` ``baseline`` is never read: the fold change is the raw observations over the raw
+    observation of the same replicate at the reference time (``study.convert``).
+
+    Raises:
+        SourceError: A series with several reference times in contrasts.csv.
+    """
+    con = bundle / "contrasts.csv"
+    if con.is_file():
+        c = pd.read_csv(con, usecols=["site_id", "condition", "ref_time"], dtype={"site_id": str, "condition": str},
+                        keep_default_na=False)
+        c["ref_time"] = pd.to_numeric(c["ref_time"], errors="coerce")
+        per = c.groupby(["site_id", "condition"])["ref_time"].agg(["nunique", "first"])
+        if (per["nunique"] > 1).any():
+            raise SourceError(f"ptmcurve bundle {bundle.name}: contrasts.csv gives a series several ref_time values")
+        times = set(per["first"].astype(float))
+        if len(times) == 1:
+            return float(times.pop()), "contrasts.csv"
+        return {(str(k[0]), _clean(k[1]) or DEFAULT_CONDITION): float(v) for k, v in per["first"].items()}, \
+            "contrasts.csv"
+    stats = meta.get("statistics")
+    if isinstance(stats, dict) and "ref_time" in stats:
+        rt = stats["ref_time"]
+        return ("first" if rt is None else float(rt)), "metadata.json statistics.ref_time"
+    return None, None
+
+
+def read_ptmcurve(bundle: Path, *, site: bool, where: dict | None = None) -> tuple[pd.DataFrame, dict, dict]:
+    """The raw observations of a ptmcurve bundle (``used = true``) for one layer.
+
+    Args:
+        bundle (Path): The bundle folder (``observations.csv``, ``metadata.json``).
+        site (bool): The layer is per site: rows whose ``site_id`` is a site id (else a protein id).
+        where (dict | None): The observable's row filter (``ptm``, ``condition``).
+
+    Returns:
+        tuple: (the long table, the bundle's declaration ``{time_unit, value_type}``, the record).
+
+    Raises:
+        SourceError: A missing file, or a ``site_id`` that is not canonical.
+    """
+    label = f"ptmcurve bundle {bundle.name}"
+    obs_path, meta_path = bundle / "observations.csv", bundle / "metadata.json"
+    for f in (obs_path, meta_path):
+        if not f.is_file():
+            raise SourceError(f"{label}: {f.name} not found")
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    ds = meta.get("dataset") or {}
+    decl = {"time_unit": ds.get("time_unit"), "value_type": ds.get("value_type")}
+    ref, ref_from = reference_time(bundle, meta)
+    if ref is not None:
+        decl["baseline"] = ref
+    obs = pd.read_csv(obs_path, dtype={"site_id": str, "condition": str, "replicate": str, "tech_replicate": str},
+                      keep_default_na=False)
+    need = {"site_id", "condition", "replicate", "time", "value", "used"}
+    if need - set(obs.columns):
+        raise SourceError(f"{label}: observations.csv lacks {sorted(need - set(obs.columns))}")
+    n_all = len(obs)
+    used = obs["used"].astype(str).str.strip().str.lower().isin(["true", "1", "yes"])
+    obs = obs.loc[used].reset_index(drop=True)
+    bad = []
+    parsed = {}
+    for sid in pd.unique(obs["site_id"]):
+        try:
+            parsed[sid] = ids.parse(sid)
+        except ids.IdError:
+            bad.append(sid)
+    if bad:
+        raise SourceError(f"{label}: {len(bad)} site_id(s) are not canonical ids (e.g. {bad[0]!r}); PhosKinTime "
+                          "joins only on PROTEIN-RESIDUE-POSITION-PTM (docs: decisions/study/ptmcurve_ids.md)")
+    kind = obs["site_id"].map(lambda s: parsed[s]["kind"])
+    other = sorted(set(obs.loc[kind.ne("site" if site else "protein").to_numpy(), "site_id"]))
+    if other:  # a bundle feeds one layer: rows of the other kind would be lost without a word
+        raise SourceError(f"{label}: {len(other)} {'protein ids' if site else 'site ids'} in a bundle of a "
+                          f"{'site' if site else 'protein'} layer (e.g. {other[0]!r}); a bundle holds one kind")
+    obs = obs.loc[kind.eq("site" if site else "protein").to_numpy()].reset_index(drop=True)
+    obs["ptm"] = obs["site_id"].map(lambda s: parsed[s]["ptm"] or "")
+    obs = obs.loc[_where_mask(obs, where, label)].reset_index(drop=True)
+    tech = obs["tech_replicate"].map(_clean) if "tech_replicate" in obs.columns else pd.Series([""] * len(obs))
+    rep = obs["replicate"].map(_clean)
+    rep = [f"{r}.{t}" if t else r for r, t in zip(rep, tech)]
+    eng = [ids.to_engine(s) for s in obs["site_id"]]
+    out = pd.DataFrame({"id": obs["site_id"].astype(str), "protein": [p for p, _ in eng], "psite": [s for _, s in eng],
+                        "gene": "", "ptm": obs["ptm"], "condition": obs["condition"].map(_clean).replace("", DEFAULT_CONDITION),
+                        "replicate": rep, "state": "", "time": pd.to_numeric(obs["time"], errors="coerce"),
+                        "value": pd.to_numeric(obs["value"], errors="coerce")}, columns=LONG_COLUMNS)
+    out = out.dropna(subset=["value", "time"]).reset_index(drop=True)
+    sigma = pd.to_numeric(obs.get("sigma", pd.Series(dtype=float)), errors="coerce")
+    rec = {"bundle": bundle.name, "package_version": meta.get("version"), "format_version": meta.get("format_version"),
+           "rows": int(n_all), "rows_used": int(used.sum()), "rows_layer": int(len(out)),
+           "tech_replicates": bool(any(tech)), "sigma_present": bool(np.isfinite(sigma).any()),
+           "sigma_used": False, "curves_read": False, "series_baseline_read": False, "reference_time_from": ref_from}
+    return out, decl, rec

@@ -1152,6 +1152,15 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
     for p in sorted((run / "mcmc").glob("*/*")) if (run / "mcmc").is_dir() else []:
         if p.is_file() and p.name in MCMC_FILES or (p.is_file() and p.name.startswith("corner") and p.suffix == ".png"):
             files[f"provenance/mcmc/{p.parent.name}/{p.name}"] = (p.read_bytes(), {"kind": "provenance"})
+    # a run of a study folder (phoskintime.study): the folder as the run read it, every file with its sha256
+    # (provenance/study/; study/study.json is the study's record, with the sha256 of each file of the folder)
+    study_dir, study_rec = run / "study", None
+    if (study_dir / "study.json").is_file():
+        study_rec = json.loads((study_dir / "study.json").read_text(encoding="utf-8"))
+        for p in sorted(study_dir.rglob("*")):
+            if p.is_file():
+                files[f"provenance/study/{p.relative_to(study_dir).as_posix()}"] = (p.read_bytes(),
+                                                                                    {"kind": "provenance"})
     cfg = run / "config_resolved.yaml"
     if not cfg.is_file():
         raise BundleError(f"{run}: config_resolved.yaml not found")
@@ -1255,6 +1264,10 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
         **({"provenance": metadata["provenance"]} if isinstance(metadata.get("provenance"), dict) else {}),
         # schema 1.4: the model's forms and its State series
         **(_forms_field(built) if schema != BUNDLE_SCHEMA else {}),
+        # a run of a study folder: its name, label ("network" / "no network") and the sha256 of each file of the
+        # folder (the files are in provenance/study/); absent otherwise
+        **({"study": {k: study_rec.get(k) for k in ("name", "label", "mechanism", "data", "network",
+                                                    "files_sha256")}} if study_rec else {}),
     }
     manifest_bytes = (json.dumps(manifest, indent=2, ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8")
 

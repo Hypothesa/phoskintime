@@ -494,6 +494,92 @@ def compare(
         typer.echo(f"wrote {out}")
 
 
+study_app = typer.Typer(help="Study folders: config, mechanism, data (xlsx or ptmcurve bundles) and a ptmweave network "
+                               "in one folder (phoskintime.study).")
+app.add_typer(study_app, name="study")
+
+
+@study_app.command("init")
+def study_init(folder: Path = typer.Argument(..., help="The new study folder (created; must be empty or new)."),
+               no_network: bool = typer.Option(False, "--no-network",
+                                               help="A study without a network: the mechanism writes constant "
+                                                    "synthesis and the basal site inflow."),
+               name: str = typer.Option("", help="The study's name (default: the folder's name).")):
+    """Write a new study folder from the templates.\f
+
+    Args:
+        folder (Path): The folder.
+        no_network (bool): A study without a network.
+        name (str): The study's name.
+    """
+    from phoskintime.study import init
+
+    conf = init(folder, network=not no_network, name=name or None)
+    typer.echo(f"wrote {conf.parent} (fill data.xlsx{'' if no_network else ', put the ptmweave network in network/'}; "
+               f"then: phoskintime study check {conf.parent})")
+
+
+@study_app.command("check")
+def study_check(folder: Path = typer.Argument(..., exists=True, help="The study folder."),
+                json_out: bool = typer.Option(False, "--json", help="Print the full report as JSON.")):
+    """Read a study folder, write the engine's inputs to a temporary folder and validate them as the run will.\f
+
+    Args:
+        folder (Path): The study folder.
+        json_out (bool): Print the report as JSON.
+
+    Raises:
+        typer.Exit: With code 1 if the study cannot be read or its inputs do not validate.
+    """
+    import json as _json
+
+    from phoskintime.study import StudyError, check
+
+    try:
+        rep = check(folder)
+    except StudyError as err:
+        typer.echo(f"error: {err}", err=True)
+        raise typer.Exit(code=1) from None
+    if json_out:
+        typer.echo(_json.dumps(rep, indent=1, default=str))
+    else:
+        st = rep["study"]
+        typer.echo(f"study {st['name']} ({st['label']})")
+        for k, v in st["layers"].items():
+            typer.echo(f"  {k}: {v['source']} {v['from']}, {v['rows']} rows, {v['entities']} entities, "
+                       f"conditions {v['conditions']}, replicates {v['replicates'] or ['-']}; "
+                       f"{'; '.join(v['conversion']['conversion'])}")
+        for w in st["warnings"] + rep["validation"]["warnings"]:
+            typer.echo(f"warning: {w}")
+        for e in rep["validation"]["errors"]:
+            typer.echo(f"error: {e}", err=True)
+    typer.echo("ok" if rep["ok"] else "INVALID")
+    if not rep["ok"]:
+        raise typer.Exit(code=1)
+
+
+@study_app.command("run")
+def study_run(folder: Path = typer.Argument(..., exists=True, help="The study folder."),
+              output_dir: Path = typer.Option(None, help="The run folder (default: <study>/results).")):
+    """Run a study folder; the run's bundle carries the folder with the sha256 of each file.\f
+
+    Args:
+        folder (Path): The study folder.
+        output_dir (Path | None): The run folder.
+
+    Raises:
+        typer.Exit: With code 1 if the study cannot be read.
+    """
+    from phoskintime.study import StudyError, run
+
+    try:
+        out = run(folder, output_dir=output_dir)
+    except StudyError as err:
+        typer.echo(f"error: {err}", err=True)
+        raise typer.Exit(code=1) from None
+    typer.echo(str(out))
+
+
 bundle_app = typer.Typer(help="Run bundles (<run>.pkt / .pkt.zip): the versioned, checksummed export of a "
                                 "network-model run that phoskintime-vis reads (contract: contracts/phoskintime/1.0).")
 app.add_typer(bundle_app, name="bundle")
