@@ -262,6 +262,60 @@ def convert_file(src, times: Sequence[float], out=None, *, overwrite: bool = Fal
     return out
 
 
+def check_conversion(src, times: Sequence[float]) -> dict:
+    """A dry run of ``convert_file`` (``phoskintime convert-times --check``): nothing is written.
+
+    The file is converted in memory, written to a buffer as ``convert_file`` would write it and read back. Checked:
+    the same rows and the same other columns; for every x column, its values in the new column are identical as
+    text and as numbers (NaN where both are empty or not numbers); every new time header reads back as its time.
+
+    Args:
+        src (str | Path): The old file.
+        times (Sequence[float]): The time of each x column, in order.
+
+    Returns:
+        dict: ``identical`` (bool), ``rows``, ``columns`` ({old: new}), ``values_compared`` (cells),
+        ``differences`` (one line each, at most 20).
+
+    Raises:
+        InputError: See ``convert_frame``.
+    """
+    import io
+
+    import numpy as np
+    import pandas as pd
+
+    old = pd.read_csv(Path(src), dtype=str, keep_default_na=False)
+    new = convert_frame(old, times)
+    buffer = io.StringIO()
+    new.to_csv(buffer, index=False)
+    back = pd.read_csv(io.StringIO(buffer.getvalue()), dtype=str, keep_default_na=False)
+    renamed = {o: n for o, n in zip(old.columns, new.columns) if o != n}
+    diffs, compared = [], 0
+    if back.shape != old.shape:
+        diffs.append(f"shape {old.shape} -> {back.shape}")
+    for o, n in zip(old.columns, back.columns):
+        if o not in renamed and o != n:
+            diffs.append(f"column {o!r} became {n!r}")
+    for o, n in renamed.items():
+        m = X_COLUMN.match(str(o).strip())
+        want = float(times[int(m.group(1)) - 1])
+        if not m.group(2) and parse_time_header(n) != want:
+            diffs.append(f"{o} -> {n!r} reads back as {parse_time_header(n)!r}, not {format_time(want)}")
+        if n not in back.columns:
+            diffs.append(f"{o} -> {n!r} missing after the round trip")
+            continue
+        a, b = old[o].astype(str), back[n].astype(str)
+        compared += len(a)
+        text = a.to_numpy() != b.to_numpy()
+        x, y = pd.to_numeric(a, errors="coerce").to_numpy(float), pd.to_numeric(b, errors="coerce").to_numpy(float)
+        num = ~((x == y) | (np.isnan(x) & np.isnan(y)))
+        for k in np.flatnonzero(text | num)[:20 - len(diffs) if len(diffs) < 20 else 0]:
+            diffs.append(f"row {k + 2}, {o} -> {n}: {a.iloc[k]!r} -> {b.iloc[k]!r}")
+    return {"identical": not diffs, "rows": int(len(old)), "columns": {str(k): str(v) for k, v in renamed.items()},
+            "values_compared": int(compared), "differences": diffs[:20]}
+
+
 def parse_times(text: str) -> list[float]:
     """A comma-separated time list (``"0,0.5,4"``) as floats.
 

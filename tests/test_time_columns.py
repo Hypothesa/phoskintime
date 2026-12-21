@@ -277,3 +277,33 @@ def test_load_data_reads_named_columns_strictly(tmp_path):
     new = io_mod.load_data(SimpleNamespace(ms=str(convert_file(ms, PT)), **args))
     for a, b in zip(old[2:4], new[2:4]):
         pd.testing.assert_frame_equal(a, b, check_exact=True)
+
+
+def test_the_check_is_a_dry_run_that_compares_every_value(tmp_path, monkeypatch):
+    """Round 4: convert-times --check writes nothing and verifies the values before and after the conversion."""
+    from typer.testing import CliRunner
+
+    from phoskintime.config.cli import app
+    from phoskintime.networkmodel.data import time_columns as TC
+
+    old = _ms_positional(tmp_path / "ms.csv")
+    report = TC.check_conversion(old, PT)
+    assert report["identical"] and report["differences"] == []
+    assert report["columns"] == {"x1": "0", "x2": "0.5", "x3": "4", "x4": "960"}
+    assert report["values_compared"] == 4 * report["rows"]
+    res = CliRunner().invoke(app, ["convert-times", str(old), "--times", "0,0.5,4,960", "--check"])
+    assert res.exit_code == 0 and "identical" in res.output and not (tmp_path / "ms_times.csv").exists()
+
+    # a round trip that changed a value (simulated) is reported and exits 2
+    real = TC.convert_frame
+
+    def broken(df, times):
+        out = real(df, times)
+        out.iloc[0, out.columns.get_loc("4")] = "999"
+        return out
+
+    monkeypatch.setattr(TC, "convert_frame", broken)
+    bad = TC.check_conversion(old, PT)
+    assert not bad["identical"] and "x3 -> 4" in bad["differences"][0]
+    res = CliRunner().invoke(app, ["convert-times", str(old), "--times", "0,0.5,4,960", "--check"])
+    assert res.exit_code == 2 and "NOT identical" in res.output

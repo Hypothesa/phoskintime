@@ -162,10 +162,13 @@ def convert_times(
         conf: Path = typer.Option(ROOT / "configs" / "config.toml", "--conf", dir_okay=False,
                                   help="config.toml for --grid."),
         out: Path | None = typer.Option(None, "--out", "-o", help="The new file (default: <name>_times.csv)."),
-        overwrite: bool = typer.Option(False, "--overwrite", help="Replace --out if it exists.")):
+        overwrite: bool = typer.Option(False, "--overwrite", help="Replace --out if it exists."),
+        check: bool = typer.Option(False, "--check", help="Dry run: convert in memory, write nothing, and verify that "
+                                                          "every value is identical before and after (exit 2 if not).")):
     """Convert a positional time-series file (columns x1, x2, ...) into one whose time columns are named by their
     time (KNOWN_ISSUES N37). Column x<i> becomes the i-th time; values and other columns are copied as written. Give
-    the times in the unit the config's time_unit declares (min by default).\f
+    the times in the unit the config's time_unit declares (no unit is assumed). --check verifies the conversion
+    without writing.\f
 
     Args:
         file (Path): The old file.
@@ -174,11 +177,13 @@ def convert_times(
         conf (Path): The config for ``grid``.
         out (Path | None): The new file.
         overwrite (bool): Replace ``out``.
+        check (bool): Only verify the conversion (``time_columns.check_conversion``); nothing is written.
 
     Raises:
         typer.Exit: With code 2 when the times are missing or do not fit the file, or ``out`` exists.
     """
-    from phoskintime.networkmodel.data.time_columns import InputError, convert_file, format_times, grid_times, parse_times
+    from phoskintime.networkmodel.data.time_columns import (InputError, check_conversion, convert_file, format_times,
+                                                            grid_times, parse_times)
 
     try:
         if bool(times) == bool(grid):
@@ -191,12 +196,25 @@ def convert_times(
             values = grid_times(tp, grid)
         else:
             values = parse_times(times)
-        new = convert_file(file, values, out, overwrite=overwrite)
+        if check:
+            report = check_conversion(file, values)
+        else:
+            new = convert_file(file, values, out, overwrite=overwrite)
     except (InputError, FileExistsError, OSError) as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(code=2)
-    typer.echo(f"wrote {new} (times {format_times(values)}); point the config at it and set time_unit to the "
-               "times' unit (default min)")
+    if check:
+        cols = ", ".join(f"{k}->{v}" for k, v in report["columns"].items())
+        typer.echo(f"check {file}: {report['rows']} rows, {report['values_compared']} values compared, columns {cols}")
+        for line in report["differences"]:
+            typer.echo(f"  DIFFERENT: {line}", err=True)
+        typer.echo("identical: the conversion changes only the headers" if report["identical"]
+                   else "NOT identical: nothing was written")
+        if not report["identical"]:
+            raise typer.Exit(code=2)
+        return
+    typer.echo(f"wrote {new} (times {format_times(values)}); point the config at it and declare time_unit (the "
+               "times' unit; no unit is assumed)")
 
 
 @app.command(name="app")
