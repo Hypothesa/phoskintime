@@ -200,7 +200,8 @@ default_model = "distributive"   # must be the file's family label, if that is a
 
 - Empty `mechanism` (the default) uses `models/<default_model>.toml`.
 - A relative path resolves against the config file's folder first, then the working directory, then the repository
-  root.
+  root (the other input paths of `config.toml` resolve against the config file's folder only;
+  [Configuration reference](configuration.md#how-relative-paths-are-resolved)).
 - A file whose family label is a shipped one other than `default_model` is refused. A file with its own label
   (`family = "mine"`) is used as it is, and must declare its `[[parameters]]`.
 - The command line takes `--mechanism <file>`.

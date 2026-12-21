@@ -19,6 +19,17 @@ what their parameters mean; see each tool's own documentation for that. Known is
 apply to KinOpt/TFOpt are listed in `KNOWN_ISSUES.md` in the repository root, under
 "Applies to KinOpt/TFOpt".
 
+## The time-series inputs they share (N37)
+
+KinOpt reads the MS table (`input1.csv`) and TFOpt the RNA table (`input3.csv`) that `phoskintime prep` writes. After
+v0.7.2 PhosKinTime names each time column by its time (`0`, `0.5`, ... `960`) instead of `x1`, `x2`, ...
+([Configuration reference: time columns](configuration.md#time-columns-of-the-ms-and-rna-files)). Checked read-only
+on KinOpt `e8d3606` and TFOpt `b805e8e`: KinOpt selects the columns `x1`..`x14` by name and stops on the new files;
+TFOpt reads its time columns by position and keeps working. Until KinOpt reads named columns, give it a positional
+copy of the file. The proposals for both tools (and for phoskintime-models) are in
+[N37 proposals](decisions/N37_proposals.md). The `x` columns of their `Estimated` sheets (below) are unchanged: they
+are result columns, read by `phoskintime analyze similarity` only.
+
 ## File contract
 
 The contract is defined in `phoskintime/common/external_results.py` (`KINOPT` and `TFOPT`). It lists
