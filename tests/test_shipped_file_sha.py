@@ -1,4 +1,5 @@
-"""A run that recorded a v0.7.x shipped family file rebuilds from the skeleton-preset file that replaced it
+"""A run that recorded an earlier shipped family file (v0.7.x, or the skeleton-preset file of v0.7.2) rebuilds from the
+current file (with the basal-rate group k_basal, N32)
 (fit.problem.SHIPPED_FILE_SHA256; the two compile to the same model, tests/test_skeleton_equivalence.py)."""
 import hashlib
 import shutil
@@ -17,7 +18,9 @@ def _sha(path: Path) -> str:
 
 
 def test_the_new_hashes_are_the_shipped_files():
-    assert sorted(pm.SHIPPED_FILE_SHA256.values()) == sorted(_sha(ROOT / "models" / f"{f}.toml") for f in FAMILIES)
+    # every earlier file (v0.7.x, the skeleton-preset files of v0.7.2) maps to the current one (N32: k_basal added)
+    assert sorted(set(pm.SHIPPED_FILE_SHA256.values())) == sorted(_sha(ROOT / "models" / f"{f}.toml")
+                                                                  for f in FAMILIES)
 
 
 def test_the_table_is_the_changelogs():
