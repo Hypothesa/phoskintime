@@ -135,8 +135,11 @@ def network_args(tmp_path, kinopt, tfopt):
     tf = tmp_path / "input4.csv"
     pd.DataFrame({"Source": ["ELK1", "ELK1"], "Target": ["FOS", "JUN"]}).to_csv(tf, index=False)
     ms = tmp_path / "input1.csv"
+    from phoskintime.networkmodel.data.time_columns import format_time
+    from phoskintime.networkmodel.run.config import TIME_POINTS_PROTEIN
+
     pd.DataFrame({"GeneID": ["EGFR", "EGFR"], "Psite": ["", "Y_1068"],
-                  **{f"x{i}": [1.0, 1.0] for i in range(1, 15)}}).to_csv(ms, index=False)
+                  **{format_time(t): [1.0, 1.0] for t in TIME_POINTS_PROTEIN}}).to_csv(ms, index=False)
     return SimpleNamespace(kinase_net=str(kin), tf_net=str(tf), ms=str(ms), rna="", phospho="",
                            kinopt=None if kinopt is None else str(kinopt),
                            tfopt=None if tfopt is None else str(tfopt))

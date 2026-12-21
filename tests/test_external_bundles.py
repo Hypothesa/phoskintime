@@ -240,10 +240,10 @@ def test_load_data_accepts_bundles_as_the_kinopt_and_tfopt_inputs(tmp_path):
     tf = tmp_path / "tf.csv"
     pd.DataFrame({"Source": ["T1", "T2"], "Target": ["A", "A"]}).to_csv(tf, index=False)
     ms = tmp_path / "ms.csv"
-    pd.DataFrame({"GeneID": ["A", "A", "K1", "K2"], "Psite": ["", "S_1", "", ""], "x1": [2.0] * 4,
-                  "x2": [3.0] * 4}).to_csv(ms, index=False)
+    pd.DataFrame({"GeneID": ["A", "A", "K1", "K2"], "Psite": ["", "S_1", "", ""], "0": [2.0] * 4,
+                  "1": [3.0] * 4}).to_csv(ms, index=False)
     rna = tmp_path / "rna.csv"
-    pd.DataFrame({"GeneID": ["A"], "x1": [1.0], "x2": [2.0]}).to_csv(rna, index=False)
+    pd.DataFrame({"GeneID": ["A"], "0": [1.0], "1": [2.0]}).to_csv(rna, index=False)
     args = SimpleNamespace(kinase_net=str(kin), tf_net=str(tf), ms=str(ms), rna=str(rna),
                            kinopt=str(_bundle(tmp_path / "kb", "KinOpt")),
                            tfopt=str(_bundle(tmp_path / "tb", "TFOpt")),

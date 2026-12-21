@@ -20,7 +20,7 @@ GRID = np.array([0.0, 5.0, 10.0, 30.0])
 
 
 def _ms(tmp_path, rows, state=True):
-    cols = ["GeneID", "Psite", *(["State"] if state else []), "x1", "x2", "x3"]
+    cols = ["GeneID", "Psite", *(["State"] if state else []), "0", "5", "10"]
     path = tmp_path / "ms.csv"
     pd.DataFrame(rows, columns=cols).to_csv(path, index=False)
     return path

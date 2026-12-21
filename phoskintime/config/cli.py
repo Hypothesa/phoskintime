@@ -12,6 +12,7 @@ tools page).
     phoskintime analyze --list                      # post-run analyses: summary, profiles, design, ensemble, ...
     phoskintime export sbml|petab ...               # exchange formats
     phoskintime mechanism convert old.toml -o new.toml  # a format-1 mechanism file as format 2
+    phoskintime convert-times old.csv --times 0,0.5,4 -o new.csv  # x1, x2, ... columns named by their time (N37)
     phoskintime build --mechanism m.toml --kinase-edges e.csv --parameters p.toml --out model/  # no data
     phoskintime app <run> | <run>.pkt.zip           # the Explorer and the web app of a run, in the browser
     phoskintime prep                                # preprocessing of the raw inputs (phoskintime.processing.cleanup)
@@ -148,6 +149,54 @@ def example(folder: Path = typer.Argument(..., help="New (or empty) project fold
         typer.echo(str(exc), err=True)
         raise typer.Exit(code=2)
     typer.echo(f"wrote {conf.parent} (config: {conf})")
+
+
+@app.command(name="convert-times")
+def convert_times(
+        file: Path = typer.Argument(..., exists=True, dir_okay=False,
+                                    help="A wide MS or RNA file with time columns x1, x2, ... (up to v0.7.2)."),
+        times: str = typer.Option("", "--times",
+                                  help="The time of each x column, in order, comma-separated (e.g. 0,0.5,4,960)."),
+        grid: str = typer.Option("", "--grid", help="Take the times from a list of [networkmodel.timepoints] of "
+                                                    "--conf instead: protein, phospho_protein or rna."),
+        conf: Path = typer.Option(ROOT / "configs" / "config.toml", "--conf", dir_okay=False,
+                                  help="config.toml for --grid."),
+        out: Path | None = typer.Option(None, "--out", "-o", help="The new file (default: <name>_times.csv)."),
+        overwrite: bool = typer.Option(False, "--overwrite", help="Replace --out if it exists.")):
+    """Convert a positional time-series file (columns x1, x2, ...) into one whose time columns are named by their
+    time (KNOWN_ISSUES N37). Column x<i> becomes the i-th time; values and other columns are copied as written. Give
+    the times in the unit the config's time_unit declares (min by default).\f
+
+    Args:
+        file (Path): The old file.
+        times (str): Comma-separated times, one per x column.
+        grid (str): A list of ``[networkmodel.timepoints]`` in ``conf`` to use instead.
+        conf (Path): The config for ``grid``.
+        out (Path | None): The new file.
+        overwrite (bool): Replace ``out``.
+
+    Raises:
+        typer.Exit: With code 2 when the times are missing or do not fit the file, or ``out`` exists.
+    """
+    from phoskintime.networkmodel.data.time_columns import InputError, convert_file, format_times, grid_times, parse_times
+
+    try:
+        if bool(times) == bool(grid):
+            raise InputError("give either --times or --grid")
+        if grid:
+            import tomllib
+
+            with open(conf, "rb") as fh:
+                tp = ((tomllib.load(fh).get("networkmodel") or {}).get("timepoints") or {})
+            values = grid_times(tp, grid)
+        else:
+            values = parse_times(times)
+        new = convert_file(file, values, out, overwrite=overwrite)
+    except (InputError, FileExistsError, OSError) as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(code=2)
+    typer.echo(f"wrote {new} (times {format_times(values)}); point the config at it and set time_unit to the "
+               "times' unit (default min)")
 
 
 @app.command(name="app")

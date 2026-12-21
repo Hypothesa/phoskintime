@@ -30,12 +30,12 @@ def _inputs(tmp_path, *, kin_rows=None, tf_rows=None, ms_extra_col=False, kinopt
     pd.DataFrame(tf_rows or {"Source": ["ELK1", "ELK1", "T9"], "Target": ["EGFR", "B", "EGFR"]}).to_csv(tf, index=False)
     ms = tmp_path / "ms.csv"
     cols = {"GeneID": ["egfr", "EGFR", "SRC"], "Psite": ["", "Y_1068", None],
-            "x1": [2.0, 4.0, 1.0], "x2": [3.0, 2.0, 2.0], "x3": [4.0, np.nan, 3.0]}
+            "0": [2.0, 4.0, 1.0], "2.5": [3.0, 2.0, 2.0], "7.5": [4.0, np.nan, 3.0]}
     if ms_extra_col:
-        cols["x4"] = [1.0, 1.0, 1.0]
+        cols["9"] = [1.0, 1.0, 1.0]  # a time that is not on the grid
     pd.DataFrame(cols).to_csv(ms, index=False)
     rna = tmp_path / "rna.csv"
-    pd.DataFrame({"GeneID": ["egfr"], "x1": [2.0], "x2": [4.0]}).to_csv(rna, index=False)
+    pd.DataFrame({"GeneID": ["egfr"], "4": [2.0], "8": [4.0]}).to_csv(rna, index=False)
     paths = dict(kinase_net=str(kin), tf_net=str(tf), ms=str(ms), rna=str(rna), kinopt=None, tfopt=None)
     if kinopt:
         p = tmp_path / "kinopt.xlsx"
@@ -70,7 +70,7 @@ def test_load_data_tidy_path_and_identifiers(tmp_path):
     assert prot.to_dict("list") == {"protein": ["EGFR", "SRC"] * 3, "time": [0.0, 0.0, 2.5, 2.5, 7.5, 7.5],
                                     "fc": [2.0, 1.0, 3.0, 2.0, 4.0, 3.0]}
     assert pho.to_dict("list") == {"protein": ["EGFR"] * 2, "psite": ["Y_1068"] * 2, "time": [0.0, 2.5],
-                                   "fc": [4.0, 2.0]}  # NaN at x3 dropped (counted)
+                                   "fc": [4.0, 2.0]}  # NaN at t = 7.5 dropped (counted)
     assert rna.to_dict("list") == {"protein": ["EGFR", "EGFR"], "time": [4.0, 8.0], "fc": [2.0, 4.0]}
     assert set(map(tuple, kin[["protein", "psite", "kinase"]].to_numpy())) == {
         ("EGFR", "Y_1068", "SRC"), ("EGFR", "Y_1068", "K2"), ("EGFR", "S_2", "SRC"), ("B", "T_3", "K2")}
@@ -117,7 +117,7 @@ def test_absent_workbooks_give_alpha_one_and_no_priors(tmp_path):
 def test_surplus_time_columns_are_an_error(tmp_path):
     import phoskintime.networkmodel.data.io as io_mod
 
-    with pytest.raises(io_mod.InputError, match="time columns"):
+    with pytest.raises(io_mod.InputError, match="not on the MS time grid"):
         io_mod.load_data(_args(_inputs(tmp_path, ms_extra_col=True)))
 
 
@@ -127,7 +127,9 @@ def test_empty_identifier_cells_are_dropped_and_counted(tmp_path):
     paths = _inputs(tmp_path, kin_rows={"GeneID": ["A", None, "C"], "Psite": ["S_1", "S_2", "S_3"],
                                         "Kinase": ["{K1}", "{K1}", None]},
                     tf_rows={"Source": ["T1", None], "Target": ["A", "B"]})
-    kin, tf, *_ = io_mod.load_data(_args(paths))
+    with pytest.raises(io_mod.InputError, match="empty_identifier_cell"):  # strict, the default (N37)
+        io_mod.load_data(_args(paths))
+    kin, tf, *_ = io_mod.load_data(_args(paths, input_strictness="lenient"))
     assert list(kin["protein"]) == ["A"] and "NAN" not in set(kin["kinase"])
     assert io_mod.INPUT_REPORT["kinase_network"]["rows_with_empty_cell_dropped"] == 2
     assert io_mod.INPUT_REPORT["tf_network"]["rows_with_empty_cell_dropped"] == 1

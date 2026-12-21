@@ -14,7 +14,6 @@ See Also:
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 import numpy as np
@@ -120,48 +119,50 @@ def normalize_fc_to_t0(df):
     return df.dropna(subset=["fc"])
 
 
-def process_and_scale_raw_data(df, time_points, id_cols, scale_method='fc_start', epsilon=1e-3, report=None):
+def process_and_scale_raw_data(df, time_points, id_cols, scale_method='fc_start', epsilon=1e-3, report=None, *,
+                                time_unit='min', positional_ok=False, what='input', path=None, header=None):
     """Convert wide raw data into scaled tidy time-series data.
 
-    The columns x1, x2, ... are mapped in order to ``time_points`` (more columns than points: ``InputError``), scaled
-    per row, and melted to one row per value. Scale methods: "raw"/"none" (unchanged); "fc_start" (divided by the value at the first
+    The time columns are named by their time (KNOWN_ISSUES N37; ``phoskintime.networkmodel.data.time_columns``): each
+    header, in ``time_unit``, is matched to its point of ``time_points`` (minutes), and the value's time is that grid
+    point. Columns x1, x2, ... (by position) raise ``InputError`` naming the conversion command, unless
+    ``positional_ok`` (the rebuild of a run made with v0.7.2 or earlier). The values are scaled per row and melted to one row
+    per value, in the order of the grid. Scale methods: "raw"/"none" (unchanged); "fc_start" (divided by the value at the first
     time; series with a zero, near-zero or non-finite first value are skipped and counted, N7); "robust_fc" (divided by
     the first value + ``epsilon``); "max_scale", "mean_scale", "l2_norm" (divided by the row's maximum, mean or L2 norm,
     ``epsilon`` where that is 0). Rows with a missing value or time are dropped; protein identifiers are upper-cased
     and stripped, psite stripped.
 
     Args:
-        df (pd.DataFrame): Wide table with ``id_cols`` and x1..xn.
-        time_points (array-like): Time of each x column, in order.
+        df (pd.DataFrame): Wide table with ``id_cols`` and one column per time, named by the time.
+        time_points (array-like): The time grid, minutes.
         id_cols (list[str]): Identifier columns kept (those present in ``df``).
         scale_method (str): One of the methods above.
         epsilon (float): Offset or replacement for a zero denominator (see above).
         report (dict | None): For "fc_start", filled with the scale method, baseline time and series counts.
+        time_unit (str): Unit of the headers: "min" (default), "h" or "s".
+        positional_ok (bool): Accept x1, x2, ... mapped by position.
+        what (str): The file's name in messages.
+        path: The file, for messages.
+        header (Sequence[str] | None): The file's header line as written (repeated time headers are an error).
 
     Returns:
         pd.DataFrame: Columns ``id_cols`` (present ones), time, fc. An empty frame with these columns for an empty
-        input, and an empty frame without columns when there are no x columns.
+        input, and an empty frame without columns when there are no time columns.
     """
     if df is None or df.empty:
         return pd.DataFrame(columns=id_cols + ['time', 'fc'])
 
-    # --- A. Identify and Sort X-Columns ---
-    x_cols = [c for c in df.columns if re.fullmatch(r"x\d+", str(c))]
+    # --- A. The time columns, matched to the grid (N37) ---
+    from phoskintime.networkmodel.data.time_columns import time_columns
+
+    t_map = time_columns(list(df.columns), time_points, time_unit=time_unit, what=what, path=path,
+                         scale_method=scale_method, positional_ok=positional_ok, header=header)
+    x_cols = list(t_map)
 
     if not x_cols:
-        logger.warning("No 'x' columns found. Returning empty.")
+        logger.warning("No time columns found. Returning empty.")
         return pd.DataFrame()
-
-    x_cols.sort(key=lambda c: int(c[1:]))
-
-    if len(x_cols) > len(time_points):  # V14: an error, as the readers' (io._check_time_columns)
-        from phoskintime.networkmodel.data.io import InputError
-
-        raise InputError(f"{len(x_cols)} time columns (x1..x{len(x_cols)}) but {len(time_points)} time points: "
-                         "pass a time grid with a point per column (surplus columns were dropped silently before, "
-                         "KNOWN_ISSUES V14).")
-
-    t_map = {xc: tp for xc, tp in zip(x_cols, time_points)}
 
     # --- B. Scale Data (Non-Negative Matrix Operations) ---
     df_work = df.copy()

@@ -147,7 +147,7 @@ def write_synthetic_run(folder, git_commit: str | None = None, conditions=None) 
     (run / "console.log").write_text("synthetic run: no model was fitted\n")
     inp = run / "inputs"
     inp.mkdir(exist_ok=True)
-    (inp / "synthetic_ms.csv").write_text("GeneID,Psite,x1,x2\nG001,,1.0,1.2\n")
+    (inp / "synthetic_ms.csv").write_text("GeneID,Psite,0,1\nG001,,1.0,1.2\n")  # time columns named by the time (N37)
     import hashlib
     data = (inp / "synthetic_ms.csv").read_bytes()
     prov = code_provenance()

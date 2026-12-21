@@ -27,6 +27,7 @@ of the numbers: ``python -m tests.golden.capture_objective_rows``.
 """
 from __future__ import annotations
 
+from phoskintime.networkmodel.data.time_columns import parse_time_header  # time columns (N37)
 import argparse
 import hashlib
 import json
@@ -117,7 +118,7 @@ def _ms_with_state(conf: Path, work: Path, states, name: str) -> Path:
 
     ms = pd.read_csv(conf.parent / "data" / "ms.csv")
     ms.insert(2, "State", "")
-    xs = [c for c in ms.columns if c.startswith("x")]
+    xs = [c for c in ms.columns if parse_time_header(c) is not None]  # the time columns (N37)
     extra = []
     for k, (gene, site, state) in enumerate(states):
         row = ms[(ms.GeneID == gene) & (ms.Psite == site)].copy()

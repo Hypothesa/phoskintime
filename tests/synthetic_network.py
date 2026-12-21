@@ -10,6 +10,7 @@ Network:
 """
 from __future__ import annotations
 
+from phoskintime.networkmodel.data.time_columns import parse_time_header  # time columns (N37)
 import re
 from pathlib import Path
 
@@ -22,6 +23,7 @@ PROTEIN_TIMES = [0.0, 0.5, 0.75, 1.0, 2.0, 4.0, 8.0, 16.0, 30.0, 60.0, 120.0, 24
 RNA_TIMES = [4.0, 8.0, 15.0, 30.0, 60.0, 120.0, 240.0, 480.0, 960.0]
 
 
+from phoskintime.networkmodel.data.time_columns import format_time  # noqa: E402  (time columns named by the time, N37)
 from phoskintime.networkmodel.run.example import write_inputs  # noqa: E402,F401  (the inputs live in the library: phoskintime example)
 
 
@@ -252,12 +254,12 @@ def write_network(folder: Path, n_proteins: int, seed: int = 0, *, sites_per_pro
     for g in genes:
         for s in ["", *sites[g]]:
             v = _curve(t_prot, float(rng.uniform(-0.4, 1.5)), float(rng.choice([2, 4, 8, 16, 30, 60, 120])), 2.0)
-            ms_rows.append({"GeneID": g, "Psite": s, **{f"x{i + 1}": x for i, x in enumerate(v)}})
+            ms_rows.append({"GeneID": g, "Psite": s, **{format_time(t): x for t, x in zip(t_prot, v)}})
         v = _curve(t_rna, float(rng.uniform(-0.3, 1.0)), float(rng.choice([15, 30, 60, 120, 240])), 3.0)
-        rna_rows.append({"GeneID": g, **{f"x{i + 1}": x for i, x in enumerate(v)}})
+        rna_rows.append({"GeneID": g, **{format_time(t): x for t, x in zip(t_rna, v)}})
     for k in only:  # kinase-only nodes: protein data for their drive
         v = _curve(t_prot, float(rng.uniform(-0.4, 1.5)), float(rng.choice([2, 4, 8, 16, 30, 60, 120])), 2.0)
-        ms_rows.append({"GeneID": k, "Psite": "", **{f"x{i + 1}": x for i, x in enumerate(v)}})
+        ms_rows.append({"GeneID": k, "Psite": "", **{format_time(t): x for t, x in zip(t_prot, v)}})
     paths = {"kinase_net": folder / "kinase_net.csv", "tf_net": folder / "tf_net.csv", "ms": folder / "ms.csv",
              "rna": folder / "rna.csv", "kinopt": folder / "kinopt_results.xlsx",
              "tfopt": folder / "tfopt_results.xlsx"}
@@ -335,8 +337,8 @@ def network_shape(paths: dict, problem=None) -> dict:
     kinases = sorted({k for _, _, k in edges})
     proteins = sorted(set(kin["GeneID"]) | set(tf.get("Source", [])) | set(tf.get("Target", [])))
     sites = sorted({(g, s) for g, s, _ in edges})
-    xcols = [c for c in ms.columns if c.startswith("x")]
-    rcols = [c for c in rna.columns if c.startswith("x")]
+    xcols = [c for c in ms.columns if parse_time_header(c) is not None]
+    rcols = [c for c in rna.columns if parse_time_header(c) is not None]
     is_site = ms["Psite"].astype(str).str.len() > 0
     in_model = ms["GeneID"].isin(proteins)
     vals = ms[xcols].apply(pd.to_numeric, errors="coerce")

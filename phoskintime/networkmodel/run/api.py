@@ -51,7 +51,7 @@ from phoskintime.config_loader import _code_root
 #: alias here, with a DeprecationWarning, for one minor release (tests/test_stable_api.py pins the list).
 __all__ = ["CLI_EQUIVALENTS", "CliEquivalent", "MechanismCheck", "ValidationReport", "analyses", "analyze",
            "build_model", "bundle_contract", "bundle_path", "check_bundle", "check_mechanism", "compare_runs",
-           "compile_web", "conformance", "convert_mechanism", "default_config", "experiment_preset",
+           "compile_web", "conformance", "convert_mechanism", "convert_times", "default_config", "experiment_preset",
            "explain_mechanism", "export", "export_petab", "export_sbml", "export_standards", "exports",
            "inspect_bundle", "load_config", "load_draws", "load_mechanism", "load_model", "load_problem",
            "make_bundle", "model_parameters", "parameter_provenance", "parameter_table", "presets", "problem",
@@ -139,10 +139,9 @@ def validate_inputs(config=None, extra_args=()) -> ValidationReport:
     the network unbuildable, so the check fails).
 
     Args:
-        config (str | Path | None): config.toml (default: the repository's configs/config.toml). The runner starts
-            in the code root (``ROOT``), so relative input paths and ``output_dir`` in it are taken from there, while
-            ``mechanism`` and ``prior_file`` are taken from the config's folder first; use absolute paths in a
-            project of your own (docs: Configuration reference, "How relative paths are resolved").
+        config (str | Path | None): config.toml (default: the repository's configs/config.toml). Relative paths in it
+            (inputs, ``output_dir``, ``mechanism``, ``prior_file``) resolve against the config file's folder (N37;
+            docs: Configuration reference, "How relative paths are resolved").
         extra_args (Iterable): Command-line options of the run that override the config (e.g. ``["--kinopt", path]``).
 
     Returns:
@@ -246,10 +245,9 @@ def problem(config=None, extra_args=(), *, work_dir=None):
     with ``phoskintime.networkmodel.fit.problem.load_problem(run_dir)`` instead.
 
     Args:
-        config (str | Path | None): config.toml (default: the repository's configs/config.toml). The runner starts
-            in the code root (``ROOT``), so relative input paths and ``output_dir`` in it are taken from there, while
-            ``mechanism`` and ``prior_file`` are taken from the config's folder first; use absolute paths in a
-            project of your own (docs: Configuration reference, "How relative paths are resolved").
+        config (str | Path | None): config.toml (default: the repository's configs/config.toml). Relative paths in it
+            (inputs, ``output_dir``, ``mechanism``, ``prior_file``) resolve against the config file's folder (N37;
+            docs: Configuration reference, "How relative paths are resolved").
         extra_args (Iterable): Command-line options of the run that override the config (e.g.
             ``["--mechanism", path]``).
         work_dir (str | Path | None): Folder for the files the prior resolution writes (``priors_resolved.csv``,
@@ -302,12 +300,12 @@ def run(config=None, output_dir=None, extra_args=(), *, log=None) -> Path:
     processes and solver state stay out of the caller.
 
     Args:
-        config (str | Path | None): config.toml (default: the repository's configs/config.toml). The runner starts
-            in the code root (``ROOT``), so relative input paths and ``output_dir`` in it are taken from there, while
-            ``mechanism`` and ``prior_file`` are taken from the config's folder first; use absolute paths in a
-            project of your own (docs: Configuration reference, "How relative paths are resolved").
-        output_dir (str | Path | None): Run folder (default: the config's ``output_dir``, else ``results``, relative
-            paths taken from the repository root).
+        config (str | Path | None): config.toml (default: the repository's configs/config.toml). Relative paths in it
+            (inputs, ``output_dir``, ``mechanism``, ``prior_file``) resolve against the config file's folder (N37;
+            docs: Configuration reference, "How relative paths are resolved").
+        output_dir (str | Path | None): Run folder (default: the config's ``output_dir``, else ``results``; a
+            relative path in the config is relative to the config file's folder, one passed here to the working
+            directory).
         extra_args (Iterable): Further runner options (``python -m phoskintime.networkmodel.run.runner --help``).
         log (str | Path | TextIO | None): A path or open text file for the run's console output (stdout and stderr);
             default: inherit the caller's.
@@ -320,7 +318,8 @@ def run(config=None, output_dir=None, extra_args=(), *, log=None) -> Path:
     """
     config = Path(config).expanduser().resolve() if config else default_config()
     cmd = [sys.executable, "-m", "phoskintime.networkmodel.run.runner", "--conf", str(config), *[str(a) for a in extra_args]]
-    if output_dir is not None:
+    if output_dir is not None:  # the caller's working directory, not the subprocess's (ROOT)
+        output_dir = Path(output_dir).expanduser().resolve()
         cmd += ["--output-dir", str(output_dir)]
     env = {**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, [str(ROOT), os.environ.get("PYTHONPATH")]))}
     if isinstance(log, (str, Path)):
@@ -329,8 +328,10 @@ def run(config=None, output_dir=None, extra_args=(), *, log=None) -> Path:
     else:
         subprocess.run(cmd, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT if log else None, check=True)
     if output_dir is None:
-        output_dir = load_config(config).get("output_dir") or "results"
-        output_dir = Path(output_dir) if Path(output_dir).is_absolute() else ROOT / output_dir
+        from phoskintime.config_loader import _resolve_config_relative
+
+        # N37: a relative output_dir is relative to the config file's folder, as the runner reads it
+        output_dir = _resolve_config_relative(load_config(config).get("output_dir") or "results", config.parent)
     return Path(output_dir).resolve()
 
 
@@ -577,6 +578,29 @@ def convert_mechanism(src, out=None, *, overwrite: bool = False) -> Path:
     from phoskintime.networkmodel.model.mechanism import convert
 
     return convert(src, out, overwrite=overwrite)
+
+
+def convert_times(src, times, out=None, *, overwrite: bool = False) -> Path:
+    """Convert a time-series file with positional time columns (x1, x2, ..., the layout up to v0.7.2) into one whose
+    time columns are named by their time, as ``phoskintime convert-times`` does (KNOWN_ISSUES N37;
+    `phoskintime.networkmodel.data.time_columns.convert_file`). Values and other columns are copied as written.
+
+    Args:
+        src (str | Path): The old MS or RNA file.
+        times (Sequence[float]): The time of each x column, in order, in the unit the config's ``time_unit`` declares.
+        out (str | Path | None): The new file; default ``<stem>_times<suffix>`` next to ``src``.
+        overwrite (bool): Replace an existing ``out``.
+
+    Returns:
+        Path: The written file.
+
+    Raises:
+        phoskintime.networkmodel.data.time_columns.InputError: The times do not fit the file's x columns.
+        FileExistsError: ``out`` exists without ``overwrite``.
+    """
+    from phoskintime.networkmodel.data.time_columns import convert_file
+
+    return convert_file(src, times, out, overwrite=overwrite)
 
 
 def presets() -> dict:
@@ -1420,6 +1444,8 @@ CLI_EQUIVALENTS: dict = {
     "mechanism check": CliEquivalent("check_mechanism"),
     "mechanism explain": CliEquivalent("explain_mechanism"),
     "mechanism convert": CliEquivalent("convert_mechanism"),
+    "convert-times": CliEquivalent("convert_times", "--grid takes the times from a list of the config's "
+                                                    "[networkmodel.timepoints]"),
     "bounds show": CliEquivalent("resolved_bounds"),
     "compare": CliEquivalent("compare_runs"),
     "bundle create": CliEquivalent("make_bundle", "--synthetic-fixtures is write_synthetic_bundles"),

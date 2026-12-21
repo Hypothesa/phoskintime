@@ -175,13 +175,20 @@ OPTIONS: tuple[Option, ...] = (
          "site's kinase edges, a target's TF edges -- a typical share of its row) | one (the earlier default, "
          "α = 1.0, which stands above every estimated weight in the row) | drop (edge removed).",
          choices=("row_mean", "one", "drop"), run_default="one"),
-    _opt("input_strictness", "choice", "legacy",
-         "What the input rules of DATA_SCHEMA.md do when they fire (phoskintime.networkmodel.data.dataset): legacy "
-         "(default, the behaviour of v0.7.0: every rule is counted in inputs/validation_report.json, nothing is "
-         "raised and no row is dropped) | strict (a rule of level error stops the run; DECISIONS_IO 3.9, not the "
-         "default here because it can stop a run that v0.7.0 would have finished -- the default is the owner's "
-         "decision) | lenient (the rows an error-level rule names are dropped and counted).",
-         choices=("legacy", "strict", "lenient"), run_default="legacy"),
+    _opt("input_strictness", "choice", "strict",
+         "What the input rules of DATA_SCHEMA.md do when they fire (phoskintime.networkmodel.data.dataset): strict "
+         "(default, owner decision N37: a rule of level error stops the run; DECISIONS_IO 3.9) | lenient (the rows "
+         "an error-level rule names are dropped and counted). Every finding is written to "
+         "inputs/validation_report.json. legacy (count only, the default up to v0.7.2) is refused for a new run; "
+         "runs made with v0.7.2 or earlier are rebuilt with it.",
+         choices=("strict", "lenient"), run_default="legacy"),
+    _opt("time_unit", "choice", "min",
+         "Unit of the time headers of the MS and RNA files (ms, rna): min (default) | h | s. Each time column is "
+         "named by its time (0, 0.5, 4, 960), converted to minutes and matched to its grid in "
+         "[networkmodel.timepoints], which is always in minutes, the model's unit (N37; "
+         "phoskintime.networkmodel.data.time_columns). Columns x1, x2, ... are refused: convert such a file once "
+         "with phoskintime convert-times.",
+         choices=("min", "h", "s"), run_default="min"),
     _opt("dataset_manifest", "path", "",
          "A dataset manifest (inputs/dataset_manifest.json of an earlier run, or one written by "
          "phoskintime.networkmodel.data.dataset.dataset_manifest) to read the input set from instead of the six input "
@@ -311,7 +318,10 @@ def _removed_choices() -> dict:
     select; the config key and the command-line flag refuse them with the message."""
     from phoskintime.networkmodel.sim.steady import LEGACY_METHOD, LEGACY_REFUSAL
 
-    return {"steady_state_method": {LEGACY_METHOD: LEGACY_REFUSAL}}
+    from phoskintime.networkmodel.data.dataset import LEGACY_REFUSAL as STRICTNESS_REFUSAL, REBUILD_ONLY
+
+    return {"steady_state_method": {LEGACY_METHOD: LEGACY_REFUSAL},
+            "input_strictness": {REBUILD_ONLY: STRICTNESS_REFUSAL}}
 
 
 class OptionError(ValueError):

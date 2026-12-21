@@ -39,7 +39,7 @@ def test_fc_start_skips_bad_baselines_and_counts_them():
     from phoskintime.networkmodel.utils import process_and_scale_raw_data
 
     df = pd.DataFrame({"GeneID": ["A", "B", "C", "D"], "Psite": ["", "", "", ""],
-                       "x1": [2.0, 0.0, np.nan, 1e-15], "x2": [4.0, 1.0, 1.0, 1.0], "x3": [1.0, 1.0, 1.0, 1.0]})
+                       "0": [2.0, 0.0, np.nan, 1e-15], "1": [4.0, 1.0, 1.0, 1.0], "2": [1.0, 1.0, 1.0, 1.0]})
     report = {}
     out = process_and_scale_raw_data(df, [0.0, 1.0, 2.0], ["GeneID", "Psite"], scale_method="fc_start",
                                      report=report)

@@ -9,6 +9,7 @@ import tomllib
 import pandas as pd
 import pytest
 
+from phoskintime.networkmodel.data.time_columns import format_time
 from tests.golden import cpu
 from tests.synthetic_network import (PROTEIN_TIMES, RNA_TIMES, network_shape, write_network,
                                      write_network_config)
@@ -24,6 +25,17 @@ def _sha_rounded(path) -> str:
                                  path.read_bytes())).hexdigest()
 
 
+def _positional(path, n_id: int):
+    """A copy of a wide file with its header written as before N37 (x1, x2, ...): the hashes below were taken on
+    that layout, and only the header line changed (the values are the same bytes)."""
+    lines = path.read_text(encoding="utf-8").split("\n")
+    cells = lines[0].split(",")
+    out = path.with_name(path.stem + "_positional.csv")
+    out.write_text("\n".join([",".join(cells[:n_id] + [f"x{i + 1}" for i in range(len(cells) - n_id)]), *lines[1:]]),
+                   encoding="utf-8")
+    return out
+
+
 def test_defaults_are_phase0_generator(tmp_path):
     # the files of tools/bench_network.py at 2125020 (25 proteins, seed 0): earlier benchmarks/*.json stay comparable
     paths = write_network(tmp_path, 25, 0)
@@ -31,10 +43,13 @@ def test_defaults_are_phase0_generator(tmp_path):
     assert _sha(paths["tf_net"]) == "4dfa2ca4d600716aacb24d5475db079c98d8aae2c499f848485780d486ba3e0f"
     # the MS values go through numpy's exp and log, which differ in the last bit between CPU levels
     # (tests/golden/cpu.py): bit for bit at the level the hash was taken at, rounded to 12 digits at any other
+    # N37: the time columns are named by their time; the hashes are of the same values under the former header
+    assert paths["ms"].read_text().split("\n")[0] == "GeneID,Psite," + ",".join(map(format_time, PROTEIN_TIMES))
+    ms, rna = _positional(paths["ms"], 2), _positional(paths["rna"], 1)
     if cpu.same_as_capture():
-        assert _sha(paths["ms"]) == "8f4099bbda1593b6a3a35382718596a27e38ae989bac183424dbebcb26d3a68a"
-    assert _sha_rounded(paths["ms"]) == "1a3f0e163b6317ddd00e07373a76bcb65baf7e313ba794ac58d29cdb8d596cda"
-    assert _sha(paths["rna"]) == "6b8a0bc15ab117cc3bf6bae8eb60ac135b0df7d412f533730b663571438636e9"
+        assert _sha(ms) == "8f4099bbda1593b6a3a35382718596a27e38ae989bac183424dbebcb26d3a68a"
+    assert _sha_rounded(ms) == "1a3f0e163b6317ddd00e07373a76bcb65baf7e313ba794ac58d29cdb8d596cda"
+    assert _sha(rna) == "6b8a0bc15ab117cc3bf6bae8eb60ac135b0df7d412f533730b663571438636e9"
     shape = network_shape(paths)
     assert (shape["proteins"], shape["kinases"], shape["tfs"], shape["sites"]) == (25, 5, 2, 64)
     assert shape["points"]["model"] == 1471

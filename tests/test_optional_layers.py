@@ -64,7 +64,7 @@ def test_explain_names_the_unobserved_layer():
 
 
 def _ms(tmp_path, state=None):
-    rows = {"GeneID": ["A", "A", "B"], "Psite": ["", "S1", "T2"], "x1": [1.0, 2.0, 3.0], "x2": [1.5, 2.5, 3.5]}
+    rows = {"GeneID": ["A", "A", "B"], "Psite": ["", "S1", "T2"], "0": [1.0, 2.0, 3.0], "5": [1.5, 2.5, 3.5]}
     if state is not None:
         rows["State"] = state
     path = tmp_path / ("ms.csv" if state is None else "ms_state.csv")

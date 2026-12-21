@@ -11,6 +11,7 @@ The cases run on the example project (``run.example``, synthetic) with ``models/
 """
 from __future__ import annotations
 
+from phoskintime.networkmodel.data.time_columns import parse_time_header  # time columns (N37)
 import logging
 import os
 from pathlib import Path
@@ -68,7 +69,7 @@ def _ms(work: Path, conf: Path, state: str | None) -> Path:
     if state:
         row = ms[(ms.GeneID == "A") & (ms.Psite == "S_1")].copy()
         row["State"] = state
-        xs = [c for c in ms.columns if c.startswith("x")]
+        xs = [c for c in ms.columns if parse_time_header(c) is not None]  # the time columns (N37)
         row[xs] = row[xs].to_numpy() * 0.5 + 0.5  # an invented series for the state
         ms = pd.concat([ms, row], ignore_index=True)
     path = work / f"ms_{state or 'empty'}.csv"

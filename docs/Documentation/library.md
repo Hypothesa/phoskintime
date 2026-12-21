@@ -35,6 +35,7 @@ if __name__ == "__main__":  # needed: a run starts worker processes that import 
 | `check_mechanism(path)` | `MechanismCheck(ok, mechanism, findings)` with `.errors` and `.warnings`, as `phoskintime mechanism check` |
 | `explain_mechanism(path)` | the text of `phoskintime mechanism explain` |
 | `convert_mechanism(src, out=None, overwrite=False)` | the format-2 file written from a format-1 file (`phoskintime mechanism convert`) |
+| `convert_times(src, times, out=None, overwrite=False)` | an MS or RNA file with positional columns `x1`, `x2`, ... written with its time columns named by the given times (`phoskintime convert-times`; KNOWN_ISSUES N37) |
 | `parameter_table(mechanism, kinase_edges=None, tf_edges=None)` | one row per group (`group`, `per`, `sbml`, `unit`, `tags`, `label`, `where`, `parameterisation`, `interval`); with a network one row per parameter, with `parameter` and `sbml_id` |
 | `presets()` / `skeleton_presets()` | name → file of the four shipped families / of the skeleton presets (`mrna_protein`) |
 | **models without data** | |
@@ -129,6 +130,9 @@ params = api.parameter_table("drive.toml", "kin.csv", "tf.csv")  # one row per p
 print(params[["parameter", "group", "unit", "sbml_id"]].head())
 
 new = api.convert_mechanism("old.toml", "new.toml")        # format 1 -> 2, comments kept
+with open("old_ms.csv", "w", encoding="utf-8") as f:       # an MS file in the layout up to v0.7.2
+    f.write("GeneID,Psite,x1,x2\nA,,1.0,1.5\n")
+ms = api.convert_times("old_ms.csv", [0.0, 0.5], "ms.csv")  # x1, x2 -> 0, 0.5 (time columns named by time, N37)
 print(sorted(api.presets()), sorted(api.skeleton_presets()))
 ```
 
@@ -269,6 +273,7 @@ with `PHOSKINTIME_E2E=1`, as the other end-to-end runner tests.
 | `phoskintime mechanism check` | `check_mechanism` |  |
 | `phoskintime mechanism explain` | `explain_mechanism` |  |
 | `phoskintime mechanism convert` | `convert_mechanism` |  |
+| `phoskintime convert-times` | `convert_times` | --grid takes the times from a list of the config's [networkmodel.timepoints] |
 | `phoskintime bounds show` | `resolved_bounds` |  |
 | `phoskintime compare` | `compare_runs` |  |
 | `phoskintime bundle create` | `make_bundle` | --synthetic-fixtures is write_synthetic_bundles |
@@ -314,7 +319,7 @@ series they keep their module and their parameters; new optional parameters may 
 
 | module | names |
 |---|---|
-| `phoskintime.networkmodel.run.api` | `validate_inputs`, `problem`, `run`, `load_problem`, `read_results`, `simulate`, `load_model`, `experiment_preset`, `read_experiments`, `write_experiments`, `make_bundle`, `check_bundle`, `bundle_path`, `read_bundle`, `inspect_bundle`, `parameter_provenance`, `bundle_contract`, `load_mechanism`, `check_mechanism`, `explain_mechanism`, `convert_mechanism`, `parameter_table`, `presets`, `skeleton_presets`, `build_model`, `read_parameter_values`, `model_parameters`, `export_sbml`, `export_petab`, `theta_v07_names`, `remap_theta`, `write_example`, `default_config`, `load_config`, `MechanismCheck`, `ValidationReport`, `resolved_bounds`, `compare_runs`, `analyses`, `analyze`, `exports`, `export`, `export_standards`, `load_draws`, `read_experiment_bundle`, `compile_web`, `conformance`, `write_synthetic_bundles`, `CLI_EQUIVALENTS`, `CliEquivalent` |
+| `phoskintime.networkmodel.run.api` | `validate_inputs`, `problem`, `run`, `load_problem`, `read_results`, `simulate`, `load_model`, `experiment_preset`, `read_experiments`, `write_experiments`, `make_bundle`, `check_bundle`, `bundle_path`, `read_bundle`, `inspect_bundle`, `parameter_provenance`, `bundle_contract`, `load_mechanism`, `check_mechanism`, `explain_mechanism`, `convert_mechanism`, `convert_times`, `parameter_table`, `presets`, `skeleton_presets`, `build_model`, `read_parameter_values`, `model_parameters`, `export_sbml`, `export_petab`, `theta_v07_names`, `remap_theta`, `write_example`, `default_config`, `load_config`, `MechanismCheck`, `ValidationReport`, `resolved_bounds`, `compare_runs`, `analyses`, `analyze`, `exports`, `export`, `export_standards`, `load_draws`, `read_experiment_bundle`, `compile_web`, `conformance`, `write_synthetic_bundles`, `CLI_EQUIVALENTS`, `CliEquivalent` |
 | `phoskintime.networkmodel.run.example` | `config_text` (fills a config template), `write_example_project`, `write_inputs` |
 | `phoskintime.config_loader` | `shipped_file`, `load_config_toml`, `PhosKinConfig`, `find_config`, `load`, `project_info`, `check_retired_keys`, `INITIAL_CONDITION_POLICIES` |
 

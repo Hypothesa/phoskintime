@@ -85,13 +85,13 @@ def test_run_calls_the_runner_and_returns_the_run_folder(project, tmp_path, monk
     assert out == (tmp_path / "o").resolve() and (tmp_path / "log.txt").is_file() and kw["check"]
     assert cmd[1:3] == ["-m", "phoskintime.networkmodel.run.runner"] and cmd[cmd.index("--seed") + 1] == "4"
     assert kw["env"]["PYTHONPATH"].startswith(str(ROOT))
-    configured = Path(api.load_config(project)["output_dir"])
+    configured = project.parent / api.load_config(project)["output_dir"]  # relative to the config's folder (N37)
     assert api.run(project) == configured.resolve()
     assert "--output-dir" not in calls[1][0] and calls[1][1]["stderr"] is None
     relative = tmp_path / "rel.toml"
     relative.write_text('[networkmodel]\noutput_dir = "results_rel"\n')
     stream = io.StringIO()
-    assert api.run(relative, log=stream) == (ROOT / "results_rel").resolve()
+    assert api.run(relative, log=stream) == (tmp_path / "results_rel").resolve()  # the config's folder (N37)
     assert calls[2][1]["stderr"] == subprocess.STDOUT
 
 
