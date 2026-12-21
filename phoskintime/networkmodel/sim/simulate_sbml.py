@@ -20,9 +20,24 @@ from __future__ import annotations
 
 import shutil
 import tempfile
+import threading
 from pathlib import Path
 
 import numpy as np
+
+#: Building a model (libSBML's writer, roadrunner's constructor) sets the process's C locale and restores it: two
+#: threads building at once (uncertainty.sensitivity's pool) can each restore the other's "C" and leave the process in
+#: the C locale (every later text decode in ASCII), or crash in glibc. Every build here holds this lock.
+_BUILD_LOCK = threading.RLock()
+
+
+def new_roadrunner(sbml: str):
+    """A roadrunner instance of ``sbml`` (an SBML string or path), built under ``_BUILD_LOCK``."""
+    import roadrunner
+
+    with _BUILD_LOCK:
+        return roadrunner.RoadRunner(sbml)
+
 
 def _param_keys() -> tuple:
     from phoskintime.networkmodel.model.parameter_table import ParameterTable
@@ -43,9 +58,13 @@ def _parameters(sys) -> dict:
     for g in table_of(sys).groups:
         v = np.asarray(getattr(sys, g.id), dtype=float)
         out[g.id] = float(v.reshape(-1)[0]) if g.per == "global" else v
-    for lam in ("lambda_kin", "lambda_tf"):  # fitted weight smoothing: λ is an SBML parameter (make_plan)
-        if getattr(sys, "smoothing_targets", None) is not None and getattr(sys, f"fitted_{lam}", None) is not None:
-            out[lam] = float(getattr(sys, f"fitted_{lam}"))
+    # fitted weight smoothing: λ is an SBML parameter (make_plan). Always, once the System has the targets: a model
+    # built before the first update (the runner reads its conservation laws early, model_of caches it) must still
+    # follow the λ every later update pushes (set_parameters); λ = 0 until then, W(0) = W0, the System's own weights.
+    for lam in ("lambda_kin", "lambda_tf"):
+        if getattr(sys, "smoothing_targets", None) is not None:
+            fitted = getattr(sys, f"fitted_{lam}", None)
+            out[lam] = 0.0 if fitted is None else float(fitted)
     return out
 
 
@@ -102,8 +121,10 @@ class SbmlModel:
 
     def __init__(self, sys, model_code: int, *, drive_extrapolation: str | None = None,
                  drive_baseline_tau: float | None = None):
-        import roadrunner
+        with _BUILD_LOCK:
+            self._build(sys, model_code, drive_extrapolation, drive_baseline_tau)
 
+    def _build(self, sys, model_code, drive_extrapolation, drive_baseline_tau) -> None:
         from phoskintime.networkmodel.exchange import sbml as ex
         from phoskintime.networkmodel.exchange import sbml_model as sm
 
@@ -119,7 +140,7 @@ class SbmlModel:
             self.sbml = (tmp / "model.xml").read_text(encoding="utf-8")
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
-        self.rr = roadrunner.RoadRunner(self.sbml)
+        self.rr = new_roadrunner(self.sbml)
         self.state_map = list(plan.state_map)
         self._lambdas = {lam for lam in ("lambda_kin", "lambda_tf") if lam in plan.parameters}
         # initial amounts read by the formulas ({P0}, {R0}, {x0}; exchange.sbml): initial assignments, evaluated
@@ -195,32 +216,134 @@ class SbmlModel:
         out = np.asarray(rr.simulate(times=[float(x) for x in t]), dtype=float)
         return out[:, 1:]
 
-    def steady_state(self, sys, *, t0: float, guess, tol: float):
-        """Rest point under the drive held at ``t0`` (T1.2; the pre-stimulus drive) for the System's current
-        parameters, or None when it is not accepted.
+    def steady_state(self, sys, *, t0: float, guess, tol: float, options=None):
+        """Rest point under the model held at ``t0`` (T1.2; the pre-stimulus drive) for the System's current
+        parameters, or None when it is not accepted (``last_steady_state`` then holds the error).
 
-        roadrunner's steady-state solver (Newton, NLEQ2; no pre-simulation, so model time stays at ``t0``) from
-        ``guess``; accepted with PhosKinTime's rule (phoskintime.common.initial_conditions.nonlinear_steady_state): max |dy/dt| <=
-        ``tol``, every state >= −``tol`` and every eigenvalue of the Jacobian with a negative real part.
+        The method is the System's ``steady_state_method`` (``sim.steady``; KNOWN_ISSUES V57, owner decision
+        2026-12-20), with the limits ``steady_state_max_time`` and ``steady_state_wall_time`` (``options``, a
+        ``sim.steady.SteadyStateOptions``, overrides them):
 
-        The method follows the model's conservation laws (``model.conservation``, recorded at compile time):
+        - ``"simulation"`` (default): the model with every reference to time read at ``t0`` integrated forward from
+          ``guess`` (CVODE at the run's solver tolerances) until max |dy/dt| <= ``tol``. With conservation laws the
+          simulation keeps the conserved totals of ``guess`` (the actual initial state); no moiety analysis.
+        - ``"simulation+newton"``: the same, then Newton steps on the conservation-reduced system; the polished point
+          is kept only if it lowers max |dy/dt|, stays >= −``tol`` and keeps the conserved totals.
+        - ``"newton"`` (v0.7.x, what older runs used; only a finished run's rebuild may use it, KNOWN_ISSUES V65):
+          roadrunner's Newton solver (NLEQ2) from ``guess``, on the moiety-reduced system (totals set from ``guess``)
+          when the model has conservation laws.
 
-        - none (every shipped file): Newton on the full system, roadrunner's moiety analysis off;
-        - some: Newton on the moiety-reduced system (a second roadrunner instance with the analysis on), each
-          conserved total set explicitly from ``guess`` after the rebuild, stability judged on the reduced Jacobian.
-          The rest point keeps the totals of ``guess`` (the actual initial state), not those of the SBML file.
-
-        A model that reads its initial amounts iterates until they are the rest point itself. A failed solve is
-        logged with its method and returns None; there is no other method behind it. ``last_steady_state`` records
-        the method and the outcome of the last call.
+        Accepted with PhosKinTime's rule: max |dy/dt| <= ``tol``, every state >= −``tol`` and every eigenvalue of the
+        Jacobian (of the conservation-reduced system) with a negative real part. The Jacobian is by central
+        differences of the SBML rates; above ``sim.steady.EIGEN_MAX_STATES`` states or past the wall-time limit the
+        stability check is skipped and the record says so. A model that reads its initial amounts iterates until
+        they are the rest point itself. ``last_steady_state`` records the method, the final max |dy/dt|, the model
+        time reached, the wall time and the outcome; the run log names the method.
         """
-        laws = bool(self.conservation_laws)
-        method = ("newton, moiety-reduced (conserved totals from the initial state)" if laws
-                  else "newton, full system (no conservation laws)")
-        rr = self._steady_runner() if laws else self.rr
+        from phoskintime.networkmodel.sim import steady as S
+
+        opts = options if options is not None else S.SteadyStateOptions.of(sys)
+        deadline = S.Deadline(opts.wall_time)
+        n_laws = len(self.conservation_laws)
+        rec = {"method": opts.method, "method_label": S.label(opts.method, n_laws), "conservation_laws": n_laws,
+               "tolerance": float(tol), "max_time": float(opts.max_time), "wall_time_limit": float(opts.wall_time),
+               "accepted": False}
+        self.last_steady_state = rec
         y = np.asarray(guess, dtype=float)
-        self.last_steady_state = {"method": method, "conservation_laws": len(self.conservation_laws),
-                                  "accepted": False}
+        if opts.method == "newton":
+            y = self._newton_solve(sys, t0, y, tol, rec)
+        else:
+            y = self._simulate_solve(sys, t0, y, tol, rec, opts, deadline)
+        if y is None:
+            return self._failed(rec, tol, opts)
+        if self._initial:  # the accepted state's own initial amounts
+            self.start(sys, t0, y)
+        resid = self.rates(sys, t0, y)
+        rec["max_abs_rate"] = S.max_abs(resid)
+        rec["min_state"] = float(np.min(y)) if y.size else 0.0
+        rec["stability"] = self._stability(self.rr, self._order, y, deadline)
+        lam = rec["stability"].get("max_real_eigenvalue")
+        ok = (np.all(np.isfinite(y)) and rec["max_abs_rate"] <= tol and rec["min_state"] >= -tol
+              and (lam is None or lam < 0.0))
+        rec["wall_time_s"] = deadline.elapsed()
+        if not ok:
+            rec["status"] = "rejected"
+            rec["error"] = ("not accepted: " + ", ".join(
+                w for w, bad in (
+                    (f"max |dy/dt| {rec['max_abs_rate']:.3g} > {tol:g}", rec["max_abs_rate"] > tol),
+                    (f"smallest state {rec['min_state']:.3g} < -{tol:g}", rec["min_state"] < -tol),
+                    (f"largest real eigenvalue {lam if lam is not None else float('nan'):.3g} >= 0",
+                     lam is not None and lam >= 0.0),
+                    ("a state is not finite", not np.all(np.isfinite(y)))) if bad))
+            return self._failed(rec, tol, opts)
+        rec["accepted"] = True
+        self._log_steady_state(rec)
+        return y
+
+    def _simulate_solve(self, sys, t0, y, tol, rec, opts, deadline):
+        """``steady_state``'s simulation (and polish): the state, or None with ``rec["status"]`` and the error."""
+        from phoskintime.networkmodel.run import config as _cfg
+        from phoskintime.networkmodel.sim import steady as S
+
+        rr = self._frozen_runner()
+        order = self._order_of(rr)
+        total_t, steps = 0.0, 0
+        for _ in range(self.REST_ITERATIONS if self._initial else 1):
+            self._start_frozen(rr, sys, t0, y)
+            run = S.simulate_to_rest(rr, order, t0=t0, tol=tol, max_time=opts.max_time, deadline=deadline,
+                                     rtol=float(_cfg.ODE_REL_TOL), atol=float(_cfg.ODE_ABS_TOL),
+                                     max_steps=int(_cfg.ODE_MAX_STEPS))
+            total_t += run["time_reached"]
+            steps += run["steps"]
+            rec.update(status=run["status"], time_reached=total_t, steps=steps, max_abs_rate=run["max_abs_rate"],
+                       wall_time_s=deadline.elapsed())
+            if run["status"] != "converged":
+                if "error" in run:
+                    rec["error"] = run["error"]
+                return None
+            done = float(np.max(np.abs(run["y"] - y), initial=0.0)) <= tol
+            y = run["y"]
+            if done:
+                break
+        else:
+            if self._initial:
+                rec.update(status="failed", error=f"the initial amounts did not settle in {self.REST_ITERATIONS} "
+                                                  "simulations")
+                return None
+        if opts.method == "simulation+newton":
+            y = self._polish(sys, t0, y, tol, rec, rr, order, deadline)
+        return y
+
+    def _polish(self, sys, t0, y, tol, rec, rr, order, deadline):
+        """The optional Newton polish of a simulated rest point (``sim.steady.newton_polish``); the simulated point
+        when the polished one does not lower max |dy/dt|, goes below −``tol`` or moves a conserved total."""
+        from phoskintime.networkmodel.sim import steady as S
+
+        self._start_frozen(rr, sys, t0, y)
+        F = S.rates_function(rr, order)
+        G, Z = S.conservation_basis(self.conservation_laws, self.state_map)
+        before = S.max_abs(F(y))
+        pol = S.newton_polish(F, y, Z, tol=tol, deadline=deadline)
+        yp = pol["y"]
+        drift = float(np.max(np.abs(G @ (yp - y)), initial=0.0)) if G.size else 0.0
+        scale = float(np.max(np.abs(G @ y), initial=1.0)) if G.size else 1.0
+        why = None
+        if not pol["max_abs_rate"] < before:
+            why = "it did not lower max |dy/dt|"
+        elif float(np.min(yp, initial=0.0)) < -tol:
+            why = f"a state went below -{tol:g}"
+        elif drift > 1e-9 * max(1.0, scale):
+            why = f"a conserved total moved by {drift:.3g}"
+        rec["polish"] = {"kept": why is None, "max_abs_rate_before": before, "max_abs_rate_after": pol["max_abs_rate"],
+                         "iterations": pol["iterations"], "stopped": pol["stopped"], "conserved_total_drift": drift,
+                         **({} if why is None else {"reason": why})}
+        rec["method_label"] = S.label("simulation+newton", len(self.conservation_laws), polished=why is None)
+        return yp if why is None else y
+
+    def _newton_solve(self, sys, t0, y, tol, rec):
+        """v0.7.x's method (``steady_state_method = "newton"``): roadrunner's Newton solver; the state, or None."""
+        laws = bool(self.conservation_laws)
+        rr = self._steady_runner() if laws else self.rr
         for _ in range(self.REST_ITERATIONS if self._initial else 1):
             self._start_on(rr, sys, t0, y)
             if laws:
@@ -235,9 +358,7 @@ class SbmlModel:
                     solver.setValue("auto_moiety_analysis", False)
                 rr.steadyState()
             except Exception as err:
-                _log().warning(f"[SteadyState] {method}: the solve failed ({str(err).splitlines()[0][:200]}); no "
-                               "steady state")
-                self.last_steady_state["error"] = str(err).splitlines()[0][:200]
+                rec.update(status="failed", error=f"the solve failed ({str(err).splitlines()[0][:200]})")
                 return None
             rr.model.setTime(float(t0))
             fl = np.asarray(rr.model.getFloatingSpeciesAmounts(), dtype=float)
@@ -248,30 +369,83 @@ class SbmlModel:
                 break
         else:
             if self._initial:
-                _log().warning(f"[SteadyState] {method}: the initial amounts did not settle in "
-                               f"{self.REST_ITERATIONS} solves; no steady state")
-                self.last_steady_state["error"] = "initial amounts did not settle"
+                rec.update(status="failed", error=f"the initial amounts did not settle in {self.REST_ITERATIONS} "
+                                                  "solves")
                 return None
-        if self._initial:  # the accepted state's own initial amounts
-            self.start(sys, t0, y)
-        resid = self.rates(sys, t0, y)
-        if laws:  # the conserved directions have eigenvalue 0: stability on the reduced system
-            self._start_on(rr, sys, t0, y)
-            self._set_conserved_totals(rr, y)
-            J = np.asarray(rr.getReducedJacobian(), dtype=float)
-        else:
-            J = np.asarray(rr.getFullJacobian(), dtype=float)[np.ix_(self._order, self._order)]
-        ok = (np.all(np.isfinite(y)) and float(np.max(np.abs(resid))) <= tol and float(np.min(y)) >= -tol
-              and float(np.max(np.linalg.eigvals(J).real)) < 0.0)
-        self.last_steady_state["accepted"] = bool(ok)
-        return y if ok else None
+        rec.update(status="converged", time_reached=0.0)
+        return y
 
+    def _stability(self, rr, order, y, deadline) -> dict:
+        """The largest real part of the eigenvalues of the Jacobian at ``y`` on ``rr`` (its time and parameters as
+        set): central differences of the SBML rates, of the conservation-reduced system when the model has laws;
+        skipped above ``sim.steady.EIGEN_MAX_STATES`` states or past the ``deadline``."""
+        from phoskintime.networkmodel.sim import steady as S
+
+        _G, Z = S.conservation_basis(self.conservation_laws, self.state_map)
+        n = int(np.asarray(y).size) if Z is None else int(Z.shape[1])
+        of = "full system" if Z is None else f"conservation-reduced system ({len(self.conservation_laws)} laws)"
+        if n > S.EIGEN_MAX_STATES:
+            return {"max_real_eigenvalue": None, "checked": False,
+                    "reason": f"{n} states > {S.EIGEN_MAX_STATES} (sim.steady.EIGEN_MAX_STATES)"}
+        J = S.fd_jacobian(S.rates_function(rr, order), y, deadline=deadline)
+        if J is None:
+            return {"max_real_eigenvalue": None, "checked": False, "reason": "the wall-time limit"}
+        return {"max_real_eigenvalue": S.stability(J, Z), "checked": True, "of": of}
+
+    def _failed(self, rec, tol, opts):
+        """Record and log a steady state that was not accepted; None."""
+        from phoskintime.networkmodel.sim import steady as S
+
+        rec["accepted"] = False
+        rec["error"] = S.limit_message(rec, model=self.model_name, n_states=len(self.state_map), tol=tol,
+                                       options=opts)
+        _log().warning(f"[SteadyState] {rec['error']}")
+        return None
+
+    def _log_steady_state(self, rec) -> None:
+        """The method of an accepted steady state in the run log: INFO for the first one of the model and whenever
+        the method changes, DEBUG otherwise (a fit computes one per objective evaluation)."""
+        line = (f"[SteadyState] {rec['method_label']}: max |dy/dt| {rec.get('max_abs_rate', float('nan')):.3g} "
+                f"(tolerance {rec['tolerance']:g}), {rec.get('time_reached', 0.0):g} min of model time, "
+                f"{rec.get('wall_time_s', 0.0):.3g} s"
+                + ("" if rec.get("stability", {}).get("checked", True)
+                   else f"; stability not checked: {rec['stability'].get('reason')}"))
+        log = _log()
+        if rec["method_label"] != getattr(self, "_logged_method", None):
+            log.info(line)
+            self._logged_method = rec["method_label"]
+        else:
+            log.debug(line)
+
+    @property
+    def model_name(self) -> str:
+        """The SBML model's id."""
+        if getattr(self, "_model_name", None) is None:
+            import libsbml
+
+            m = libsbml.readSBMLFromString(self.sbml).getModel()
+            self._model_name = m.getId() if m is not None else "?"
+        return self._model_name
+
+    def _frozen_runner(self):
+        """The roadrunner instance of the model held at a time (``sim.steady.frozen_time_sbml``; built once): the
+        steady-state simulation's."""
+        from phoskintime.networkmodel.sim import steady as S
+
+        if getattr(self, "_rr_frozen", None) is None:
+            self._rr_frozen = new_roadrunner(S.frozen_time_sbml(self.sbml))
+        return self._rr_frozen
+
+    def _start_frozen(self, rr, sys, t0: float, y0) -> None:
+        """``_start_on`` on the held model, its time parameter at ``t0``."""
+        from phoskintime.networkmodel.sim.steady import T_HOLD
+
+        self._start_on(rr, sys, t0, y0)
+        rr.model[T_HOLD] = float(t0)
     def _steady_runner(self):
         """The moiety-reduced roadrunner instance of a model with conservation laws (built once)."""
-        import roadrunner
-
         if getattr(self, "_rr_reduced", None) is None:
-            rr = roadrunner.RoadRunner(self.sbml)
+            rr = new_roadrunner(self.sbml)
             rr.conservedMoietyAnalysis = True
             self._rr_reduced = rr
             _log().info(f"[SteadyState] the model has {len(self.conservation_laws)} conservation law(s): steady "
@@ -312,12 +486,17 @@ class SbmlModel:
 
     def rest_report(self, sys, t: float, y) -> dict:
         """How close ``y`` is to rest at time ``t``: max |dy/dt|, the smallest state and the largest real part of the
-        Jacobian's eigenvalues (roadrunner's full Jacobian)."""
-        dy = self.rates(sys, t, y)
-        J = np.asarray(self.rr.getFullJacobian(), dtype=float)[np.ix_(self._order, self._order)]
-        return {"max_abs_rate": float(np.max(np.abs(dy))), "min_state": float(np.min(np.asarray(y, float))),
-                "max_real_eigenvalue": float(np.max(np.linalg.eigvals(J).real))}
+        Jacobian's eigenvalues (central differences of the SBML rates, of the conservation-reduced system when the
+        model has laws; None above ``sim.steady.EIGEN_MAX_STATES`` states or past the wall-time limit, with the
+        reason in ``eigenvalues``)."""
+        from phoskintime.networkmodel.sim import steady as S
 
+        dy = self.rates(sys, t, y)  # sets the parameters, the time and the state on the model's instance
+        st = self._stability(self.rr, self._order, np.asarray(y, float),
+                             S.Deadline(S.SteadyStateOptions.of(sys).wall_time))
+        return {"max_abs_rate": float(np.max(np.abs(dy))), "min_state": float(np.min(np.asarray(y, float))),
+                "max_real_eigenvalue": st["max_real_eigenvalue"],
+                "eigenvalues": st.get("of") if st["checked"] else f"skipped: {st['reason']}"}
     def rates(self, sys, t: float, y) -> np.ndarray:
         """dy/dt at (t, y) with the System's current parameters, in PhosKinTime's state order."""
         self.set_parameters(sys)
@@ -342,7 +521,12 @@ def model_of(sys) -> SbmlModel:
     from phoskintime.networkmodel.run.config import MODEL
 
     m = getattr(sys, "_sbml_model", None)
-    if m is None:
+    if m is not None:
+        return m
+    with _BUILD_LOCK:  # one model per System, also when threads ask at once
+        m = getattr(sys, "_sbml_model", None)
+        if m is not None:
+            return m
         # the System's own mechanism (a model without data: model.unfitted) names its family; a run's agrees with
         # MODEL (mechanism.for_run refuses a mismatch)
         code = getattr(getattr(sys, "mechanism", None), "model_code", None)

@@ -129,6 +129,17 @@ def starts(problem, n_starts: int, seed: int) -> np.ndarray:
     return lb + u * (ub - lb)
 
 
+def full_guesses(problem, x0) -> np.ndarray:
+    """Starts of the free parameters (rows of ``starts``) as pyPESTO's full vectors, the form ``set_x_guesses`` takes.
+
+    Each row fills ``problem.x_free_indices``; the parameters the PEtab fixes (``estimate`` = 0) take
+    ``problem.x_fixed_vals``. Row by row: ``get_full_vector`` returns an array whose length is already ``dim_full``
+    unchanged, which a 2-D array of ``dim_full`` starts would be.
+    """
+    rows = [np.asarray(problem.get_full_vector(np.asarray(x, float), problem.x_fixed_vals), float) for x in x0]
+    return np.vstack(rows) if rows else np.zeros((0, int(problem.dim_full)))
+
+
 def fit(problem_def, theta_start, *, output_dir: Path, eff: dict, n_starts: int, seed: int, cores: int,
         rtol: float | None = None, atol: float | None = None) -> dict:
     """Fit the run's problem with AMICI and pyPESTO (see the module docstring); the return value is that of
@@ -182,7 +193,7 @@ def fit(problem_def, theta_start, *, output_dir: Path, eff: dict, n_starts: int,
     batch = max(1, int(cores))
     for b in range(0, len(missing), batch):
         ks = missing[b:b + batch]
-        problem.set_x_guesses(x0[ks])
+        problem.set_x_guesses(full_guesses(problem, x0[ks]))
         res = optimize.minimize(problem, optimizer=optimizer, n_starts=len(ks), ids=[str(k) for k in ks],
                                 engine=engine, progress_bar=False)
         for r in res.optimize_result.list:

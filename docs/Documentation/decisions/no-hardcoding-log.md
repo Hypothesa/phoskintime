@@ -589,3 +589,603 @@ Optional runs. These are not validations, and their example values are illustrat
   phase 3b the bundle is 1.4.
 - **Species templates:** `models/examples/nuclear_transport.toml`, then `kinase_complex.toml`. Check that the PEtab
   export's `observable_self_check_max_rel` ≤ 1e-10, and that `bundle create` and `bundle verify` pass.
+
+## Round 2: the owner's review (2026-12-20)
+
+The owner pushed c68487b to `develop` and sent a second list of requirements and decisions. Each part runs on its
+own branch from c68487b, `nh2/<part>`, and is merged here with the same gates.
+
+| branch | part |
+|---|---|
+| `nh2/docs` | tutorials as the owner asked (each opens in a new browser tab; no left navigation or right table of contents on tutorial pages; the overview keeps the normal layout); one Markdown table helper with a CSS fallback; site-wide tabs reverted; notebook 09 shrunk well under 900 s; every A–Z example tested |
+| `nh2/app` | the list of what was removed; drag and drop and the Explorer's top features checked in the browser; the app video re-recorded |
+| `nh2/api` | the full public API with a CLI-equivalence test; every docstring reference verified by DOI, with a list of what could not be verified; what phoskintime-models needs; the exact rate form in `templates.py` |
+| `nh2/science` | V54 fixed; V55 refused at build, with an explicit reference option; no defaults for TF activity with compartments or for the initial rule of independent groups; the shipped files switched to the skeleton preset if their compiled SBML math is identical (sha256 old → new in the CHANGELOG) |
+| `nh2/tfdir` | λ option 4 on the TF network |
+| `nh2/multicond` | the runner accepts multi-condition input sets; the objective matches the PEtab export (rel ≤ 1e-7) |
+| `nh2/bench` | a benchmark at the owner's network size, through `tests/synthetic_network.py`: compile, one objective, one Jacobian and one multistart start, before (2e702d3) and after |
+
+**Multi-condition fits, the facts:**
+- #82 (v0.7.1) added the conditions table, the per-condition simulation and the summed objective
+  (`MultiConditionObjective`).
+- Both fit engines go through the PEtab export, which wrote one condition, so `phoskintime run` refused a
+  multi-condition input set (KNOWN_ISSUES V49).
+- Phase 5 added the multi-condition PEtab export, but the runner still refused.
+- So the objective existed, and the fit through `phoskintime run` did not. `nh2/multicond` closes that gap.
+
+### Round 2: λ option 4 on the TF network (agent, branch `nh2/tfdir`, merged)
+
+| commit | what |
+|---|---|
+| 27d8e73 | λ option 4 on the TF network (`regulators`): signs kept, own κ |
+| 52e8255 | docs (mechanisms, A–Z, CHANGELOG) |
+
+- **The design:**
+  - per target gene, a simplex over |w| of its incoming TF edges, each edge's sign fixed from w0;
+  - Dirichlet(κ_tf·w0) on ln v with its own `kappa_regulators`;
+  - the row total s = Σ|w| (the TF degree) is kept, so the TF input's normalisation is unchanged;
+  - an edge of weight 0 and a gene with a single TF are not fitted;
+  - both networks together give one κ and one Dirichlet term each.
+- **Tests:**
+  - the density against scipy, rel 1e-12;
+  - at large κ_tf the MAP is pinned to the signed shares;
+  - signs never flip (200 random v);
+  - kinase-only λ option 4 bit-identical to c68487b (`float.hex`);
+  - PEtab, its fits and models without data refuse the TF case by name.
+  - Example: `models/examples/dirichlet_tf_weights.toml`.
+- **Reviewed:** the TF path in `System.update` runs only when `v_regulators` is fitted, a file's own sets are still
+  refused, and the presets take the old path.
+- **Merge gate:** golden ×3 plus Dirichlet, edge sets, named parameters, A–Z, tutorial tables, `__main__` blocks and
+  the stable API: 233 passed.
+- **Open items:**
+  - λ option 4 on a file's own edge sets: these need their own row and entity mapping and an SBML path;
+  - **new:** `remove_edge` on a fitted edge (kinase or TF) leaves an unused `w` assignment and a stale Σv
+    denominator, and for TF a stale `tf_deg`. The kinase case had the same gap before.
+
+### Round 2: the API (agent, branch `nh2/api`, merged)
+
+| commit | what |
+|---|---|
+| f4d3d02 | a function for every command, `CLI_EQUIVALENTS`, and the equivalence test |
+| 3cd7398 | the DOIs the code cites, verified, in `docs/references.toml` |
+| 84c3938 | `templates.py` names the saturation family's rate form exactly |
+| 9310e92 | Library page: the new functions, the command table, what phoskintime-models needs |
+| 5f45636 | the pinned releases of the sbmlsim tools cited; CHANGELOG |
+| ccc0f86 | (integrator) `sim.bundle._parent` resolves a relative `model/model.xml` instead of raising IndexError (found by the agent) |
+
+- **CLI equivalence:**
+  - every command, subcommand, analysis, export format and `simulate` subcommand has a function in `run.api`, or a
+    recorded reason (`app`, `prep`, `clean`);
+  - `tests/test_cli_equivalence.py` fails on a gap, and compares the CLI and the API outputs for 19 commands, plus
+    `run` under `PHOSKINTIME_E2E=1` (591 s on a busy machine).
+- **References:**
+  - 69 DOIs resolved exactly in OpenAlex (release records checked in DataCite). The stale release DOIs were moved to
+    the pinned versions, which leaves 65 works.
+  - `tests/test_references.py` guards the set; the page is `docs/Documentation/references.md`.
+  - **Not verifiable:** Michaelis & Menten 1913 (no DOI; the 2011 translation is cited with one), Dugas et al. 2000
+    (no DOI), sbmlsim-core and libSEDML (no DOI published).
+- **Saturation family:** described as rectangular hyperbolas S·P/(1+P) with the half-saturation fixed at 1; not
+  Michaelis–Menten with its own Km.
+- **Reviewed:** an AST comparison with docstrings stripped shows that only `run/api.py` changes code. Three DOIs were
+  re-resolved by the integrator.
+- **Merge gate:** golden ×3 plus CLI equivalence, references, the stable API, the API examples, sim, the
+  `_parent` test, Dirichlet, templates and credits: 214 passed, 2 skipped.
+- **Open items:**
+  - the nav entry for the References page and the sbmlode DOI in `tools/build_equations.py` (passed to the docs
+    agent);
+  - `exchange/credits.py` names sbmlsim-core 0.58.0 (`REFERENCES`) and 0.93.0 (`TOOLS`): the owner's call;
+  - phoskintime-models needs: `api.versions()`, a defined `source_bundle_sha256`, a home for the public-registration
+    rule, resolved literature references, a typed web-app export, and `run` returning objects.
+
+### Round 2: the benchmark harness (agent, branch `nh2/bench`, merged)
+
+| commit | what |
+|---|---|
+| df4ea15 | `write_network` moved unchanged into `tests/synthetic_network.py` |
+| eb4fa55 | the sized network takes the knobs of a target shape and reports it |
+| c686663 | times the compile, one objective, the Jacobians and one multistart start, before and after |
+| bebab84 | `benchmarks/README.md` |
+
+- **What is measured:**
+  - (a) compile: the build, the roadrunner compile, the PEtab export, and sbmlsim-core's load and initialize;
+  - (b) one objective: `Problem.value` and sbmlsim's residual vector;
+  - (c) three Jacobians: central-difference, the start's optimizer Jacobian, and sbmlsim-core's forward
+    sensitivities;
+  - (d) one start: `run_optimization` with the arguments `fit_sbmlsim.fit` gives it.
+  - Each JSON records the imported library, its revision and the load average. The same tool runs on the before
+    (2e702d3) and after code; where their APIs differ it branches and records the path taken.
+- **The owner's three numbers** (~100 nodes, ~8000 trajectories, 150–200 parameters) cannot hold together on the
+  shipped time grid (14 protein/phospho points, 9 mRNA points):
+  - data points < 14 × free θ;
+  - 100 model proteins already mean ≥ 400 free rates.
+- **The two shapes measured:**
+  - A: 100 proteins, 395 sites, 7830 data points, θ 916;
+  - B: 25 proteins, 89 proteins + sites, 1471 points, θ 195; the phase benchmarks' shape.
+- **Finding, reported only:** the shipped fit's trust region steps with `jac="2-point"` (difference quotients),
+  although sbmlsim-core's forward sensitivities are available. In the indicative runs, one optimizer Jacobian took
+  about 4.2 s and the sensitivities about 31 s at shape A.
+- **Validation** (6 proteins, busy machine): before and after agree bit for bit (objective 35288.48013524794;
+  the same start, nfev 1381, cost 1245.1612395552245).
+- **Indicative full-shape runs** (load 8–16): every step ran on both versions. An uncapped start at shape A takes
+  hours; the final run caps it (`--start-timeout`), so the start time there is a lower bound.
+- **Merge gate:** the agent's gates (36 files that import the generator: 321 passed, 59 skipped); after the merge,
+  the shape test plus golden exports: 10 passed.
+
+### Round 2: the app (agent, branch `nh2/app`, merged)
+
+| commit | what |
+|---|---|
+| 650d7fb | drag and drop of a bundle and the Explorer's top features in headless Firefox; "null" in the toolbar fixed |
+| 13a35b1 | the app video re-recorded with the reduced app |
+| f4debed | `app.md`: what the reduction removed, the new video; CHANGELOG |
+| 55647f6 | (integrator) a stale comment in `tools/video_terminal.cjs` |
+
+- **What was removed:** listed completely in `app.md` and the CHANGELOG (the panels with their commands, the page
+  chrome, options, routes, `Session` methods and backend names). Nothing of the Explorer or the web app was removed.
+- **Drag and the top features:**
+  - every Explorer and web-app feature of 3913f26 works in the reduced app; none needed restoring;
+  - `tests/test_app_browser.py` drops a real bundle (DragEvent with a DataTransfer file) and fails when the drop
+    listener is disabled;
+  - a second test drives Ctrl+K, GP bands, changepoints and their CSV, variable search, observed points, KaTeX
+    (formula store stubbed: SBML2LaTeX is external), the full window, the CSV/PDF/SBML/SBGN saves (contents checked),
+    the SBGN map, knockout with bands and impact panels, the theme, and the web app.
+  - Fixed on the way: the toolbar and the changepoint table showed the word "null" (also in v0.7.1).
+- **Video:** 149 s, mp4 and webm at 1280×720 and 25 fps (3.0 and 2.6 MB), on the synthetic example. The integrator
+  looked at stills: the Explorer with its changepoint table, and the web app's curves; no paths and no token.
+- **Merge gate:** golden ×3, app, Explorer, panels, both browser files and CLI equivalence: 203 passed, 1 skipped,
+  1 xfailed (the existing `app = main`); `check-import` ok.
+
+### Round 2: docs (agent, branch `nh2/docs`, merged at 270f704)
+
+- **Tutorials, as the owner asked:**
+  - the site-wide tabs are reverted;
+  - tutorial pages hide the left navigation and the right table of contents (`hide: [navigation, toc]`, checked in
+    the built HTML); the overview keeps the normal layout;
+  - a tutorial link opens a new browser tab with `rel="noopener"`: attr_list on the overview (works without
+    JavaScript), and `docs/js/tutorial-links.js` for every other link. `tests/test_tutorial_links_browser.py`
+    clicks one in headless Firefox and fails with an empty script.
+- **One table helper:** `phoskintime.common.utils.display.markdown_table`/`show_table`, which rounds, picks the
+  columns that matter, and caps the rows with a "showing N of M rows" note.
+  - Every table of tutorials 00–14, the overview and the A–Z page goes through it; `tests/test_notebook_tables.py`
+    keeps it that way (115 findings at c68487b, none now).
+  - CSS fallback: tables scroll inside the page instead of widening it.
+- **Notebook 09:**
+  - `profile_restarts = 0`, 50-step chains with thin 2, `--exports none`; the text says what each shortcut costs;
+  - its `api.run` cell took 283 s and the notebook 297–307 s, at load 11–26 on 48 cores (before: over 900 s).
+- **A–Z, every example tested:** every key, command and bundle table has an example, run through the real loaders,
+  typer and `read_bundle` (`tests/test_a_to_z.py`).
+- **Other pages' examples:** the TOML, JSON, CLI, pixi and Python examples are tested by
+  `tests/test_docs_examples.py`. Python blocks that need a run folder are parsed and import-checked, not executed;
+  the list is in the agent's report. This found three broken `mechanisms.md` examples, fixed.
+- **Integrator fixes after the merge:**
+  - **1b7395a:** the TF-network TOML example from `nh2/tfdir` split an inline table over two lines (refused by
+    TOML 1.0; found by the new examples test).
+  - **1b7395a, 790549d:** `tools/build_a_to_z.py` prepended `tools/` to `sys.path` on every call, giving thousands
+    of copies after two builds. The next multiprocessing forkserver in the same process then died (BrokenPipeError
+    in `test_dirichlet_weights` after `test_a_to_z`; the full suite runs them in that order). It now adds `tools/`
+    once, and a test checks that building again adds nothing.
+- **Merge gate:** golden ×3, A–Z, tutorial tables, docs environment, notebook tables, docs examples, tutorial
+  links (browser), `notebooks_execute`, references, Dirichlet and the stable API: 296 passed, 1 skipped. After the
+  test fix: docs examples, A–Z and Dirichlet, 96 passed, 1 skipped.
+- **Open items:**
+  - Python examples that need a fitted run folder are not executed;
+  - notebook runs write their logs to the repository's `results/logs/` (git-ignored);
+  - zeus's corner plot costs about 50 ms per sample (proposal for zeus).
+
+### Round 2: multi-condition fits (agent, branch `nh2/multicond`, merged at abb8a61)
+
+| commit | what |
+|---|---|
+| ffb3769 | pieces for multi-condition runs: per-condition terms, given trajectories, bundle reasons |
+| 24c6b21 | `phoskintime run` fits several experimental conditions (#82, V49) |
+| 2827ad8 | docs: a run over several conditions and its step list; V49 fixed |
+| f81b9e8 | test: the dense diagnostics are written by the run's drive-output helper |
+
+- **The fit:** both engines fit a multi-condition input set through the multi-condition PEtab export, with every
+  kinetic parameter shared (`run/conditions_run.py`).
+- **The steps after the fit:** each is per condition (`conditions/<id>/`, a `condition` column in the trajectory
+  tables, the merged SBML at θ̂) or refused before the fit with the setting to turn off. Refused: profiles,
+  Laplace/MCMC, empirical Bayes, sensitivity, the time-resolved export, the exports after the run,
+  `normalize_fc_steady`, `steady_state_all` and data-driven TFs.
+- **Objective against the PEtab export** (synthetic ctrl/inh set): the objective equals −llh − constant to 3.4e-9 at
+  θ_start and 1.0e-12 at θ̂ (the owner's tolerance is 1e-7). The bundle verifies and carries the conditions.
+- **Single-condition parity, checked by the integrator:** the same small synthetic fit was run on the code without
+  the change (`nh2/api`) and on `nh2/multicond`. All 203 output files exist in both, and every numeric table is
+  byte-identical (trajectories, residuals, parameters, goodness of fit, multistart objectives). The 48 files that
+  differ differ only in wall times, absolute paths, timestamps and log names.
+- **Merge:** one conflict in `fit_sbmlsim.unsupported`, resolved by keeping the TF-network Dirichlet message from
+  `nh2/tfdir` and dropping the multi-condition refusal.
+- **Merge gate** (`PHOSKINTIME_E2E=1`): golden ×3 plus multicondition, multicondition PEtab, multicondition run,
+  design conditions, run settings, Dirichlet, the sbmlsim runner, dense diagnostics, bundle 1.4 and CLI
+  equivalence: 158 passed, 1 skipped (the pyPESTO e2e: AMICI is not installed here).
+- **Open items:**
+  - the pyPESTO multi-condition e2e is written but never run;
+  - per-condition profiles, Laplace/MCMC, empirical Bayes, sensitivity, time-resolved export, `steady_state_all`
+    and data-driven TF drives need the owner's decisions;
+  - `kinase_activity` and `steady_state` have no `condition` column in the bundle (a contract change).
+
+### Round 2: scientific decisions (agent, branch `nh2/science`, merged at 4301d7b)
+
+| commit | what |
+|---|---|
+| 85df7a6, e5490ed | V54: `P_phos_ss` sums every form in which a site is modified |
+| c7a05fa, 6544831 | V55: a measured State with no mass at its reference is refused at build; `[[observables.states]]` |
+| 7989bd8 | an `independent` site group must state `initial` (no default) |
+| 1693900 | a file with compartments must state `[protein_total] compartment` (no default) |
+| e4e72e5 | test: each shipped file and its skeleton form compile to the same model |
+| 8640b27 | the four shipped family files take the `mrna_protein` skeleton preset |
+| c2ce468 (integrator) | a run that recorded a v0.7.x shipped file rebuilds from its successor |
+
+- **V54:** `steady_state_analysis.phospho_positions` is the union over a protein's sites of the forms with that site
+  modified. Only combinatorial proteins with two or more sites change (the `P_phos_ss`, `P_total_ss` and
+  `phos_fraction` columns of the steady-state summary, its figure and the bundle's steady state). Distributive,
+  sequential and saturation give `==` the old arithmetic. The new test fails without the fix.
+- **V55, the owner's decision:**
+  - The refusal is in `build_problem`: `StateReferenceError` names protein, site, State, pattern and reference time,
+    and gives the fix. There is no warning-only path.
+  - The explicit option is `[[observables.states]]` (`state`, `normalise` relative | absolute | none, `reference`
+    `sum(forms)` | `R`). It is a per-State reference layer, not a reference time: under the default `fc_start`
+    scaling the data are scaled to their first time, so another time would contradict them. **The owner confirmed
+    this choice (2026-12-20).**
+  - Without an entry, the behaviour is today's. The PEtab export carries the entry (self-check ≤ 1e-10).
+    `tests/test_state_reference.py` has 19 tests.
+- **No defaults:**
+  - An `order = "independent"` group without `initial` is refused at the line of its `order`, and the message shows
+    the line to add. `two_site_groups.toml` now states the `single_site` it had by default.
+  - A file with `[[compartments]]` must have `[protein_total] compartment = "<home>" | "all" | "<compartment>"`. It
+    sets the forms that `Ptotal`, every `sum(forms, ...)`, `Ptotal0`, the TF activity and the transcription's
+    modifiers read. `nuclear_transport.toml` states `"cyt"`, and its SBML is byte-identical apart from the commit
+    line.
+- **Skeleton switch:** the test compares with `==` the compiled SBML math (`tests/golden/capture._sbml_math`), the
+  state map, the parameter groups, and the right-hand side and Jacobian at two states. It does so for each family,
+  on the example network and on the benchmark network at 12 proteins. All four were identical, so all four
+  switched.
+  - The old → new sha256 table is in the CHANGELOG.
+  - Errors in a skeleton file's own entries keep their `file:line:`.
+  - **Integrator fix c2ce468:** the agent's CHANGELOG said a run started with `--mechanism models/<family>.toml`
+    would be refused as changed. For the mechanism input only, `fit.problem.verify_files` now accepts the new file
+    for the old sha256 of the table (`SHIPPED_FILE_SHA256`). The rebuild still checks the objective at θ̂ against
+    `fit.json`, and any other change is refused (`tests/test_shipped_file_sha.py`, which also pins the table to the
+    shipped files and to the CHANGELOG).
+- **Merge:** KNOWN_ISSUES conflicted (the multi-condition V49 line, the science V54/V55 lines); both were kept.
+  - **Integrator fix b216a28:** the A–Z page did not build, because the two new tables had no tested example.
+    `docs_examples.entries` now reads an array of tables nested in an entry, and the page has examples for both
+    tables (117 passed, 1 skipped).
+- **Finding, not fixed:** roadrunner's `getFullJacobian()` did not return within 4 minutes on a 116-state
+  combinatorial model. `SbmlModel.steady_state` and `rest_report` use it, so `steady_state_all` may stall on large
+  combinatorial models.
+
+### Round 2: the tutorials after the science merge (agent, branch `nh2/nb`, merged at df6e21a)
+
+- **01, 12, 13 and 14** are brought in line with the skeleton-preset family files, the V55 refusal, the required
+  `initial` and `[protein_total]` keys, and V54. `docs/Learn/build_model.md` gets one sentence.
+  - 01 and 12: the format line says `/2`, and the text explains `skeleton = "mrna_protein"`.
+  - 01: the text diff against `acetylation_mm` is now a table of the reactions that differ.
+  - 14: cell 6 uses `acetylation_mm.toml`. Section 6 shows the `StateReferenceError` and the problem building with
+    the `[[observables.states]]` fix.
+  - 12 (integrator, 0b20256, at the owner's go-ahead): two sentences said a file cannot add parameters. A file
+    cannot add species (V51) but can declare its own fitted parameter groups.
+- **Two silent no-ops found:** the "mistake" cells of 01 and 12 edited rate lines that the short file no longer
+  holds, so they printed nothing without failing. They now edit lines the file holds, and an `assert` fails if an
+  edit stops matching.
+- **Executed under nbmake:** 01 in 36 s, 12 in 182 s, 13 in 17 s, 14 in 132 s, on a busy machine. Notebook, docs
+  and A–Z tests: 179 passed, 1 skipped. Golden: 40 passed. Docs build warnings unchanged.
+
+### Round 2: full suite after the seven merges (b216a28)
+
+- **2 failed, 2329 passed, 75 skipped, 1 xfailed** (33 min). Both failures came from merges meeting each other.
+  Both are fixed in 370656c:
+  - `test_cli_equivalence::test_mechanism_check_of_a_broken_file` (from `nh2/api`) broke a rate line the
+    skeleton-form `distributive.toml` no longer holds, so the file was valid. It now breaks a line the file holds
+    and asserts the edit changed it.
+    - A scan of every literal `.replace()` in `tests/` against the v0.7.x and the current shipped files found no
+      other such test: the others edit `written_out(...)`.
+  - `test_wheel_dependencies`: `display.show_table` (from `nh2/docs`) imports IPython, which nothing declared. It is
+    now the optional extra `notebooks = ["ipython>=9.19,<10"]`.
+
+### Round 2: the SBML ecosystem's latest releases (agent, branch `nh2/sbml`, merged at a3f41ae)
+
+The owner's request "update sbmlecosystem to latest releases", with the owner's decisions of 2026-12-20.
+
+| package | before | now |
+|---|---|---|
+| sbmlsim | 0.81.0 | 0.84.0 |
+| sbmlsim-core | 0.93.0 | 0.99.0 |
+| sbmlutils | 0.24.0 | 0.28.0 |
+| sbml2cellml | 0.6.0 | 0.7.2 |
+| libsbgnpy | 0.7.3 | 0.8.0 |
+| libroadrunner | 2.12.0.dev757 | 2.12.0.post0.dev793 |
+| amici (extra) | 1.2.0 | 1.3.0 (builds with conda binutils; the machine's /usr/bin/ranlib is broken) |
+
+Already at their latest releases: python-libsbml 5.22.0, python-libsedml 2.0.34, pymetadata 0.10.0, sbmlode 0.3.4,
+libcellml 0.7.2, petab 0.11.0, pypesto 0.8.0 and fides 0.8.2.
+
+- **Code changes the upgrade needed:**
+  - the Explorer's scenario check asks for libSBML's full verdict (`backend="libsbml"`; sbmlutils 0.27 made a
+    partial check the default);
+  - tutorial 12 counts the model's elements with `sbmlutils.native.inspect_document` (`sbmlutils.report` was
+    removed in 0.25);
+  - the release DOIs were checked on Zenodo and DataCite (credits, docstrings, cite page, references). The
+    python-libsbml entry said 5.21.2 while 5.22.0 was pinned; fixed.
+- **Owner decisions, and what they changed:**
+  - **The new Rust SBML writer** (sbmlutils ≥ 0.26; numbers at full round-trip precision). The export, likelihood
+    and mechanism goldens were re-recorded; only numbers changed, no text. The largest difference is 4.5e-12
+    (observables); the CHANGELOG has the table per golden file. Three objective pins were re-recorded for the same
+    reason (each bit-identical under libSBML's writer): the multi-condition record 7.2e-14, Dirichlet 1.1e-14,
+    State reference 1.7e-14. The sim conformance records pass unchanged.
+  - **The combinatorial `rhs.json`** was re-recorded for libroadrunner's Jacobian at a zero state: `J[5][4]`
+    −0.4044442477 → −0.4044444384 (4.7e-7; converged value −0.4044444444; upstream PRs #1495/#1496).
+  - **The synthetic test fit:** under sbmlsim-core ≥ 0.94 with libSBML's writer, both repeats ran into sbmlsim's
+    default evaluation limit, and 62 test setups errored. With the new writer they converge (151 and 205
+    evaluations), so no limit was raised. The limit is sbmlsim's own default, not a test value.
+  - **The design-file parity test:** 1e-10 → 1e-9. The two design scorers now agree to 4.9e-10 to 5.7e-10, against
+    1.1e-11 with libSBML's writer; the owner judged this acceptable.
+  - **`fit_pypesto`:** the starts are given to pyPESTO as full vectors when the PEtab fixes parameters
+    (`full_guesses`; it failed before, a bug not caused by the upgrade). A fast test fails without the fix.
+  - **The pyPESTO vs sbmlsim e2e test** starts pyPESTO from sbmlsim's own starts and compares start by start at
+    1e-3: 0.107945 vs 0.107726, and 0.0789934 vs 0.0789910. It checks that both exported the same problem.
+- **The pyPESTO e2e tests ran here for the first time** (amici environment), including the two-condition fit
+  against its PEtab export (passes).
+- **Full suite on the merged head (a3f41ae): 2331 passed, 0 failed, 0 errors** (76 skipped, 1 xfailed, 27 min).
+  Docs build exit 0, 11 warning lines (the baseline).
+- **Not changed:** `CITATION.cff` still names libsbgnpy 0.7.3, sbml2cellml and libSBML 5.21.2 (owner-only
+  file). `validation/petab/` (its own pixi project, amici 1.2.0) was not updated.
+
+### Round 2: the docs deploy's pixi (integrator, branch `nh2/ci`)
+
+- The owner saw warnings in the docs deploy: `[system-requirements]` deprecated, lock format v6, post-link scripts
+  skipped. Only `deploy-docs.yml` installed `pixi-version: latest` (v0.87.0); the test and publish workflows and
+  the install page use v0.67.2, which prints none of them.
+  - Pinned to v0.67.2. `tests/test_ci_pixi.py` keeps every workflow on one pinned pixi, the one the install page
+    shows; it fails with `latest`.
+  - The post-link notice is pixi's safe default, which does not run packages' install scripts (MPI configuration;
+    the docs do not use MPI). Left as it is.
+  - Moving to a newer pixi (the `platforms` syntax, lock v7) is a step for all workflows together; not done.
+
+### Round 2: the benchmark at the owner's network size (integrator, 2026-12-20)
+
+`tools/bench_network.py` on the synthetic network of `tests/synthetic_network.py`, idle machine (load about 1.7 on
+48 cores), one run each, one after another. Before: 2e702d3 (the old `develop`) in its own environment (the old SBML
+releases). After: 0d0e17f (this branch, the new releases). JSON in `benchmarks/round2/`.
+
+The owner's three numbers (about 100 nodes, about 8000 trajectory points, 150–200 parameters) cannot hold at once
+under the shipped families: each protein has A–E and each site a Dp, so 100 proteins give about 900 θ. Two shapes
+are therefore measured:
+
+| | shape A | shape B |
+|---|---|---|
+| proteins (nodes) | 100 | 25 |
+| sites | 395 | 64 |
+| data points | 7830 | 1471 |
+| θ | 916 | 195 |
+| states | 595 | 114 |
+
+Within each shape, the before and after runs use the same network and the same start values, and give the same
+objective at θ_start (A: equal to 13 digits; B: 3.1e-16 relative, the new SBML writer).
+
+| seconds | A before | A after | B before | B after |
+|---|---|---|---|---|
+| build (`api.problem`) | 18.1 | 24.4 | 17.3 | 17.0 |
+| compile (roadrunner model) | 20.9 | 19.7 | 3.16 | 2.78 |
+| one objective evaluation (PhosKinTime's, median of 5) | 0.150 | 0.289 | 0.029 | 0.050 |
+| one Jacobian, PhosKinTime's objective, central differences | 418 | 677 | 18.8 | 27.2 |
+| PEtab export | 84.0 | 84.9 | 11.6 | 11.5 |
+| sbmlsim initialise (models compiled in sbmlsim-core) | 19.3 | 18.7 | 2.98 | 2.91 |
+| one sbmlsim residual evaluation (the fit's) | 0.021 | 0.019 | 0.0049 | 0.0051 |
+| one Jacobian, the fit's (difference quotient, shipped) | 0.87 | 0.91 | 0.055 | 0.054 |
+| one Jacobian, sbmlsim-core sensitivities | 27.6 | 26.6 | 0.94 | 0.89 |
+| one multistart start (capped at 600 s) | 685, MaxTime, 8 evaluations | 653, MaxTime, 7 evaluations | 601, MaxTime, 467 evaluations | 551, converged, 393 evaluations |
+
+- **The fit's own path is unchanged within noise:** the sbmlsim residuals, the optimizer's Jacobian, the
+  sensitivities, the compile and the PEtab export.
+  - The start at shape B converged after, and ran out of time before. The course of a start differs between the
+    two (the new sbmlsim-core's first step, the new SBML writer's numbers), so its time is not a speed comparison.
+  - At shape A neither start gets past 8 evaluations in 600 s. An uncapped start takes hours, before and after.
+- **PhosKinTime's own objective is about 1.7–1.9× slower** (KNOWN_ISSUES V60). The SBML upgrade is not the cause:
+  bisected with only the objective timed (shape B), 2e702d3 0.029 s, 5f45636 (round 1 plus the API) 0.054 s,
+  0b20256 (everything but the upgrade) 0.050 s, edb7df8 (with the upgrade) 0.050 s. The first slow commit is
+  f89644f (`[[observables]]` declared, before phase 0 of this run: 0.0296 → 0.0432 s).
+  - A profile shows a Python call per data row and evaluation (`objective_np._observable`) that recomputes form
+    positions which depend only on the model's structure.
+  - The sbmlsim fit does not use this objective; profiles, Laplace/MCMC and the rebuild check do.
+  - Fixing it is a change of the objective (owner's decision); no fix was made.
+- **The shipped fit's difference-quotient Jacobian is 16–29× faster than sbmlsim-core's sensitivities** at both
+  sizes, so `jac = "2-point"` (noted by the bench agent) is not a speed lead.
+- **The build at shape A** is 18 → 24 s (single runs; the build's share for the mechanism's forms and observables
+  is not separated).
+- No speed-up is claimed.
+
+## Round 3 (owner's list of 2026-12-20)
+
+Agents `nh3/{perf,multi,steady,edge,valid,jac}`, cut from 9818788. Owner decisions: V60 (cache the structure-only
+positions), V58 (multi-condition after the fit: parameter steps on the joint objective with per-condition outputs,
+prediction steps per condition; single-condition runs and bundles byte-identical, contract 1.5 only for several
+conditions; confirmed), V59, V57 (steady state by simulation), V56 (`remove_edge` keeps the knockout meaning;
+`renormalise = true` option), `validation/petab/` on amici 1.3.0, the CITATION.cff text for the owner, and a
+four-way Jacobian benchmark at 100 proteins (no default change).
+
+### Round 3: `validation/petab/` (agent, branch `nh3/valid`, merged)
+
+- Moved to the main environment's AMICI versions: amici 1.3.0, petab 0.11.0, python-libsbml 5.22.0 (pyPESTO 0.8.0,
+  fides 0.8.2; Python 3.12 kept), with conda binutils 2.46.1. The old lock's amici 1.2.0 can no longer build a model
+  here (the broken /usr/bin/ranlib). No script change was needed.
+- Smoke test: the 2026-11-28 numbers (status 0, max |y − analytic| 1.2e-8, f −12.4608; k1 differs in the 10th digit
+  from pyPESTO's unseeded start).
+- Cross-check of the synthetic example run's PEtab export, before (1.2.0, scratch env with binutils) and after:
+  forward check 1.02e-7 (tolerance 1e-6) and objective at θ̂ 4.9e-9, identical to every digit in both; pyPESTO
+  found no point below θ̂ in either; both profiles flat to their bounds.
+- Integrator: the CHANGELOG's `J[5][4]` put in code (the docs build's extra autoref warning).
+
+### Round 3: V56, `remove_edge` (agent, branch `nh3/edge`, merged)
+
+- **Default unchanged, and it is the knockout meaning:** the removed driver is zeroed and the other edges keep their
+  weights, for plain and λ-4 weights and for kinase and TF edges (under λ-4 the Σv denominator still counting the
+  removed v is what keeps the others at their fitted values). The default SBML text equals the old algorithm's
+  (checked against a copy of it and against the golden output's sha256).
+- **`renormalise = true`:** each remaining weight of the row times Σ_row|w| / Σ_rest|w| (signs kept, the row total
+  kept: the TF degree; under λ-4 the scale s), as an assignment rule over the weights' own expressions, so it follows
+  posterior draws. Refused: the only edge of its row, or one whose other edges all weigh 0. In the spec JSON (written
+  only when true, so older specs read and write back unchanged), `phoskintime simulate run --spec`, `api.simulate`,
+  `sim.Perturbation`, the Explorer ("others take over") and the web-app variant syntax.
+- Docs: `docs/Documentation/experiments.md`, both meanings with a tested JSON example each
+  (`tests/test_remove_edge_renormalise.py`).
+- **New finding, KNOWN_ISSUES V61 (owner's decision):** a *condition's* TF `remove_edge` (`data/conditions.py`)
+  recomputes `tf_deg`, which is the renormalised meaning, not the knockout one; and by code reading, under λ-4
+  `System.update` may put a removed edge back at the next parameter update. Not changed (it would move a default
+  result).
+- Gates (agent): golden ×3, sim and the new tests 140 passed, 1 skipped; app, panels, multicondition, explorer,
+  design, Dirichlet, docs examples, A–Z, API 349 passed, 1 skipped, 1 xfailed; CLI equivalence for `simulate` 7
+  passed; the app browser test 2 passed. After the merge: 31 passed (the new tests and the export goldens).
+
+### Round 3: V60, the objective's rows (agent, branch `nh3/perf`, merged at 4e0e189)
+
+- `fit.objective_np.RowPlan`: each data row's state positions, mask, reference and normalisation are computed at
+  the objective's first evaluation and reused (per condition in a multi-condition objective), and computed again
+  when the loss data's structure changes. The arithmetic is the same operations in the same order.
+- **Bit-identical** (`float.hex` or `==`): objective, terms, breakdown and predictions at 22 θ for 10 cases (four
+  families, State pattern, `[[observables.states]]`, scale/offset, templates, two conditions; records captured at
+  9818788); the goldens; and on a run folder made at 9818788 a profile walk (16 points), the Laplace posterior files,
+  the MCMC target at 700 chain points and the rebuild check.
+- A seeded MCMC chain itself differs from run to run on unchanged code, so no chain pin is possible (V63). The
+  prior's group structure is rebuilt per evaluation (V64).
+- Check timing (busy machine): one evaluation 0.052 → 0.013 s at 25 proteins, 0.22 → 0.058 s at 100. The release
+  numbers are measured on an idle machine at the end.
+
+### Round 3: V57, steady states (agent, branch `nh3/steady`, merged at 4cf0ab3)
+
+- Default `steady_state_method = "simulation"`: the model held at t0 is integrated until max |dy/dt| ≤
+  `steady_state_tol` (the v0.7.x acceptance rule and key, 1e-8, unchanged). `simulation+newton` adds a polish on the
+  conservation-reduced system, kept only if it lowers the norm, stays non-negative and keeps the conserved totals.
+  `newton` is v0.7.x's, and old runs that did not record the key rebuild with it.
+- Limits `steady_state_max_time` (1e7 min) and `steady_state_wall_time` (60 s) end in an error naming model, method,
+  limit, time reached and last norm; tested on a model that never comes to rest (stops under 1 s at a 0.5 s limit).
+- `getFullJacobian` is no longer called: the stability check and the rest report use a bounded central-difference
+  Jacobian (reduced with conservation laws, up to 1000 states, within the wall budget), and say when skipped.
+- Conservation: laws from the structure, totals from the actual initial state, tested on a pool model with 6 laws
+  (the full Jacobian has rank n − 6, the reduced one is regular).
+- The method of each steady state: the run log, `metadata.json` (`pre_equilibration.steady_state`,
+  `model.steady_state_method`), a `method` column and `steady_state_method.json` in the steady-state summary.
+- What moved: under `steady_state_all` at θ_start on the synthetic example, rest points by at most 1.8e-7 and
+  objectives by at most 3.2e-9 relative. No golden moved. The 116-state combinatorial model's steady state takes
+  about 2.6 s (busy machine).
+- The original stall does not reproduce with libroadrunner 2.12.0.post0.dev793 (0.3–0.65 s); it was seen with
+  dev757. v0.7.x's Newton solves at time 0, not t0 (V65; no shipped run affected).
+- Gates (agent): 59 files, 662 passed, 42 skipped. After both merges: steady state, conservation, objective
+  bit-identity, goldens, sim and A–Z, 166 passed, 1 skipped.
+
+### Round 3: the fit's Jacobian four ways (agent, then the integrator; tool merged at eb21ad0)
+
+- `tools/bench_jacobian.py` (the tool only; the fit's default is unchanged). Way 1: the fit's own forward
+  differences (sbmlsim-core, one simulation per parameter, step 1e-3 × max(1, |x|), backward near a bound). Way 2: way
+  1 at 1 to `cores` threads. Way 3: grouped forward differences, the structure from the PEtab SBML model's dependency
+  graph, columns grouped by greedy CPR colouring. Way 4: AMICI forward sensitivities in the `amici` environment
+  (`pixi run -e amici python tools/bench_jacobian.py amici <json>`). Also sbmlsim-core's own sensitivities and
+  converged central differences of a few columns as a reference.
+- Validation at shape B (busy machine, not results): the structure is a superset of the exact sensitivities' nonzeros
+  (0 misses); 30 colour groups for 195 parameters; way 3 agrees with way 1 to 2.7e-8 (θ_start) and 4e-5 (θ_mid).
+  Inside a fit, one run's Jacobian is close to serial (the engine spreads a multistart's runs over its threads).
+- `tests/test_bench_jacobian.py`: 9 passed, 1 skipped (the AMICI part needs its environment). The shape-A numbers
+  are measured on an idle machine at the end.
+
+### Round 3: V58, V59, V61 (agent, branch `nh3/multi`, merged at 61940a7)
+
+- **V58:** every step after the fit runs on a multi-condition run. Profiles, Laplace, MCMC and empirical Bayes run on
+  the joint objective; sensitivity, the time-resolved export, `normalize_fc_steady`, the data-driven TF drives
+  (`model_inputs.csv` with a `condition` column), the COMBINE archive and the web app run per condition
+  (`conditions/<id>/`). Bundle contract 1.5 (source edited, published with `build-contract`) adds a `condition`
+  column to `kinase_activity` and `steady_state`; only a multi-condition run writes 1.5.
+- **Refused by name:** `steady_state_all` with several conditions (KNOWN_ISSUES V62: it needs a pre-equilibration per
+  condition in the PEtab problem, which changes the fitted problem, the owner's decision); `phoskintime export
+  webapp` on a multi-condition run (no `--condition` flag yet); `renormalise = true` in a condition on a λ-4 row.
+- **Single-condition byte identity:** the synthetic run at 9818788 and on the branch wrote the same 203 files; 154
+  byte-identical, 24 identical after excluding paths, timestamps, revisions, wall times and hashes that follow from
+  them, and 25 logs.
+- **V59:** the V55 zero-baseline check runs per condition at build; the error starts with `Experimental condition
+  '<id>'`.
+- **V61 (owner decision 2026-12-20):** a condition's `remove_edge` has simulate's knockout meaning (TF degree kept),
+  `renormalise = true` is accepted; under λ option 4 `System.update` no longer writes a removed edge back (a test
+  showed the edge restored without the fix). The synthetic multi-condition set removes no edge, so its objective is
+  unchanged.
+- Notes: in the per-condition time-resolved export, "ctrl" agrees with its own solve to 7.1e-8 relative against the
+  agreement bound of 5e-8 (`within_bound` false; well inside the stop bound 1e-5; no tolerance changed). The bundle's
+  `steady_state.dydt_abs` stays empty (the summary has no per-protein |dy/dt|). One merge commit on the branch
+  (40b5481) lacks the Co-Authored-By line.
+- Gates (agent): goldens and sim 49 passed, 1 skipped; bundles, contracts, CLI equivalence and the touched steps 149
+  passed, 3 skipped; multi-condition files 62 passed; E2E runs 8 + 12 + 11 passed. After the merge: goldens, sim,
+  multi-condition, remove_edge, steady state, objective rows 171 passed, 1 skipped.
+
+### Round 3: V62 and `export webapp --condition` (integrator, no agents; owner request 2026-12-20)
+
+- **V62:** under `steady_state_all` with several conditions each condition is pre-equilibrated in its own PEtab
+  condition `pre_<id>` (`preeq_flag` 1; the condition's drives, perturbations and initial state), named by its
+  measurements' `preequilibrationConditionId`; a species that differs between the conditions is set there and left
+  NaN in the condition's own row (PEtab v1: NaN keeps the pre-equilibration's result). The refusals in
+  `refused_conditions` and `refused_steps` are gone. The runner records each condition's rest point
+  (`conditions/<id>/initial_conditions_steady_state.csv`, metadata `pre_equilibration.conditions`); a
+  single-condition run takes the unchanged path.
+- Parity at θ_start, sbmlsim's −log likelihood of the export against the multi-condition objective: inhibit 1.4e-12,
+  every perturbation kind 1.5e-12, pulse + knockdown 1.6e-11 relative; the conditions' rest points differ (ctrl
+  and inh solve to different points). The E2E run under `steady_state_all` with two conditions fits and records
+  both rest points within the tolerance. Not run: the pyPESTO engine on this case (AMICI environment).
+- **`phoskintime export webapp --condition <id>`** (default folder `<run>/conditions/<id>/webapp`); without it a
+  multi-condition run is refused naming its conditions, a run of one condition refuses a condition. The command's
+  model equals the library's per-condition build (apart from the SBML creation time).
+- The A–Z page was stale after the contract-1.5 merge (4 failures in `tests/test_a_to_z.py`); regenerated, and
+  its bundle examples leave out the `condition` column, which only a multi-condition bundle has.
+- Gates: goldens, PEtab export, the five multi-condition files, docs examples, CLI equivalence 209 passed before the
+  A–Z fix; `tests/test_a_to_z.py` 18 passed after it; the new E2E tests (steady run, webapp command) passed.
+
+### Round 3: V63–V65 (agent, branch `nh3/fixes`, merged at a538f10)
+
+- **V63, cause:** zeus 2.5 takes no random generator; its `DifferentialMove` picks walker pairs with Python's
+  `random.sample`, which nothing seeded (the run seeded `np.random` only). Each chain now seeds numpy's and Python's
+  global streams from its own generator (seed + 1000 k + rank, plus the saved step count, so a resumed chain draws
+  new numbers) and restores both after the chain. Ruled out: Python sets on the posterior path (membership tests
+  only), the pool (`pool.map` keeps walker order), BLAS threads (1 and 4 threads give the same chain hashes).
+  `tests/test_mcmc_reproducible.py`: the same seed twice gives identical chains, both move sets; it failed before.
+- **V64:** `PriorPlan` (`fit/priors.py`) built once per prior, recomputed on a replaced row or a new prior.
+  Bit-identical (`float.hex`) at 22 θ for 14 prior variants (penalty, likelihood, none, mixed families,
+  hierarchical, fixed rows, empirical-Bayes pools before and after an update, fixed_tau, laplacian), record captured
+  before the edit. Prior term 1.89 → 0.24 ms at 100 proteins (about 3 % of an evaluation, not 10 %).
+- **V65:** `steady_state_method = "newton"` is refused for a new run (config key, `--steady-state-method`, library),
+  naming `"simulation"` and `"simulation+newton"`; a finished run without the key rebuilds with it
+  (`tests/test_steady_state_v65.py`, with a real run whose record is removed).
+- After the merge: the fixes' tests, the steady-state tests, the goldens, the objective rows and the
+  multi-condition PEtab file, 146 passed.
+
+### Round 3: the V60 benchmark
+
+Shape B (25 proteins, 64 sites, 1471 points, θ 195), five separate runs per side, alternating, idle machine (load
+1.9–3.4 at the starts, 48 cores). "Before" is the library at 9818788 (worktree `r3-jac`, whose library is unchanged),
+"after" a538f10. Median (min–max) of the five runs, seconds; the objective at θ_start is 25942.947783880638 in all
+ten.
+
+| step | before | after |
+|---|---|---|
+| `Problem.value` (median of 5 in each run) | 0.0501 (0.0500–0.0534) | 0.0129 (0.0128–0.0130) |
+| first `Problem.value` after the compile | 0.0606 (0.0601–0.0636) | 0.0522 (0.0482–0.0556) |
+| build | 16.1 (11.1–16.5) | 16.4 (16.2–17.0) |
+| SBML compile | 2.74 (2.73–2.74) | 2.74 (2.73–2.82) |
+| sbmlsim residuals (the fit's objective) | 0.0050 (0.0040–0.0058) | 0.0050 (0.0040–0.0054) |
+| PEtab export | 11.45 (11.42–11.53) | 11.48 (11.33–11.52) |
+
+PhosKinTime's own objective (profiles, Laplace, MCMC, the rebuild check) is 3.9× faster; the fit's own objective
+(sbmlsim) does not use it and is unchanged. Shape A (100 proteins) and the four-way Jacobian comparison were removed
+from the round by the owner (2026-12-20); the Jacobian tool is merged and not measured at 100 proteins (KNOWN_ISSUES
+V66).
+
+## Round 3: the full suite, V67–V69, release preparation (2026-12-20)
+
+- The full suite with `PHOSKINTIME_E2E=1` (serial to `tests/test_external_results.py`, then six parallel parts)
+  found three problems:
+  - **V67** (`gate1 [weight_smoothing_estimate]`, rebuild 1.8e-6 relative): a fitted λ had no effect in the run.
+    Bisected over round 2's 88 first-parent commits to bb81562 (the runner builds the model before the first update).
+    Fixed in 1691c70.
+  - **V68** (`UnicodeDecodeError` and a run-config mismatch in later tests of one pytest process): models built in
+    the sensitivity thread pool left the process in the C locale. Found by watching `LC_CTYPE` around each
+    roadrunner construction. Fixed in 1691c70.
+  - **V69** (`test_s6_end_to_end`): a test assumed Newton's rest-point precision; fixed in the test (235ed9e).
+- After the fixes: the files that had failed together, with the sensitivity, golden and bit-identical files and the
+  new tests, 207 passed; the gate1 cases with the goldens, 106 passed; the s6 test passed. Docs build: no issues.
+- Release preparation (c414e2d): version 0.7.2, the CHANGELOG section, `release-notes/v0.7.2.md`.
+  `check-release v0.7.2` names only CITATION.cff (owner-only) and `.zenodo.json` (built from it).

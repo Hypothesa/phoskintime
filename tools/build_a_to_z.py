@@ -199,6 +199,17 @@ def one_line(text: str, limit: int = 200) -> str:
 # ---------------------------------------------------------------------------------------------------------------
 
 @dataclass(frozen=True)
+class Example:
+    """An entry's example, and what the tests run it through (``tests/test_a_to_z.py``)."""
+
+    text: str  # what the page shows: a TOML line or snippet, a command line, a Python expression
+    test: str  # "config" | "mechanism" | "command" | "bundle"
+    source: str = ""  # mechanism: the model file (relative to the repository) or the docs block it comes from
+    fragment: str = ""  # mechanism: the TOML fragment the tests merge into a model file and load ("" for a file)
+    files: tuple = ()  # mechanism: (name, text) of files the fragment reads (an edge set's CSV)
+
+
+@dataclass(frozen=True)
 class Entry:
     term: str  # as shown (Markdown)
     key: str  # the name the entry is sorted by
@@ -206,6 +217,7 @@ class Entry:
     text: str
     link: str
     where: str
+    example: Example | None = None
 
 
 #: model concepts (beside the glossary's words): term, one line, page, a text its heading contains
@@ -249,7 +261,8 @@ CONCEPTS = (
      "Inputs (`[[inputs]]`)"),
     ("kinase drive", "the kinase activity that feeds the site inflow: the data's curve, or a declared input",
      MECH_PAGE, "Inputs (`[[inputs]]`)"),
-    ("Dirichlet weights (λ option 4)", "each site's kinase shares fitted on a simplex with a Dirichlet prior",
+    ("Dirichlet weights (λ option 4)",
+     "each site's kinase shares, or each gene's TF shares (signs kept), fitted on a simplex with a Dirichlet prior",
      MECH_PAGE, "Fitted weights on a simplex"),
     ("layer", "one kind of data the model observes (mRNA, protein, phospho); each is optional", MECH_PAGE,
      "Which layers a model observes"),
@@ -313,6 +326,8 @@ def mechanism_tables() -> dict:
         "inputs": ("[[inputs]]", ("Inputs (`[[inputs]]`)",), inputs._KEYS),
         "observables": ("[[observables]]", ("Observables (`[[observables]]`)", "Compartments and transport"),
                         observables._KEYS),
+        "observables.states": ("[[observables.states]]", ("A State with no mass at its reference",),
+                               observables._STATE_KEYS),
         "assignments": ("[[assignments]]", ("Derived quantities (`[[assignments]]`)",), assignments._KEYS),
         "bounds": ("[[bounds]]", ("Per-parameter bounds (`[[bounds]]`)",), bound_select._KEYS),
         "bounds.select": ("[[bounds]] select", ("Per-parameter bounds (`[[bounds]]`)",), bound_select._SELECT),
@@ -323,6 +338,7 @@ def mechanism_tables() -> dict:
         "crosstalk": ("[[crosstalk]]", ("Crosstalk (`[[crosstalk]]`)",), m._CROSSTALK),
         "skeleton": ("[skeleton]", ("Skeleton presets (`skeleton`)",), m._SKELETON),
         "compartments": ("[[compartments]]", ("Compartments and transport",), templates._COMPARTMENT),
+        "protein_total": ("[protein_total]", ("Compartments and transport",), templates._PROTEIN_TOTAL),
         "transport": ("[[transport]]", ("Compartments and transport",), templates._TRANSPORT),
         "complexes": ("[[complexes]]", ("Kinase–substrate complexes",), templates._COMPLEX),
     }
@@ -393,6 +409,13 @@ DESCRIPTIONS = {
     ("inputs", "source"): "where the values come from (a provenance word, e.g. `user`)",
     ("inputs", "value"): "`expr`: an expression in `t` (minutes)",
     ("inputs", "values"): "`table`, `pchip`: the values at the knots, one list or a table per kinase",
+    ("table", "observables.states"): "phospho: the MS rows of one State with another reference than the layer's",
+    ("observables", "states"): "phospho: per State, another reference (`[[observables.states]]`)",
+    ("observables.states", "doc"): _DOC,
+    ("observables.states", "state"): "the State as the MS input writes it (`me2`, `K_4:me2`)",
+    ("observables.states", "normalise"): "`relative`, `absolute` or `none` (not the layer's fold change)",
+    ("observables.states", "reference"): "`relative`: the value of another layer at the same time (`sum(forms)` "
+                                         "or `R`)",
     ("observables", "baseline"): "`fold_change`: the layer's own baseline time in place of the run's",
     ("observables", "compartment"): "observe one compartment only; default the sum over every compartment",
     ("observables", "doc"): _DOC,
@@ -437,14 +460,16 @@ DESCRIPTIONS = {
     ("edges", "source"): "the edges' sources: `input`, `kinase` or `protein`",
     ("edges", "target"): "the edges' targets: `kinase`, `protein` or `site`",
     ("edges", "weight_bounds"): "`dirichlet`: the box of each edge's parameter v",
-    ("edges", "weights"): "`\"dirichlet\"`: fit each site's kinase shares on a simplex (λ option 4)",
+    ("edges", "weights"): "`\"dirichlet\"`: fit each site's kinase shares, or each gene's TF shares, on a simplex "
+                          "(λ option 4)",
     ("edges.kappa", "lower"): "the lower bound of κ",
     ("edges.kappa", "prior"): "κ's prior, in the schema of a priors file's entry",
     ("edges.kappa", "start"): "the start value of κ",
     ("edges.kappa", "upper"): "the upper bound of κ",
     ("site_groups", "doc"): _DOC,
     ("site_groups", "id"): "the group's name",
-    ("site_groups", "initial"): "the initial rule: `single_site`, `chain` or `independent_product`; default by order",
+    ("site_groups", "initial"): "the initial rule: `single_site`, `chain` or `independent_product`; default by order, "
+                                "none for `independent` (required)",
     ("site_groups", "order"): "which forms exist: `exclusive`, `sequential`, `combinatorial` or `independent`",
     ("site_groups", "proteins"): "limit the group to these proteins",
     ("site_groups", "ptm"): "a PTM type of the file; default binary sites",
@@ -462,6 +487,10 @@ DESCRIPTIONS = {
     ("skeleton", "doc"): _DOC,
     ("skeleton", "preset"): "the preset's name (`mrna_protein`, `models/skeletons/<name>.toml`)",
     ("skeleton", "without"): "reaction kinds of the preset to leave out",
+    ("table", "protein_total"): "which compartments a protein's total (Ptotal, the TF activity) reads; required with "
+                                "compartments",
+    ("protein_total", "compartment"): "`all` or a compartment id: the forms `Ptotal` and every `sum(forms, ...)` read",
+    ("protein_total", "doc"): _DOC,
     ("compartments", "doc"): _DOC,
     ("compartments", "id"): "the compartment's id; the first one declared is home",
     ("compartments", "size"): "the compartment's size",
@@ -502,6 +531,299 @@ DESCRIPTIONS = {
 }
 
 
+# ---------------------------------------------------------------------------------------------------------------
+# Examples (tested by tests/test_a_to_z.py)
+# ---------------------------------------------------------------------------------------------------------------
+
+#: a config key that neither configs/config.toml nor the options registry sets: the loader's default
+#: (phoskintime.config_loader.load_config_toml)
+CONFIG_CODE_DEFAULTS = {"output_directory": "results_global", "parameterisation": "softplus", "steady_state_tol": 1e-8}
+
+
+def config_default(key: str):
+    """A ``[networkmodel]`` key's default: its value in ``configs/config.toml``, else the options registry's, else the
+    config loader's (``CONFIG_CODE_DEFAULTS``)."""
+    import tomllib
+
+    from phoskintime.networkmodel.run.options import BY_KEY
+
+    shipped = tomllib.loads((ROOT / "configs" / "config.toml").read_text(encoding="utf-8")).get("networkmodel", {})
+    if key in shipped and not isinstance(shipped[key], dict):
+        return shipped[key]
+    if key in BY_KEY:
+        return BY_KEY[key].default
+    return CONFIG_CODE_DEFAULTS[key]
+
+
+#: mechanism-file examples for the keys no model file and no example of the Mechanism files page uses:
+#: (fragment, {file name: text}); each fragment loads merged into one of the model files (docs_examples.check_fragment)
+EXTRA_MECHANISM_EXAMPLES = [
+    ('''[[observables]]
+layer = "phospho"
+value = "sum(forms_with_site)"
+normalise = "fold_change"
+
+[[observables.states]]
+state = "me2"
+normalise = "relative"
+reference = "sum(forms)"
+doc = "me2 has no mass at the first time under initial = single_site (KNOWN_ISSUES V55)"
+''', {}),
+    ('''[protein_total]
+compartment = "all"
+doc = "the TF activity reads the protein in every compartment"
+''', {}),
+    ('''[forms]
+max_states = 100000
+''', {}),
+    ('''[ptm.methyl]
+states = ["me0", "me1", "me2", "me3"]
+moves = "chain"
+doc = "lysine methylation, one methyl group at a time"
+''', {}),
+    ('''[[reactions]]
+kind = "methylation"
+per = "move"
+move = "modify"
+from_state = "me0"
+to_state = "me1"
+reactants = ["from"]
+products = ["to"]
+modifiers = "site_kinases"
+rate = "{S} * {from}"
+''', {}),
+    ('''[[parameters]]
+id = "k_basal"
+per = "global"
+sbml = "k_basal"
+unit = "per_min"
+bounds = { lower = "1e-4", upper = "1" }
+value = 0.01
+estimate = false
+value_source = { label = "literature", reference = "doi:10.5555/12345678" }
+''', {}),
+    ('''[[inputs]]
+id = "kinase_drive"
+kind = "pchip"
+knots = [0.0, 10.0, 30.0, 60.0]
+values = [1.0, 2.5, 1.8, 1.2]
+kinases = ["K1"]
+extrapolate = "baseline"
+''', {}),
+    ('''[[inputs]]
+id = "kinase_drive"
+kind = "smoothing_spline"
+lam = 100.0
+''', {}),
+    ('''[[observables]]
+layer = "phospho"
+per = "site"
+value = "sum(forms_with_site)"
+baseline = 0.0
+''', {}),
+    ('''[[bounds]]
+symbol = "Dp"
+select = { site = "S_15" }
+upper = "0.5"
+reason = "the site is stable"
+
+[[bounds]]
+symbol = "c_k"
+select = { kinase = "AKT1" }
+lower = "0.1"
+reason = "AKT1 is active in every condition"
+
+[[bounds]]
+symbol = "E"
+select = { id = "E_TP53" }
+upper = "1"
+reason = "slow phosphatase"
+
+[[bounds]]
+symbol = "E"
+select = { id_regex = "^E_TP" }
+upper = "2"
+reason = "slow phosphatases"
+
+[[bounds]]
+symbol = "E"
+select = { tag = "dephosphorylation" }
+upper = "5"
+reason = "dephosphorylation faster than 5/min not plausible here"
+''', {}),
+    ('''[[edges]]
+id = "egf_receptor"
+source = "input"
+target = "kinase"
+file = "egf_receptor.csv"
+''', {"egf_receptor.csv": "source,target,weight\nEGF,K1,2.0\n"}),
+    ('''[[site_groups]]
+id = "lysines"
+ptm = "methyl"
+sites = ["K_4", "K_9"]
+proteins = ["H3"]
+order = "independent"
+doc = "the two lysines of H3"
+''', {}),
+    ('''[[crosstalk]]
+site = "S_2"
+move = "modify"
+to_state = "modified"
+requires = { S_1 = "modified" }
+kind = "phosphorylation"
+rate = "{k_prime} * {S} * {from}"
+proteins = ["A"]
+''', {}),
+    ('''[skeleton]
+preset = "mrna_protein"
+doc = "the shipped mRNA -> protein reactions"
+''', {}),
+    ('''[[transport]]
+id = "nuclear"
+to = "nuc"
+forms = "all"
+proteins = ["A", "B"]
+import = "{k_import} * {form}"
+export = "{k_export} * {copy}"
+sbo = "SBO:0000185"
+''', {}),
+    ('''[[complexes]]
+id = "ks"
+edges = "site_kinases"
+bind = "{kon} * {w} * {enzyme} * {from}"
+unbind = "{koff} * {complex}"
+catalysis = "{kcat} * {complex}"
+enzyme_initial = 1.0
+go = "GO:0006468"
+''', {}),
+]
+
+
+def _examples_tools():
+    # once: every call used to prepend tools/ again; thousands of copies on sys.path broke the next multiprocessing
+    # forkserver of the same process (its child gets the parent's sys.path and died: BrokenPipeError)
+    if str(ROOT / "tools") not in sys.path:
+        sys.path.insert(0, str(ROOT / "tools"))
+    import docs_examples
+
+    return docs_examples
+
+
+_MECH_SOURCES: list = []
+
+
+def mechanism_sources() -> list:
+    """``(rank, source, document, fragment, files)`` of every place a mechanism-file example can come from: the model
+    files (rank 0), the TOML examples of the Mechanism files page (rank 1) and ``EXTRA_MECHANISM_EXAMPLES`` (rank 2)."""
+    import tomllib
+
+    if _MECH_SOURCES:
+        return _MECH_SOURCES
+    D = _examples_tools()
+    for f in D.model_files():
+        _MECH_SOURCES.append((0, f.relative_to(ROOT).as_posix(), tomllib.loads(f.read_text(encoding="utf-8")), "",
+                              ()))
+    for b in D.mechanism_blocks(MECH_PAGE):
+        _MECH_SOURCES.append((1, f"{MECH_PAGE}:{b.line}", tomllib.loads(b.text), b.text, ()))
+    for text, files in EXTRA_MECHANISM_EXAMPLES:
+        _MECH_SOURCES.append((2, "tools/build_a_to_z.py", tomllib.loads(text), text, tuple(sorted(files.items()))))
+    return _MECH_SOURCES
+
+
+def _table_snippet(table: str, entry: dict, doc: dict) -> str:
+    """A table's entry as TOML: its header and one line per key."""
+    D = _examples_tools()
+    if table == "format":
+        return D.toml_line("format", doc["format"])
+    if table.startswith("ptm."):
+        name = next(k for k, v in doc["ptm"].items() if v is entry)
+        header = f"[ptm.{name}]"
+    elif table in ("bounds.select", "edges.kappa"):
+        top, sub = table.split(".")
+        return f"[[{top}]]\n" + D.toml_line(sub, entry)
+    elif table == "observables.states":
+        header = "[[observables.states]]"
+    elif isinstance(doc.get(table), list):
+        header = f"[[{table}]]"
+    else:
+        header = f"[{table}]"
+    return "\n".join([header] + [D.toml_line(k, v) for k, v in entry.items() if k != "doc" or len(entry) == 1])
+
+
+def mechanism_example(table: str, key: str | None = None) -> Example:
+    """The example of a mechanism-file table (``key`` None) or key: the shortest from a model file, else from the
+    Mechanism files page, else from ``EXTRA_MECHANISM_EXAMPLES``."""
+    D = _examples_tools()
+    best = None
+    for order, (rank, source, doc, fragment, files) in enumerate(mechanism_sources()):
+        if table == "format":
+            found = [D.toml_line("format", doc["format"])] if "format" in doc else []
+        elif key is None:
+            found = [_table_snippet(table, e, doc) for e in D.entries(doc, table)]
+        else:
+            found = [D.toml_line(key, e[key]) for e in D.entries(doc, table) if key in e]
+        for text in found:
+            score = (rank, max(len(x) for x in text.splitlines()) > 100, len(text), order)
+            if best is None or score < best[0]:
+                best = (score, Example(text, "mechanism", source, fragment, files))
+    if best is None:
+        raise KeyError(f"no example of the mechanism-file key {table} {key}: add one to EXTRA_MECHANISM_EXAMPLES")
+    return best[1]
+
+
+def toml_line(key, value) -> str:
+    return _examples_tools().toml_line(key, value)
+
+
+#: one invocation per command of the command line (tests/test_a_to_z.py parses each against the command and runs
+#: its --help; a group, and a command not listed here, shows its --help)
+COMMAND_EXAMPLES = {
+    "analyze": "phoskintime analyze ensemble --run results --conf config.toml",
+    "app": "phoskintime app results",
+    "bounds": "phoskintime bounds --help",
+    "bounds show": "phoskintime bounds show config.toml --changed",
+    "build": "phoskintime build --mechanism models/distributive.toml --kinase-edges kinase_edges.csv "
+             "--parameters parameters.toml --out model",
+    "bundle": "phoskintime bundle --help",
+    "bundle create": "phoskintime bundle create results --zip",
+    "bundle inspect": "phoskintime bundle inspect results.pkt.zip",
+    "bundle verify": "phoskintime bundle verify results.pkt.zip",
+    "clean": "phoskintime clean",
+    "compare": "phoskintime compare results results_mm --out comparison",
+    "example": "phoskintime example my-project --n-starts 2",
+    "export": "phoskintime export petab --run results --out petab_export",
+    "mechanism": "phoskintime mechanism --help",
+    "mechanism check": "phoskintime mechanism check models/examples/acetylation_mm.toml",
+    "mechanism convert": "phoskintime mechanism convert old_mechanism.toml --out mechanism.toml",
+    "mechanism explain": "phoskintime mechanism explain models/distributive.toml",
+    "prep": "phoskintime prep",
+    "run": "phoskintime run --conf config.toml",
+    "simulate": "phoskintime simulate run --model results --preset knockout --target MAPK1 --out ko.pke.zip",
+    "validate": "phoskintime validate --conf config.toml --verbose",
+}
+
+#: columns every bundle table starts with, left out of its example
+_BUNDLE_COMMON = ("workflow", "scenario", "sample_id")
+
+
+#: Columns only a multi-condition bundle has (contract 1.5); an example must read on every run's bundle.
+_BUNDLE_MULTI_ONLY = ("condition",)
+
+
+def bundle_columns(name: str) -> list:
+    """The first three columns of a bundle table (newest contract) after the common ones and those only a
+    multi-condition bundle has."""
+    doc = json.loads((CONTRACTS / contract_version() / "tables.json").read_text(encoding="utf-8"))
+    cols = [c["name"] for c in doc["tables"][name]["columns"]]
+    return [c for c in cols if c not in _BUNDLE_COMMON and c not in _BUNDLE_MULTI_ONLY][:3]
+
+
+def bundle_example(name: str) -> str:
+    """How to read a bundle table: ``api.read_bundle`` and three of its columns."""
+    cols = ", ".join(f'"{c}"' for c in bundle_columns(name))
+    return f'api.read_bundle("run.pkt.zip")["tables"]["{name}"][[{cols}]]'
+
+
 def _config_entries() -> list:
     from phoskintime.config_loader import _NETWORKMODEL_TOP_LEVEL_KEYS
     from phoskintime.networkmodel.run.options import BY_KEY
@@ -518,7 +840,8 @@ def _config_entries() -> list:
             text = one_line(hit[1]) if hit else ""
         sec = hit[0] if hit else (find_mention(secs, key)
                                   or find_section("Documentation/configuration.md", "`[networkmodel]`"))
-        out.append(Entry(f"`{key}`", key, "config key, `[networkmodel]`", text, link(sec), where(sec)))
+        out.append(Entry(f"`{key}`", key, "config key, `[networkmodel]`", text, link(sec), where(sec),
+                         Example(toml_line(key, config_default(key)), "config")))
     return out
 
 
@@ -529,12 +852,13 @@ def _mechanism_entries() -> list:
         secs = [s for t in tops for s in subtree(MECH_PAGE, t)]
         kind = "mechanism file, sub-table" if "." in table else "mechanism file, top-level"
         out.append(Entry(f"`{shown}`", shown.strip("[] ").split()[0], kind, DESCRIPTIONS[("table", table)],
-                         link(tops[0]), where(tops[0])))
+                         link(tops[0]), where(tops[0]), mechanism_example(table)))
         for key in sorted(keys or ()):
             hit = find_row(secs, key)
             text = DESCRIPTIONS.get((table, key)) or (one_line(hit[1]) if hit else "")
             sec = hit[0] if hit else (find_mention(secs, key) or tops[0])
-            out.append(Entry(f"`{key}`", key, f"mechanism file, `{shown}`", text, link(sec), where(sec)))
+            out.append(Entry(f"`{key}`", key, f"mechanism file, `{shown}`", text, link(sec), where(sec),
+                             mechanism_example(table, key)))
     return out
 
 
@@ -565,7 +889,7 @@ def _cli_entries() -> list:
         hit = find_row(secs, cmd, prefix=True)
         sec = hit[0] if hit else secs[1]  # the page itself
         out.append(Entry(f"`phoskintime {cmd}`", cmd, "command", one_line(help_.replace("\n", " ")), link(sec),
-                         where(sec)))
+                         where(sec), Example(COMMAND_EXAMPLES.get(cmd, f"phoskintime {cmd} --help"), "command")))
     return out
 
 
@@ -587,7 +911,7 @@ def _bundle_entries() -> list:
         sec = find_section("Documentation/bundle.md", f"`{name}`")
         desc = DESCRIPTIONS.get(("bundle", name)) or desc
         out.append(Entry(f"`{name}`", name, f"bundle table (contract {contract_version()})", one_line(desc),
-                         link(sec), where(sec)))
+                         link(sec), where(sec), Example(bundle_example(name), "bundle")))
     return out
 
 
@@ -624,12 +948,25 @@ def _letter(e: Entry) -> str:
     return ch
 
 
-def _cell(text: str) -> str:
-    return text.replace("|", "\\|")
+def example_cell(ex: Example | None) -> str:
+    """An example as one table cell: inline HTML code, one line per line, with the file it comes from."""
+    import html
+
+    if ex is None:
+        return ""
+    special = {"|": "&#124;", "*": "&#42;", "_": "&#95;", "`": "&#96;", "[": "&#91;", "]": "&#93;", "\\": "&#92;",
+               "{": "&#123;", "}": "&#125;", "$": "&#36;"}
+    lines = ["".join(special.get(ch, ch) for ch in html.escape(line, quote=False)) for line in ex.text.splitlines()]
+    cell = "<code>" + "<br>".join(lines) + "</code>"
+    if ex.test == "mechanism" and ex.source.startswith("models/"):
+        cell += f"<br><small>{''.join(special.get(ch, ch) for ch in ex.source)}</small>"
+    return cell
 
 
 def build() -> str:
     """The text of the page."""
+    from phoskintime.common.utils.display import markdown_table
+
     rows = entries()
     letters = []
     for e in rows:
@@ -642,18 +979,24 @@ def build() -> str:
         "Rebuild: pixi run python tools/build_a_to_z.py -->",
         "",
         "Every concept, `[networkmodel]` config key, mechanism-file key, command and run-bundle table of PhosKinTime, "
-        "alphabetically, with one line each and a link to where it is described. The keys come from the code: the "
-        "options registry and the config loader, the mechanism loader's key sets, the command line and the newest "
-        f"bundle contract ({contract_version()}). A word that is both a concept and a key has a row for each.",
+        "alphabetically, with one line each, an example and a link to where it is described. The keys come from the "
+        "code: the options registry and the config loader, the mechanism loader's key sets, the command line and the "
+        f"newest bundle contract ({contract_version()}). A word that is both a concept and a key has a row for each.",
+        "",
+        "The examples are tested (`tests/test_a_to_z.py`): a config key's line shows its default (the value of "
+        "`configs/config.toml`, else the code's) and is read by the config loader; a mechanism-file key's line comes "
+        "from the model file named under it, or from an example on the Mechanism files page, and the file it is in "
+        "loads (`phoskintime mechanism check`); a command parses against the command line and its `--help` runs; a "
+        "bundle table is read with `api.read_bundle` from a synthetic bundle.",
         "",
         " · ".join(f"[{L}](#{slugify(L)})" for L in letters),
         "",
     ]
     for L in letters:
-        lines += [f"## {L}", "", "| term | kind | what it is | where |", "|---|---|---|---|"]
-        for e in (e for e in rows if _letter(e) == L):
-            lines.append(f"| {_cell(e.term)} | {_cell(e.kind)} | {_cell(e.text)} | [{_cell(e.where)}]({e.link}) |")
-        lines.append("")
+        table = [{"term": e.term, "kind": e.kind, "what it is": e.text, "example": example_cell(e.example),
+                  "where": f"[{e.where.replace('|', '\\|')}]({e.link})"}
+                 for e in rows if _letter(e) == L]
+        lines += [f"## {L}", "", markdown_table(table, max_rows=None, raw=("example", "where")), ""]
     return "\n".join(lines)
 
 

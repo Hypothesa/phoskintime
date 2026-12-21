@@ -23,7 +23,7 @@ The likelihood of the PEtab problem equals PhosKinTime's data term plus a consta
 Entry point: ``fit``.
 
 See Also:
-    - [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.24731998)):
+    - [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.25401963)):
       [docs](https://matthiaskoenig.github.io/sbmlsim/), [tutorial](https://matthiaskoenig.github.io/sbmlsim/fitting/)
     - [sbmlsim-core](https://github.com/matthiaskoenig/sbmlsim-core) (König 2026):
       [docs](https://matthiaskoenig.github.io/sbmlsim-core/), [tutorial](https://matthiaskoenig.github.io/sbmlsim-core/simulating/)
@@ -86,15 +86,15 @@ def unsupported(problem_def, eff: dict) -> list[str]:
     conditions = tuple(getattr(problem_def, "conditions", ()) or ())
     why = list(refused_settings(eff, from_run(eff), problem_def.prior, conditions=conditions))
     if getattr(problem_def.prior, "dirichlet", None):  # λ option 4 (fit.dirichlet): no PEtab form
-        why.append("network weights fitted with a Dirichlet prior (λ option 4; PEtab has no Dirichlet prior)")
-    if len(conditions) > 1:
-        # the PEtab problem has one condition each (exchange.petab_conditions); the runner's steps after the fit
-        # (profiles, posterior, result tables) are not yet checked with several conditions, so the runner refuses
-        ids = ", ".join(str(getattr(c, "id", c)) for c in conditions)
-        why.append(f"the input set declares {len(conditions)} conditions ({ids}); the runner's steps after the fit "
-                   "are not yet checked with several conditions, so the runner does not fit them (GitHub issue #82). "
-                   "Its PEtab problem exports (phoskintime.networkmodel.exchange.petab.export_problem, one condition "
-                   "each) and fits through phoskintime.networkmodel.data.conditions.MultiConditionObjective")
+        from phoskintime.networkmodel.fit.dirichlet import NETWORK
+
+        sets = ", ".join(f"{t['edge_set']} ({NETWORK.get(t['edge_set'], 'a file set')})"
+                         for t in problem_def.prior.dirichlet)
+        why.append(f"network weights fitted with a Dirichlet prior on {sets} (λ option 4; PEtab has no Dirichlet "
+                   "prior)")
+    # Several conditions (issue #82, V49): fitted. The PEtab problem has one conditions-table row per condition
+    # (exchange.petab_conditions), and what it refuses is in refused_settings above; the runner's own steps after
+    # the fit are per condition or refused by run.conditions_run.refused_steps.
     return why
 
 
@@ -127,7 +127,8 @@ def _raw_vector(problem_def, values: dict[str, float]) -> np.ndarray:
 
 
 def lsq_options(eff: dict) -> dict:
-    """``ftol``, ``xtol`` and ``gtol`` of sbmlsim's least squares from the run's ``fit_tolerance`` option.
+    """``ftol``, ``xtol`` and ``gtol`` of sbmlsim's least squares from the run's ``fit_tolerance`` option, and
+    ``max_nfev`` from ``fit_max_evaluations`` when it is set (0, the default: sbmlsim's 100 per parameter).
 
     Only the least-squares optimizer takes them; differential evolution is given none of them.
     """
@@ -137,7 +138,11 @@ def lsq_options(eff: dict) -> dict:
     if str(opts.get("fit_algorithm", "least_square")) != "least_square":
         return {}
     tol = float(opts["fit_tolerance"])
-    return {"ftol": tol, "xtol": tol, "gtol": tol}
+    out = {"ftol": tol, "xtol": tol, "gtol": tol}
+    max_eval = int(opts.get("fit_max_evaluations", 0) or 0)
+    if max_eval > 0:
+        out["max_nfev"] = max_eval
+    return out
 
 
 def run_options(eff: dict) -> dict:
@@ -212,7 +217,7 @@ def fit(problem_def, theta_start, *, output_dir: Path, eff: dict, n_starts: int,
         RuntimeError: If no repeat succeeded.
 
     See Also:
-        - [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.24731998)):
+        - [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.25401963)):
           [docs](https://matthiaskoenig.github.io/sbmlsim/), [tutorial](https://matthiaskoenig.github.io/sbmlsim/fitting/)
     """
     from dataclasses import replace
@@ -376,7 +381,10 @@ def fit_once(problem_def, theta_start, folder: Path, *, eff: dict, cores: int = 
                      runs_dir=folder / "runs", sampling=SamplingType.START, **lsq_options(eff))
     row = OptimizationResult.from_directory(folder / "runs").df_fits.iloc[0]
     theta = _raw_vector(problem_def, {c: row[c] for c in row.index})
-    terms = Objective(problem_def, prior_off=not posterior).terms(theta)
+    if len(tuple(getattr(problem_def, "conditions", ()) or ())) > 1:  # issue #82: the sum over the conditions
+        terms = problem_def.numpy_objective(prior_off=not posterior).terms(theta)
+    else:
+        terms = Objective(problem_def, prior_off=not posterior).terms(theta)
     return {"theta": theta, "success": bool(row.get("success", True)) and np.isfinite(float(row["cost"])),
             "sbmlsim_cost": float(row["cost"]), "objective": float(terms["objective"]),
-            "terms": {k: float(v) for k, v in terms["breakdown"].items()}}
+            "terms": {k: float(v) for k, v in terms["breakdown"].items() if not isinstance(v, dict)}}

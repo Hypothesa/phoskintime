@@ -59,7 +59,13 @@ def problem():
 
 
 def test_parity_with_score_designs(problem, tmp_path):
-    """The loss rows (a = σ/√w, b = 0) plus D2's rows give score_designs' Δ log det of D2 (1e-10 relative)."""
+    """The loss rows (a = σ/√w, b = 0) plus D2's rows give score_designs' Δ log det of D2 (1e-9 relative).
+
+    1e-9 since sbmlutils 0.28's SBML writer (owner decision 2026-12-20; it was 1e-10): both scorers take central
+    differences, on different simulation grids, and with the writer's numbers they agree to 4.9e-10 at the θ̂ of the
+    old fit and 5.7e-10 at the new one, where libSBML's writer gave 1.1e-11 (bisected: sbmlsim-core 0.99 alone keeps
+    1.1e-11; sbmlutils 0.28 with it gives 4.9e-10; sbmlsim 0.84 and libRoadRunner change nothing).
+    """
     from phoskintime.networkmodel.uncertainty import design_file as DF
     from phoskintime.networkmodel.uncertainty import experiment_design as ED
 
@@ -69,12 +75,12 @@ def test_parity_with_score_designs(problem, tmp_path):
     rows = [r for r, *_ in loss]
     a = [sigma[m] / np.sqrt(w) for _, w, m in loss]
     cur = DF.score(_write(tmp_path / "cur", _ids(problem, rows), [t for *_, t in rows], a), problem)
-    assert cur["log_det_F"] == pytest.approx(ref["current"]["log_det_F"], rel=1e-10)
+    assert cur["log_det_F"] == pytest.approx(ref["current"]["log_det_F"], rel=1e-9)
     extra, _, _ = ED.extra_rows(problem, "D2")
     both = rows + extra
     new = DF.score(_write(tmp_path / "d2", _ids(problem, both), [t for *_, t in both],
                           a + [sigma[m] for m, *_ in extra]), problem)
-    assert new["log_det_F"] - cur["log_det_F"] == pytest.approx(ref["D2"]["delta_log_det"], rel=1e-10)
+    assert new["log_det_F"] - cur["log_det_F"] == pytest.approx(ref["D2"]["delta_log_det"], rel=1e-9)
     assert new["label"] == "local at θ = the run's θ̂" and new["n_rows"] == len(both)
 
 

@@ -85,13 +85,28 @@ def kinase_network_for_rebuild(df_kin, cfg: dict):
     return pd.read_csv(path)
 
 
-def dirichlet_rows(mechanism, idx, W_global, *, weight_smoothing: bool = False) -> dict:
+def dirichlet_rows(mechanism, idx, W_global, *, weight_smoothing: bool = False, tf_mat=None) -> dict:
     """λ option 4 (``fit.dirichlet``): edge set -> its fitted rows (``fit.dirichlet.prepare``), and the edge entities
     of the parameter table on ``idx.edge_entities``. {} when the mechanism fits no network weights.
 
-    Only the built-in ``site_kinases`` (the kinase network W) takes ``weights = "dirichlet"`` in a run so far; the
-    TF network and a file's own sets are refused (open item of phase 4), as is weight_smoothing_estimate (λ option 1
-    fits the same weights another way)."""
+    The built-in sets take ``weights = "dirichlet"``: ``site_kinases`` (the kinase network W: rows the sites, entities
+    (``<protein>_<site>``, kinase)) and ``regulators`` (the TF network ``tf_mat``: rows the target proteins, entities
+    (target, TF); the shares are of |w|, each edge keeps the sign of the given weight). A file's own sets are refused
+    (open item of phase 4), as is weight_smoothing_estimate (λ option 1 fits the same weights another way).
+
+    Args:
+        mechanism: The run's Mechanism.
+        idx: The network index (``proteins``, ``sites``, ``kinases``); ``edge_entities`` is set on it.
+        W_global: The kinase network (sites × kinases).
+        weight_smoothing (bool): weight_smoothing_estimate is on (refused with λ option 4).
+        tf_mat: The TF network (targets × TFs, both indexed like ``idx.proteins``); needed for ``regulators``.
+
+    Returns:
+        dict: edge set -> ``fit.dirichlet.prepare``'s result.
+
+    Raises:
+        ValueError: A file's own set, weight_smoothing_estimate, or ``regulators`` without ``tf_mat``.
+    """
     from phoskintime.networkmodel.fit.dirichlet import prepare
     from phoskintime.networkmodel.model import edges as _edges
 
@@ -99,21 +114,29 @@ def dirichlet_rows(mechanism, idx, W_global, *, weight_smoothing: bool = False) 
     idx.edge_entities = {}
     if not sets:
         return {}
-    other = [s.id for s in sets if s.id != "site_kinases"]
+    other = [s.id for s in sets if s.id not in ("site_kinases", "regulators")]
     if other:
-        raise ValueError(f"weights = \"dirichlet\" (λ option 4) on {other}: a run fits the weights of site_kinases "
-                         "(the kinase network) only, so far")
+        raise ValueError(f"weights = \"dirichlet\" (λ option 4) on {other}: a run fits the weights of the built-in "
+                         "sets site_kinases (the kinase network) and regulators (the TF network) only, so far")
     if weight_smoothing:
         raise ValueError("weights = \"dirichlet\" (λ option 4) and weight_smoothing_estimate (λ option 1) both fit "
-                         "the kinase network's weights: use one")
-    rows = []
-    for i, p in enumerate(idx.proteins):
-        rows.extend(f"{p}_{site}" for site in idx.sites[i])
-    kinases = list(idx.kinases)
-    s = _edges.get(mechanism, "site_kinases")
-    prep = prepare(W_global, lambda r, c: (rows[r], str(kinases[c])), s.dirichlet.floor)
-    idx.edge_entities = {"site_kinases": list(prep["entities"])}
-    return {"site_kinases": prep}
+                         "the network weights: use one")
+    out = {}
+    for s in sets:
+        if s.id == "site_kinases":
+            rows = []
+            for i, p in enumerate(idx.proteins):
+                rows.extend(f"{p}_{site}" for site in idx.sites[i])
+            kinases = list(idx.kinases)
+            prep = prepare(W_global, lambda r, c: (rows[r], str(kinases[c])), s.dirichlet.floor)
+        else:  # regulators: targets × TFs, both in the order of idx.proteins (model.build_matrix.build_tf_matrix)
+            if tf_mat is None:
+                raise ValueError("weights = \"dirichlet\" (λ option 4) on regulators needs the TF network")
+            proteins = [str(p) for p in idx.proteins]
+            prep = prepare(tf_mat, lambda r, c: (proteins[r], proteins[c]), s.dirichlet.floor)
+        out[s.id] = prep
+    idx.edge_entities = {eid: list(prep["entities"]) for eid, prep in out.items()}
+    return out
 
 
 def declared_from_kinopt(g, entities, kinase_beta: dict, site_beta: dict, *, held: bool, log=None) -> np.ndarray:
@@ -225,9 +248,15 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
                  ", ".join(c.id for c in conditions))
 
     if args.normalize_fc_steady:
-        df_prot = normalize_fc_to_t0(df_prot)
-        df_pho = normalize_fc_to_t0(df_pho)
-        log.info("[Data] Normalized protein and phospho FC to t=0.")
+        if len(conditions) > 1:  # each condition's series by its own t = 0 value (KNOWN_ISSUES V58)
+            df_prot = _conditions.per_condition(df_prot, normalize_fc_to_t0)
+            df_pho = _conditions.per_condition(df_pho, normalize_fc_to_t0)
+            log.info("[Data] Normalized protein and phospho FC to t=0, per condition (%d conditions).",
+                     len(conditions))
+        else:
+            df_prot = normalize_fc_to_t0(df_prot)
+            df_pho = normalize_fc_to_t0(df_pho)
+            log.info("[Data] Normalized protein and phospho FC to t=0.")
 
     df_prot_raw = df_prot.copy()
 
@@ -273,6 +302,11 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
     # model_inputs.csv: what the driven TFs read -- for "phospho" the sites before the mechanistic site filter, which
     # drops an orphan TF's own sites (not in the kinase network) but is not what the drive is built from (drive_pho)
     inputs = driven_inputs(tf_info, df_prot, df_rna, df_pho_unfiltered)
+    tf_drives = {}
+    if len(conditions) > 1 and tf_info.get("driven"):
+        # KNOWN_ISSUES V58: with several conditions each condition's data-driven TFs follow that condition's own data
+        # (the same rule on its own rows); pooled, every condition would read the mean over all of them
+        inputs = _condition_tf_drives(tf_info, conditions, df_prot, df_rna, df_pho_unfiltered, tf_drives)
     df_prot, df_rna, df_pho = drop_driven_observations(tf_info, df_prot, df_rna, df_pho, log=log)
 
     n_counts = (len(df_prot), len(df_rna), len(df_pho))
@@ -353,7 +387,8 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
         defaults["lambda_kin"] = max(float(opts["weight_smoothing_kin"]), LAMBDA_START_MIN)
         defaults["lambda_tf"] = max(float(opts["weight_smoothing_tf"]), LAMBDA_START_MIN)
 
-    dirichlet = dirichlet_rows(mechanism, idx, W_global, weight_smoothing=bool(opts["weight_smoothing_estimate"]))
+    dirichlet = dirichlet_rows(mechanism, idx, W_global, weight_smoothing=bool(opts["weight_smoothing_estimate"]),
+                               tf_mat=tf_mat)
     for eid, prep in dirichlet.items():  # λ option 4: v starts at the centre shares, κ at the file's start
         from phoskintime.networkmodel.model import edges as _edges
 
@@ -373,7 +408,8 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
         sys_obj.value_tools["kinopt_beta"] = weights.provenance("site_kinases")
     for gid, vals in held.items():
         setattr(sys_obj, gid, vals)
-    attach_tf_drive(sys_obj, idx, tf_info)
+    # the shared System's drives are the first condition's (kinase and TF alike); with one condition all of the data
+    attach_tf_drive(sys_obj, idx, tf_drives.get(conditions[0].id, tf_info))
     if opts["weight_smoothing_estimate"]:  # LK-1: W(λ), TF(λ) blended in the RHS
         tg = tf_info["smoothing"]["targets"]
         sys_obj.smoothing_targets = {
@@ -397,6 +433,11 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
     # "model_defaults" starts from the fixed default state but solves like "data" (no pre-equilibration)
     sys_obj.ic_policy = "steady_state_all" if run_eff.get("initial_condition_policy") == "steady_state_all" else "data"
     sys_obj.steady_state_tol = float(run_eff.get("steady_state_tol", 1e-8))
+    # how its steady states are computed (sim.steady; a run made before these options: roadrunner's Newton solver,
+    # which only a finished run's rebuild may use: a live run's options passed run.options.effective, which refuses it)
+    sys_obj.steady_state_options = {k: opts[k] for k in ("steady_state_method", "steady_state_max_time",
+                                                         "steady_state_wall_time")}
+    sys_obj.steady_state_options["finished_run"] = str(opts["steady_state_method"]) == "newton"
     sys_obj.observable_reference = str(opts["observable_reference"])
     _options.check_combinations(opts, scaling_method=run_eff["scaling_method"],
                                 initial_condition_policy=sys_obj.ic_policy)
@@ -445,7 +486,40 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
                            df_pho_raw=df_pho_unfiltered, kin_in=kin_in, W_global=W_global,
                            tf_mat=tf_mat, tf_deg=tf_deg, defaults=defaults, sys=sys_obj, kin_beta_map=kin_beta_map,
                            tf_beta_map=tf_beta_map, options=opts, report=report, weight_cfg=weight_cfg,
-                           conditions=conditions, driven_inputs=inputs, weights=weights)
+                           conditions=conditions, driven_inputs=inputs, weights=weights,
+                           **({"tf_drives": tf_drives} if tf_drives else {}))
+
+
+def _condition_tf_drives(tf_info, conditions, df_prot, df_rna, df_pho, out: dict):
+    """Every condition's drive of the data-driven TFs (``data.tf_orphans.condition_drive``) into ``out`` (condition
+    id -> info), and the rows of ``model_inputs.csv`` with a last column ``condition``.
+
+    Args:
+        tf_info (dict): ``prepare_regulators``' info (which TFs are driven, from which layer).
+        conditions (tuple): The run's conditions.
+        df_prot, df_rna, df_pho (pd.DataFrame): The observations before ``drop_driven_observations`` (phospho before
+            the kinase-net site filter).
+        out (dict): Filled in place.
+
+    Returns:
+        pd.DataFrame | None: The rows of every condition.
+
+    Raises:
+        ValueError: A condition without the data of a driven TF.
+    """
+    import pandas as pd
+
+    from phoskintime.networkmodel.data.conditions import split
+    from phoskintime.networkmodel.data.tf_orphans import condition_drive, driven_inputs
+
+    rows = []
+    for cond in conditions:
+        own = {"protein": split(df_prot, cond.id), "mrna": split(df_rna, cond.id), "phospho": split(df_pho, cond.id)}
+        out[cond.id] = condition_drive(tf_info, own, condition=cond.id)
+        r = driven_inputs(out[cond.id], own["protein"], own["mrna"], own["phospho"])
+        if r is not None:
+            rows.append(r.assign(condition=cond.id))
+    return pd.concat(rows, ignore_index=True) if rows else None
 
 
 LAMBDA_START_MIN = 1e-3  # weight_smoothing_estimate: λ starts at max(configured λ, 1e-3) (positive coordinate)

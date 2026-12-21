@@ -4,8 +4,8 @@
 # the unmodified protein P and its decay, with the parameter groups A_i, B_i, C_i and D_i. A mechanism file takes it
 # with `skeleton = "mrna_protein"`: these reactions and groups come first, in this order; the file's own reaction of
 # the same kind and scope, or group of the same id, replaces one in its place, and `[skeleton] without = [kinds]`
-# leaves reactions out. The four shipped files hold it written out (saturation and combinatorial with their own
-# translation and C_i, combinatorial without protein_decay). C_i's bounds read Dp_i (one modified site per form), as
+# leaves reactions out. The four shipped files take it (saturation and combinatorial with their own translation and
+# C_i, combinatorial without protein_decay). C_i's bounds read Dp_i (one modified site per form), as
 # the distributive file's always did: a file whose protein loses more than that redeclares C_i.
 # Full reference: docs/Documentation/mechanisms.md (Skeleton presets).
 format = "phoskintime-mechanism/2"

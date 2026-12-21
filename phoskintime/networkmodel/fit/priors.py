@@ -646,6 +646,54 @@ def _excluded(row) -> bool:
     return _is_true(row.get("fixed")) and not _is_true(row.get("fixed_in_term", False))
 
 
+class PriorPlan:
+    """The group structure of a prior's rows, built once (KNOWN_ISSUES V64): per (family, scale, group) of
+    ``Prior._groups`` its row indices, the index array, the centre and width arrays and the values derived from them
+    alone (ln c, the mean of ln c, whether every width is 1, the hyper width), and the number of rows in the term.
+
+    The arrays are the ones ``Prior.residuals`` built at every evaluation, made by the same calls, so every term is
+    bit-identical. ``current`` says whether the prior's rows are still the ones the plan was built from: the same list
+    holding the same row dicts. A prior's rows are not changed in place: a change makes a new prior (``replace``,
+    ``with_pool_values``, ``independent``; empirical Bayes), which builds its own plan; code that does change a row in
+    place calls ``Prior.forget_plan``.
+    """
+
+    def __init__(self, prior: "Prior"):
+        rows = prior.rows
+        self.rows, self.items = rows, list(rows)
+        self.n = len(rows)
+        groups = {}
+        for k, r in enumerate(rows):
+            fam = r["family"]
+            if _excluded(r):
+                continue  # fixed (no data influence, N24/N31): not part of the prior term (owner decision 2026-12-02)
+            if r.get("pooling") == "fixed_tau":
+                continue  # pooled members: their term comes from _pooled() with the fitted mu
+            key = (fam, r["scale"], r["group"] if fam == "hierarchical_lognormal" else "")
+            groups.setdefault(key, []).append(k)
+        self.groups = groups
+        self.blocks = []
+        for (fam, scale, _grp), ks in groups.items():
+            if fam == "flat":
+                continue
+            c = np.asarray([rows[k]["center"] for k in ks], dtype=np.float64)
+            w = np.asarray([rows[k]["width"] for k in ks], dtype=np.float64)
+            block = {"family": fam, "scale": scale, "ks": ks, "index": None if ks == list(range(self.n)) else
+                     np.asarray(ks), "c": c, "w": w, "unit_width": bool(np.all(w == 1.0))}
+            if fam == "hierarchical_lognormal":
+                block["mean_ln_c"] = float(np.mean(np.log(c)))
+                block["hyper_width"] = float(rows[ks[0]]["hyper_width"])
+            elif not (fam == "halfnormal" or (fam == "normal" and scale == "linear")):
+                block["ln_c"] = np.log(c)
+            self.blocks.append(block)
+        self.n_free = sum(1 for r in rows if not _excluded(r))
+        self.consts = {}  # (strength, laplacian identity) -> the constant of neg_log_density
+
+    def current(self, prior: "Prior") -> bool:
+        rows = prior.rows
+        return rows is self.rows and len(rows) == len(self.items) and all(a is b for a, b in zip(rows, self.items))
+
+
 @dataclass
 class Prior:
     """Resolved prior, one row per fitted parameter (in parameter-vector order).
@@ -762,7 +810,7 @@ class Prior:
     @property
     def n_free(self) -> int:
         """Number of parameters in the prior term: the rows that are not fixed."""
-        return sum(1 for r in self.rows if not _excluded(r))
+        return self._plan().n_free
 
     @property
     def active(self) -> bool:
@@ -816,18 +864,21 @@ class Prior:
             out.append((ks, mean, cov))
         return out
 
+    def _plan(self) -> PriorPlan:
+        """The rows' group structure (``PriorPlan``), built on first use and again when the rows change (V64)."""
+        plan = self.__dict__.get("_prior_plan")
+        if plan is None or not plan.current(self):
+            plan = PriorPlan(self)
+            self.__dict__["_prior_plan"] = plan
+        return plan
+
+    def forget_plan(self) -> None:
+        """Drop the built group structure: the next evaluation builds it again (after changing a row in place)."""
+        self.__dict__.pop("_prior_plan", None)
+
     def _groups(self):
         """Static index sets per (family, scale); hierarchical per parameter group."""
-        out = {}
-        for k, r in enumerate(self.rows):
-            fam = r["family"]
-            if _excluded(r):
-                continue  # fixed (no data influence, N24/N31): not part of the prior term (owner decision 2026-12-02)
-            if r.get("pooling") == "fixed_tau":
-                continue  # pooled members: their term comes from _pooled() with the fitted mu
-            key = (fam, r["scale"], r["group"] if fam == "hierarchical_lognormal" else "")
-            out.setdefault(key, []).append(k)
-        return out
+        return self._plan().groups
 
     def residuals(self, theta_physical):
         """Standardized residuals r (one per non-flat parameter, plus one per hierarchical group).
@@ -842,32 +893,54 @@ class Prior:
         """
         th = np.asarray(theta_physical)
         parts = []
-        for (fam, scale, _grp), ks in self._groups().items():
-            if fam == "flat":
-                continue
-            full = ks == list(range(self.n))
-            x = th if full else th[np.asarray(ks)]
-            c = np.asarray([self.rows[k]["center"] for k in ks], dtype=np.float64)
-            w = np.asarray([self.rows[k]["width"] for k in ks], dtype=np.float64)
+        for b in self._plan().blocks:  # the group structure, built once (V64); flat groups have no block
+            fam, scale = b["family"], b["scale"]
+            x = th if b["index"] is None else th[b["index"]]
             if fam == "halfnormal":
                 d = x
             elif fam == "normal" and scale == "linear":
-                d = x - c
+                d = x - b["c"]
             elif fam == "hierarchical_lognormal":
                 lx = np.log(x)
                 m = np.mean(lx)
                 d = lx - m
-                hw = float(self.rows[ks[0]]["hyper_width"])
-                parts.append(np.reshape((m - float(np.mean(np.log(c)))) / hw, (1,)))
+                parts.append(np.reshape((m - b["mean_ln_c"]) / b["hyper_width"], (1,)))
             else:  # lognormal, or normal on the log scale
-                d = np.log(x) - np.log(c)
-            parts.append(d if np.all(w == 1.0) else d / w)
+                d = np.log(x) - b["ln_c"]
+            parts.append(d if b["unit_width"] else d / b["w"])
         if self.laplacian and self.mode != "none":  # √(λw)(ln θ_a − ln θ_b) per edge (fit.graph_prior)
             ia, ib, sw = self._laplacian_index()
             parts.append(sw * (np.log(th[ia]) - np.log(th[ib])))
         if not parts:
             return np.zeros((0,), dtype=th.dtype)
         return parts[0] if len(parts) == 1 else np.concatenate(parts)
+
+    def _constant(self, strength) -> float:
+        """The θ-free part of ``neg_log_density`` at this strength: the normalising constants of the families and of
+        the [[laplacian]] terms. Computed once per strength and set of rows (V64), by the same additions in the same
+        order as at every evaluation before."""
+        plan = self._plan()
+        key = (float(strength), id(self.laplacian), len(self.laplacian))
+        if key in plan.consts:
+            return plan.consts[key]
+        const = 0.0
+        ls = 0.5 * math.log(float(strength))
+        for (fam, scale, _grp), ks in plan.groups.items():
+            if fam == "flat":
+                continue
+            for k in ks:
+                const += math.log(self.rows[k]["width"]) - ls + 0.5 * math.log(2.0 * math.pi)
+                if fam == "halfnormal":
+                    const -= math.log(2.0)
+            if fam == "hierarchical_lognormal":
+                const += math.log(self.rows[ks[0]]["hyper_width"]) - ls + 0.5 * math.log(2.0 * math.pi)
+        for _ks, mu, D, L in self.laplacian_blocks():  # the members' density is N(m, (strength (D + λL))⁻¹)
+            Q = D + L
+            m = np.linalg.solve(Q, D @ mu)
+            const -= 0.5 * (np.linalg.slogdet(Q)[1] - np.linalg.slogdet(D)[1])
+            const -= 0.5 * float(strength) * float(mu @ D @ mu - m @ Q @ m)  # completing the square
+        plan.consts[key] = const
+        return const
 
     def neg_log_density(self, theta_physical, strength=1.0):
         """−Σ log p(θ_i) with normalized family densities whose widths are w/sqrt(strength) (strength = precision
@@ -889,22 +962,7 @@ class Prior:
         th = np.asarray(theta_physical)
         r = self.residuals(th)
         total = 0.5 * float(strength) * np.sum(r * r)
-        const = 0.0
-        ls = 0.5 * math.log(float(strength))
-        for (fam, scale, _grp), ks in self._groups().items():
-            if fam == "flat":
-                continue
-            for k in ks:
-                const += math.log(self.rows[k]["width"]) - ls + 0.5 * math.log(2.0 * math.pi)
-                if fam == "halfnormal":
-                    const -= math.log(2.0)
-            if fam == "hierarchical_lognormal":
-                const += math.log(self.rows[ks[0]]["hyper_width"]) - ls + 0.5 * math.log(2.0 * math.pi)
-        for _ks, mu, D, L in self.laplacian_blocks():  # the members' density is N(m, (strength (D + λL))⁻¹)
-            Q = D + L
-            m = np.linalg.solve(Q, D @ mu)
-            const -= 0.5 * (np.linalg.slogdet(Q)[1] - np.linalg.slogdet(D)[1])
-            const -= 0.5 * float(strength) * float(mu @ D @ mu - m @ Q @ m)  # completing the square
+        const = self._constant(strength)
         if self.dirichlet and self.mode != "none":  # λ option 4: the Gamma-representation density on ℓ = ln v
             from phoskintime.networkmodel.fit.dirichlet import neg_log_density as _dir
 
@@ -1076,7 +1134,7 @@ class Prior:
         if self.dirichlet:
             from phoskintime.networkmodel.fit.dirichlet import refuse_petab
 
-            raise ValueError(refuse_petab("the PEtab parameter table"))
+            raise ValueError(refuse_petab("the PEtab parameter table", [t["edge_set"] for t in self.dirichlet]))
 
         if self.n_hyper and self.mode != "penalty":
             raise ValueError("pooling fixed_tau (fitted hyperparameter mu) is defined in mode 'penalty' only")

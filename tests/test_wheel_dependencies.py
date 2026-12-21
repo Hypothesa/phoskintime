@@ -11,7 +11,7 @@ OWN = {"phoskintime"}
 DIST = {"SALib": "salib", "libsbml": "python-libsbml", "libsedml": "python-libsedml", "yaml": "pyyaml",
         "roadrunner": "libroadrunner", "progressbar": "progressbar2",
         "zeus": "zeus-mcmc", "sbmlsim_core": "sbmlsim-core",
-        "sklearn": "scikit-learn"}  # import name -> distribution
+        "sklearn": "scikit-learn", "IPython": "ipython"}  # import name -> distribution
 EXTRA = {"openpyxl", "xlsxwriter", "tabulate", "jinja2"}  # read by pandas (Excel, markdown, LaTeX), not imported by name
 
 

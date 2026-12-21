@@ -33,7 +33,7 @@ intervals and Raue classification on its threshold), and the PEtab problems unde
 Entry point: ``run_profiles``.
 
 See Also:
-    - [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.24731998)):
+    - [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.25401963)):
       [docs](https://matthiaskoenig.github.io/sbmlsim/), [tutorial](https://matthiaskoenig.github.io/sbmlsim/identifiability/)
     - [SciPy](https://github.com/scipy/scipy) ([Virtanen et al. 2020](https://doi.org/10.1038/s41592-019-0686-2)):
       [docs](https://docs.scipy.org/doc/scipy/), [tutorial](https://docs.scipy.org/doc/scipy/tutorial/index.html)
@@ -164,9 +164,15 @@ def _reference(problem_def, starts, *, out: Path, eff: dict, rtol, atol, cores) 
     obs_model = str(getattr(problem_def.sys, "observation_model", "linear_fc_mse"))
     n_eff_used, inflation, n_eff_ac = n_eff, 1.0, None
     if opts.get("n_eff_rule") == "autocorrelation" and best is not None:
-        tab = problem_def.numpy_objective(prior_off=True).residual_table(th_ref)
-        series = {m: [g.sort_values("time_index")["residual"].to_numpy()
-                      for _, g in df[df["in_likelihood"]].groupby("series", sort=True)] for m, df in tab.items()}
+        obj = problem_def.numpy_objective(prior_off=True)
+        # several conditions (KNOWN_ISSUES V58): every condition's series is a series of its own, in condition order
+        tabs = [part.residual_table(th_ref) for _cid, part, _ov in obj.parts] if hasattr(obj, "parts") \
+            else [obj.residual_table(th_ref)]
+        series = {}
+        for tab in tabs:
+            for m, df in tab.items():
+                series.setdefault(m, []).extend(g.sort_values("time_index")["residual"].to_numpy()
+                                                for _, g in df[df["in_likelihood"]].groupby("series", sort=True))
         n_eff_ac = n_eff_autocorrelation(series)
         inflation, n_eff_used = float(n_eff_ac["total"]["inflation"]), float(n_eff_ac["total"]["n_eff"])
     return {
@@ -360,7 +366,7 @@ def run_profiles(run_dir, parameter_indices, *, cores: int | None = None, rtol: 
         seed, rounds) and sbmlsim (sbmlsim's result; None for walk "restarts").
 
     See Also:
-        - [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.24731998)):
+        - [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.25401963)):
           [docs](https://matthiaskoenig.github.io/sbmlsim/), [tutorial](https://matthiaskoenig.github.io/sbmlsim/identifiability/)
     """
     from phoskintime.networkmodel.fit.problem import load_problem

@@ -1,8 +1,10 @@
-"""The run-bundle contract (``contracts/phoskintime/1.4`` and ``1.3``; 1.0, 1.1 and 1.2 bundles are still checked) and
-the bundle check.
+"""The run-bundle contract (``contracts/phoskintime/1.5``, ``1.4`` and ``1.3``; 1.0, 1.1 and 1.2 bundles are still
+checked) and the bundle check.
 
 The writer writes 1.3 (``BUNDLE_SCHEMA``) for every run whose forms are a shipped set and that has no State series,
-unchanged; a model with generated forms or State series is written as 1.4 (``LATEST_SCHEMA``, ``schema_for``).
+unchanged; a model with generated forms or State series is written as 1.4 (``LATEST_SCHEMA``), and a run over several
+experimental conditions as 1.5 (``CONDITIONS_SCHEMA``: the condition column of kinase_activity and steady_state;
+``schema_for``).
 
 The contract has the format phoskintime-vis reads from ``contracts/<producer>/<version>/`` (and KinOpt/TFOpt publish):
 ``manifest.schema.json`` (JSON Schema 2020-12 for ``manifest.json``) and ``tables.json`` (tables, columns, dtypes,
@@ -25,10 +27,13 @@ from pathlib import Path
 
 #: Version of the bundle schema written for a run of shipped forms without State series (and the default checked).
 BUNDLE_SCHEMA = "1.3"
-#: The newest schema: written for a model with generated forms or State series (bundle.build: ``schema_for``).
+#: The schema of a model with generated forms or State series (bundle.build: ``schema_for``).
 LATEST_SCHEMA = "1.4"
+#: The schema of a run over several experimental conditions (KNOWN_ISSUES V58): 1.4 with the nullable column
+#: ``condition`` of ``kinase_activity`` and ``steady_state`` (bundle.build: ``schema_for``).
+CONDITIONS_SCHEMA = "1.5"
 #: Versions this PhosKinTime can check.
-SUPPORTED_SCHEMAS = ("1.0", "1.1", "1.2", "1.3", "1.4")
+SUPPORTED_SCHEMAS = ("1.0", "1.1", "1.2", "1.3", "1.4", "1.5")
 #: Folder of the packaged contract (published copies: contracts/phoskintime/<version> and phoskintime/common/bundle/schema/).
 CONTRACT_DIR = Path(__file__).resolve().parent / "contract" / BUNDLE_SCHEMA
 #: Parquet type names of the contract dtypes.

@@ -23,3 +23,10 @@
 [data-md-color-scheme="slate"] .only-dark {
   display: block;
 }
+/* No table widens the page: a table wider than the content column scrolls inside its own box. A fallback to the
+   theme's table wrapper, also for tables written as raw HTML or rendered from notebook outputs. */
+.md-typeset table:not([class]) {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}

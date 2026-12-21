@@ -54,26 +54,30 @@ def _observables_of(loss_data):
 
 
 def _observable(Y, off, count, n_sites_p, t, b, *, layer, site, layout, normalise, forms=None, observables=None,
-                floor=None, table=None, pattern=None):
+                floor=None, table=None, pattern=None, observable=None):
     """One observable for one row: the states the model's observables (model.observables, [[observables]]) sum for
     the layer, at time index ``t``, normalised as the layer declares (``normalise`` False: the value itself): a fold
     change over time index ``b``, the value over its reference at ``t`` (relative), or the value (absolute, none).
     ``count`` is unused (the forms give the protein's block); ``layout`` names the forms when ``forms`` is not
     given. The scale and offset of an observable are applied by ``predict_observables``. ``table`` is the protein's
     generated form table (model.form_table; None for a shipped set), ``pattern`` a phospho row's State (the forms it
-    names, ``model.observables.row_pattern``)."""
+    names, ``model.observables.row_pattern``), ``observable`` the row's own observable (a State row's
+    ``[[observables.states]]`` entry, ``model.observables.state_observable``; None: the layer's).
+
+    The objective computes its rows with ``RowPlan`` (the same positions and arithmetic, the structure computed once,
+    KNOWN_ISSUES V60); this one-row form is the reference its tests compare with."""
     from phoskintime.networkmodel.model.observables import Observables
 
     forms = forms if forms is not None else _layout_forms(layout)
     observables = observables if observables is not None else Observables.default()
-    how = observables.by_layer[layer].normalise if normalise else "none"
+    own = observable if observable is not None else observables.by_layer[layer]
+    how = own.normalise if normalise else "none"
     fold = (lambda value, base: _fold(value, base, floor)) if how == "fold_change" else (lambda value, _base: value)
     pos, mask = observables.positions(layer, forms, off, n_sites_p, site, table=table, pattern=pattern)
     if pos is None:  # a site the protein does not have
         return 0.0
     if how == "relative":  # the value over its reference at the same time
-        rpos, rmask = observables.value_positions(observables.by_layer[layer].reference, forms, off, n_sites_p, site,
-                                                  table=table)
+        rpos, rmask = observables.value_positions(own.reference, forms, off, n_sites_p, site, table=table)
         value = Y[t, pos].sum() if mask is None else (Y[t, pos] * mask).sum()
         ref = Y[t, rpos].sum() if rmask is None else (Y[t, rpos] * rmask).sum()
         return _fold(value, ref, floor)
@@ -92,44 +96,291 @@ def _floor_of(loss_data) -> float:
 _LAYERS = (("protein", "prot", "protein", "prot_base_idx"), ("mrna", "rna", "mrna", "rna_base_idx"),
            ("phospho", "pho", "phospho", "pho_base_idx"))
 
+#: the loss-data entries a layer's row structure is read from (``RowPlan``), besides ``p_<key>`` and ``t_<key>``
+_STRUCTURE_KEYS = ("prot_map", "n_sites", "state_layout", "forms", "observables", "form_tables", "pattern_pho",
+                   "pho_patterns", "state_ref_pho", "s_pho")
+#: a row's kinds (``RowPlan.kind``): a site the protein does not have (0.0), the value itself, a fold change over the
+#: layer's baseline time, the value over its reference at the same time
+_ZERO, _VALUE, _FOLD, _RELATIVE = 0, 1, 2, 3
 
-def _rows(Y, loss_data, key, layer, base_key, *, normalise: bool):
+
+class RowPlan:
+    """The structure of one layer's rows (KNOWN_ISSUES V60): which states each data row sums, with which mask, over
+    which reference, and how it is normalised. It depends on the model's structure and the data's rows only, never on
+    θ, so an objective computes it once and reuses it at every evaluation (``RowPlans``).
+
+    ``predict`` gives what ``_observable`` gives row by row, bit for bit: per row the same state values summed in the
+    same order (numpy's pairwise sum of one row of a block, ``Y[t, P].sum(axis=1)``, is the sum of that row,
+    ``Y[t, pos].sum()``), and the same fold change (``data.baselines.model_fold_change``, elementwise).
+
+    Args:
+        loss_data (Mapping): The loss arrays (``prepare_fast_loss_data``).
+        key (str): The modality's key (``prot``, ``rna``, ``pho``).
+        layer (str): The observable layer (``protein``, ``mrna``, ``phospho``).
+        normalise (bool): Normalise as the layer declares (False: the value itself).
+    """
+
+    def __init__(self, loss_data, key: str, layer: str, *, normalise: bool):
+        get = loss_data.get
+        self.key, self.layer, self.normalise = key, layer, bool(normalise)
+        names = (*_STRUCTURE_KEYS, f"p_{key}", f"t_{key}")
+        #: the entries read, held so that ``current`` can tell a replaced entry (``is``) from the one read
+        self.source = {k: get(k) for k in names}
+        #: copies of the index arrays, so that ``current`` also sees an array changed in place
+        self.copies = {k: np.array(v, copy=True) for k, v in self.source.items() if isinstance(v, np.ndarray)}
+        #: the lists' items as read (a list changed in place)
+        self.items = {k: tuple(v) for k, v in self.source.items() if isinstance(v, list)}
+        pm = np.asarray(loss_data["prot_map"], dtype=np.int64).reshape(-1, 2)
+        offsets, counts = pm[:, 0], pm[:, 1]
+        n_sites = np.asarray(get("n_sites", counts), dtype=np.int64)
+        forms, observables = _forms_of(loss_data), _observables_of(loss_data)
+        p = np.asarray(loss_data[f"p_{key}"], dtype=np.int64)
+        t = np.asarray(loss_data[f"t_{key}"], dtype=np.int64)
+        s = np.asarray(loss_data["s_pho"], dtype=np.int64) if layer == "phospho" else np.zeros_like(p)
+        tables = get("form_tables")
+        if layer == "phospho" and get("pattern_pho") is not None:  # rows with a State (data.io)
+            pats, kinds = loss_data["pho_patterns"], np.asarray(loss_data["pattern_pho"], dtype=np.int64)
+        else:
+            pats, kinds = (), np.full(p.size, -1, dtype=np.int64)
+        own = _row_observables(loss_data, layer, observables, p.size)  # [[observables.states]] (KNOWN_ISSUES V55)
+        #: the observable of the layer (its compartment: the species templates' view of the state, ``fold_view``)
+        self.observable = observables.by_layer.get(layer)
+        self.n = int(p.size)
+        self.kind = np.zeros(self.n, dtype=np.int8)
+        sums = []  # (row, which, positions, mask): which 0 = the value at t, 1 = at the baseline time, 2 = reference
+        for r, (pi, ti, si, ki, oi) in enumerate(zip(p, t, s, kinds, own)):
+            pi, si = int(pi), int(si)
+            o = oi if oi is not None else observables.by_layer[layer]
+            how = o.normalise if normalise else "none"
+            table = None if tables is None else tables[pi]
+            off, ns = int(offsets[pi]), int(n_sites[pi])
+            pos, mask = observables.positions(layer, forms, off, ns, si, table=table,
+                                              pattern=pats[int(ki)] if ki >= 0 else None)
+            if pos is None:  # a site the protein does not have
+                continue
+            sums.append((r, 0, pos, mask))
+            if how == "relative":  # the value over its reference at the same time
+                rpos, rmask = observables.value_positions(o.reference, forms, off, ns, si, table=table)
+                sums.append((r, 2, rpos, rmask))
+                self.kind[r] = _RELATIVE
+            elif how == "fold_change":
+                sums.append((r, 1, pos, mask))
+                self.kind[r] = _FOLD
+            else:
+                self.kind[r] = _VALUE
+        self.t = t
+        #: the rows of each kind
+        self.value_rows = np.flatnonzero(self.kind == _VALUE)
+        self.fold_rows = np.flatnonzero((self.kind == _FOLD) | (self.kind == _RELATIVE))
+        #: the sums as blocks: per (which, number of states, masked) the rows, their times, the positions (rows x
+        #: states) and the masks
+        groups = {}
+        for r, which, pos, mask in sums:
+            pos = np.asarray(pos, dtype=np.int64).ravel()
+            groups.setdefault((which, pos.size, mask is not None), []).append((r, pos, mask))
+        self.groups = []
+        for (which, size, masked), items in sorted(groups.items()):
+            rows = np.array([r for r, _, _ in items], dtype=np.int64)
+            P = np.array([q for _, q, _ in items], dtype=np.int64).reshape(rows.size, size)
+            M = np.array([m for _, _, m in items], dtype=float).reshape(rows.size, size) if masked else None
+            self.groups.append((which, rows, t[rows][:, None], P, M))
+
+    def current(self, loss_data) -> bool:
+        """The loss data's structure is still the one this plan was computed from: the same entries (``is``), the
+        index arrays unchanged in place, the lists' items the same."""
+        for k, v in self.source.items():
+            if loss_data.get(k) is not v:
+                return False
+        for k, c in self.copies.items():
+            if not np.array_equal(self.source[k], c):
+                return False
+        for k, items in self.items.items():
+            now = self.source[k]
+            if len(now) != len(items) or any(a is not b for a, b in zip(now, items)):
+                return False
+        return True
+
+    def predict(self, Y, base: int, floor: float) -> np.ndarray:
+        """The model observable of every row on the trajectory ``Y`` (the layer's view of the state), with the
+        layer's baseline time index ``base`` and the fold-change floor ``floor`` (``_observable`` per row)."""
+        num = np.zeros(self.n)
+        den = np.zeros(self.n)
+        Yb = None
+        for which, rows, times, P, M in self.groups:
+            if which == 1:
+                Yb = Y[int(base)] if Yb is None else Yb
+                G = Yb[P]
+            else:
+                G = Y[times, P]
+            if M is not None:
+                G = G * M
+            (num if which == 0 else den)[rows] = G.sum(axis=1)
+        pred = np.zeros(self.n, dtype=float)
+        pred[self.value_rows] = num[self.value_rows]
+        fr = self.fold_rows
+        pred[fr] = _fold(num[fr], den[fr], floor)
+        return pred
+
+
+class RowPlans:
+    """An objective's ``RowPlan`` per layer (KNOWN_ISSUES V60), each computed once and computed again only when the
+    loss data's structure changes (``RowPlan.current``). An ``Objective`` holds its own (one per condition of a
+    ``MultiConditionObjective``, each on its own loss data)."""
+
+    def __init__(self):
+        self._plans = {}
+
+    def get(self, loss_data, key: str, layer: str, *, normalise: bool) -> RowPlan:
+        k = (key, layer, bool(normalise))
+        plan = self._plans.get(k)
+        if plan is None or not plan.current(loss_data):
+            plan = RowPlan(loss_data, key, layer, normalise=normalise)
+            self._plans[k] = plan
+        return plan
+
+    def clear(self) -> None:
+        """Forget every plan (the next evaluation computes them again)."""
+        self._plans.clear()
+
+
+def _rows(Y, loss_data, key, layer, base_key, *, normalise: bool, plans: RowPlans | None = None):
     """(model observable of every row, obs, w) of one modality: the fold change against the baseline time
-    (``normalise``) or the unnormalised value h."""
-    pm = np.asarray(loss_data["prot_map"], dtype=np.int64).reshape(-1, 2)
-    offsets, counts = pm[:, 0], pm[:, 1]
-    n_sites = np.asarray(loss_data.get("n_sites", counts), dtype=np.int64)
-    layout = str(loss_data.get("state_layout", "standard"))
-    forms, observables = _forms_of(loss_data), _observables_of(loss_data)
-    p = np.asarray(loss_data[f"p_{key}"], dtype=np.int64)
-    t = np.asarray(loss_data[f"t_{key}"], dtype=np.int64)
-    s = np.asarray(loss_data["s_pho"], dtype=np.int64) if layer == "phospho" else np.zeros_like(p)
+    (``normalise``) or the unnormalised value h. ``plans`` (an objective's ``RowPlans``) holds the rows' structure;
+    without it the structure is computed for this call."""
+    plan = plans.get(loss_data, key, layer, normalise=normalise) if plans is not None else \
+        RowPlan(loss_data, key, layer, normalise=normalise)
     b = int(loss_data.get(base_key, 0))
     floor = _floor_of(loss_data)
-    tables = loss_data.get("form_tables") if hasattr(loss_data, "get") else None  # a generated form table's
-    if layer == "phospho" and loss_data.get("pattern_pho") is not None:  # rows with a State (data.io)
-        pats, kinds = loss_data["pho_patterns"], np.asarray(loss_data["pattern_pho"], dtype=np.int64)
-    else:
-        pats, kinds = (), np.full(p.size, -1, dtype=np.int64)
     fold = loss_data.get("fold") if hasattr(loss_data, "get") else None
     if fold is not None:  # the species templates' copies and complexes (model.templates): the layer's view of Y
         from phoskintime.networkmodel.model.templates import fold_view
 
-        Y = fold_view(Y, fold, getattr(observables.by_layer.get(layer), "compartment", ""))
-    pred = np.array([_observable(Y, int(offsets[pi]), int(counts[pi]), int(n_sites[pi]), int(ti), b, layer=layer,
-                                 site=int(si), layout=layout, normalise=normalise, forms=forms,
-                                 observables=observables, floor=floor,
-                                 table=None if tables is None else tables[pi],
-                                 pattern=pats[ki] if ki >= 0 else None)
-                     for pi, ti, si, ki in zip(p, t, s, kinds)], dtype=float)
+        Y = fold_view(Y, fold, getattr(plan.observable, "compartment", ""))
+    pred = plan.predict(Y, b, floor)
     return pred, np.asarray(loss_data[f"obs_{key}"], dtype=float), np.asarray(loss_data[f"w_{key}"], dtype=float)
 
 
-def predict_observables(Y, loss_data, mode, params=None) -> dict:
+def _row_observables(loss_data, layer, observables, n: int) -> list:
+    """Per row the observable of a State row with an ``[[observables.states]]`` entry (``state_ref_pho``), else None
+    (the layer's)."""
+    refs = loss_data.get("state_ref_pho") if layer == "phospho" and hasattr(loss_data, "get") else None
+    if refs is None:
+        return [None] * n
+    from phoskintime.networkmodel.model.observables import state_observable
+
+    o = observables.by_layer[layer]
+    by_ref = {int(r): state_observable(o, int(r)) for r in set(np.asarray(refs).tolist()) if int(r) >= 0}
+    return [by_ref.get(int(r)) for r in refs]
+
+
+def unreferenced_state_rows(loss_data, idx, y0, *, base_index: int, floor: float) -> list:
+    """The State rows of the loss data whose reference has no mass under the initial state ``y0`` (KNOWN_ISSUES V55):
+    the denominator of their observable would be the floor.
+
+    A row's reference is its pattern at the phospho baseline time (``normalise = "fold_change"``; checked when that
+    time is the first solver time, where the trajectory is ``y0``) or its ``reference`` value at the same time
+    (``relative``, checked at the first time); ``absolute`` and ``none`` have none. The sums are the objective's
+    (``_observable``: the same positions, the species templates' view of the state).
+
+    Args:
+        loss_data (Mapping): The loss arrays (``prepare_fast_loss_data``).
+        idx: The network index (``proteins``, ``sites``).
+        y0 (np.ndarray): The data initial state.
+        base_index (int): The phospho baseline's index into the solver times.
+        floor (float): The run's fc_floor.
+
+    Returns:
+        list[dict]: One per (protein, site, State, pattern): ``protein``, ``site``, ``state``, ``pattern``,
+        ``normalise``, ``reference`` (a description), ``value``, ``time_index``; empty when every State row has one.
+    """
+    kinds = loss_data.get("pattern_pho") if hasattr(loss_data, "get") else None
+    if kinds is None:
+        return []
+    from phoskintime.networkmodel.sim.trajectory import pattern_name
+
+    observables = _observables_of(loss_data)
+    forms = _forms_of(loss_data)
+    kinds = np.asarray(kinds, dtype=np.int64)
+    pats, texts = loss_data["pho_patterns"], loss_data.get("state_pho") or [""] * kinds.size
+    p, s = (np.asarray(loss_data[k], dtype=np.int64) for k in ("p_pho", "s_pho"))
+    own = _row_observables(loss_data, "phospho", observables, kinds.size)
+    pm = np.asarray(loss_data["prot_map"], dtype=np.int64).reshape(-1, 2)
+    n_sites = np.asarray(loss_data.get("n_sites", pm[:, 1]), dtype=np.int64)
+    tables = loss_data.get("form_tables")
+    Y = np.asarray(y0, dtype=float)[None, :]
+    fold = loss_data.get("fold")
+    out, seen = [], set()
+    for r in np.flatnonzero(kinds >= 0):
+        o = own[r] if own[r] is not None else observables.by_layer["phospho"]
+        if o.normalise in ("absolute", "none") or (o.normalise == "fold_change" and int(base_index) != 0):
+            continue
+        pi, si, pat = int(p[r]), int(s[r]), pats[int(kinds[r])]
+        key = (pi, si, texts[r], pat)
+        if key in seen:
+            continue
+        seen.add(key)
+        view = Y
+        if fold is not None:
+            from phoskintime.networkmodel.model.templates import fold_view
+
+            view = fold_view(Y, fold, getattr(o, "compartment", ""))
+        table = None if tables is None else tables[pi]
+        off = int(pm[pi, 0])
+        if o.normalise == "fold_change":
+            pos, mask = observables.positions("phospho", forms, off, int(n_sites[pi]), si, table=table, pattern=pat)
+            what = "the pattern at the phospho baseline time"
+        else:  # relative
+            pos, mask = observables.value_positions(o.reference, forms, off, int(n_sites[pi]), si, table=table)
+            what = f"{o.reference} at the same time"
+        if pos is None:
+            continue
+        value = float(view[0, pos].sum() if mask is None else (view[0, pos] * mask).sum())
+        if value <= float(floor):
+            sites = idx.sites[pi]
+            out.append({"protein": str(idx.proteins[pi]), "site": str(sites[si]), "state": str(texts[r]),
+                        "pattern": pattern_name(pat, sites), "normalise": o.normalise, "reference": what,
+                        "value": value})
+    return out
+
+
+def refuse_unreferenced_state_rows(loss_data, idx, y0, *, base_index: int, time: float, floor: float,
+                                   mechanism: str = "the mechanism file") -> None:
+    """Raise ``StateReferenceError`` naming every State row of ``unreferenced_state_rows`` (with ``time``, the first
+    solver time, where the references are checked) and how to fix it."""
+    from phoskintime.networkmodel.model.observables import StateReferenceError
+
+    bad = unreferenced_state_rows(loss_data, idx, y0, base_index=base_index, floor=floor)
+    if not bad:
+        return
+    lines = [f'  - {b["protein"]} {b["site"]}, State "{b["state"]}" (pattern {b["pattern"]}): normalise = '
+             f'"{b["normalise"]}", reference = {b["reference"]}, at t = {float(time):g} min: {b["value"]:g}'
+             for b in bad]
+    states = list(dict.fromkeys(b["state"] for b in bad))
+    example = "\n".join(f'        [[observables.states]]\n        state = "{st}"\n'
+                        '        normalise = "relative"     # the pattern over another layer\'s value at the same time\n'
+                        '        reference = "sum(forms)"   # the protein (or "R": the mRNA); normalise = "absolute" '
+                        'or "none": the value itself' for st in states)
+    raise StateReferenceError(
+        f"{len(bad)} measured State observable(s) have no reference: under the data initial state their pattern has "
+        f"no mass (<= fc_floor = {float(floor):g}) at the reference, so each fold change would be divided by the floor "
+        f"(about {1.0 / float(floor):g} times the model value) and dominate the fit (KNOWN_ISSUES V55):\n"
+        + "\n".join(lines) + "\n"
+        "Fix one of:\n"
+        f"  - give these rows another reference in {mechanism}: after the phospho [[observables]] entry add, per "
+        "State,\n" + example + "\n"
+        "    (a file without [[observables]] declares the three layers mrna, protein and phospho, as "
+        "models/distributive.toml does);\n"
+        "  - or give the state mass at the start: a [[site_groups]] initial rule that seeds it;\n"
+        "  - or remove these rows (or their State) from the MS input.")
+
+
+def predict_observables(Y, loss_data, mode, params=None, *, plans: RowPlans | None = None) -> dict:
     """{modality: (pred, obs, w)} of the active modalities (backend.predict_observables with the network layout).
 
     ``params`` (group -> physical values, ``params.unpack_params``) gives the observables' scale and offset groups
     (``[[observables]] scale / offset``): pred = scale · h + offset. A model whose observables have them needs it.
+    ``plans`` (an objective's ``RowPlans``) holds the rows' structure between calls (KNOWN_ISSUES V60); without it
+    the structure is computed for this call. The values are the same either way, bit for bit.
     """
     Y = np.asarray(Y, dtype=float)
     observables = _observables_of(loss_data)
@@ -137,7 +388,7 @@ def predict_observables(Y, loss_data, mode, params=None) -> dict:
     for m, key, layer, base_key in _LAYERS:
         if not getattr(mode, f"fit_{m}", False):
             continue
-        out[m] = _rows(Y, loss_data, key, layer, base_key, normalise=True)
+        out[m] = _rows(Y, loss_data, key, layer, base_key, normalise=True, plans=plans)
         o = observables.by_layer.get(layer)
         if o is not None and o.has_scale_offset:
             out[m] = (_scale_offset(out[m][0], o, loss_data, key, layer, params),) + tuple(out[m][1:])
@@ -333,6 +584,10 @@ class Objective:
         self.time_grid = np.asarray(problem.solver_times, float)
         self.lambdas = dict(problem.lambdas)
         self.tol = {"rtol": float(ODE_REL_TOL), "atol": float(ODE_ABS_TOL), "max_steps": int(ODE_MAX_STEPS)}
+        #: the structure of the data rows (state positions, masks, references, normalisation), computed at the first
+        #: evaluation and reused at every later one (KNOWN_ISSUES V60); computed again when the loss data's structure
+        #: changes (``RowPlan.current``)
+        self.row_plans = RowPlans()
 
     @_in_coordinates
     def observable_params(self, theta):
@@ -378,7 +633,8 @@ class Objective:
         """objective, data_term, prior_term and the breakdown at raw ``theta``."""
         theta = np.asarray(theta, dtype=float)
         _, Y = self.trajectory(theta)
-        preds = predict_observables(Y, self.p.loss_data, self.p.data_mode, params=self.observable_params(theta))
+        preds = predict_observables(Y, self.p.loss_data, self.p.data_mode, params=self.observable_params(theta),
+                                    plans=self.row_plans)
         sig = None
         if self.rows is None:
             data, br = linear_fc_mse(preds, self.weights)
@@ -458,7 +714,8 @@ class Objective:
 
         FC_FLOOR = _floor_of(self.loss_data)  # noqa: N806 (the run's fc_floor)
         _, Y = self.trajectory(theta)
-        preds = predict_observables(Y, self.loss_data, self.data_mode, params=self.observable_params(theta))
+        preds = predict_observables(Y, self.loss_data, self.data_mode, params=self.observable_params(theta),
+                                    plans=self.row_plans)
         rows = likelihood_rows(self.loss_data, self.data_mode, self.weights, noise=self.layers)
         log_model = self.obs_model == "log_fc_gaussian"
         out = {}

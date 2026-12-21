@@ -1,6 +1,8 @@
 # Example mechanism file (format phoskintime-mechanism/2): another PTM type on the distributive layout.
 #
-# Lysine acetylation instead of phosphorylation, and saturating (Michaelis-Menten-like) deacetylation E·X/(1 + X).
+# Lysine acetylation instead of phosphorylation, and saturating deacetylation E·X/(1 + X): a rectangular hyperbola
+# in the dimensionless amount X, half its maximum E at X = 1 (no half-saturation parameter: not Michaelis-Menten
+# kinetics with a Km of its own; the Michaelis-Menten form only with Km fixed at one unit of X).
 # The site inflow S = W·(c_k·K) is the modifying enzymes' activity (acetyltransferases in the kinase network input),
 # and the site data are the acetyl-site fold changes. Use it with
 #   [networkmodel] mechanism = "models/examples/acetylation_mm.toml"

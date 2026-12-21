@@ -52,8 +52,9 @@ def _parent(source: str) -> dict:
             with zipfile.ZipFile(p) as zf:
                 m = next((n for n in zf.namelist() if n.endswith("manifest.json")), None)
                 data = zf.read(m) if m else None
-        elif p.parent.name == "model" and (p.parents[2] / "manifest.json").is_file():
-            data = (p.parents[2] / "manifest.json").read_bytes()
+        elif p.parent.name == "model" and (p.resolve().parents[2] / "manifest.json").is_file():
+            # resolved: a relative model/model.xml has no parents[2] of its own
+            data = (p.resolve().parents[2] / "manifest.json").read_bytes()
         else:
             data = None
         if data is None:

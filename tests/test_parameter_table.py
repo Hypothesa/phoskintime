@@ -14,6 +14,7 @@ import pytest
 
 from phoskintime.networkmodel.model import mechanism as M
 from phoskintime.networkmodel.model.parameter_table import AUX, ParameterTable, table_of
+from tests.mechanism_files import written_out
 
 IDX = SimpleNamespace(proteins=["P1", "P2", "P3"], kinases=["K1", "K2"], sites=[["S_10", "T_20"], [], ["Y_5"]])
 FAMILIES = ("distributive", "sequential", "combinatorial", "saturation")
@@ -144,7 +145,7 @@ def test_with_aux_and_table_of():
 
 
 def _file_with(tmp_path, edit):
-    text = (M.MODELS_DIR / "distributive.toml").read_text()
+    text = written_out("distributive")  # the skeleton written out: A_i and B_i are the file's first entries
     f = tmp_path / "m.toml"
     f.write_text(edit(text))
     return f

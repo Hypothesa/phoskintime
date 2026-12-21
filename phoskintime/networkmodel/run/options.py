@@ -91,6 +91,11 @@ OPTIONS: tuple[Option, ...] = (
          "Seconds one repeat may run, 0 for no limit (`run_optimization(timeout=)`). A repeat out of time keeps "
          "the parameters it reached and is recorded as not converged, which bounds the long tail of a multistart "
          "instead of cutting the number of repeats.", low=0.0, run_default=0.0),
+    _opt("fit_max_evaluations", "int", 0,
+         "Model evaluations one least-squares fit may take (`max_nfev` of sbmlsim's least squares, in the main fit, "
+         "the profiles' refits and empirical Bayes), 0 for sbmlsim's default of 100 per estimated parameter. A fit "
+         "that reaches the limit stops with MaxEvaluations and is recorded as not converged.", low=0,
+         run_default=0),
     _opt("fit_serial", "bool", False,
          "Run the repeats on one thread whatever `cores` says (`run_optimization(serial=)`), for a reproducible "
          "trace or a shared machine. The result of a seed does not depend on the number of threads either way.",
@@ -263,7 +268,21 @@ OPTIONS: tuple[Option, ...] = (
          "sites' starting values are scaled so their sum is at most max_pho_frac of the protein "
          "(model.initial_conditions.build_y0_from_data). 0.3 (legacy) limits one site's fold change to about "
          "1/0.3 = 3.3.", low=1e-6, high=1.0),
-    # --- what a run records (bundle schema 1.2) -------------------------------------------------------------------
+    # --- how a steady state is computed (KNOWN_ISSUES V57, owner decision 2026-12-20; sim.steady) ---------------
+    _opt("steady_state_method", "choice", "simulation",
+         "How a steady state is computed (initial_condition_policy steady_state_all, a model without data that "
+         "starts at its steady state): simulation (default; the model held at t0 integrated until max |dy/dt| <= "
+         "steady_state_tol) | simulation+newton (then a Newton polish, kept only if it lowers max |dy/dt|). newton "
+         "(roadrunner's Newton solver alone, v0.7.x) is refused for a new run; runs made before the option are "
+         "rebuilt with it (V65).",
+         choices=("simulation", "simulation+newton"), run_default="newton"),
+    _opt("steady_state_max_time", "float", 1e7,
+         "Simulated-time limit of a steady-state simulation, minutes of model time after t0; past it the steady "
+         "state is refused with an error naming the time reached and the last max |dy/dt|.", low=1e-12),
+    _opt("steady_state_wall_time", "float", 60.0,
+         "Wall-time limit of one steady state, seconds (the simulation, the Newton polish and the stability "
+         "check); past it the steady state is refused with an error instead of a stall.", low=1e-12),
+    # --- what a run records (bundle schema 1.2)-------------------------------------------------------------------
     _opt("prescribed", "str", "",
          "Rows that are model inputs the user prescribes, not observations: comma-separated protein:<gene>, "
          "rna:<gene> or phospho:<gene>:<site>. They are still read as they always were (the fit is unchanged); the "
@@ -285,6 +304,14 @@ OPTIONS: tuple[Option, ...] = (
 BY_KEY = {o.key: o for o in OPTIONS}
 # options renamed in v0.7.0: new key -> the key older runs recorded
 RENAMED = {"sigma_prior_sd": "bayes_sigma_prior_sd"}
+
+
+def _removed_choices() -> dict:
+    """{option key: {value: message}}: values a finished run may hold (its rebuild uses them) but a new run cannot
+    select; the config key and the command-line flag refuse them with the message."""
+    from phoskintime.networkmodel.sim.steady import LEGACY_METHOD, LEGACY_REFUSAL
+
+    return {"steady_state_method": {LEGACY_METHOD: LEGACY_REFUSAL}}
 
 
 class OptionError(ValueError):
@@ -314,6 +341,9 @@ def coerce(opt: Option, value):
         return opt.default
     if opt.kind == "choice":
         v = str(value).strip().lower()
+        removed = _removed_choices().get(opt.key, {})
+        if v in removed:
+            raise OptionError(f"[networkmodel] {removed[v]}")
         if v not in opt.choices:
             raise OptionError(f"[networkmodel] {opt.key} must be one of {opt.choices}, got {value!r}.")
         return v
@@ -428,7 +458,10 @@ def add_arguments(parser, defaults: dict) -> None:
     """
     for o in OPTIONS:
         d = defaults.get(o.key, o.default)
-        if o.kind == "choice":
+        if o.kind == "choice" and o.key in _removed_choices():  # a removed value: refused with its message
+            parser.add_argument(o.flag, dest=o.key, default=d, type=lambda s, _o=o: _choice_flag(_o, s),
+                                metavar="{" + ",".join(o.choices) + "}", help=o.help)
+        elif o.kind == "choice":
             parser.add_argument(o.flag, dest=o.key, choices=list(o.choices), default=d, help=o.help)
         elif o.kind == "bool":
             parser.add_argument(o.flag, dest=o.key, default=d, type=lambda s, _o=o: coerce(_o, s), help=o.help)
@@ -440,6 +473,16 @@ def add_arguments(parser, defaults: dict) -> None:
             parser.add_argument(o.flag, dest=o.key, default=d, help=o.help)
 
 
+def _choice_flag(opt: Option, value):
+    """A choice flag's value, refused (argparse's error, with ``coerce``'s message) when not allowed."""
+    import argparse
+
+    try:
+        return coerce(opt, value)
+    except OptionError as err:
+        raise argparse.ArgumentTypeError(str(err)) from None
+
+
 def effective(args) -> dict:
     """The options as a run uses them (for metadata.json ``effective_settings["options"]``).
 
@@ -449,7 +492,11 @@ def effective(args) -> dict:
     Returns:
         dict: {option key: value}; the option's default where ``args`` lacks the key.
     """
-    return {o.key: getattr(args, o.key, o.default) for o in OPTIONS}
+    out = {o.key: getattr(args, o.key, o.default) for o in OPTIONS}
+    for key, removed in _removed_choices().items():  # a live run with a removed value (V65)
+        if str(out.get(key, "")).strip().lower() in removed:
+            raise OptionError(f"[networkmodel] {removed[str(out[key]).strip().lower()]}")
+    return out
 
 
 def from_run(eff: dict) -> dict:

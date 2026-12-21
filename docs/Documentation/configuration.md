@@ -70,7 +70,7 @@ PhosKinTime, write the input paths and `output_dir` as **absolute paths**; `phos
 | `tf_sign_source` | `beta` | `beta` \| `network` (CollecTRI) \| `none` |
 | `tf_sign_policy_missing` | `activating` | `activating` \| `drop` \| `error` |
 | `collectri` | `processing/raw/CollecTRI.csv` | CollecTRI file for `tf_sign_source = "network"` |
-| `conditions` | `""` | conditions table of a multi-condition input set (`condition`, `stimulus`, `perturbation`, `dose`, `description`); empty means the observations form one implicit condition ([DATA_SCHEMA.md](https://github.com/bibymaths/phoskintime/blob/develop/DATA_SCHEMA.md) v1.1, [#82](https://github.com/bibymaths/phoskintime/issues/82)) |
+| `conditions` | `""` | conditions table of a multi-condition input set (`condition`, `stimulus`, `perturbation`, `dose`, `description`); empty means the observations form one implicit condition ([DATA_SCHEMA.md](https://github.com/bibymaths/phoskintime/blob/develop/DATA_SCHEMA.md) v1.1, [#82](https://github.com/bibymaths/phoskintime/issues/82)); with several conditions the run fits them with shared kinetics, runs the parameter steps on the joint objective and the prediction steps per condition, and refuses `steady_state_all` ([a run over several conditions](metrics.md#a-run-over-several-conditions-phoskintime-run)) |
 | `input_strictness` | `legacy` | `legacy` \| `strict` \| `lenient`: what the input rules of [DATA_SCHEMA.md](https://github.com/bibymaths/phoskintime/blob/develop/DATA_SCHEMA.md) do when they fire (count only, stop the run, or drop and count the offending rows) |
 | `dataset_manifest` | `""` | a dataset manifest to read the input set from instead of the six input keys; the run records its hash |
 | `ck_prior_centre` | `kinopt_beta` | `kinopt_beta` \| `design` |
@@ -139,6 +139,20 @@ use `data` there, and raise `max_pho_frac` if the measured baseline is mostly ph
 leaves them at their defaults (`softplus`, `1e-8`). The loss is the weighted mean squared error per modality and the
 time-point weighting is uniform (KNOWN_ISSUES N3, N4); a fold-change series whose baseline is below 1e-12 in
 magnitude is skipped and counted. These are not configurable.
+
+#### Steady states
+
+How a steady state is computed under `steady_state_all` (and for a model without data that starts at its steady
+state). None of these keys is in `config.toml`; the defaults apply. How the methods work, the error and the record:
+[Run settings: Initial state](global/README.md#initial-state-initial_condition_policy).
+
+| key | default | meaning |
+|---|---|---|
+| `steady_state_method` | `simulation` | `simulation`: the model held at t0 integrated forward until max \|dy/dt\| ≤ `steady_state_tol` \| `simulation+newton`: the same, then a Newton polish on the conservation-reduced system, kept only if it lowers max \|dy/dt\| \| `newton` (v0.7.x's roadrunner Newton solver alone) is not accepted for a new run: a finished run that did not record the key is rebuilt with it, exactly as it ran (KNOWN_ISSUES V65) |
+| `steady_state_max_time` | `1e7` | simulated-time limit, minutes of model time after t0 (about 19 years) |
+| `steady_state_wall_time` | `60` | wall-time limit of one steady state, seconds: the simulation, the polish and the stability check together |
+
+Each has a command-line flag: `--steady-state-method`, `--steady-state-max-time`, `--steady-state-wall-time`.
 
 ### Bundle and result files (v0.7.1)
 

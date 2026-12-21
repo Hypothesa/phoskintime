@@ -1,5 +1,6 @@
 """λ option 4: the network weights of an edge set fitted on a simplex per row, with a Dirichlet prior centred on the
-given weights and a fitted concentration κ (opt-in; owner decision 2026-12-19; no-hardcoding run, phase 4).
+given weights and a fitted concentration κ (opt-in; owner decision 2026-12-19; no-hardcoding run, phase 4). The kinase
+network (``site_kinases``) and the TF network (``regulators``, round 2) take it.
 
 Declared in the mechanism file by redeclaring the edge set (``model.edges``)::
 
@@ -11,13 +12,26 @@ Declared in the mechanism file by redeclaring the edge set (``model.edges``)::
     weight_bounds = [1e-4, 10.0]
     floor = 1e-3
 
-**The weights.** A row r (a site; its kinases) with n_r >= 2 edges gets one positive parameter v_e per edge (θ group
-``v_<set>``, per edge) and the weights
+**The weights.** A row r (a site and its kinases; a target protein and its TFs) with n_r >= 2 edges gets one positive
+parameter v_e per edge (θ group ``v_<set>``, per edge) and the weights
 
     w_e = v_e / Σ_{row} v,       W_e = s_r · sign_e · w_e,      s_r = Σ_{row} |W0|,
 
 so the model's weight keeps the row's total and the edges' signs of the given network W0 (the run's: the external
 tool's α, after any weight_smoothing), and the shares are fitted. A row with one edge is not fitted (its share is 1).
+
+**The TF network** (``regulators``; owner decision, no-hardcoding run round 2: "extend it to the TF network"). The
+same, with a row a target protein and its edges the TFs that regulate it. TF weights are signed (α·β: TFOpt's β may
+be negative; or the network's mode of regulation), so the simplex is over the magnitudes: w0 = |W0| / s_r,
+s_r = Σ_row |W0|, and each edge keeps the sign of its given weight (W_e = s_r · sign_e · w_e with w_e > 0: a sign
+never flips, so an activator stays an activator and ``sum(regulators[w > 0], ...)`` keeps its edges). s_r is the
+row's TF degree (``tf_deg``, Σ|w|), so the degree normalisation of the TF input is unchanged. κ is the set's own
+(``kappa_regulators``). Choices, for both sets:
+
+- an edge whose given weight is 0 is not fitted: it has no sign and no share, and keeps its 0 (the simplex is over
+  the row's non-zero edges);
+- a row with fewer than two non-zero edges (a target with one TF, a site with one kinase) is not fitted;
+- the row's scale s_r is the given one, not fitted (the shares move, the row total stays).
 
 **The prior.** The centre is the row's given shares, w0 = |W0| / s_r, floored at ``floor`` and renormalised (so
 every α > 0). The prior on ℓ = ln v (the coordinates of the MCMC, V28: densities on ℓ, no Jacobian) is the Gamma
@@ -36,7 +50,7 @@ Under MAP the t term is profiled, not integrated (a caveat for κ's MAP, not for
 
 **Where it runs.** The numpy objective in mode "likelihood" (``Prior.neg_log_density``): MCMC (zeus) and MAP with it.
 PEtab (and so the sbmlsim and pyPESTO fits) has no Dirichlet prior: those refuse a model with this term
-(``refuse_petab``). The term is not scaled by the priors file's strength (strength must be 1).
+(``refuse_petab``, naming the fitted sets). The term is not scaled by the priors file's strength (strength must be 1).
 
 Entry points: ``centre``, ``log_density``, ``prepare`` (the rows of a network), ``edge_weight_formulas`` (SBML),
 ``blocks`` (the terms of a resolved prior), ``neg_log_density``.
@@ -51,6 +65,10 @@ from __future__ import annotations
 import math
 
 import numpy as np
+
+
+#: the built-in edge sets λ option 4 fits, and the network each one is (messages)
+NETWORK = {"site_kinases": "the kinase network", "regulators": "the TF network"}
 
 
 class DirichletError(ValueError):
@@ -218,16 +236,23 @@ def neg_log_density(terms: list, value_of) -> float:
     return total
 
 
-def refuse_petab(what: str) -> str:
+def refuse_petab(what: str, edge_sets=()) -> str:
     """The message of a path that cannot express the Dirichlet term (PEtab has no Dirichlet prior).
 
     Args:
         what (str): The path refusing (an export or a fit engine).
+        edge_sets (iterable): The edge sets whose weights are fitted (named in the message; ``regulators``: the TF
+            network, whose signed weights are fitted as shares of |w|).
 
     Returns:
         str: The message, with what to use instead.
+
+    Example:
+        >>> "regulators (the TF network)" in refuse_petab("the PEtab export", ["regulators"])
+        True
     """
+    sets = ", ".join(f"{e} ({NETWORK[e]})" if e in NETWORK else str(e) for e in edge_sets)
     return (f"{what}: the model fits network weights with a Dirichlet prior (λ option 4, [[edges]] weights = "
-            "\"dirichlet\"); PEtab has no Dirichlet prior, so this path cannot express it. Use the numpy objective in "
-            "prior mode \"likelihood\" (MCMC, phoskintime.networkmodel.uncertainty.posterior_zeus), or declare the "
-            "edge set with weights = \"given\".")
+            f"\"dirichlet\"{' on ' + sets if sets else ''}); PEtab has no Dirichlet prior, so this path cannot express "
+            "it. Use the numpy objective in prior mode \"likelihood\" (MCMC, "
+            "phoskintime.networkmodel.uncertainty.posterior_zeus), or declare the edge set with weights = \"given\".")

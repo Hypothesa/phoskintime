@@ -206,16 +206,71 @@ def test_condition_ids_and_refusals():
     with pytest.raises(SystemExit, match="not unique"):
         pc.petab_condition_ids([SimpleNamespace(id="a b"), SimpleNamespace(id="a_b"), SimpleNamespace(id="c_a_b")])
     assert pc.refused_conditions({"initial_condition_policy": "data"}, conds) == []
-    assert "steady_state_all" in pc.refused_conditions({"initial_condition_policy": "steady_state_all"}, conds)[0]
+    assert pc.refused_conditions({"initial_condition_policy": "steady_state_all"}, conds) == []  # V62, fixed
+    assert pc.pre_id("ctrl") == "pre_ctrl"
 
 
-def test_the_runner_still_fits_one_condition(tmp_path):
-    """The export takes several conditions; the runner's fit engines still refuse them (their later steps are not
-    checked with several conditions), and say so."""
+def test_the_fit_engines_take_several_conditions(tmp_path):
+    """The export takes several conditions and so do the fit engines (V49, fixed; the runner's run is
+    tests/test_multicondition_run.py), steady_state_all too (KNOWN_ISSUES V62, fixed)."""
     from phoskintime.networkmodel.exchange import petab
     from phoskintime.networkmodel.fit import fit_sbmlsim
 
     problem = _problem(tmp_path, "inhibit:K2@0.6")
     assert petab.refused_settings(problem.settings, {}, problem.prior, conditions=problem.conditions) == []
-    why = fit_sbmlsim.unsupported(problem, problem.settings)
-    assert len(why) == 1 and "2 conditions" in why[0] and "#82" in why[0]
+    assert fit_sbmlsim.unsupported(problem, problem.settings) == []
+    steady = {**problem.settings, "initial_condition_policy": "steady_state_all"}
+    assert fit_sbmlsim.unsupported(problem, steady) == []
+
+
+STEADY = ("--initial-condition-policy", "steady_state_all")
+
+
+@pytest.mark.parametrize("perturbation", [None, "pulse:K1@30; knockdown:A@0.3"], ids=["example_all_kinds", "pulse"])
+def test_each_condition_starts_from_its_own_rest_point(perturbation, tmp_path):
+    """KNOWN_ISSUES V62: under steady_state_all every condition is pre-equilibrated in its own ``pre_<id>`` condition
+    (its drives held at t0, its perturbations applied), and sbmlsim's cost of the export equals the multi-condition
+    objective, whose conditions each start at their own rest point."""
+    from phoskintime.networkmodel.exchange import petab_conditions as pc
+
+    problem = _problem(tmp_path, perturbation, STEADY)
+    assert problem.sys.ic_policy == "steady_state_all"
+    ref = _export(problem, tmp_path / "v1", log_parameters=True)
+    terms = problem.numpy_objective().terms(np.asarray(problem.theta_start, float))
+    assert ref["data_term"] == terms["data_term"]
+    assert ref["rhs_check"]["max_abs_rhs_error"] < 1e-8 and ref["observable_self_check_max_rel"] <= 1e-10
+    assert _lint(tmp_path / "v1" / "problem.yaml")
+    table = pd.read_csv(tmp_path / "v1" / "conditions.tsv", sep="\t").set_index("conditionId")
+    assert list(table.index) == ["pre_ctrl", "pre_inh", "ctrl", "inh"]
+    assert list(table["preeq_flag"]) == [1.0, 1.0, 0.0, 0.0]
+    for cid in ("ctrl", "inh"):  # the pre-equilibration has the condition's own drives and perturbations
+        same = [c for c in table.columns if c not in ("conditionName", "preeq_flag")]
+        assert table.loc[pc.pre_id(cid), same].equals(table.loc[cid, same]), cid
+    meas = pd.read_csv(tmp_path / "v1" / "measurements.tsv", sep="\t")
+    assert (meas["preequilibrationConditionId"] == "pre_" + meas["simulationConditionId"]).all()
+
+    nllh = _sbmlsim_nllh(tmp_path / "v1", tmp_path / "v2")
+    expected = ref["data_term_factor"] * ref["data_term"] + ref["constant_offset"]
+    assert abs(nllh - expected) <= LLH_RTOL * max(1.0, abs(expected)), (nllh, expected)
+
+
+def test_a_conditions_initial_state_is_its_pre_equilibrations_start(tmp_path, monkeypatch):
+    """Under steady_state_all a species whose initial amount differs between the conditions is set in the
+    pre-equilibration condition and left empty (NaN, the rest point is kept) in the condition's own row."""
+    from phoskintime.networkmodel.exchange import petab_conditions as pc
+
+    merge = pc.merge_plans
+
+    def merged(plans, drives):
+        plans = [plans[0], copy.deepcopy(plans[1])]
+        plans[1].species["R_A"] = float(plans[1].species["R_A"]) * 1.5
+        return merge(plans, drives)
+
+    monkeypatch.setattr(pc, "merge_plans", merged)
+    problem = _problem(tmp_path, "inhibit:K2@0.6", STEADY)
+    ref = _export(problem, tmp_path / "v1")
+    assert ref["condition_overrides"] == ["R_A"]
+    table = pd.read_csv(tmp_path / "v1" / "conditions.tsv", sep="\t").set_index("conditionId")
+    assert table.loc["pre_inh", "R_A"] == pytest.approx(1.5 * table.loc["pre_ctrl", "R_A"])
+    assert table.loc[["ctrl", "inh"], "R_A"].isna().all()
+    assert _lint(tmp_path / "v1" / "problem.yaml")

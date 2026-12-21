@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -26,12 +27,18 @@ from tests.golden.capture import FAMILIES, run_family
 GOLDEN = Path(__file__).resolve().parent / "golden" / "v0_7_1"
 FILES = ("sbml.json", "rhs.json", "objective.json", "observables.json", "bounds.json", "s_rates.json")
 RTOL = 1e-12
+#: The records were captured on one CPU. numpy's exp and log loops differ in the last bit between CPUs (AVX512 against
+#: AVX2: a start value of 1.0 is 0.9999999999999999 on one, 1.0 on the other), so the export and likelihood records
+#: compare their numbers within RTOL relative or ATOL absolute (owner decision 2026-12-21, PR #104's CI): the text
+#: stays exact. ATOL covers a number that is 0 on one CPU and one ulp away on the other.
+ATOL = 1e-15
 
 
-def compare(golden, new, path="$", *, rtol=RTOL, report=None):
+def compare(golden, new, path="$", *, rtol=RTOL, atol=0.0, report=None):
     """Differences between two JSON records: a list of messages (empty: equal under the rules above).
 
-    ``report`` (dict) collects ``n_numbers``, ``n_not_identical`` and ``max_rel`` over the numbers compared.
+    A number passes when it equals the golden one, or within ``rtol`` relative or ``atol`` absolute. ``report``
+    (dict) collects ``n_numbers``, ``n_not_identical`` and ``max_rel`` over the numbers compared.
     """
     report = {} if report is None else report
     report.setdefault("n_numbers", 0)
@@ -50,8 +57,8 @@ def compare(golden, new, path="$", *, rtol=RTOL, report=None):
         report["n_not_identical"] += 1
         rel = abs(a - b) / max(abs(a), abs(b)) if (math.isfinite(a) and math.isfinite(b)) else math.inf
         report["max_rel"] = max(report["max_rel"], rel)
-        if rel > rtol:
-            out.append(f"{path}: {a!r} != {b!r} (relative {rel:.3g} > {rtol:g})")
+        if rel > rtol and not abs(a - b) <= atol:
+            out.append(f"{path}: {a!r} != {b!r} (relative {rel:.3g} > {rtol:g}, absolute {abs(a - b):.3g} > {atol:g})")
         return out
     if type(golden) is not type(new):
         return [f"{path}: type {type(golden).__name__} != {type(new).__name__}"]
@@ -60,28 +67,45 @@ def compare(golden, new, path="$", *, rtol=RTOL, report=None):
             gone, added = sorted(set(golden) - set(new)), sorted(set(new) - set(golden))
             out.append(f"{path}: keys removed {gone[:10]}, added {added[:10]}")
         for k in sorted(set(golden) & set(new)):
-            out += compare(golden[k], new[k], f"{path}.{k}", rtol=rtol, report=report)
+            out += compare(golden[k], new[k], f"{path}.{k}", rtol=rtol, atol=atol, report=report)
         return out
     if isinstance(golden, list):
         if len(golden) != len(new):
             return [f"{path}: length {len(golden)} != {len(new)}"]
         for i, (g, n) in enumerate(zip(golden, new)):
-            out += compare(g, n, f"{path}[{i}]", rtol=rtol, report=report)
+            out += compare(g, n, f"{path}[{i}]", rtol=rtol, atol=atol, report=report)
         return out
     if isinstance(golden, str) and "\n" in golden:  # the CSV: cell by cell, numbers by the number rule
-        return out + _compare_csv(golden, new, path, rtol=rtol, report=report)
+        return out + _compare_csv(golden, new, path, rtol=rtol, atol=atol, report=report)
     if golden != new:
         out.append(f"{path}: {golden!r} != {new!r}")
     return out
 
 
-def _compare_csv(golden: str, new: str, path: str, *, rtol: float, report: dict) -> list:
+def _cells(line: str) -> list:
+    """A CSV or TSV line's cells; a cell of ``;``-separated numbers (a PEtab prior's parameters) is split too."""
+    out = []
+    for cell in re.split(r"[,\t]", line):
+        parts = cell.split(";")
+        out += parts if len(parts) > 1 and all(_is_number(x) for x in parts) else [cell]
+    return out
+
+
+def _is_number(text: str) -> bool:
+    try:
+        float(text)
+    except ValueError:
+        return False
+    return True
+
+
+def _compare_csv(golden: str, new: str, path: str, *, rtol: float, atol: float = 0.0, report: dict) -> list:
     gl, nl = golden.splitlines(), new.splitlines()
     if len(gl) != len(nl):
         return [f"{path}: {len(gl)} lines != {len(nl)}"]
     out = []
     for i, (g, n) in enumerate(zip(gl, nl)):
-        gc, nc = g.split(","), n.split(",")
+        gc, nc = _cells(g), _cells(n)
         if len(gc) != len(nc):
             out.append(f"{path} line {i}: {g!r} != {n!r}")
             continue
@@ -92,7 +116,7 @@ def _compare_csv(golden: str, new: str, path: str, *, rtol: float, report: dict)
                 if x != y:
                     out.append(f"{path} line {i} col {j}: {x!r} != {y!r}")
                 continue
-            out += compare(xf, yf, f"{path} line {i} col {j}", rtol=rtol, report=report)
+            out += compare(xf, yf, f"{path} line {i} col {j}", rtol=rtol, atol=atol, report=report)
     return out
 
 

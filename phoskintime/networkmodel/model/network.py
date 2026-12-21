@@ -585,7 +585,8 @@ class System:
         keep their values. A scalar group is set to a float, an array group is written in place (``self.A_i[:] = ...``).
 
         With λ option 4 (``dirichlet``, fit.dirichlet) and ``v_site_kinases`` given, ``W_global`` is rebuilt at the
-        fitted shares (the row totals and signs of the given network kept).
+        fitted shares (the row totals and signs of the given network kept); with ``v_regulators`` given, ``tf_mat``
+        is (``tf_deg`` is unchanged: the rows keep their Σ|w|).
 
         When the System has ``smoothing_targets`` (weight_smoothing_estimate, LK-1) and a λ is given, ``W_global`` (and
         ``tf_mat`` with its ``tf_deg``) are rebuilt as W0 + λ (W1 − W0) and the cached export RHS is cleared.
@@ -617,9 +618,22 @@ class System:
             from phoskintime.networkmodel.fit.dirichlet import weights_of
 
             W = self.W_global.tocsr(copy=True)
+            gone = (getattr(self, "removed_edges", None) or {}).get("site_kinases", ())  # a condition's remove_edge
             for (r, c), w in weights_of(dirichlet["site_kinases"], self.v_site_kinases).items():
-                W[r, c] = w
+                if (r, c) not in gone:
+                    W[r, c] = w
             self.W_global = W
+        if dirichlet and "v_regulators" in values:
+            # λ option 4 on the TF network: the TF matrix at the fitted shares, each edge with its given sign. A row
+            # keeps its total Σ|w|, so tf_deg (the row's Σ|w|) is unchanged
+            from phoskintime.networkmodel.fit.dirichlet import weights_of
+
+            TF = self.tf_mat.tocsr(copy=True)
+            gone = (getattr(self, "removed_edges", None) or {}).get("regulators", ())  # a condition's remove_edge
+            for (r, c), w in weights_of(dirichlet["regulators"], self.v_regulators).items():
+                if (r, c) not in gone:
+                    TF[r, c] = w
+            self.tf_mat = TF
         targets = getattr(self, "smoothing_targets", None)
         if targets is not None and (lambda_kin is not None or lambda_tf is not None):
             # weight_smoothing_estimate (LK-1): the network at the fitted λ, for every consumer that reads the
@@ -704,24 +718,32 @@ class System:
     def steady_state_y0(self) -> np.ndarray:
         """Return the rest point under the drive's first-knot value for the CURRENT parameters (T1.2).
 
-        Computed on the System's SBML model (``phoskintime.networkmodel.sim.simulate_sbml.steady_state``: roadrunner's Newton solver
-        with time held at the first knot, accepted with PhosKinTime's residual, positivity and stability rule) from the
-        data-built state.
+        Computed on the System's SBML model (``phoskintime.networkmodel.sim.simulate_sbml.steady_state``) from the
+        data-built state, with the model held at the first knot: by default a simulation to rest (max |dy/dt| <=
+        ``steady_state_tol``) within the limits ``steady_state_max_time`` and ``steady_state_wall_time``, optionally
+        polished by Newton (``steady_state_method``; ``phoskintime.networkmodel.sim.steady``), accepted with
+        PhosKinTime's residual, positivity and stability rule.
 
         Returns:
             np.ndarray: The steady state.
 
         Raises:
-            RuntimeError: No accepted steady state for these parameters.
+            phoskintime.networkmodel.sim.steady.SteadyStateError: No accepted steady state for these parameters (a
+                RuntimeError); the message names the model, the method, the limit, the model time reached and the
+                last max |dy/dt|, and how to raise the limit.
         """
         from phoskintime.common.initial_conditions import STEADY_STATE_TOL
-        from phoskintime.networkmodel.sim.simulate_sbml import steady_state
+        from phoskintime.networkmodel.sim.simulate_sbml import model_of
+        from phoskintime.networkmodel.sim.steady import SteadyStateError
 
         tol = STEADY_STATE_TOL if getattr(self, "steady_state_tol", None) is None else float(self.steady_state_tol)
-        rest = steady_state(self, t0=float(self.kin.grid[0]), guess=self.data_y0(), tol=tol)
+        model = model_of(self)
+        rest = model.steady_state(self, t0=float(self.kin.grid[0]), guess=self.data_y0(), tol=tol)
         if rest is None:
-            raise RuntimeError("No accepted steady state (residual, positivity or stability) for these parameters; "
-                               "initial_condition_policy = 'steady_state_all'.")
+            rec = model.last_steady_state
+            raise SteadyStateError("No accepted steady state (residual, positivity or stability) for these parameters; "
+                                   f"initial_condition_policy = 'steady_state_all'. {rec.get('error', '')}".rstrip(),
+                                   rec)
         return rest
 
     def data_y0(self) -> np.ndarray:

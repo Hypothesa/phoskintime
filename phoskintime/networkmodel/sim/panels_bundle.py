@@ -76,7 +76,7 @@ def recipe_fingerprint() -> str:
     return _FINGERPRINT
 
 
-def write_datasets(run_dir, data_dir) -> Path | None:
+def write_datasets(run_dir, data_dir, *, condition: str | None = None) -> Path | None:
     """Write a run's observed points where the bundle's reader looks for them.
 
     ``PanelData.dataset`` is read by ``sbmlsim.data.load_pkdb_dataframe``, whose layout is
@@ -88,9 +88,14 @@ def write_datasets(run_dir, data_dir) -> Path | None:
     Args:
         run_dir (Path | None): The run folder.
         data_dir (Path): The directory to write into, which becomes ``Project.data_path``.
+        condition (str | None): Only the rows of this experimental condition (the tables' ``condition`` column),
+            for a condition's web app; None copies every row.
 
     Returns:
         Path | None: ``data_dir`` when a table was written, else None.
+
+    Raises:
+        ValueError: ``condition`` given and a table has no ``condition`` column.
     """
     import pandas as pd
 
@@ -105,6 +110,10 @@ def write_datasets(run_dir, data_dir) -> Path | None:
         folder = data_dir / name
         folder.mkdir(parents=True, exist_ok=True)
         frame = pd.read_csv(src)
+        if condition is not None:
+            if "condition" not in frame.columns:
+                raise ValueError(f"{src}: no condition column, so no rows of condition {condition!r}")
+            frame = frame[frame["condition"].astype(str) == str(condition)]
         # a dataset annotates a column's unit with a '<column>_unit' column (sbmlsim.data.DataSet.from_df):
         # the run's times are minutes and its values fold changes
         frame["time_unit"] = "min"
@@ -114,7 +123,7 @@ def write_datasets(run_dir, data_dir) -> Path | None:
     return data_dir if written else None
 
 
-def write_bands(run_dir, sbml_path) -> int:
+def write_bands(run_dir, sbml_path, *, perturbed: dict | None = None) -> int:
     """Give the exported model the distributions a reader draws its band from; how many, or 0.
 
     The only live band sbmlsim-web can draw is one it samples itself, from the ``distrib`` uncertainty of the
@@ -128,6 +137,9 @@ def write_bands(run_dir, sbml_path) -> int:
     Args:
         run_dir (Path | None): The run folder, or None for a model without a run.
         sbml_path (Path): The exported copy of the model, modified in place.
+        perturbed (dict | None): ``{SBML id: (pf, pa)}``, one condition's perturbations
+            (``exchange.standards.condition_plan``): each member's value of such a parameter becomes
+            ``value * pf + pa``, as the condition's model has it. None leaves the members as fitted.
 
     Returns:
         int: How many parameters were given a distribution; 0 when the run carries no usable ensemble.
@@ -138,6 +150,8 @@ def write_bands(run_dir, sbml_path) -> int:
 
     try:
         draws = B.multistart_draws(run_dir)
+        if perturbed:
+            draws = perturb_draws(draws, perturbed)
         formulas = B.distribution_formulas(draws)
     except B.BandError:
         return 0          # no multistart, too few converged starts, or nothing that moves: no band
@@ -148,7 +162,26 @@ def write_bands(run_dir, sbml_path) -> int:
     return B.write_distributions(sbml_path, sbml_path, formulas, name="multistart")
 
 
-def seed_ensemble_draws(bundle_dir, run_dir, *, seed: int = 0) -> int:
+def perturb_draws(frame, perturbed: dict):
+    """The draws of the shared θ as one condition has them: every column ``id`` of ``perturbed`` becomes
+    ``value * pf + pa`` (``data.conditions.apply_overrides``, composed; ``exchange.petab_conditions``).
+
+    Args:
+        frame (pandas.DataFrame): Draws, one column per SBML parameter (``bands.multistart_draws``).
+        perturbed (dict): ``{SBML id: (pf, pa)}``.
+
+    Returns:
+        pandas.DataFrame: A copy, with its ``attrs``.
+    """
+    out = frame.copy()
+    for pid, (pf, pa) in perturbed.items():
+        if pid in out.columns:
+            out[pid] = out[pid].to_numpy(dtype=float) * float(pf) + float(pa)
+    out.attrs = dict(frame.attrs)
+    return out
+
+
+def seed_ensemble_draws(bundle_dir, run_dir, *, seed: int = 0, perturbed: dict | None = None) -> int:
     """Replace the bundle's drawn parameter vectors with the run's own ensemble, and return how many panels changed.
 
     This is what makes the live band mean something. The export draws the band's parameter vectors as a Latin
@@ -178,6 +211,8 @@ def seed_ensemble_draws(bundle_dir, run_dir, *, seed: int = 0) -> int:
         bundle_dir (Path): The bundle directory, holding ``bundle.json``.
         run_dir (Path | None): The run whose ensemble to use, or None to leave the bundle alone.
         seed (int): The seed of the choice of rows, when the block wants fewer than the ensemble has.
+        perturbed (dict | None): One condition's perturbations (``write_bands``): the rows are those of the
+            condition's model. None leaves them as fitted.
 
     Returns:
         int: How many panels had their draws replaced; 0 when there is no ensemble or no band.
@@ -195,6 +230,8 @@ def seed_ensemble_draws(bundle_dir, run_dir, *, seed: int = 0) -> int:
         frame = B.multistart_draws(run_dir)
     except (B.BandError, OSError, KeyError, ValueError):
         return 0
+    if perturbed:
+        frame = perturb_draws(frame, perturbed)
     payload = json.loads(path.read_text(encoding="utf-8"))
     # every variant is answered separately and each carries its own draws: a bundle with structural variants
     # would otherwise keep the independent marginals in all but the default one
@@ -253,6 +290,7 @@ def structural_spec(text) -> tuple:
     | ``MAPK1->EGFR_T_693`` | the kinase MAPK1 leaves the inflow of the site ``EGFR_T_693`` (``<kinase>-><gene>_<site>``) |
     | ``tf:MYC->ABL2`` | the transcription factor MYC leaves the TF input of the gene ABL2 |
     | ``pulse:EGFR@30`` | the stimulus of the kinase EGFR is withdrawn at 30 min (``@<t_off>[/<tau>]``, tau 60) |
+    | ``renormalise:MAPK1->EGFR_T_693``, ``renormalise:tf:MYC->ABL2`` | the interaction removed with ``renormalise``: the other edges of its row take over its share (`experiments`) |
 
     The ids are the model's own names, as a perturbation of `experiments` takes them; a target the model does not
     have is skipped where the variant is written (`structural_variants`), not here.
@@ -287,22 +325,26 @@ def structural_spec(text) -> tuple:
             out.append((vid, f"{kinase.strip()} withdrawn at {off:g} min",
                         [Perturbation("pulse", kinase.strip(), t_off=off, tau=relax)]))
             continue
+        renorm = entry.lower().startswith("renormalise:")
+        if renorm:
+            entry = entry.split(":", 1)[1].strip()
         is_tf = entry.lower().startswith("tf:")
         body = entry.split(":", 1)[1].strip() if is_tf else entry
         source, sep, target = (s.strip() for s in body.partition("->"))
         if not sep or not source or not target:
             raise ValueError(f"{entry!r}: an interaction is '<kinase>-><gene>_<site>', 'tf:<tf>-><gene>' or "
-                             f"'pulse:<kinase>@<t_off>'")
+                             f"'pulse:<kinase>@<t_off>', each optionally after 'renormalise:'")
+        vid, also = ("_renormalised", ", the others take over") if renorm else ("", "")
         if is_tf:
-            out.append((f"no_tf_{sbml_id(source)}_{sbml_id(target)}", f"without {source} on {target}",
-                        [Perturbation("remove_edge", tf=source, gene=target)]))
+            out.append((f"no_tf_{sbml_id(source)}_{sbml_id(target)}{vid}", f"without {source} on {target}{also}",
+                        [Perturbation("remove_edge", tf=source, gene=target, renormalise=renorm)]))
         else:
             import re
 
             # '<gene>_<residue>_<position>' reads as '<gene> <residue><position>' in the picker
             shown = re.sub(r"_([A-Za-z])_(\d+)$", r" \1\2", target).replace("_", " ")
-            out.append((f"no_{sbml_id(source)}_{sbml_id(target)}", f"without {source} on {shown}",
-                        [Perturbation("remove_edge", kinase=source, site=target)]))
+            out.append((f"no_{sbml_id(source)}_{sbml_id(target)}{vid}", f"without {source} on {shown}{also}",
+                        [Perturbation("remove_edge", kinase=source, site=target, renormalise=renorm)]))
     return tuple(out)
 
 
@@ -368,8 +410,46 @@ def structural_variants(model, out_dir, wanted) -> tuple:
     return paths, tuple(declared)
 
 
+def condition_model(run_dir, condition):
+    """The fitted model of one condition of a multi-condition run, as the web app runs it.
+
+    The condition's plan at θ̂ (``exchange.standards.condition_plan``: its own drive, initial state and declared
+    perturbations) written as SBML exactly as a single-condition run writes ``model/model.xml``
+    (``exchange.sbml.write_fitted_model``), and read back as a ``FittedModel``. The run's own ``model/model.xml``,
+    the merged model of every condition, is not touched.
+
+    Args:
+        run_dir (Path): The finished run folder.
+        condition (str): The condition id.
+
+    Returns:
+        tuple: ``(FittedModel, perturbed, record)``: the model, the condition's ``{SBML id: (pf, pa)}`` and its
+        ``condition_record``.
+
+    Raises:
+        ValueError: The written model has SBML errors.
+    """
+    import tempfile
+
+    from phoskintime.networkmodel.exchange import sbml_model as sm
+    from phoskintime.networkmodel.exchange.standards import condition_plan
+    from phoskintime.networkmodel.sim.model import FittedModel
+
+    run_dir = Path(run_dir)
+    made = condition_plan(run_dir, condition)
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "model.xml"
+        result = sm.write_sbml(made.plan, made.start, path, provenance={"run": run_dir.name,
+                                                                         "condition": str(condition)})
+        if result["errors"]:
+            raise ValueError(f"condition {condition}: the model has {result['errors']} SBML errors")
+        text = path.read_text(encoding="utf-8")
+    model = FittedModel.from_sbml(text, f"{run_dir / 'model' / 'model.xml'} [condition {condition}]")
+    return model, made.perturbed, made.record
+
+
 def project_of(run_dir, out_dir, *, genes=None, points: int = 300, data: bool = True, model=None,
-               bands: bool = True, structural=None):
+               bands: bool = True, structural=None, condition: str | None = None, _perturbed: dict | None = None):
     """The ``sbmlsim.project.Project`` of a run, with its enriched SBML copy written into ``out_dir``.
 
     Args:
@@ -383,9 +463,17 @@ def project_of(run_dir, out_dir, *, genes=None, points: int = 300, data: bool = 
             band the reader's own engine samples (``write_bands``).
         structural (iterable | None): Structural experiments to carry as variants (``structural_variants``);
             ``None`` takes `structural_default`.
+        condition (str | None): One experimental condition of a multi-condition run: the model is the condition's
+            own (``condition_model``, unless ``model`` is given), the band's members carry its perturbations, the
+            observed points are its rows only. None: a run of one condition, as always.
+        _perturbed (dict | None): Internal: the condition's perturbations, when ``model`` was made by
+            ``condition_model`` already.
 
     Returns:
         tuple: ``(Project, App)``.
+
+    Raises:
+        ConditionError: A multi-condition run without ``condition`` (``exchange.standards.require_condition``).
     """
     from sbmlsim.panel import AppVariant
     from sbmlsim.project import Project
@@ -396,6 +484,13 @@ def project_of(run_dir, out_dir, *, genes=None, points: int = 300, data: bool = 
 
     run_dir = Path(run_dir) if run_dir is not None else None
     out_dir = Path(out_dir)
+    if run_dir is not None:
+        from phoskintime.networkmodel.exchange.standards import require_condition
+
+        condition = require_condition(run_dir, condition, "the web app")
+    perturbed = _perturbed
+    if model is None and condition is not None:
+        model, perturbed, _record = condition_model(run_dir, condition)
     if model is None:
         from phoskintime.networkmodel import sim
 
@@ -405,10 +500,18 @@ def project_of(run_dir, out_dir, *, genes=None, points: int = 300, data: bool = 
     # The band is written into this copy, never into the run: a run folder is the record of a fit. It has to
     # happen before the panels are built, because a panel declares its band and the declaration has to agree
     # with the file the engine will run on.
-    declared = write_bands(run_dir, copy) if bands else 0
-    app, panel_map = P.build(run_dir, genes=genes, points=points, data=data, model=model,
-                             uncertainty=declared > 0)
-    data_path = write_datasets(run_dir, out_dir / "data") if data else None
+    if condition is None:
+        declared = write_bands(run_dir, copy) if bands else 0
+        app, panel_map = P.build(run_dir, genes=genes, points=points, data=data, model=model,
+                                 uncertainty=declared > 0)
+        data_path = write_datasets(run_dir, out_dir / "data") if data else None
+    else:
+        # θ is shared, so the multistart is every condition's; each member carries this condition's perturbations
+        declared = write_bands(run_dir, copy, perturbed=perturbed) if bands else 0
+        app, panel_map = P.build(run_dir, genes=genes, points=points, data=data, model=model,
+                                 uncertainty=declared > 0, condition=condition,
+                                 title=f"{run_dir.name} ({condition})")
+        data_path = write_datasets(run_dir, out_dir / "data", condition=condition) if data else None
     extra = {"data_path": data_path} if data_path is not None else {}
     wanted = structural_default() if structural is None else structural
     extra_variants: dict = {}
@@ -429,7 +532,7 @@ def project_of(run_dir, out_dir, *, genes=None, points: int = 300, data: bool = 
 
 
 def export(run_dir, out_dir, *, genes=None, points: int = 300, data: bool = True, model=None,
-           model_id: str = MODEL_ID, bands: bool = True, structural=None) -> Path:
+           model_id: str = MODEL_ID, bands: bool = True, structural=None, condition: str | None = None) -> Path:
     """Write the static bundle of a run and return its directory (``out_dir/<model_id>``).
 
     Args:
@@ -445,25 +548,48 @@ def export(run_dir, out_dir, *, genes=None, points: int = 300, data: bool = True
         structural (iterable | None): Structural experiments to carry as variants a reader switches to
             (``structural_variants``); each costs one more SBML and one more compiled model. ``None`` takes
             `structural_default`, which reads the environment.
+        condition (str | None): One experimental condition of a multi-condition run, whose web app this is: the
+            condition's own model at θ̂ (drive, initial state, declared perturbations; ``condition_model``), the
+            run's multistart band with the condition's perturbations, and the condition's observed points only. A
+            multi-condition run needs one; None (a run of one condition) exports as always. A ``model`` given with
+            a condition is taken as that condition's, and the band's members are then left as fitted.
 
     Returns:
         Path: The bundle directory, holding ``bundle/bundle.json`` and the compiled model.
 
     Raises:
         ValueError: A panel the bundle cannot carry (from ``sbmlsim.serve.export.build_bundle``).
+        ConditionError: A multi-condition run without ``condition``, or one it does not have
+            (``exchange.standards.require_condition``, a ValueError).
     """
     from sbmlsim.serve.export import export_bundles
     from sbmlsim.serve.runner import ModelEntry, ModelRegistry
 
     out_dir = Path(out_dir)
-    project, app = project_of(run_dir, out_dir / "sbml", genes=genes, points=points, data=data, model=model,
-                              bands=bands, structural=structural)
+    perturbed = None
+    if run_dir is not None:
+        from phoskintime.networkmodel.exchange.standards import require_condition
+
+        condition = require_condition(run_dir, condition, "the web app")
+    elif condition is not None:
+        raise ValueError(f"condition {condition!r} needs the run folder")
+    if condition is not None:
+        if model is None:
+            model, perturbed, _record = condition_model(run_dir, condition)
+        project, app = project_of(run_dir, out_dir / "sbml", genes=genes, points=points, data=data, model=model,
+                                  bands=bands, structural=structural, condition=condition, _perturbed=perturbed)
+    else:
+        project, app = project_of(run_dir, out_dir / "sbml", genes=genes, points=points, data=data, model=model,
+                                  bands=bands, structural=structural)
     registry = ModelRegistry({model_id: ModelEntry(id=model_id, project=project, title=app.title)})
     written = export_bundles(registry, out_dir)
     bundle_dir = written[0]
     if bands:
         # the export drew the band from independent marginals; the ensemble's own rows carry its correlation
-        seed_ensemble_draws(bundle_dir, run_dir)
+        if condition is None:
+            seed_ensemble_draws(bundle_dir, run_dir)
+        else:
+            seed_ensemble_draws(bundle_dir, run_dir, perturbed=perturbed)
     compile_models(bundle_dir)
     write_web_assets(bundle_dir)
     write_standalone(bundle_dir, title=app.title)  # the folder opens on its own, served statically

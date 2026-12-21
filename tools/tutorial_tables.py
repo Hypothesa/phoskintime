@@ -3,9 +3,10 @@
 
 ``tools/build_tutorials.py`` calls ``render``. The first table lists every tutorial (number, title, what you learn,
 prerequisites, the example files and features it uses, whether the synthetic example is all it needs); the second maps
-every feature of the no-hardcoding run (CHANGELOG ``[Unreleased]``) to the tutorial section that teaches it, its
+every feature of the no-hardcoding run (CHANGELOG, v0.7.2) to the tutorial section that teaches it, its
 example file and its docs section. ``tests/test_tutorial_tables.py`` checks the file against the notebooks, the
-CHANGELOG, ``models/examples/`` and the docs.
+CHANGELOG, ``models/examples/`` and the docs. Both tables are written by the one table helper,
+``phoskintime.common.utils.display.markdown_table``; every link to a tutorial opens it in a new browser tab.
 """
 from __future__ import annotations
 
@@ -54,8 +55,9 @@ def docs_label(page: str, anchor: str) -> str:
     return f"{title}: {heading}"
 
 
-def _cell(text: str) -> str:
-    return str(text).replace("|", "\\|").replace("\n", " ")
+#: a link to a tutorial page opens it in a new browser tab (attr_list; docs/js/tutorial-links.js does the same for
+#: the site navigation and the other pages)
+NEW_TAB = '{target="_blank" rel="noopener"}'
 
 
 def _example(name: str) -> str:
@@ -72,29 +74,30 @@ def render(titles: dict[str, str], rendered: set[str], meta: dict | None = None)
         rendered: The stems with a page in ``docs/tutorials/`` (a link only to those).
         meta: The metadata (default: ``load()``).
     """
+    from phoskintime.common.utils.display import markdown_table
+
     meta = meta or load()
 
     def page(stem: str, text: str, anchor: str = "") -> str:
-        return f"[{_cell(text)}]({stem}.md{'#' + anchor if anchor else ''})" if stem in rendered else _cell(text)
+        if stem not in rendered:
+            return text
+        return f"[{text}]({stem}.md{'#' + anchor if anchor else ''}){NEW_TAB}"
 
-    lines = ["## All tutorials", "",
-             "| # | tutorial | what you learn | prerequisites | example files and features used | synthetic example only |",
-             "|---|---|---|---|---|---|"]
-    for t in meta["tutorial"]:
-        stem = t["notebook"]
-        title = re.sub(r"^\d+\.\s*", "", titles.get(stem, stem))
-        lines.append(f"| {stem[:2]} | {page(stem, title)} | {_cell(t['learn'])} | {_cell(t['prerequisites'])} | "
-                     f"{_cell(t['uses'])} | {'yes' if t['synthetic_only'] else 'no'} |")
-    lines += ["", "## New features and where they are taught", "",
-              "Every feature of the no-hardcoding run (the [Changelog](../repository/changelog.md), "
-              "`[Unreleased]`), with the tutorial section that teaches it, its example file and its reference "
-              "section.", "",
-              "| feature | tutorial section | example file | docs |", "|---|---|---|---|"]
+    tutorials = [{"#": t["notebook"][:2],
+                  "tutorial": page(t["notebook"], re.sub(r"^\d+\.\s*", "", titles.get(t["notebook"], t["notebook"]))),
+                  "what you learn": t["learn"], "prerequisites": t["prerequisites"],
+                  "example files and features used": t["uses"],
+                  "synthetic example only": "yes" if t["synthetic_only"] else "no"} for t in meta["tutorial"]]
+    features = []
     for f in meta["feature"]:
         stem = f["notebook"]
-        section = page(stem, f"{stem[:2]}: {f['section']}", slugify(f["section"]))
         doc, _, anchor = f["docs"].partition("#")
-        label = docs_label(doc, anchor)
-        lines.append(f"| {_cell(f['feature'])} | {section} | {_example(f['example'])} | "
-                     f"[{label}](../{doc}{'#' + anchor if anchor else ''}) |")
-    return lines
+        features.append({"feature": f["feature"],
+                         "tutorial section": page(stem, f"{stem[:2]}: {f['section']}", slugify(f["section"])),
+                         "example file": _example(f["example"]),
+                         "docs": f"[{docs_label(doc, anchor)}](../{doc}{'#' + anchor if anchor else ''})"})
+    return (["## All tutorials", "", markdown_table(tutorials, max_rows=None),
+             "", "## New features and where they are taught", "",
+             "Every feature of the no-hardcoding run (the [Changelog](../repository/changelog.md), "
+             "v0.7.2), with the tutorial section that teaches it, its example file and its reference "
+             "section.", "", markdown_table(features, max_rows=None)])

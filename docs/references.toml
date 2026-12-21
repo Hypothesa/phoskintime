@@ -1,0 +1,841 @@
+# The literature and software the code of PhosKinTime cites (docstrings, comments and the credits table of
+# phoskintime.networkmodel.exchange.credits), each resolved by its DOI.
+#
+# verified: how the entry was checked (2026-12-20):
+#   openalex          - the DOI resolved in OpenAlex (resolve_references, exact match on the DOI), and its title,
+#                       authors, year and venue (volume, issue, pages where the code gives them) agree with the
+#                       code's citation;
+#   openalex+crossref - as openalex, except one field that OpenAlex gives otherwise (the online year, a
+#                       page): Crossref settles it (see note);
+#   openalex+datacite - a Zenodo software release: OpenAlex holds the software as one record for all its
+#                       versions (openalex), and DataCite gives this DOI's version, year and creators.
+# The page docs/Documentation/references.md is written from this file (python tests/test_references.py --write),
+# and tests/test_references.py fails when the code cites a DOI that is not here.
+
+format = "phoskintime-references/1"
+
+[[reference]]
+key = "atkinson2007"
+doi = "10.1093/oso/9780199296590.001.0001"
+title = "Optimum Experimental Designs, with SAS"
+first_author = "Anthony C. Atkinson"
+year = 2007
+venue = "Oxford University Press (book)"
+cited_as = "Atkinson A.C., Donev A.N., Tobias R.D. (2007)"
+openalex = "W1923722"
+verified = "openalex"
+
+[[reference]]
+key = "bergmann2014"
+doi = "10.1186/s12859-014-0369-z"
+title = "COMBINE archive and OMEX format: one file to share all information to reproduce a modeling project"
+first_author = "Frank T. Bergmann"
+year = 2014
+venue = "BMC Bioinformatics"
+issue = "vol. 15, issue 1, p. 369"
+cited_as = "Bergmann et al. 2014"
+openalex = "W2096951208"
+verified = "openalex"
+
+[[reference]]
+key = "bornstein2008"
+doi = "10.1093/bioinformatics/btn051"
+title = "LibSBML: an API Library for SBML"
+first_author = "Benjamin J. Bornstein"
+year = 2008
+venue = "Bioinformatics"
+issue = "vol. 24, issue 6, p. 880–881"
+cited_as = "Bornstein et al. 2008"
+openalex = "W2134221731"
+verified = "openalex"
+
+[[reference]]
+key = "briggs1925"
+doi = "10.1042/bj0190338"
+title = "A Note on the Kinetics of Enzyme Action"
+first_author = "George Edward Briggs"
+year = 1925
+venue = "Biochemical Journal"
+issue = "vol. 19, issue 2, p. 338–339"
+cited_as = "Briggs G.E., Haldane J.B.S. (1925)"
+openalex = "W1869042642"
+verified = "openalex"
+
+[[reference]]
+key = "carpenter2017"
+doi = "10.18637/jss.v076.i01"
+title = "Stan: A Probabilistic Programming Language"
+first_author = "Bob Carpenter"
+year = 2017
+venue = "Journal of Statistical Software"
+issue = "vol. 76, issue 1, p. 1–32"
+cited_as = "Carpenter B. et al. (2017)"
+openalex = "W2577537660"
+verified = "openalex"
+
+[[reference]]
+key = "clerx2020"
+doi = "10.1515/jib-2020-0021"
+title = "CellML 2.0"
+first_author = "Michael Clerx"
+year = 2020
+venue = "Journal of Integrative Bioinformatics"
+issue = "vol. 17, issue 2-3, p. 20200021"
+cited_as = "Clerx et al. 2020"
+openalex = "W3048575781"
+verified = "openalex"
+
+[[reference]]
+key = "dalcin2021"
+doi = "10.1109/MCSE.2021.3083216"
+title = "mpi4py: Status Update After 12 Years of Development"
+first_author = "Lisandro Dalcín"
+year = 2021
+venue = "Computing in Science & Engineering"
+issue = "vol. 23, issue 4, p. 47–54"
+cited_as = "Dalcin and Fang 2021"
+openalex = "W3164436820"
+verified = "openalex"
+
+[[reference]]
+key = "devroye1986"
+doi = "10.1007/978-1-4613-8643-8"
+title = "Non-Uniform Random Variate Generation"
+first_author = "Luc P. Devroye"
+year = 1986
+venue = "Springer, New York (book)"
+cited_as = "Devroye L. (1986)"
+openalex = "W2152828142"
+verified = "openalex"
+
+[[reference]]
+key = "drager2009"
+doi = "10.1093/bioinformatics/btp170"
+title = "SBML2LaTEX: Conversion of SBML files into human-readable reports"
+first_author = "Andreas Dräger"
+year = 2009
+venue = "Bioinformatics"
+issue = "vol. 25, issue 11, p. 1455–1456"
+cited_as = "Dräger et al. 2009"
+openalex = "W2127219350"
+verified = "openalex"
+
+[[reference]]
+key = "fritsch1980"
+doi = "10.1137/0717021"
+title = "Monotone Piecewise Cubic Interpolation"
+first_author = "Frederick N. Fritsch"
+year = 1980
+venue = "SIAM Journal on Numerical Analysis"
+issue = "vol. 17, issue 2, p. 238–246"
+cited_as = "Fritsch and Carlson 1980"
+openalex = "W2096045964"
+verified = "openalex"
+
+[[reference]]
+key = "frohlich2021"
+doi = "10.1093/bioinformatics/btab227"
+title = "AMICI: high-performance sensitivity analysis for large ordinary differential equation models"
+first_author = "Fabian Fröhlich"
+year = 2021
+venue = "Bioinformatics"
+issue = "vol. 37, issue 20, p. 3676–3677"
+cited_as = "Fröhlich et al. 2021"
+openalex = "W3112100299"
+verified = "openalex"
+
+[[reference]]
+key = "frohlich2022"
+doi = "10.1371/journal.pcbi.1010322"
+title = "Fides: Reliable trust-region optimization for parameter estimation of ordinary differential equation models"
+first_author = "Fabian Fröhlich"
+year = 2022
+venue = "PLoS Computational Biology"
+issue = "vol. 18, issue 7, p. e1010322"
+cited_as = "Fröhlich and Sorger 2022"
+openalex = "W4285088295"
+verified = "openalex"
+
+[[reference]]
+key = "hagberg2008"
+doi = "10.25080/TCWV9851"
+title = "Exploring Network Structure, Dynamics, and Function using NetworkX"
+first_author = "Aric Arild Hagberg"
+year = 2008
+venue = "Proceedings of the Python in Science Conferences"
+issue = "p. 11–15"
+cited_as = "Hagberg et al. 2008"
+openalex = "W2132022337"
+verified = "openalex"
+
+[[reference]]
+key = "harris2020"
+doi = "10.1038/s41586-020-2649-2"
+title = "Array programming with NumPy"
+first_author = "Charles R. Harris"
+year = 2020
+venue = "Nature"
+issue = "vol. 585, issue 7825, p. 357–362"
+cited_as = "Harris et al. 2020"
+openalex = "W3035965352"
+verified = "openalex"
+
+[[reference]]
+key = "herman2017"
+doi = "10.21105/joss.00097"
+title = "SALib: An open-source Python library for Sensitivity Analysis"
+first_author = "Jonathan D. Herman"
+year = 2017
+venue = "The Journal of Open Source Software"
+issue = "vol. 2, issue 9, p. 97"
+cited_as = "Herman and Usher 2017"
+openalex = "W2569457803"
+verified = "openalex"
+
+[[reference]]
+key = "hindmarsh2005"
+doi = "10.1145/1089014.1089020"
+title = "SUNDIALS: Suite of nonlinear and differential/algebraic equation solvers"
+first_author = "A.C. Hindmarsh"
+year = 2005
+venue = "ACM Transactions on Mathematical Software"
+issue = "vol. 31, issue 3, p. 363–396"
+cited_as = "Hindmarsh et al. 2005"
+openalex = "W2166751342"
+verified = "openalex"
+
+[[reference]]
+key = "horn1972"
+doi = "10.1007/BF00251225"
+title = "General mass action kinetics"
+first_author = "F. Horn"
+year = 1972
+venue = "Archive for Rational Mechanics and Analysis"
+issue = "vol. 47, issue 2, p. 81–116"
+cited_as = "Horn F., Jackson R. (1972)"
+openalex = "W2036546758"
+verified = "openalex"
+
+[[reference]]
+key = "hucka2019"
+doi = "10.1515/jib-2019-0021"
+title = "The Systems Biology Markup Language (SBML): Language Specification for Level 3 Version 2 Core Release 2"
+first_author = "Michael Hucka"
+year = 2019
+venue = "Journal of Integrative Bioinformatics"
+issue = "vol. 16, issue 2, p. 20190021"
+cited_as = "Hucka M. et al. (2019)"
+openalex = "W2916475656"
+verified = "openalex+crossref"
+note = "OpenAlex gives first page 266 and Crossref no page; the code cites the article number 20190021 (16(2)); the source's name in OpenAlex is 'Berichte aus der medizinischen Informatik und Bioinformatik/Journal of integrative bioinformatics', Journal of Integrative Bioinformatics in Crossref"
+
+[[reference]]
+key = "hunter2007"
+doi = "10.1109/MCSE.2007.55"
+title = "Matplotlib: A 2D Graphics Environment"
+first_author = "John D. Hunter"
+year = 2007
+venue = "Computing in Science & Engineering"
+issue = "vol. 9, issue 3, p. 90–95"
+cited_as = "Hunter 2007"
+openalex = "W2011301426"
+verified = "openalex"
+
+[[reference]]
+key = "iwanaga2022"
+doi = "10.18174/sesmo.18155"
+title = "Toward SALib 2.0: Advancing the accessibility and interpretability of global sensitivity analyses"
+first_author = "Takuya Iwanaga"
+year = 2022
+venue = "Socio-Environmental Systems Modeling"
+issue = "vol. 4, p. 18155"
+cited_as = "Iwanaga et al. 2022"
+openalex = "W4312362262"
+verified = "openalex"
+
+[[reference]]
+key = "johnson2011"
+doi = "10.1021/bi201284u"
+title = "The Original Michaelis Constant: Translation of the 1913 Michaelis–Menten Paper"
+first_author = "Kenneth Allen Johnson"
+year = 2011
+venue = "Biochemistry"
+issue = "vol. 50, issue 39, p. 8264–8269"
+cited_as = "Johnson K.A., Goody R.S. (2011)"
+openalex = "W2063731290"
+verified = "openalex"
+
+[[reference]]
+key = "karamanis2021ess"
+doi = "10.1007/s11222-021-10038-2"
+title = "Ensemble slice sampling: Parallel, black-box and gradient-free inference for correlated & multimodal distributions"
+first_author = "Minas Karamanis"
+year = 2021
+venue = "Statistics and Computing"
+issue = "vol. 31, issue 5, p. 61"
+cited_as = "Karamanis and Beutler 2021"
+openalex = "W3006172629"
+verified = "openalex"
+
+[[reference]]
+key = "karamanis2021zeus"
+doi = "10.1093/mnras/stab2867"
+title = "zeus: a python implementation of ensemble slice sampling for efficient Bayesian parameter inference"
+first_author = "Minas Karamanis"
+year = 2021
+venue = "Monthly Notices of the Royal Astronomical Society"
+issue = "vol. 508, issue 3, p. 3589–3603"
+cited_as = "Karamanis et al. 2021"
+openalex = "W3163820034"
+verified = "openalex"
+
+[[reference]]
+key = "keating2020"
+doi = "10.15252/msb.20199110"
+title = "SBML Level 3: an extensible format for the exchange and reuse of biological models"
+first_author = "Sarah M. Keating"
+year = 2020
+venue = "Molecular Systems Biology"
+issue = "vol. 16, issue 8, p. e9110"
+cited_as = "Keating et al. 2020"
+openalex = "W3080133182"
+verified = "openalex"
+
+[[reference]]
+key = "kiefer1960"
+doi = "10.4153/CJM-1960-030-4"
+title = "The Equivalence of Two Extremum Problems"
+first_author = "J. Kiefer"
+year = 1960
+venue = "Canadian Journal of Mathematics"
+issue = "vol. 12, p. 363–366"
+cited_as = "Kiefer J., Wolfowitz J. (1960)"
+openalex = "W2064868327"
+verified = "openalex"
+
+[[reference]]
+key = "lam2015"
+doi = "10.1145/2833157.2833162"
+title = "Numba: a LLVM-based Python JIT compiler"
+first_author = "Siu Kwan Lam"
+year = 2015
+venue = "IEEE/ACM Workshop on the LLVM Compiler Infrastructure in HPC (LLVM-HPC)"
+issue = "p. 1–6"
+cited_as = "Lam et al. 2015"
+openalex = "W2245493112"
+verified = "openalex"
+
+[[reference]]
+key = "lenovere2009"
+doi = "10.1038/nbt.1558"
+title = "The Systems Biology Graphical Notation"
+first_author = "Nicolas Gambardella Le Novère"
+year = 2009
+venue = "Nature Biotechnology"
+issue = "vol. 27, issue 8, p. 735–741"
+cited_as = "Le Novère et al. 2009"
+openalex = "W2069157810"
+verified = "openalex"
+
+[[reference]]
+key = "maier2017"
+doi = "10.1093/bioinformatics/btw703"
+title = "Robust parameter estimation for dynamical systems from outlier-corrupted data"
+first_author = "Corinna Maier"
+year = 2017
+venue = "Bioinformatics"
+issue = "vol. 33, issue 5, p. 718–725"
+cited_as = "Maier C., Loos C., Hasenauer J. (2017)"
+openalex = "W2569195183"
+verified = "openalex+crossref"
+note = "OpenAlex gives 2016 (online 2016-12-13); the issue, Bioinformatics 33(5), is of March 2017 (Crossref published-print 2017-03-01), the year the code cites"
+
+[[reference]]
+key = "mckinney2010"
+doi = "10.25080/Majora-92bf1922-00a"
+title = "Data Structures for Statistical Computing in Python"
+first_author = "Wes McKinney"
+year = 2010
+venue = "Proceedings of the Python in Science Conferences"
+issue = "p. 56–61"
+cited_as = "McKinney 2010"
+openalex = "W2342249984"
+verified = "openalex"
+
+[[reference]]
+key = "morris1991"
+doi = "10.1080/00401706.1991.10484804"
+title = "Factorial Sampling Plans for Preliminary Computational Experiments"
+first_author = "Max D. Morris"
+year = 1991
+venue = "Technometrics"
+issue = "vol. 33, issue 2, p. 161–174"
+cited_as = "Morris 1991"
+openalex = "W999207820"
+verified = "openalex"
+
+[[reference]]
+key = "mullerdott2023"
+doi = "10.1093/nar/gkad841"
+title = "Expanding the coverage of regulons from high-confidence prior knowledge for accurate estimation of transcription factor activities"
+first_author = "Sophia Müller‐Dott"
+year = 2023
+venue = "Nucleic Acids Research"
+issue = "vol. 51, issue 20, p. 10934–10949"
+cited_as = "Müller-Dott et al. 2023"
+openalex = "W4387661643"
+verified = "openalex"
+
+[[reference]]
+key = "reder1988"
+doi = "10.1016/S0022-5193(88)80073-0"
+title = "Metabolic control theory: A structural approach"
+first_author = "Christine Reder"
+year = 1988
+venue = "Journal of Theoretical Biology"
+issue = "vol. 135, issue 2, p. 175–201"
+cited_as = "Reder C. (1988)"
+openalex = "W2061364094"
+verified = "openalex"
+
+[[reference]]
+key = "saltelli2010"
+doi = "10.1016/j.cpc.2009.09.018"
+title = "Variance based sensitivity analysis of model output. Design and estimator for the total sensitivity index"
+first_author = "Andrea Saltelli"
+year = 2010
+venue = "Computer Physics Communications"
+issue = "vol. 181, issue 2, p. 259–270"
+cited_as = "Saltelli et al. 2010"
+openalex = "W2088765131"
+verified = "openalex+crossref"
+note = "OpenAlex gives 2009 (its publication date, 2009-10-01); the issue, Computer Physics Communications 181(2), is of February 2010 (Crossref published-print 2010-02), the year the code cites"
+
+[[reference]]
+key = "sauro2004"
+doi = "10.1016/j.bpc.2003.08.009"
+title = "Conservation analysis in biochemical networks: computational issues for software writers"
+first_author = "Herbert M. Sauro"
+year = 2004
+venue = "Biophysical Chemistry"
+issue = "vol. 109, issue 1, p. 1–15"
+cited_as = "Sauro H.M., Ingalls B. (2004)"
+openalex = "W2056090982"
+verified = "openalex"
+
+[[reference]]
+key = "schalte2023"
+doi = "10.1093/bioinformatics/btad711"
+title = "pyPESTO: a modular and scalable tool for parameter estimation for dynamic models"
+first_author = "Yannik Schälte"
+year = 2023
+venue = "Bioinformatics"
+issue = "vol. 39, issue 11, p. btad711"
+cited_as = "Schälte et al. 2023"
+openalex = "W4388982138"
+verified = "openalex"
+
+[[reference]]
+key = "schmiester2021"
+doi = "10.1371/journal.pcbi.1008646"
+title = "PEtab—Interoperable specification of parameter estimation problems in systems biology"
+first_author = "Leonard Schmiester"
+year = 2021
+venue = "PLoS Computational Biology"
+issue = "vol. 17, issue 1, p. e1008646"
+cited_as = "Schmiester et al. 2021"
+openalex = "W3014365047"
+verified = "openalex"
+
+[[reference]]
+key = "segel1989"
+doi = "10.1137/1031091"
+title = "The Quasi-Steady-State Assumption: A Case Study in Perturbation"
+first_author = "Lee A. Segel"
+year = 1989
+venue = "SIAM Review"
+issue = "vol. 31, issue 3, p. 446–477"
+cited_as = "Segel L.A., Slemrod M. (1989)"
+openalex = "W2002164453"
+verified = "openalex"
+
+[[reference]]
+key = "sobol2001"
+doi = "10.1016/S0378-4754(00)00270-6"
+title = "Global sensitivity indices for nonlinear mathematical models and their Monte Carlo estimates"
+first_author = "Ilya M. Sobol"
+year = 2001
+venue = "Mathematics and Computers in Simulation"
+issue = "vol. 55, issue 1-3, p. 271–280"
+cited_as = "Sobol 2001"
+openalex = "W2101589741"
+verified = "openalex"
+
+[[reference]]
+key = "turei2016"
+doi = "10.1038/nmeth.4077"
+title = "OmniPath: guidelines and gateway for literature-curated signaling pathway resources"
+first_author = "Dénes Türei"
+year = 2016
+venue = "Nature Methods"
+issue = "vol. 13, issue 12, p. 966–967"
+cited_as = "Türei et al. 2016"
+openalex = "W2557833574"
+verified = "openalex"
+
+[[reference]]
+key = "turei2021"
+doi = "10.15252/msb.20209923"
+title = "Integrated intra‐ and intercellular signaling knowledge for multicellular omics analysis"
+first_author = "Dénes Türei"
+year = 2021
+venue = "Molecular Systems Biology"
+issue = "vol. 17, issue 3, p. e9923"
+cited_as = "Türei et al. 2021"
+openalex = "W3138055079"
+verified = "openalex"
+
+[[reference]]
+key = "vallabhajosyula2006"
+doi = "10.1093/bioinformatics/bti800"
+title = "Conservation analysis of large biochemical networks"
+first_author = "Ravishankar Rao Vallabhajosyula"
+year = 2006
+venue = "Bioinformatics"
+issue = "vol. 22, issue 3, p. 346–353"
+cited_as = "Vallabhajosyula R.R., Chickarmane V., Sauro H.M. (2006)"
+openalex = "W2107306984"
+verified = "openalex+crossref"
+note = "OpenAlex gives 2005 (online 2005-11-29); the issue, Bioinformatics 22(3), is of February 2006 (Crossref published-print 2006-02-01), the year the code cites"
+
+[[reference]]
+key = "vaniersel2012"
+doi = "10.1093/bioinformatics/bts270"
+title = "Software support for SBGN maps: SBGN-ML and LibSBGN"
+first_author = "Martijn van Iersel"
+year = 2012
+venue = "Bioinformatics"
+issue = "vol. 28, issue 15, p. 2016–2021"
+cited_as = "van Iersel et al. 2012"
+openalex = "W2134185611"
+verified = "openalex"
+
+[[reference]]
+key = "virtanen2020"
+doi = "10.1038/s41592-019-0686-2"
+title = "SciPy 1.0: fundamental algorithms for scientific computing in Python"
+first_author = "Pauli Virtanen"
+year = 2020
+venue = "Nature Methods"
+issue = "vol. 17, issue 3, p. 261–272"
+cited_as = "Virtanen et al. 2020"
+openalex = "W3003257820"
+verified = "openalex"
+
+[[reference]]
+key = "waskom2021"
+doi = "10.21105/joss.03021"
+title = "seaborn: statistical data visualization"
+first_author = "Michael Waskom"
+year = 2021
+venue = "The Journal of Open Source Software"
+issue = "vol. 6, issue 60, p. 3021"
+cited_as = "Waskom 2021"
+openalex = "W3128261063"
+verified = "openalex"
+
+[[reference]]
+key = "welsh2023"
+doi = "10.1093/bioinformatics/btac770"
+title = "libRoadRunner 2.0: a high performance SBML simulation and analysis library"
+first_author = "Ciaran Welsh"
+year = 2023
+venue = "Bioinformatics"
+issue = "vol. 39, issue 1, p. btac770"
+cited_as = "Welsh et al. 2023"
+openalex = "W2951522607"
+verified = "openalex+crossref"
+note = "OpenAlex gives 2022 (online 2022-12-08); the issue, Bioinformatics 39(1), is of January 2023 (Crossref published-print 2023-01-01), the year the code cites"
+
+[[reference]]
+key = "xin2016"
+doi = "10.1186/s13059-016-0953-9"
+title = "High-performance web services for querying gene and variant annotation"
+first_author = "Jiwen Xin"
+year = 2016
+venue = "Genome biology"
+issue = "vol. 17, issue 1, p. 91"
+cited_as = "Xin et al. 2016"
+openalex = "W2347037915"
+verified = "openalex"
+
+[[reference]]
+key = "kinopt"
+doi = "10.5281/zenodo.24676890"
+title = "KinOpt: optimization-based estimation of cumulative kinase effects on substrate phosphorylation"
+first_author = "Mishra, Abhinav"
+year = 2026
+venue = "Zenodo"
+version = "0.11.0"
+cited_as = "Mishra 2026"
+openalex = "W7241658426"
+verified = "openalex+datacite"
+note = "the concept DOI (all versions); DataCite shows its latest version, 0.11.0"
+
+[[reference]]
+key = "libcellml"
+doi = "10.5281/zenodo.6975548"
+title = "libCellML"
+first_author = "libCellML Contributors"
+year = 2026
+venue = "Zenodo"
+version = "v0.7.2"
+cited_as = "libCellML, all versions"
+openalex = "W6912867194"
+verified = "openalex+datacite"
+note = "the concept DOI (all versions); DataCite shows its latest version, v0.7.2"
+
+[[reference]]
+key = "libcellml-0.7.2"
+doi = "10.5281/zenodo.23490502"
+title = "libCellML"
+first_author = "libCellML Contributors"
+year = 2026
+venue = "Zenodo"
+version = "v0.7.2"
+cited_as = "libCellML Contributors 2026"
+openalex = "W6912867194"
+verified = "openalex+datacite"
+note = "version v0.7.2 of 10.5281/zenodo.6975548; OpenAlex files it under the software's record W6912867194 (10.5281/zenodo.6975548, first listed 2022)"
+
+[[reference]]
+key = "libsbgnpy"
+doi = "10.5281/zenodo.597155"
+title = "libsbgnpy: python library for SBGN"
+first_author = "König, Matthias"
+year = 2026
+venue = "Zenodo"
+version = "0.8.0"
+cited_as = "libsbgnpy, all versions"
+openalex = "W6893880198"
+verified = "openalex+datacite"
+note = "the concept DOI (all versions); DataCite shows its latest version, 0.8.0"
+
+[[reference]]
+key = "libsbgnpy-0.8.0"
+doi = "10.5281/zenodo.25067948"
+title = "libsbgnpy: python library for SBGN"
+first_author = "König, Matthias"
+year = 2026
+venue = "Zenodo"
+version = "0.8.0"
+cited_as = "König 2026"
+openalex = "W6893880198"
+verified = "openalex+datacite"
+note = "version 0.8.0 of 10.5281/zenodo.597155; OpenAlex files it under the software's record W6893880198 (10.5281/zenodo.597155, first listed 2015)"
+
+[[reference]]
+key = "phoskintime"
+doi = "10.5281/zenodo.15334702"
+title = "phoskintime: ODE-based modeling of phosphorylation kinetics and transcriptional time-series"
+first_author = "Mishra, Abhinav"
+year = 2026
+venue = "Zenodo"
+version = "0.7.1"
+cited_as = "PhosKinTime, all versions (the bundle's producer record)"
+openalex = "W6893250039"
+verified = "openalex+datacite"
+note = "the concept DOI (all versions); DataCite shows its latest version, 0.7.1"
+
+[[reference]]
+key = "pymetadata"
+doi = "10.5281/zenodo.5308801"
+title = "pymetadata are python utilities for working with metadata"
+first_author = "König, Matthias"
+year = 2026
+venue = "Zenodo"
+version = "0.10.0"
+cited_as = "pymetadata, all versions"
+openalex = "W6950415809"
+verified = "openalex+datacite"
+note = "the concept DOI (all versions); DataCite shows its latest version, 0.10.0"
+
+[[reference]]
+key = "pymetadata-0.10.0"
+doi = "10.5281/zenodo.25068557"
+title = "pymetadata are python utilities for working with metadata"
+first_author = "König, Matthias"
+year = 2026
+venue = "Zenodo"
+version = "0.10.0"
+cited_as = "König 2026"
+openalex = "W6950415809"
+verified = "openalex+datacite"
+note = "version 0.10.0 of 10.5281/zenodo.5308801; OpenAlex files it under the software's record W6950415809 (10.5281/zenodo.5308801, first listed 2021)"
+
+[[reference]]
+key = "python-libsbml"
+doi = "10.5281/zenodo.3975546"
+title = "sbmlteam/python-libsbml: Release 5.22.0"
+first_author = "Frank Bergmann"
+year = 2026
+venue = "Zenodo"
+version = "v5.22.0"
+cited_as = "python-libsbml, all versions"
+openalex = "W6912563271"
+verified = "openalex+datacite"
+note = "the concept DOI (all versions); DataCite shows its latest version, v5.22.0"
+
+[[reference]]
+key = "python-libsbml-5.22.0"
+doi = "10.5281/zenodo.24744585"
+title = "sbmlteam/python-libsbml: Release 5.22.0"
+first_author = "Frank Bergmann"
+year = 2026
+venue = "Zenodo"
+version = "v5.22.0"
+cited_as = "Bergmann et al. 2026"
+openalex = "W6912563271"
+verified = "openalex+datacite"
+note = "version v5.22.0 of 10.5281/zenodo.3975546; OpenAlex files it under the software's record W6912563271 (10.5281/zenodo.3975546, first listed 2020)"
+
+[[reference]]
+key = "sbml2cellml"
+doi = "10.5281/zenodo.22829187"
+title = "sbml2cellml: conversion of SBML models to CellML"
+first_author = "König, Matthias"
+year = 2026
+venue = "Zenodo"
+version = "0.7.2"
+cited_as = "sbml2cellml, all versions"
+openalex = "W7213608134"
+verified = "openalex+datacite"
+note = "the concept DOI (all versions); DataCite shows its latest version, 0.7.2"
+
+[[reference]]
+key = "sbml2cellml-0.7.2"
+doi = "10.5281/zenodo.25330826"
+title = "sbml2cellml: conversion of SBML models to CellML"
+first_author = "König, Matthias"
+year = 2026
+venue = "Zenodo"
+version = "0.7.2"
+cited_as = "König 2026"
+openalex = "W7213608134"
+verified = "openalex+datacite"
+note = "version 0.7.2 of 10.5281/zenodo.22829187; OpenAlex files it under the software's record W7213608134 (10.5281/zenodo.22829187, first listed 2026)"
+
+[[reference]]
+key = "sbmlode"
+doi = "10.5281/zenodo.23179199"
+title = "sbmlode: ordinary differential equations of SBML models"
+first_author = "König, Matthias"
+year = 2026
+venue = "Zenodo"
+version = "0.3.4"
+cited_as = "sbmlode, all versions"
+openalex = "W7220718139"
+verified = "openalex+datacite"
+note = "the concept DOI (all versions); DataCite shows its latest version, 0.3.4"
+
+[[reference]]
+key = "sbmlode-0.3.4"
+doi = "10.5281/zenodo.24778724"
+title = "sbmlode: ordinary differential equations of SBML models"
+first_author = "König, Matthias"
+year = 2026
+venue = "Zenodo"
+version = "0.3.4"
+cited_as = "König 2026"
+openalex = "W7220718139"
+verified = "openalex+datacite"
+note = "version 0.3.4 of 10.5281/zenodo.23179199; OpenAlex files it under the software's record W7220718139 (10.5281/zenodo.23179199, first listed 2026)"
+
+[[reference]]
+key = "sbmlsim"
+doi = "10.5281/zenodo.3597770"
+title = "sbmlsim: SBML simulation made easy"
+first_author = "König, Matthias"
+year = 2026
+venue = "Zenodo"
+version = "0.84.0"
+cited_as = "sbmlsim, all versions"
+openalex = "W6893799143"
+verified = "openalex+datacite"
+note = "the concept DOI (all versions); DataCite shows its latest version, 0.84.0"
+
+[[reference]]
+key = "sbmlsim-0.84.0"
+doi = "10.5281/zenodo.25401963"
+title = "sbmlsim: SBML simulation made easy"
+first_author = "König, Matthias"
+year = 2026
+venue = "Zenodo"
+version = "0.84.0"
+cited_as = "König 2026"
+openalex = "W6893799143"
+verified = "openalex+datacite"
+note = "version 0.84.0 of 10.5281/zenodo.3597770; OpenAlex does not list this release DOI yet (resolve_references, 2026-12-20: no match); it files the software under the record W6893799143 (10.5281/zenodo.3597770, first listed 2020), and DataCite gives this DOI's version, year and creator"
+
+[[reference]]
+key = "sbmlutils"
+doi = "10.5281/zenodo.597149"
+title = "sbmlutils: Python utilities for SBML"
+first_author = "König, Matthias"
+year = 2026
+venue = "Zenodo"
+version = "0.28.0"
+cited_as = "sbmlutils, all versions"
+openalex = "W6950079436"
+verified = "openalex+datacite"
+note = "the concept DOI (all versions); DataCite shows its latest version, 0.28.0"
+
+[[reference]]
+key = "sbmlutils-0.28.0"
+doi = "10.5281/zenodo.25436874"
+title = "sbmlutils: Python utilities for SBML"
+first_author = "König, Matthias"
+year = 2026
+venue = "Zenodo"
+version = "0.28.0"
+cited_as = "König 2026"
+openalex = "W6950079436"
+verified = "openalex+datacite"
+note = "version 0.28.0 of 10.5281/zenodo.597149; OpenAlex does not list this release DOI yet (resolve_references, 2026-12-20: no match); it files the software under the record W6950079436 (10.5281/zenodo.597149, first listed 2016), and DataCite gives this DOI's version, year and creator"
+
+[[reference]]
+key = "tfopt"
+doi = "10.5281/zenodo.24690567"
+title = "TFOpt: optimization-based estimation of transcription-factor contributions to mRNA time-series expression"
+first_author = "Normann, Philomina Lillie"
+year = 2026
+venue = "Zenodo"
+version = "0.2.0"
+cited_as = "Normann and Mishra 2026"
+openalex = "W7241583070"
+verified = "openalex+datacite"
+note = "the concept DOI (all versions); DataCite shows its latest version, 0.2.0"
+
+[[unverified]]
+key = "michaelis1913"
+cited_as = "Michaelis L., Menten M.L. (1913) Die Kinetik der Invertinwirkung. Biochem Z 49: 333–369"
+where = "phoskintime/networkmodel/model/templates.py"
+reason = "no DOI exists (Biochemische Zeitschrift, 1913), and OpenAlex has no record of it (resolve_references: no match). The code cites the English translation with its DOI, Johnson and Goody 2011 (johnson2011)."
+
+[[unverified]]
+key = "dugas2000"
+cited_as = "Dugas C. et al. (2000) Incorporating second-order functional knowledge for better option pricing. NIPS 13"
+where = "phoskintime/networkmodel/model/parameterisation.py"
+reason = "no DOI exists (NIPS 2000 proceedings). OpenAlex has the paper, W2168148636, title, authors and year as the code cites them; without a DOI it cannot be listed above."
+
+[[unverified]]
+key = "sbmlsim-core"
+cited_as = "König 2026: sbmlsim-core"
+where = "phoskintime/networkmodel/exchange/credits.py, fit/fit_sbmlsim.py, sim/conformance.py, sim/web.py"
+reason = "no DOI published (credits.py says so; no Zenodo record on 2026-12-20); OpenAlex has no record (no match). The credits table names the pinned version, 0.99.0, in TOOLS and REFERENCES."
+
+[[unverified]]
+key = "libsedml"
+cited_as = "Bergmann F.T. libSEDML"
+where = "phoskintime/networkmodel/exchange/credits.py"
+reason = "no DOI published (credits.py says so); OpenAlex has no record (no match)."

@@ -39,7 +39,7 @@ Then:  pixi run --manifest-path validation/petab/pixi.toml compare -- --problem 
 See Also:
     - [PEtab](https://github.com/PEtab-dev/PEtab) ([Schmiester et al. 2021](https://doi.org/10.1371/journal.pcbi.1008646)):
       [docs](https://petab.readthedocs.io/en/latest/), [tutorial](https://petab.readthedocs.io/en/latest/v1/tutorial/tutorial.html)
-    - [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.24731998)):
+    - [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.25401963)):
       [docs](https://matthiaskoenig.github.io/sbmlsim/), [tutorial](https://matthiaskoenig.github.io/sbmlsim/petab/)
 
 References:
@@ -132,7 +132,7 @@ def _refuse(eff: dict, opts: dict, prior, *, conditions=()) -> None:
 
 
 def series_formula(plan, idx, y0, modality: str, p: int, s: int, floor: float | None = None,
-                   pattern=None) -> tuple[str, str]:
+                   pattern=None, observable=None) -> tuple[str, str]:
     """(observable id, formula) of one measured series.
 
     mRNA: ``R_<gene> / R4_<gene>``. Protein: sum of the gene's protein states divided by its initial value. Phospho:
@@ -151,6 +151,8 @@ def series_formula(plan, idx, y0, modality: str, p: int, s: int, floor: float | 
         floor (float | None): The run's fold-change floor (``fc_floor``; None: ``FC_FLOOR``).
         pattern (tuple | None): A phospho row's State (``model.observables.row_pattern``): the sum of the forms it
             names, observable ``obs_state_<gene>_<site>_<state>...``.
+        observable (Observable | None): A State row's own observable (``[[observables.states]]``,
+            ``model.observables.state_observable``; KNOWN_ISSUES V55); None: the layer's.
 
     Returns:
         tuple[str, str]: Observable id and observable formula.
@@ -168,7 +170,7 @@ def series_formula(plan, idx, y0, modality: str, p: int, s: int, floor: float | 
     from phoskintime.networkmodel.model.observables import Observables
 
     observables = getattr(idx, "observables", None) or Observables.default()  # [[observables]] (model.observables)
-    o = observables.by_layer[modality]
+    o = observable if observable is not None else observables.by_layer[modality]
     if o.normalise != "fold_change" or o.has_scale_offset:  # phase 2: the other normalisations, scale and offset
         return declared_formula(plan, idx, y0, o, p, s, FC_FLOOR, pattern=pattern)
     if modality == "mrna":
@@ -472,7 +474,16 @@ def export_problem(problem_def, theta, out: Path, *, eff: dict, label: str = "",
             s = int(ld["s_pho"][r.Index]) if m == "phospho" else -1
             kinds = ld.get("pattern_pho") if m == "phospho" else None  # a row with a State (data.io)
             pattern = ld["pho_patterns"][int(kinds[r.Index])] if kinds is not None and kinds[r.Index] >= 0 else None
-            oid, formula = series_formula(plan, idx, y0, m, p, s, FC_FLOOR, pattern=pattern)
+            own = ld.get("state_ref_pho") if m == "phospho" else None  # [[observables.states]] (KNOWN_ISSUES V55)
+            own_obs = None
+            if own is not None and int(own[r.Index]) >= 0:
+                from phoskintime.networkmodel.model.observables import state_observable
+
+                own_obs = state_observable(idx.observables.by_layer["phospho"], int(own[r.Index]))
+            if steady and own_obs is not None:
+                raise SystemExit("PEtab export: a State row has its own reference ([[observables.states]]); "
+                                 "initial_condition_policy steady_state_all exports fold changes only")
+            oid, formula = series_formula(plan, idx, y0, m, p, s, FC_FLOOR, pattern=pattern, observable=own_obs)
             if steady and declared_layer(idx, m):
                 raise SystemExit(f"PEtab export: the {m} observable is not a plain fold change (normalise "
                                  "relative / absolute / none, or scale / offset); initial_condition_policy "

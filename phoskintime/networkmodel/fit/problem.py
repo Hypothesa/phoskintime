@@ -171,6 +171,22 @@ def _file_record(path, run_dir) -> dict:
     return {"path": relative_to_run(path, run_dir), "sha256": sha256(path)}
 
 
+#: The shipped family files switched to the mrna_protein skeleton preset (no-hardcoding run, round 2): sha256 of the
+#: v0.7.x file -> sha256 of the file that replaced it. The two compile to the same model (tests/
+#: test_skeleton_equivalence.py), so a run that recorded the old file rebuilds from the new one; the rebuild still checks
+#: the objective at theta_hat against fit.json. Table in CHANGELOG.md.
+SHIPPED_FILE_SHA256 = {
+    "a699ca3954533e35f0a1cd974466510da940a06375ccdd6a416fcccfbb30f540":
+        "bf5d1ffd59f7d872ace660796da460f5ef772c1a76e372f23e6768b74714cb30",  # models/distributive.toml
+    "9cc6fc7b7359ea38f60f326f5e438e348aab2d034f9793b7ae7ba7557e101d56":
+        "54985d4e4261ffa8f6d97a2099df75fb293c3371e77897f0d4c328add19b7154",  # models/sequential.toml
+    "e78a8f227e3fe3d6043b47555355e76b62619a7ee57b1e31bacefea0db05147e":
+        "45dfc31aab2b5a1da5be56e8d05efdfbfb871bc868c68d7ea6da9c4a9ef8b994",  # models/combinatorial.toml
+    "aea966a8a8ecbf6eb9dd5a91ac07826c6fd204f79080d3146d432c0c8b18f5ba":
+        "88e88e7136f75926b9b60f8cbfde57ce0d6d86cc2d763b83c899f1482e17e39c",  # models/saturation.toml
+}
+
+
 def verify_files(spec: dict, run_dir) -> dict[str, Path]:
     """Check every file recorded in ``spec`` (inputs, the pruned kinase network, the priors files) against its sha256.
 
@@ -201,7 +217,7 @@ def verify_files(spec: dict, run_dir) -> dict[str, Path]:
             continue
         if got is None:
             bad.append(f"{label}: {path} is missing")
-        elif got != rec["sha256"]:
+        elif got != rec["sha256"] and not (key == "mechanism" and SHIPPED_FILE_SHA256.get(rec["sha256"]) == got):
             bad.append(f"{label}: {path} changed (sha256 {got[:12]}…, recorded {rec['sha256'][:12]}…)")
     if bad:
         raise ModelSpecError("The run cannot be rebuilt, its recorded files differ: " + "; ".join(bad))
@@ -472,11 +488,18 @@ class Problem:
             theta (array-like): Raw θ.
 
         Returns:
-            dict: objective, data_term, prior_term and breakdown (floats).
+            dict: objective, data_term, prior_term and breakdown (floats); with several conditions also
+            ``per_condition`` ({condition: its breakdown}), and the breakdown holds the terms summed over the
+            conditions only (issue #82).
         """
         r = self.numpy_objective().terms(theta)
-        r["breakdown"] = {k: float(v) for k, v in r["breakdown"].items()}
-        return {k: (float(v) if k != "breakdown" else v) for k, v in r.items()}
+        per = r.pop("per_condition", None)
+        # several conditions: the breakdown also carries each condition's own (a dict), kept in per_condition
+        r["breakdown"] = {k: float(v) for k, v in r["breakdown"].items() if not isinstance(v, dict)}
+        out = {k: (float(v) if k != "breakdown" else v) for k, v in r.items()}
+        if per is not None:
+            out["per_condition"] = {str(c): {k: float(v) for k, v in br.items()} for c, br in per.items()}
+        return out
 
     # ---- likelihood pieces (LK-2, PEtab) ------------------------------------------------------------------------
     def layer_noise(self):
@@ -590,6 +613,51 @@ def _bound_overrides(net, settings, slices, theta0, xl, xu, group_bounds, t_prot
     return theta0, xl, xu, record, res.rows
 
 
+def refuse_unreferenced_state_rows_per_condition(net, *, floor: float, mechanism: str) -> None:
+    """The V55 check of a multi-condition problem (KNOWN_ISSUES V59): every condition's State rows against that
+    condition's own data initial state, on the condition's own time axis (as ``data.conditions.MultiConditionObjective``
+    solves it).
+
+    The pooled check would read every condition's rows against the shared System's initial state (the first
+    condition's), so a condition whose own initial state gives a measured pattern no mass would pass.
+
+    Args:
+        net (SimpleNamespace): ``build_run_system``'s result (``conditions``, the observation tables, ``sys``).
+        floor (float): The run's fc_floor.
+        mechanism (str): The mechanism file, named in the fix.
+
+    Raises:
+        StateReferenceError: The first condition with such a row; the message starts with the condition's id.
+    """
+    from phoskintime.networkmodel.data.baselines import baseline_index
+    from phoskintime.networkmodel.data.cache import prepare_fast_loss_data
+    from phoskintime.networkmodel.data.conditions import axis, split
+    from phoskintime.networkmodel.fit.objective_np import refuse_unreferenced_state_rows
+    from phoskintime.networkmodel.model.observables import StateReferenceError
+
+    base = getattr(net.sys, "baseline_times", None) or {}
+    for cond in net.conditions:
+        frames = [split(df, cond.id) for df in (net.df_prot, net.df_rna, net.df_pho)]
+        if "state" not in frames[2].columns or not frames[2]["state"].fillna("").astype(str).str.strip().ne("").any():
+            continue
+        grid = axis(frames, extra=[t for v in base.values() for t in np.atleast_1d(v)])
+        ld = prepare_fast_loss_data(net.idx, *frames, grid)
+        if ld.get("pattern_pho") is None:
+            continue
+        sys_c = net.sys.private()  # the condition's own initial state (data.conditions.condition_system)
+        sys_c._ic_data, sys_c.custom_y0 = None, None
+        if getattr(net.sys, "_ic_data", None) is not None:
+            sys_c.attach_initial_condition_data(df_prot=frames[0], df_rna=frames[1], df_pho=frames[2])
+            sys_c.set_initial_conditions()
+        try:
+            refuse_unreferenced_state_rows(ld, net.idx, sys_c.data_y0(),
+                                           base_index=int(baseline_index(grid, "phospho", net.sys.baseline_times)),
+                                           time=float(grid[0]), floor=floor, mechanism=mechanism)
+        except StateReferenceError as err:
+            raise StateReferenceError(f"Experimental condition {cond.id!r} (its own rows and its own initial state; "
+                                      f"KNOWN_ISSUES V59): {err}") from None
+
+
 def build_problem(net, settings: dict, *, lambdas: dict, optimizer: str, max_iter: int, tol: float = 1e-6,
                   seed: int = 0, log=None) -> Problem:
     """Build the problem of a run from its network (``build_run_system``) and settings: loss data and baselines, the
@@ -625,6 +693,21 @@ def build_problem(net, settings: dict, *, lambdas: dict, optimizer: str, max_ite
     loss_data["prot_base_idx"] = baseline_index(solver_times, "protein", sys_obj.baseline_times)
     loss_data["rna_base_idx"] = baseline_index(solver_times, "rna", sys_obj.baseline_times)
     loss_data["pho_base_idx"] = baseline_index(solver_times, "phospho", sys_obj.baseline_times)
+    if loss_data.get("pattern_pho") is not None and str(getattr(sys_obj, "ic_policy", "data")) != "steady_state_all":
+        # KNOWN_ISSUES V55 (owner decision): a State row whose reference has no mass under the data initial state is
+        # refused, with the fix; under steady_state_all the start is the rest point of θ, not the data initial state
+        from phoskintime.networkmodel.data.baselines import fc_floor_of
+        from phoskintime.networkmodel.fit.objective_np import refuse_unreferenced_state_rows
+
+        mech_path = str(getattr(getattr(sys_obj, "mechanism", None), "path", "") or "the mechanism file")
+        if len(tuple(getattr(net, "conditions", ()) or ())) > 1:
+            # KNOWN_ISSUES V59: with several conditions every condition on its own rows and its own initial state
+            refuse_unreferenced_state_rows_per_condition(net, floor=fc_floor_of(loss_data),
+                                                         mechanism=mech_path)
+        else:
+            refuse_unreferenced_state_rows(loss_data, idx, sys_obj.data_y0(),
+                                           base_index=int(loss_data["pho_base_idx"]), time=float(solver_times[0]),
+                                           floor=fc_floor_of(loss_data), mechanism=mech_path)
     scaling = str(settings.get("observable_scaling", "fold_change"))
     if scaling != "fold_change":  # runs made with T1.3 before its removal
         raise ValueError(f"this run used observable_scaling = {scaling!r}, which was removed in v0.7.0 (owner decision "

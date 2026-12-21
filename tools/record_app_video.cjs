@@ -1,40 +1,74 @@
-// Record the PhosKinTime video tutorial (docs/assets/video/phoskintime-app.{webm,mp4}). Maintainer tool, modelled on
-// KinOpt's tools/record_app_video.cjs. This file records the app segment; the whole video is made in four steps, all
-// on the synthetic example (`phoskintime example`: invented curves, so neither fit nor predictions mean anything).
+// Record the app video (docs/assets/video/phoskintime-app.{webm,mp4}): the Experiment Explorer and the web app of a
+// finished run, on the synthetic example only (invented curves, so neither the fit nor any prediction means anything).
+// Maintainer tool, modelled on KinOpt's tools/record_app_video.cjs.
 //
-// Needs Node with Playwright and its Chromium, ffmpeg and the pixi default environment. From the repository root,
-// with W a new, empty work folder:
-//   pixi run phoskintime app --workspace $W/phoskintime-app --no-browser --port 0       # keep it running
+// Needs Node with Playwright and its Chromium, ffmpeg, and the pixi default environment. From the repository root,
+// with W a new, empty work folder that holds a finished run of the synthetic example and its run bundle
+// ($W/example-run/ and $W/example-run.pkt.zip, from `phoskintime example` and a run of it; the e2e tests' helper
+// tests.synthetic_network.run_networkmodel writes the same run):
+//   pixi run phoskintime app --workspace $W/phoskintime-app --no-browser --port 0 > $W/app.log   # keep it running
 //   PLAYWRIGHT=/path/to/node_modules/playwright node tools/record_app_video.cjs "<URL printed by the app>" $W
 //   (stop the app)
-//   python3 tools/video_capture.py $W --profiles $W/phoskintime-app/example/runs/first-run/analysis/profiles/milestone_profiles.md
 //   PLAYWRIGHT=/path/to/node_modules/playwright node tools/video_terminal.cjs $W/pages.json $W
 //   python3 tools/video_assemble.py $W
-// tools/video_capture.py runs the script (docs/assets/video/example_library.py) and the command-line segment for real,
-// tools/video_terminal.cjs draws their saved output in a terminal-like page, tools/video_assemble.py cuts the waits
-// out of this recording ($W/marks.json) and joins the segments.
+// This script records the app ($W/seg-app.webm, with the waits to cut in $W/marks.json) and writes $W/pages.json: the
+// title card, the app's start on the console (its real output, $W/app.log, the token replaced by "…") and the closing
+// card, which tools/video_terminal.cjs draws. tools/video_assemble.py cuts the waits and joins the segments.
 //
-// The captions are drawn by this script, not by the app; the workspace is shown as ~/phoskintime-app. The profile
-// likelihoods take many minutes; their waiting, like the other waits, is cut out (the captions say so).
+// The captions are drawn by this script, not by the app. No local path is shown: the work folder, the repository and
+// the home folder are replaced in every text of the page. The session token is never shown (the address bar is not
+// recorded, and the console output has it replaced). The drag of the bundle from the desktop is drawn by this script;
+// the dragover and drop events it then dispatches carry the bundle file, as the browser's own do.
 const fs = require('fs');
 const path = require('path');
 const { chromium } = require(process.env.PLAYWRIGHT || 'playwright');
 const [url, workDir] = process.argv.slice(2);
+if (!url || !workDir) { console.error('usage: node tools/record_app_video.cjs <app URL> <work folder>'); process.exit(2); }
 const W = 1280, H = 720;
-const workspace = path.resolve(workDir, 'phoskintime-app');
-const hidden = [[workspace, '~/phoskintime-app'], [path.resolve(__dirname, '..'), '~/phoskintime'],
-  [require('os').homedir(), '~']];
+const work = path.resolve(workDir);
+const bundleFile = path.join(work, 'example-run.pkt.zip');
+const hidden = [[path.join(work, 'phoskintime-app'), '~/phoskintime-app'], [work, '~/phoskintime-demo'],
+  [path.resolve(__dirname, '..'), '~/phoskintime'], [require('os').homedir(), '~']];
+const hide = (s) => hidden.reduce((t, [real, name]) => t.split(real).join(name), s);
+
+function pages() { // the title card, the app's start on the console, the closing card (tools/video_terminal.cjs)
+  const log = fs.existsSync(path.join(work, 'app.log')) ? fs.readFileSync(path.join(work, 'app.log'), 'utf8') : '';
+  const output = hide(log).replace(/token=[A-Za-z0-9_-]+/g, 'token=…').trim();
+  if (/token=(?!…)/.test(output)) throw new Error('the token would be shown');
+  return { pages: [
+    { segment: 'intro', type: 'card', seconds: 7, title: 'The PhosKinTime app',
+      lines: ['The Experiment Explorer and the web app of a finished network-model run, in the browser.',
+        'Everything else (set up, check, run, bundle, analyses) is the command line.',
+        'Synthetic example only: the curves are invented, so no fit or prediction here means anything.'] },
+    { segment: 'intro', type: 'terminal', title: 'Starting the app', commands: [
+      { cmd: 'pixi run phoskintime app --workspace ~/phoskintime-app --no-browser --port 0', output, seconds: 1,
+        hold: 6, clear: true,
+        caption: 'Without a run the page says how to open one; phoskintime app RUN_FOLDER or RUN.pkt.zip opens it at once' }] },
+    { segment: 'outro', type: 'card', seconds: 7, title: 'One run, two views',
+      lines: ['phoskintime app RUN_FOLDER  ·  phoskintime app RUN.pkt.zip  ·  or drop a bundle on the page',
+        'The app reads the run and writes nothing into it.',
+        'Documentation: The PhosKinTime app, The interactive web app of a run, Command line.'] },
+  ] };
+}
+
 (async () => {
-  const browser = await chromium.launch({ slowMo: 90, args: ['--lang=en-US'],
+  if (!fs.existsSync(bundleFile)) throw new Error(`no run bundle ${bundleFile}`);
+  const spec = JSON.stringify(pages(), null, 1);
+  for (const bad of [require('os').homedir(), work, '/tmp/']) {
+    if (spec.includes(bad)) throw new Error(`a private path would be shown: ${bad}`);
+  }
+  fs.writeFileSync(path.join(work, 'pages.json'), spec);
+  const browser = await chromium.launch({ slowMo: 60, args: ['--lang=en-US'],
     env: { ...process.env, LANG: 'en_US.UTF-8', LANGUAGE: 'en_US', LC_ALL: 'en_US.UTF-8' } });
-  const raw = path.join(workDir, 'raw-app');
+  const raw = path.join(work, 'raw-app');
   fs.rmSync(raw, { recursive: true, force: true });
   const context = await browser.newContext({ viewport: { width: W, height: H }, locale: 'en-US', colorScheme: 'light',
-    recordVideo: { dir: raw, size: { width: W, height: H } } });
+    acceptDownloads: true, recordVideo: { dir: raw, size: { width: W, height: H } } });
   const page = await context.newPage();
+  page.on('pageerror', (e) => console.error('page error:', e.message));
   const t0 = Date.now();
-  // Show no local path: replace the workspace, the repository and the home folder in every text of the page, also
-  // where a log wraps a long path over several lines.
+  // Show no local path: replace the work folder, the repository and the home folder in every text of the page, also
+  // where a long path is wrapped over several lines.
   await page.addInitScript((pairs) => {
     const rules = pairs.map(([real, name]) => [new RegExp([...real]
       .map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\n?'), 'g'), name]);
@@ -43,9 +77,6 @@ const hidden = [[workspace, '~/phoskintime-app'], [path.resolve(__dirname, '..')
       const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
       for (let n = walk.nextNode(); n; n = walk.nextNode()) {
         const t = clean(n.textContent); if (t !== n.textContent) n.textContent = t;
-      }
-      for (const i of document.querySelectorAll('input')) {
-        if (i.type !== 'file' && clean(i.value) !== i.value) i.value = clean(i.value);
       }
     };
     document.addEventListener('DOMContentLoaded', () => {
@@ -71,124 +102,166 @@ const hidden = [[workspace, '~/phoskintime-app'], [path.resolve(__dirname, '..')
         el = document.createElement('div'); el.id = '__caption';
         Object.assign(el.style, { position: 'fixed', left: '50%', bottom: '18px', transform: 'translateX(-50%)',
           width: 'max-content', maxWidth: '1100px', background: 'rgba(27,31,39,0.93)', color: '#fff',
-          padding: '10px 18px', borderRadius: '8px', font: '500 17px system-ui, sans-serif', zIndex: 9999,
-          textAlign: 'center', boxShadow: '0 6px 24px rgba(0,0,0,0.3)' });
+          padding: '10px 18px', borderRadius: '8px', font: '500 17px system-ui, sans-serif', zIndex: 99999,
+          textAlign: 'center', boxShadow: '0 6px 24px rgba(0,0,0,0.3)', pointerEvents: 'none' });
         document.body.appendChild(el);
       }
       el.textContent = t;
     }, text);
     await wait(ms);
   };
-  const scrollTo = (sel, block = 'center') => page.evaluate(([s, b]) => document.querySelector(s)
-    .scrollIntoView({ block: b, behavior: 'smooth' }), [sel, block]).then(() => wait(600));
-  const card = (id) => page.evaluate((i) => document.querySelector(i).closest('.card')
-    .scrollIntoView({ block: 'start', behavior: 'smooth' }), id).then(() => wait(600));
+  const scrollTo = (sel, block = 'start') => page.evaluate(([s, b]) => document.querySelector(s)
+    .scrollIntoView({ block: b, behavior: 'smooth' }), [sel, block]).then(() => wait(900));
+  const enabled = (sel) => page.waitForFunction((s) => !document.querySelector(s).disabled, sel, { timeout: 600000 });
+  // Start, and wait (cut) until the simulation has finished and its plots are drawn
+  const simulate = async () => {
+    await enabled('#xp-run');
+    await page.click('#xp-run');
+    // disabled while it runs (a result already in memory comes back at once)
+    await page.waitForFunction(() => document.querySelector('#xp-run').disabled, null, { timeout: 3000 }).catch(() => {});
+    await cut(() => page.waitForFunction(() => !document.querySelector('#xp-run').disabled
+      && document.querySelectorAll('#xp-plots .uplot canvas').length > 0, null, { timeout: 900000 }), 2, 0.5);
+  };
+  // a link the page clicks (the web app) is recorded instead of opening a window the recording would not show
+  const captureLinks = () => page.evaluate(() => {
+    window.__links = [];
+    const click = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () {
+      if (this.getAttribute('target') === '_blank') window.__links.push(this.getAttribute('href'));
+      else click.call(this);
+    };
+  });
 
   await page.goto(url);
-  await page.waitForSelector('#new-example');
+  await page.waitForSelector('section[data-panel="open"] table.cli tbody tr');
   await wait(500);
   marks.start = now();
-  await caption('Use 1 · The app: pixi run app, a guided page in the browser (local only; the link carries a session token)', 4000);
-  await caption('Step 1 · Project: create one from the synthetic example (invented curves, for trying the app)', 2500);
-  await page.fill('#new-name', 'example');
-  await page.click('#new-example');
-  await page.waitForSelector('#inputs .input-row');
-  await caption('Step 2 · Inputs: networks, MS and RNA data, KinOpt and TFOpt workbooks', 3500);
-  await scrollTo('#basic');
-  await caption('Main settings: model family, fit engine (sbmlsim), starts, cores, seed, observation model', 3500);
-  await page.fill('#basic input[name=n_starts]', '2');
-  await page.dispatchEvent('#basic input[name=n_starts]', 'change');
-  await caption('Here: 2 multistart starts for a quick example run', 2000);
-  await page.click('#save');
-  await page.waitForFunction(() => document.querySelector('#setup-msg').textContent.includes('Saved'));
-  await caption('Saved into the project\'s config.toml', 2000);
-  await page.click('[data-panel=setup] [data-goto=validation]');
-  await caption('Step 3 · Validation: the checks of `phoskintime validate`, without fitting', 2000);
-  await page.click('#validate');
-  await cut(() => page.waitForFunction(() => document.querySelector('#validation-msg').textContent.length > 0, null,
-    { timeout: 300000 }));
-  await caption('Errors, warnings and what a run would read', 2500);
-  await scrollTo('#counts-card');
-  await wait(1500);
-  await page.click('[data-panel=validation] [data-goto=run]');
-  await caption('Step 4 · Run: one network-model run, fitted in sbmlsim, into runs/first-run/', 2500);
-  await page.fill('#run-name', 'first-run');
-  await page.click('#start');
-  await caption('The live console log; a run can be stopped. The waiting is cut', 2000);
-  await cut(() => page.waitForFunction(() => !document.querySelector('#to-results').disabled
-    || /failed|stopped/.test(document.querySelector('#run-state').textContent), null, { timeout: 3600000 }), 8, 0.5);
-  if (!/finished/.test(await page.textContent('#run-state'))) throw new Error('the run did not finish');
-  await page.evaluate(() => { const l = document.querySelector('#log'); l.scrollTop = l.scrollHeight; });
-  await scrollTo('#log');
-  await caption('The run finished; it also wrote its SBML model and its run bundle', 3500);
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await page.click('#to-results');
-  await page.waitForSelector('#summary .stat');
-  await caption('Step 5 · Results: objective, multistart (converged, accepted) and parameter labels', 4000);
-  await card('#tabs');
-  await caption('Parameters with values and bounds; identifiability is "not assessed" until profiles are computed', 4000);
-  await page.click('#tabs button:nth-child(2)');
-  await caption('Every multistart start: objective, convergence status, acceptance', 3000);
-
-  // ---- in-silico experiments (phoskintime.networkmodel.sim, sbmlsim)
-  const experiment = async (preset, target, text, extra) => {
-    await page.selectOption('#experiment-preset', preset);
-    if (target) await page.selectOption('#experiment-target', target);
-    if (extra) await extra();
-    await caption(text, 2800);
-    const before = await page.locator('#experiment-bundles li').count();
-    await page.click('#experiment-run');
-    await cut(() => page.waitForFunction((n) => document.querySelectorAll('#experiment-bundles li').length > n
-      || document.querySelector('#experiment-msg .error'), before, { timeout: 600000 }), 1, 0.3);
-    if (await page.locator('#experiment-msg .error').count()) throw new Error(await page.textContent('#experiment-msg'));
-    await wait(1800);
-  };
-  await card('#experiment-form');
-  await caption('Experiments: in-silico interventions on the fitted SBML model, simulated with sbmlsim (phoskintime simulate run)', 4500);
-  await experiment('knockout', 'K2', 'Kinase knockout: K2 loses its catalytic activity');
-  await experiment('inhibit', 'K1', 'Kinase inhibition: K1 inhibited by 80 %', () => page.fill('#experiment-fraction', '0.8'));
-  await experiment('dose_response', 'K1', 'Dose response: K1 inhibited from 0 to 100 % (7 scenarios)');
-  await experiment('knockdown', 'T1', 'Knockdown: transcription of the gene T1 halved', () => page.fill('#experiment-fraction', '0.5'));
-  await experiment('pulse', 'K1', 'Pulse: the stimulus of K1 withdrawn after 30 min');
-  await experiment('d5', null, 'Design D5: every kinase inhibited to 50 % and every gene\'s transcription halved');
-  await scrollTo('#experiment-bundles');
-  await caption('Each experiment writes an experiment bundle (.pke.zip): spec, model, trajectories, lineage', 4000);
-  const link = page.locator('#experiment-bundles a', { hasText: 'dose_response' }).first();
-  await link.hover();
-  const downloading = page.waitForEvent('download');
-  await link.click();
-  await (await downloading).path();
-  await caption('Download it; read it with `phoskintime simulate show` or in Python. Bands need posterior draws (none here)', 4500);
-
-  // ---- profiles and identifiability, bundle
-  await card('#analyses');
-  await caption('Analyses and exports run in the background, with their options filled from the run', 3000);
-  const row = page.locator('.analysis-row', { has: page.locator('strong', { hasText: /^profiles$/ }) });
-  await row.locator('button', { hasText: 'Run' }).click();
-  await page.waitForSelector('#analysis-log:not([hidden])');
-  await scrollTo('#analysis-log', 'end');
-  await caption('profiles: data-only profile likelihoods (identifiability) in sbmlsim; this takes many minutes: cut', 5000);
-  await cut(() => page.waitForFunction(() => {
-    const t = document.querySelector('#analysis-log-title').textContent;
-    return t.startsWith('profiles') && !/running/.test(t);
-  }, null, { timeout: 5400000, polling: 2000 }), 4, 0.5);
-  const title = await page.textContent('#analysis-log-title');
-  if (!/finished/.test(title)) throw new Error(`profiles: ${title}`);
-  await scrollTo('#analysis-log', 'end');
-  await caption('Finished: the identifiability labels are in analysis/profiles/ (shown in the command-line part)', 4500);
-  await card('#make-bundle');
-  await page.click('#make-bundle');
-  await cut(() => page.waitForFunction(() => /check (passed|FAILED)/.test(document.querySelector('#bundle-msg')
-    .textContent), null, { timeout: 300000 }));
-  await page.hover('#download');
-  await caption('The run bundle (.pkt.zip) is written, checked and ready to download', 3500);
+  await caption('The app without a run: how to open one, and the commands for everything else', 4500);
+  await scrollTo('#cli-card', 'center');
+  await caption('Set up, check and run a project, the bundle, the analyses: commands, not panels', 3500);
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
-  await caption('Plots: open the bundle in phoskintime-vis. Synthetic data: this fit itself means nothing', 3500);
+  await wait(600);
+
+  // ---- the run bundle, dragged from the desktop and dropped on the page
+  await caption('A run bundle (phoskintime bundle create RUN_FOLDER --zip) is dragged onto the page …', 2500);
+  const b64 = fs.readFileSync(bundleFile).toString('base64');
+  await page.evaluate(async ([data, name]) => {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const chip = document.createElement('div');
+    chip.textContent = name;
+    Object.assign(chip.style, { position: 'fixed', left: '70px', top: '560px', zIndex: 99998, padding: '14px 18px',
+      background: '#fff', border: '1px solid #9aa3b2', borderRadius: '6px', font: '600 15px system-ui, sans-serif',
+      color: '#1b1f27', boxShadow: '0 8px 24px rgba(0,0,0,0.25)', transition: 'transform 1.8s ease-in-out',
+      pointerEvents: 'none' });
+    document.body.appendChild(chip);
+    await sleep(400);
+    chip.style.transform = 'translate(460px, -300px) rotate(-3deg)';
+    await sleep(1900);
+    const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+    const dt = new DataTransfer();
+    dt.items.add(new File([bytes], name, { type: 'application/zip' }));
+    const target = document.querySelector('section[data-panel="open"] h1');
+    target.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    await sleep(1800);
+    chip.remove();
+    target.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+  }, [b64, path.basename(bundleFile)]);
+  await cut(() => page.waitForSelector('#xp-preset', { timeout: 300000 }), 1, 0.5);
+  await caption('… and opens in the Experiment Explorer: the bundle is checked against its contract and unpacked', 4500);
+  await captureLinks();
+
+  // ---- an experiment: the time course with uncertain drives after the data
+  await caption('Select: one panel with the experiment and the variables to plot', 3000);
+  await page.selectOption('#xp-preset', 'timecourse');
+  await caption('Presets: the time course, kinase inhibition or knockout, dose response, pulse, knockdown, D5', 3500);
+  await page.selectOption('#xp-after', 'gp');
+  await page.fill('#xp-draws', '50');
+  await page.fill('#xp-tend', '2880');
+  await page.press('#xp-tend', 'Tab');
+  await caption('Two days, past the data (16 h): after it each drive is uncertain, a Gaussian process with a band', 4500);
+  await page.click('#xp-vars-btn');
+  await page.fill('#xp-search', 'gene:B');
+  await wait(700);
+  await caption('Variables: any state or rule of the model, with search (Ctrl+K)', 3000);
+  await page.click('#xp-picker button:text-is("Select listed")');
+  await wait(800);
+  await caption('Every variable of gene B: mRNA, protein, its phosphosite, total protein, drives', 3000);
+  await simulate();
+  await caption('Simulated with sbmlsim: the line follows the mean, the band 2.5–97.5 % of 50 continuations', 4500);
+  await scrollTo('#xp-cps');
+  await caption('Changepoints: where each curve changes its level, found in the page by cpdust.wasm', 4500);
+  await scrollTo('#xp-plots');
+  await page.click('#xp-toolbar label:has-text("observed") input');
+  await wait(1200);
+  await caption('observed: the run\'s measured fold changes on their curves', 3500);
+  await page.evaluate(() => window.scrollBy({ top: 420, behavior: 'smooth' }));
+  await wait(1500);
+
+  // ---- a formula, a plot covering the window
+  const def = page.locator('#xp-plots .xp-card details.xp-def').first();
+  await def.locator('summary').scrollIntoViewIfNeeded();
+  await def.locator('summary').click();
+  const typeset = await page.waitForSelector('#xp-plots .xp-card details.xp-def[open] .katex', { timeout: 240000 })
+    .then(() => true, () => false);
+  await caption(typeset ? 'A variable\'s definition, typeset in LaTeX (SBML2LaTeX, KaTeX); each symbol adds its plot'
+    : 'A variable\'s definition, with its symbols linked: each adds its plot', 4500);
+  await page.locator('#xp-plots .xp-card .xp-full').first().click();
+  await caption('⛶: a plot covers the window, with its data and view; Esc returns', 3500);
+  await page.keyboard.press('Escape');
+  await wait(800);
+
+  // ---- the SBGN map and saving
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
+  await wait(700);
+  await page.click('#xp-toolbar details.xp-menu summary');
+  await caption('Save: the data (CSV, Parquet, NumPy), the SBML of each scenario, SBGN maps, PDF figures', 4000);
+  await page.click('#xp-toolbar details.xp-menu button:text-is("View")');
+  await page.waitForSelector('#xp-sbgn .sg-g', { timeout: 120000 });
+  await caption('The scenario\'s SBGN Process Description map, drawn in the page', 3000);
+  await page.fill('#xp-sbgn input[type=search]', 'K1');
+  await page.press('#xp-sbgn input[type=search]', 'Enter');
+  await caption('Find a node, see its arcs and neighbours; Save .sbgn writes the file', 3500);
+  await page.keyboard.press('Escape');
+  await page.click('#xp-toolbar details.xp-menu summary'); // the Save menu closes
+  await wait(600);
+  const pdf = page.waitForEvent('download');
+  await page.locator('#xp-plots .xp-card .xp-card-head button:text-is("PDF")').first().click();
+  await (await pdf).path();
+  await caption('A PDF figure of a plot, with the page\'s view and the changepoints', 3000);
+
+  // ---- a knockout and its impact
+  await page.click('#xp-select');
+  await page.click('#xp-tab-exp');
+  await page.selectOption('#xp-preset', 'knockout');
+  await page.selectOption('#xp-target', 'K1');
+  await page.selectOption('#xp-after', 'hold');
+  await caption('Knockout of the kinase K1, against the fitted model', 3000);
+  await simulate();
+  await caption('The knockout (coloured) against the prediction (red, dashed)', 3500);
+  await scrollTo('#xp-impact');
+  await caption('Impact across proteins: the change of every gene over time, and at the end', 4500);
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
+  await wait(700);
+
+  // ---- the web app
+  await page.click('#xp-webapp-open');
+  await caption('Web app ↗: the run as an interactive sbmlsim-web app, in a window of its own', 3500);
+  const href = await page.evaluate(() => window.__links[window.__links.length - 1]);
+  if (!href || !href.startsWith('/webapp?')) throw new Error(`no web app link: ${href}`);
+  await page.goto(new URL(href, url).toString());
+  await caption('The model is compiled to WebAssembly and simulated in this page (the first time takes a while)', 2500);
+  await cut(() => page.waitForFunction(() => [...document.querySelectorAll('sbmlsim-panel')].some(
+    (p) => p.shadowRoot && p.shadowRoot.querySelectorAll('svg path, canvas').length), null, { timeout: 900000 }), 2, 0.5);
+  await wait(1500);
+  await caption('A page per gene: mRNA, total protein and phosphosites, with the run\'s observed points', 4500);
+  await page.mouse.wheel(0, 500);
+  await wait(1500);
+  await caption('Synthetic example: invented curves, so this fit itself means nothing', 3500);
   const video = page.video();
   await context.close();
-  fs.renameSync(await video.path(), path.join(workDir, 'seg-app.webm'));
+  fs.renameSync(await video.path(), path.join(work, 'seg-app.webm'));
   fs.rmSync(raw, { recursive: true, force: true });
   await browser.close();
-  fs.writeFileSync(path.join(workDir, 'marks.json'), JSON.stringify(marks, null, 2));
+  fs.writeFileSync(path.join(work, 'marks.json'), JSON.stringify(marks, null, 2));
   console.log(JSON.stringify(marks));
 })().catch((e) => { console.error(e); process.exit(1); });

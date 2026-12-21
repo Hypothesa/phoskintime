@@ -56,10 +56,14 @@ the same kind and scope as a preset reaction takes that reaction's place (satura
 `[[parameters]]` entry with the same id takes that group's place, so the θ order is the preset's. A file without
 `skeleton` lists every reaction itself, as before.
 
-The four shipped files hold the skeleton written out, unchanged. Written with the preset they load to the same
-mechanism (`tests/test_skeleton.py` checks all four, and for distributive the reactions and the symbolic right-hand
-side): distributive and sequential use it as it is, saturation and combinatorial redeclare `translation` and `C_i`,
-and combinatorial leaves out `protein_decay` (its decay is per form).
+The four shipped files take the preset: distributive and sequential use it as it is, saturation and combinatorial
+redeclare `translation` and `C_i`, and combinatorial leaves out `protein_decay` (its decay is per form). Before
+this change they held the skeleton written out; the switch changed no model. Each family compiles from its file and
+from its written-out form to the same SBML math, state order, parameter table, right-hand side and Jacobian
+(`tests/test_skeleton_equivalence.py`, on the synthetic example's network and a 12-protein invented one), and loads
+to the same mechanism (`tests/test_skeleton.py`). The files' sha256 changed, so a run recorded with
+`--mechanism models/<family>.toml` before the switch names a changed file (see the changelog). An error in one of
+the file's own entries points at its line; one in a preset entry points at the `skeleton` line.
 
 `phoskintime mechanism explain` names a file's preset and its sha256, and the run's bounds record
 (`mechanism.skeleton`) does too. Error messages count `[[reactions]] #n` over the merged list, the preset's reactions
@@ -175,7 +179,9 @@ its λ stops with an error (the λ would have no effect):
 id = "S"
 per = "site"
 formula = "sum(site_kinases, ({w0} + {lambda_kin} * ({w1} - {w0})) * {K})"
-``` The post-run tables read S and K from the SBML model, so they follow
+```
+
+The post-run tables read S and K from the SBML model, so they follow
 the file's formulas: `S_rates_picked.csv` (S at the kinase knots) and the steady-state summary (`steady_state_S_all.csv`,
 the `Kt` column of `steady_state_kinase_drive.csv`). The per-edge columns of the steady-state summary
 (`phospho_drive_sum`, the dominant kinase per site) are W times the model's Kt, which is a site's inflow only for
@@ -347,7 +353,7 @@ id = "lysines"
 ptm = "methyl"          # a PTM type of the file; default: binary
 residues = ["K"]        # or sites = ["K_4", "K_9"]; neither: the sites no other group takes
 order = "independent"   # exclusive | sequential | combinatorial | independent
-initial = "single_site" # single_site | chain | independent_product; default by order (below)
+initial = "single_site" # single_site | chain | independent_product; default by order (below), required for independent
 ```
 
 Every site of a protein belongs to exactly one group (`proteins = [...]` limits a group to some proteins). The
@@ -358,7 +364,7 @@ order says which forms of the group's sites exist:
 | `exclusive` | at most one site modified | `singletons` (distributive, saturation) | `single_site` |
 | `sequential` | a site moves only when the sites before it are at their last state and the ones after it unmodified | `prefixes` (sequential) | `chain` |
 | `combinatorial` | every combination; crosstalk may link the sites | `subsets` (combinatorial) | `single_site` |
-| `independent` | every combination; no crosstalk rule reads two sites of the group (checked) | – | `single_site` |
+| `independent` | every combination; no crosstalk rule reads two sites of the group (checked) | – | none: the group must state `initial` |
 
 A protein's forms are the product of its groups' forms. Each form is a digit per site (the index of its state), and
 its **code** is the mixed-radix number of the digits, the first site the least significant digit; for binary sites
@@ -374,7 +380,9 @@ and its run bundle is written in contract 1.4, with that table as `forms` ([Run 
 site's mass on the form with that site alone in its first modified state (v0.7.1's rule of the singletons and
 subsets families); `chain` is the sequential
 family's rule (binary sites only); `independent_product` multiplies the sites' fractions (`combinatorial` and
-`independent` only). Several groups on one protein: the product of the groups' fractions.
+`independent` only). Several groups on one protein: the product of the groups' fractions. An `independent` group has
+no default rule: a file whose independent group does not state `initial` is refused, at the line of its `order`,
+with the allowed values and the line to add (owner decision; the example files state it).
 
 **Size.** At most `[forms] max_forms_per_protein` forms per protein (default 4096) and `max_states` states per model
 (default 100000). The error names the protein, the group and an order that would shrink it.
@@ -445,6 +453,42 @@ predictions), and the run bundle gives each its own state `<protein>_<psite>|<pa
 residual figure, the Fréchet distances and the goodness of fit cover the marginal rows only, and the State rows do
 not set the initial state.
 
+#### A State with no mass at its reference (`[[observables.states]]`)
+
+A State row is a fold change of its pattern over the phospho baseline time. When the data initial state gives the
+pattern no mass there (`me2` under `initial = "single_site"`, which puts a site's initial mass on me1), the
+denominator would be `fc_floor` and the row would predict about 10¹⁰ times the model value. Such rows are refused
+when the problem is built (KNOWN_ISSUES V55, owner decision): the error lists every offending protein, site, State
+and pattern with the reference time, and the fixes. There is no warning-only path and no default other reference.
+The check reads the data initial state, so it applies when the phospho baseline is the first time (the default)
+and under `initial_condition_policy = "data"`; under `steady_state_all` the start is the rest point of θ.
+
+The fix the file can state: give the rows of that State another reference, under the phospho `[[observables]]`
+entry:
+
+```toml
+[[observables]]
+layer = "phospho"
+value = "sum(forms_with_site)"
+normalise = "fold_change"            # the marginal rows, and every State without an entry, as before
+
+[[observables.states]]
+state = "me2"                        # the State as the MS input writes it (me2, K_4:me2, S_15:modified+T_18:modified)
+normalise = "relative"               # relative | absolute | none
+reference = "sum(forms)"             # relative only: sum(forms) (the protein) or R (the mRNA), at the same time
+```
+
+An entry applies to the rows whose pattern it names: `me2` covers a row `me2` at any site and a row `K_4:me2` at
+K_4. `relative` is the pattern over another layer's value at the same time (both floored, as a layer's `relative`);
+`absolute` and `none` are the value itself (`absolute` needs unscaled data, as for a layer). The keys and checks are
+the layer's `normalise` and `reference`; a reference time per State is not offered, because the data of a State are
+scaled to their own first value (`scaling_method = "fc_start"`), so another time would contradict them (the rule of
+a layer's `baseline`). Only a plain fold change leaves its baseline rows out of the likelihood, so these rows all
+count. The objective, the residual table, the State series of `model_trajectories.csv` and the PEtab export read
+the entry (`tests/test_state_reference.py`); the posterior ensemble's series are the marginal ones, as before, and
+a model without data has no State rows. The other fixes: an initial rule that seeds the state
+(`[[site_groups]] initial`), or removing the rows.
+
 ### What reads generated forms
 
 The SBML and PEtab exports, the run bundle (contract 1.4), the SBGN maps (each site's state variable shows its
@@ -480,8 +524,10 @@ bounds_without_data = { lower = "k_min_phospho", upper = "15" }
 
 [[parameters]]
 id = "A_i"
-bounds = { lower = "B_i.lower * R_lo / if_else(tf_edges > 0, 1.0 + tf_scale.upper / 2.0, 1.0)",
-           upper = "B_i.upper * R_hi / if_else(tf_edges > 0, 1.0 / (1.0 + tf_scale.upper), 1.0)" }
+
+[parameters.bounds]   # the same as bounds = { lower = ..., upper = ... }, which TOML keeps on one line
+lower = "B_i.lower * R_lo / if_else(tf_edges > 0, 1.0 + tf_scale.upper / 2.0, 1.0)"
+upper = "B_i.upper * R_hi / if_else(tf_edges > 0, 1.0 / (1.0 + tf_scale.upper), 1.0)"
 ```
 
 A rule can be a constant, read the data, or read another group's bound (`B_i.lower`, `tf_scale.upper`). These
@@ -596,7 +642,7 @@ names the line:
 
 ```text
 my_model.toml:45: [[reactions]] #3 (translation): rate reads {C} (C_i), a parameter group the file does not
-declare; add its [[parameters]] entry (copy it from models/distributive.toml) or change the rate
+declare; add its [[parameters]] entry (copy it from models/skeletons/mrna_protein.toml) or change the rate
 ```
 
 Parameters are named `<group>[<entity>]` (`A_i[EGFR]`, `Dp_i[EGFR_Y_1068]`), or by the group's id for a global
@@ -626,6 +672,8 @@ unit = "dimensionless"
 parameterisation = "logit"      # k = a + (b - a) / (1 + exp(-θ))
 interval = [0.0, 200.0]         # its bounds must lie strictly inside, so the raw bounds are finite
 bounds = { lower = "1e-8", upper = "1e2" }
+value = 1.0                     # the start of the fit (a file's own group needs one, and a prior)
+prior = { family = "lognormal", center = 1.0, width = 2.0, source = "where the prior comes from" }
 ```
 
 The coordinate changes only how the optimiser moves. The model, the bounds and the priors are in physical values,
@@ -941,17 +989,22 @@ were (`kinopt`, `tfopt`, `weight_smoothing_*`, `lambda_kin`, `lambda_tf`).
 
 ### Fitted weights on a simplex (λ option 4)
 
-Opt-in. Redeclaring `site_kinases` with `weights = "dirichlet"` fits the shares of each site's kinases. The
-Dirichlet prior is centred on the given weights, and its concentration κ is fitted:
+Opt-in. Redeclaring `site_kinases` with `weights = "dirichlet"` fits the shares of each site's kinases.
+Redeclaring `regulators` fits the TF shares of each gene (next section). The Dirichlet prior is centred on the
+given weights, and its concentration κ is fitted:
 
 ```toml
 [[edges]]
 id = "site_kinases"
 weights = "dirichlet"
-kappa = { start = 20.0, lower = 1.0, upper = 1000.0,
-          prior = { family = "lognormal", center = 20.0, width = 1.5, source = "..." } }
 weight_bounds = [0.0001, 10.0]
 floor = 0.001
+
+[edges.kappa]   # kappa = { start = ..., ... } on one line is the same
+start = 20.0
+lower = 1.0
+upper = 1000.0
+prior = { family = "lognormal", center = 20.0, width = 1.5, source = "..." }
 ```
 
 For a site with two or more kinases, each edge gets a positive parameter v (θ group `v_site_kinases`, named
@@ -967,11 +1020,47 @@ given ones. `fit.dirichlet` has the formulas, and `tests/test_dirichlet_weights.
 Where it runs: the numpy objective with a priors file in mode `"likelihood"` and strength 1
 (`configs/priors_likelihood.toml`), with `observation_model = "log_fc_gaussian"`. That is the MCMC
 (`posterior_zeus`) and a MAP of the same objective. PEtab has no Dirichlet prior, so the sbmlsim and pyPESTO fits and
-the PEtab export refuse such a model. So do weight_smoothing_estimate (λ option 1, which fits the same weights
-another way), a model without data, and `weights = "dirichlet"` on `regulators` or a file's own set. Under MAP,
-the scale Σv is profiled, not integrated out, and this affects κ's MAP; under MCMC it is integrated out.
-κ's prior and box, the box of v and the floor are the user's choice. The example's numbers are an illustration.
+the PEtab export refuse such a model, and their message names the fitted sets. So do weight_smoothing_estimate
+(λ option 1, which fits the same weights another way), a model without data, and `weights = "dirichlet"` on a
+file's own set. Under MAP, the scale Σv is profiled, not integrated out, and this affects κ's MAP; under MCMC it is
+integrated out. κ's prior and box, the box of v and the floor are the user's choice. The example's numbers are an
+illustration.
 Example: `models/examples/dirichlet_weights.toml`.
+
+### Fitted weights on the TF network
+
+Opt-in, like the kinase network. Redeclaring `regulators` with `weights = "dirichlet"` (the same keys) fits the TF
+shares of each gene the same way, with its own κ (θ group `kappa_regulators`):
+
+```toml
+[[edges]]
+id = "regulators"
+weights = "dirichlet"
+kappa = { start = 20.0, lower = 1.0, upper = 1000.0, prior = { family = "lognormal", center = 20.0, width = 1.5, source = "..." } }
+weight_bounds = [0.0001, 10.0]
+floor = 0.001
+```
+
+TF weights are signed (the TF tool's α times the TF's β, which can be negative, or the network's mode of
+regulation), so the simplex is over their magnitudes. For a gene with two or more TFs, each edge gets a positive v
+(θ group `v_regulators`, named `v_regulators[<gene>|<TF>]`), and its weight is W = s · sign · v / Σ_gene v:
+
+- s is the gene's total |given weight|, which is its TF degree. The degree normalisation of the TF input is
+  therefore unchanged, and only the shares move;
+- sign is the sign of the edge's given weight. v > 0, so a sign never flips: an activator stays an activator, a
+  repressor stays a repressor, and `sum(regulators[w > 0], ...)` and `sum(regulators[w < 0], ...)` keep their edges;
+- the centre shares are w0 = |W0| / s, floored at `floor` and renormalised, and the prior is Dirichlet(κ·w0) in the
+  same Gamma form on ln v.
+
+Choices (the same for both sets):
+
+- an edge whose given weight is 0 is not fitted: it has no sign and no share, and keeps its 0;
+- a gene with one TF of non-zero weight keeps its weight (its share is 1);
+- the row's scale s is the given one; it is not fitted.
+
+The two sets can be fitted together; each has its own κ and its own Dirichlet term. PEtab, a model without data and
+weight_smoothing_estimate refuse the TF case as they refuse the kinase case.
+Example: `models/examples/dirichlet_tf_weights.toml`.
 
 ## Species templates: compartments, transport and complexes
 
@@ -1021,6 +1110,24 @@ and the parameter groups of the file (here `k_import` and `k_export`, declared i
 prior like any group). `reactions` lists the reaction kinds of form or site scope that also act on the copies; a
 reaction whose ends are not both copied is left out. Nothing else happens in the second compartment: no synthesis,
 no decay, no kinase drive unless listed.
+
+**The protein total (`[protein_total]`, required with `[[compartments]]`).** A file with compartments states which
+of them a protein's total reads: `Ptotal`, every per-protein or per-site `sum(forms, ...)` of an `[[assignments]]`
+entry, and so the TF activity of a TF (its `Ptotal`). There is no default (owner decision); a file without the table
+is refused at its first `[[compartments]]` entry, with the table to add and the allowed values:
+
+```toml
+[protein_total]
+compartment = "cyt"     # the home compartment's forms only (the protein blocks, as before this key)
+# compartment = "all"   # each form summed over every compartment: the forms and their copies
+# compartment = "nuc"   # the copies in that compartment only (a TF active in the nucleus)
+```
+
+The values are those of `[[observables]] compartment`, with `all` written out for the sum over every compartment
+(the observables' default `""`), since this key has no default. With the home compartment the SBML model is the one
+before the key (tested on the example); with `all` or another compartment the sums, `Ptotal0` and the
+transcription's modifiers name the copies (`tests/test_templates.py`). A file without `[[compartments]]` must not
+have the table.
 
 The SBML model has one compartment per entry with its size; every species is an amount
 (`hasOnlySubstanceUnits`). Each observable layer sums a form over every compartment by default. An
@@ -1097,29 +1204,34 @@ Example: `models/examples/kinase_complex.toml`. Its rates do not read the kinase
   their SBML names; a copy as its form's label with "in <compartment>"; a site's occupancy sums its form over the
   compartments, as the fit does.
 
-Not covered yet: copies of the mRNA, copies that start at a value other than 0, a transport of complexes, a free
-kinase total as a fitted parameter, and the TF activity and `Ptotal` assignments, which read the home forms only.
+Not covered yet: copies of the mRNA, copies that start at a value other than 0, a transport of complexes, and a free
+kinase total as a fitted parameter. The TF activity and `Ptotal` read the compartments `[protein_total]` names; the
+Explorer's panels still sum the home forms for their `Ptotal`.
 
 ## Conservation laws and steady states
 
 When the model is compiled, PhosKinTime computes its conservation laws: the left null space of the stoichiometry
 matrix (`phoskintime.networkmodel.model.conservation`), exact for up to 400 species. The run records them in
 `metadata.json` (`model.conservation_laws`, one `{species: coefficient}` per law, and
-`model.steady_state_method`), and the bundle manifest carries the same two fields (schema 1.3). The steady-state
-solve (`initial_condition_policy = "steady_state_all"`, pre-equilibration, the steady-state analyses) takes its
-method from them:
+`model.steady_state_method`), and the bundle manifest carries the same two fields (schema 1.3). The steady state
+(`initial_condition_policy = "steady_state_all"`, pre-equilibration, a model without data that starts at rest)
+follows them with every method ([How a steady state is computed](global/README.md#how-a-steady-state-is-computed)):
 
-- **No conservation laws** (every shipped file, where each species is made and degraded): Newton on the full
-  system, with roadrunner's moiety analysis off. All models without laws use this method.
+- **No conservation laws** (every shipped file, where each species is made and degraded): the simulation, the Newton
+  polish and the stability check work on the full system.
 - **Conservation laws** (for example a file without translation and protein decay, where each protein's forms are a
-  pool): Newton on the moiety-reduced system. Each conserved total is set explicitly from the actual initial state
-  after the reduced model is built, and stability is judged on the reduced Jacobian. The rest point keeps the totals
-  of the initial state (the data's), not those of the SBML file.
+  pool): the simulation to rest (the default method) keeps the conserved totals of the initial state, the data's,
+  not those of the SBML file. The Newton polish and the stability check work on the conservation-reduced system:
+  the directions orthogonal to the laws, an orthonormal basis of the null space of the conservation matrix. A
+  Newton step on the full system would be singular there (one zero eigenvalue per law). v0.7.x's method
+  (`steady_state_method = "newton"`, which only the rebuild of a run made before the option uses) solves on
+  roadrunner's moiety-reduced system, each conserved total set
+  explicitly from the actual initial state after the reduced model is built.
 
 roadrunner's own `auto_moiety_analysis` in the steady-state solver is never used. It rebuilds the model and resets
 the initial amounts and initial assignments to the file's values, so the totals would be the file's
-(`tests/test_conservation.py` reproduces this). If a solve fails, the run log names the method and the step returns
-no steady state; no other method is tried.
+(`tests/test_conservation.py` reproduces this). A refused steady state is a warning in the run log with its method
+and the reason; the step returns no steady state, and no other method is tried.
 
 ## A model without data
 
@@ -1280,7 +1392,9 @@ comments, and it loads the result before writing it. A family that is not one of
 
 ## Writing your own file
 
-1. Copy the shipped file of the family you want, e.g. `models/distributive.toml`.
+1. Copy the shipped file of the family you want, e.g. `models/distributive.toml`. It takes the mRNA → protein
+   reactions and `A_i`..`D_i` from the skeleton preset (`skeleton = "mrna_protein"`); to change one of them, add your
+   own entry of the same kind and scope, or the same id, which takes the preset's place (see Skeleton presets).
 2. Change `[mechanism] name`, and `[ptm]` for another modification type. Rename the modification and demodification
    reactions' `kind` to match.
 3. Change the rate laws. Each rate may use only the symbols of its scope, and every species it uses must be listed in

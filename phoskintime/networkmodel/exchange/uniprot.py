@@ -25,7 +25,7 @@ nothing) and the export goes on; every annotation that *is* written is validated
 registry afterwards by ``phoskintime.networkmodel.exchange.combine.annotation_report``, which gates the archive.
 
 References:
-    - [pymetadata](https://github.com/matthiaskoenig/pymetadata) ([König 2026](https://doi.org/10.5281/zenodo.24630578)):
+    - [pymetadata](https://github.com/matthiaskoenig/pymetadata) ([König 2026](https://doi.org/10.5281/zenodo.25068557)):
       [annotations](https://matthiaskoenig.github.io/pymetadata/annotations/)
     - [UniProtKB search](https://www.uniprot.org/help/api_queries)
 """

@@ -1,0 +1,712 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/bibymaths/phoskintime/contracts/phoskintime/1.5/manifest.schema.json",
+  "title": "PhosKinTime run bundle manifest 1.5",
+  "description": "Manifest of a PhosKinTime run bundle (`phoskintime bundle create`). Version 1.5 adds the nullable column condition of the tables kinase_activity and steady_state (a run over several experimental conditions computes both per condition, each from the condition's own System); PhosKinTime writes 1.5 only for such runs, and a 1.5 bundle passes the 1.4 contract with its version set to 1.4 (1.4 readers ignore the column). Version 1.4 adds generated forms and State series: the optional field forms, the table forms (species F_<gene>_<code>, one row per form and site) and the nullable column state_pattern of trajectories, trajectories_dense and state_index (a State series has the state <protein>_<psite>|<pattern>); layers may name a layer id of the mechanism file. PhosKinTime writes 1.4 only for such models; a 1.4 bundle passes the 1.3 contract with its version set to 1.3 (1.3 readers ignore the additions; forms is then a table they do not know). Version 1.3 adds the required fields fitted and observations, the optional fields model_inputs and value_provenance (counts per label of the new table parameter_provenance), and the file kind petab (the model's PEtab problem); a bundle of a model without data (fitted false) has no observations and lists the fit's tables in missing. Version 1.2 adds manifest fields, the trajectories columns role and condition, the metrics column condition and the table trajectories_dense: a 1.2 bundle passes the 1.1 contract with its version set to 1.1 (1.1 readers ignore the additions), but a 1.1 bundle is not a 1.2 one (every 1.2 bundle has trajectories.role and trajectories.condition and has or lists trajectories_dense). Version 1.1 added the identifiability columns of the parameter and profile tables; fields and file layout as 1.0, workflows limited to the network model, kinase_activity representation 'rhs_pchip' added (KNOWN_ISSUES N17 fixed), optional producer and input fields of the KinOpt/TFOpt bundles added. Unknown extra fields are allowed within a minor version.",
+  "type": "object",
+  "required": [
+    "bundle_schema",
+    "bundle_id",
+    "created_utc",
+    "producer",
+    "workflows",
+    "model",
+    "config_sha256",
+    "parameter_order_sha256",
+    "state_order_sha256",
+    "inputs",
+    "files",
+    "missing",
+    "skipped",
+    "warnings",
+    "fitted",
+    "observations"
+  ],
+  "properties": {
+    "bundle_schema": {
+      "type": "string",
+      "const": "1.5",
+      "description": "Bundle schema version (major.minor)."
+    },
+    "bundle_id": {
+      "type": "string",
+      "minLength": 8
+    },
+    "created_utc": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
+      "description": "When the bundle was written (UTC, YYYY-MM-DDTHH:MM:SSZ)."
+    },
+    "producer": {
+      "type": "object",
+      "required": [
+        "phoskintime_version",
+        "git_commit"
+      ],
+      "properties": {
+        "phoskintime_version": {
+          "type": "string"
+        },
+        "git_commit": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-f]{7,40}$",
+          "description": "Commit of the code that produced the run (metadata.json code.git_commit). Since 1.2 null when the code did not run from a PhosKinTime git checkout (an installed package); producer.code_fingerprint then identifies the code."
+        },
+        "git_branch": {
+          "type": "string"
+        },
+        "git_dirty": {
+          "type": "boolean"
+        },
+        "repository": {
+          "type": "string"
+        },
+        "bundle_writer_version": {
+          "type": "string",
+          "description": "PhosKinTime version that wrote the bundle."
+        },
+        "doi": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "code_fingerprint": {
+          "type": "string",
+          "description": "sha256 over the code that produced the run (metadata.json code.code_fingerprint)."
+        }
+      }
+    },
+    "workflows": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "enum": [
+          "networkmodel"
+        ]
+      },
+      "description": "Workflows in the bundle. PhosKinTime has one model since v0.7.0 (protwise removed)."
+    },
+    "model": {
+      "type": "object",
+      "required": [
+        "model_id"
+      ],
+      "properties": {
+        "model_id": {
+          "type": "string"
+        },
+        "variant": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "conservation_laws": {
+          "type": "array",
+          "description": "The model's conservation laws (left null space of its stoichiometry matrix, computed when the model is compiled): one object per law, species id -> coefficient; empty when every species is made and degraded (the shipped mechanism files).",
+          "items": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            }
+          }
+        },
+        "steady_state_method": {
+          "type": "string",
+          "description": "How the run's steady states are solved, in words (phoskintime.networkmodel.sim.steady.label): the method ('simulation', 'simulation + newton' or v0.7.x's 'newton') and how conservation_laws enter, for example 'simulation, full system (no conservation laws)', 'simulation + newton, conservation-reduced (2 laws, conserved totals from the initial state)', 'newton, full system (no conservation laws)' or 'newton, moiety-reduced (conserved totals from the initial state)'."
+        }
+      }
+    },
+    "config_sha256": {
+      "$ref": "#/$defs/sha256",
+      "description": "sha256 of provenance/config_resolved.yaml (the configuration the run used)."
+    },
+    "parameter_order_sha256": {
+      "$ref": "#/$defs/sha256",
+      "description": "sha256 of the parameter names of the parameters table rows with sample_id 'best', joined with newlines, in table order (also the parameter axis of posterior_draws)."
+    },
+    "state_order_sha256": {
+      "$ref": "#/$defs/sha256",
+      "description": "sha256 of the state names of state_index, joined with newlines, in index order."
+    },
+    "inputs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "sha256"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "sha256": {
+            "$ref": "#/$defs/sha256"
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "description": {
+            "type": "string"
+          },
+          "copied": {
+            "type": "boolean",
+            "description": "True if a copy is in the bundle at `path`; false if only referenced by sha256 (too large or changed since the run)."
+          },
+          "path": {
+            "type": "string",
+            "pattern": "^provenance/inputs/[^/].*$",
+            "description": "Path of the copy, when copied."
+          },
+          "source_path": {
+            "type": "string",
+            "description": "Path of the input as the run recorded it."
+          },
+          "role": {
+            "type": "string",
+            "enum": ["observed", "prescribed"],
+            "description": "Since 1.2. observed (also when absent) or prescribed: the file holds model inputs the user prescribes, not observations. PhosKinTime's own input files mix both, so it marks rows instead (trajectories.role, config key prescribed) and does not write this field; it is for producers whose files have a single role."
+          }
+        }
+      }
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/file"
+      }
+    },
+    "layers": {
+      "description": "Measurement layers. fold_change_baseline is a proposed field (makes KNOWN_ISSUES N7 visible).",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "fold_change_baseline": {
+            "type": "object",
+            "required": [
+              "time"
+            ],
+            "properties": {
+              "time": {
+                "type": "number"
+              },
+              "method": {
+                "type": "string"
+              },
+              "note": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "parameters": {
+      "description": "Parameter metadata (proposed). Labels, groups and units come only from here; the viewer shows the raw name when a label is missing.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "parameter_groups": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "missing": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/reasoned"
+      }
+    },
+    "skipped": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/reasoned"
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "issue": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "known_issues_open": {
+      "description": "Proposed field: KNOWN_ISSUES.md IDs still open at the producing commit.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "known_issues_source": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "commit": {
+          "type": "string"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    },
+    "initial_state": {
+      "type": "object",
+      "description": "Since 1.2. How the run set its initial state.",
+      "required": ["policy", "max_pho_frac"],
+      "properties": {
+        "policy": {"type": "string", "enum": ["data", "steady_state_all", "model_defaults"], "description": "initial_condition_policy."},
+        "max_pho_frac": {"type": "number", "minimum": 0, "description": "Largest phosphorylated fraction of a protein at the start (config key max_pho_frac, default 0.3); used by the policy data."}
+      }
+    },
+    "conditions": {
+      "type": "array",
+      "description": "Since 1.2. The experimental conditions of the run (its conditions table, issue #82), in the table's order; trajectories.condition, trajectories_dense.condition and metrics.condition (since 1.5 also kinase_activity.condition and steady_state.condition) name them by id. Absent for a run with one implicit condition (those columns are then null). Further columns of the table are kept as further keys.",
+      "items": {
+        "type": "object",
+        "required": ["id"],
+        "properties": {
+          "id": {"type": "string", "minLength": 1},
+          "stimulus": {"type": "string"},
+          "perturbation": {"type": "string", "description": "In the vocabulary of phoskintime.networkmodel.sim.experiments, e.g. inhibit:EGFR@0.5."},
+          "dose": {"type": ["number", "string"]},
+          "description": {"type": "string"}
+        }
+      }
+    },
+    "input_strictness": {
+      "enum": ["strict", "lenient"],
+      "description": "Since 1.2. How strictly the inputs were checked ([networkmodel] input_strictness, DATA_SCHEMA.md); absent for the default, legacy (findings reported, nothing refused or dropped)."
+    },
+    "portable_paths": {
+      "type": "boolean",
+      "description": "Since 1.2. True when the bundle's paths are portable (config key portable_paths): paths under the project folder are relative to it, the code folder reads phoskintime==<version> and the home folder ~, in the provenance copies and inputs[].source_path; config_sha256 is then of the rewritten copy. Absent: the paths are as the run recorded them, usually absolute."
+    },
+    "provenance": {
+      "type": "object",
+      "description": "Since 1.2. The run config's [provenance] table, copied unchanged and not interpreted by PhosKinTime (for example a study key, the source study's id and URL, the sha256 of the fetched records, a licence id and the attribution). Absent when the config has no such table."
+    },
+    "run_created_utc": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Timestamp of the run (metadata.json timestamp), if recorded."
+    },
+    "fitted": {
+      "type": "boolean",
+      "description": "Since 1.3. false for a model built without data (phoskintime build): its parameter values are given (value_provenance), not estimated, and the fit's tables are listed in missing."
+    },
+    "observations": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Since 1.3. Number of trajectories rows with an observed value (value_obs not null, role not prescribed); 0 for a model without data."
+    },
+    "model_inputs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/model_input"
+      },
+      "description": "Since 1.3. The prescribed inputs of the model ([[inputs]] of the mechanism file): forcing series on their own grid, never observations. Absent or empty: the kinase drive is the data's."
+    },
+    "value_provenance": {
+      "type": "object",
+      "propertyNames": {
+        "enum": ["fitted", "from_tool", "from_run", "literature", "estimate", "placeholder", "prior_draw", "derived"]
+      },
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "description": "Since 1.3. The number of parameters per provenance label in the table parameter_provenance (one row per parameter with the label's fields): fitted (estimated in this run), from_tool (KinOpt's or TFOpt's workbook), from_run (another fitted run), literature (a publication; reference required), estimate (a considered judgement of the model's author), placeholder (a stand-in with no meaning; viewers and registries flag it), prior_draw (drawn from the declared prior by phoskintime build --draw-from-prior), derived (computed by a rule: initial = \"...\" at t0). Absent when the bundle has no parameter_provenance table (a run before the per-parameter record)."
+    },
+    "forms": {
+      "type": "object",
+      "required": [
+        "sets"
+      ],
+      "properties": {
+        "sets": {
+          "enum": [
+            "singletons",
+            "prefixes",
+            "subsets",
+            "generated"
+          ],
+          "description": "The model's form set: a shipped one ([forms] sets) or generated ([[site_groups]])."
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Number of forms of all proteins (the rows of the table forms with distinct form)."
+        },
+        "id_scheme": {
+          "type": "string",
+          "description": "The species ids of the forms: P_<gene>, X_<gene>_<site> (singletons, prefixes), M_<gene>_<mask> (subsets) or F_<gene>_<code> (generated)."
+        }
+      },
+      "description": "Since 1.4. The forms of a model whose forms are generated ([[site_groups]]); absent for a shipped form set, whose ids name its forms."
+    },
+    "state_patterns": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Since 1.4. Number of distinct State series (trajectories rows with state_pattern not null, counted by state)."
+    }
+  },
+  "$defs": {
+    "model_input": {
+      "type": "object",
+      "required": ["id", "kind", "role", "observed"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "enum": ["kinase_drive"]
+        },
+        "per": {
+          "type": "string",
+          "enum": ["kinase"]
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["data", "expr", "table", "pchip"]
+        },
+        "role": {
+          "type": "string",
+          "const": "input"
+        },
+        "observed": {
+          "type": "boolean",
+          "const": false
+        },
+        "value": {
+          "type": "string",
+          "description": "kind expr: the expression in t (min)."
+        },
+        "grid": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "description": "kind expr: the recording times (min)."
+        },
+        "knots": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "description": "kind table or pchip: the input's own grid (min)."
+        },
+        "values": {
+          "type": ["array", "object"],
+          "description": "kind table or pchip: one list for every kinase, or a list per kinase."
+        },
+        "extrapolate": {
+          "type": "string",
+          "enum": ["hold", "baseline"]
+        },
+        "source": {
+          "type": "string"
+        },
+        "doc": {
+          "type": "string"
+        }
+      }
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "reasoned": {
+      "type": "object",
+      "required": [
+        "artifact",
+        "reason"
+      ],
+      "properties": {
+        "artifact": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "workflow": {
+          "type": "string"
+        }
+      }
+    },
+    "column": {
+      "type": "object",
+      "required": [
+        "name",
+        "dtype"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "dtype": {
+          "type": "string",
+          "enum": [
+            "float64",
+            "float32",
+            "int64",
+            "int32",
+            "string",
+            "bool"
+          ]
+        },
+        "unit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "nullable": {
+          "type": "boolean"
+        },
+        "description": {
+          "type": "string"
+        }
+      }
+    },
+    "file": {
+      "type": "object",
+      "required": [
+        "path",
+        "sha256",
+        "bytes",
+        "kind"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "pattern": "^(provenance|tables|arrays|resim|petab)/[^/].*$"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "provenance",
+            "table",
+            "array",
+            "resim",
+            "petab"
+          ],
+          "description": "petab (since 1.3): a file of the model's PEtab problem, under petab/v1/ or petab/v2/."
+        },
+        "table": {
+          "type": "string",
+          "description": "Logical table name for kind=table"
+        },
+        "rows": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "columns": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/column"
+          }
+        },
+        "array": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "dtype": {
+              "type": "string"
+            },
+            "shape": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "axes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "unit": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "passthrough": {
+          "type": "object",
+          "description": "For tables converted 1:1 from another PhosKinTime output.",
+          "required": [
+            "source_path"
+          ],
+          "properties": {
+            "source_path": {
+              "type": "string"
+            },
+            "sheet": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "table"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "table",
+              "rows",
+              "columns"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "array"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "array"
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

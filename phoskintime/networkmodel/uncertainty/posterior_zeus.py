@@ -15,6 +15,10 @@ for that one job). Every evaluation simulates the whole network.
 **Start**: walkers from N(mean, start_scale² Σ) of the Laplace posterior (``<run>/posterior/posterior.json``), restricted
 to the job's parameters; draws outside the bounds or with a non-finite density are drawn again.
 
+**Seeds**: chain k (MPI rank r) draws everything from one ``numpy.random.Generator`` of seed + 1000 k + r: the start,
+then the seeds of the global numpy and Python streams zeus draws from, set for the chain and restored after
+(``zeus_streams``; KNOWN_ISSUES V63). One seed gives the same chains.
+
 **Saving and resume**: each chain writes ``<run>/mcmc/<job>/chain_<k>_seg<s>.h5`` (``samples`` (steps, walkers,
 dim), ``logprob``) every ``checkpoint_every`` steps (zeus ``SaveProgressCallback``). A rerun continues each chain from
 its last saved walkers in a new segment; ``state.json`` records the settings, and a rerun with other settings is
@@ -48,7 +52,9 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import random
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -259,6 +265,32 @@ def start_ball(target, mean, cov, lower, upper, nwalkers: int, scale: float, rng
 
 
 # ------------------------------------------------------------------------------------------------- one chain, resumable
+@contextmanager
+def _as_is():
+    yield
+
+
+@contextmanager
+def zeus_streams(rng, steps_done: int = 0):
+    """Seed the two global streams zeus draws from, from ``rng``, for the length of the block, and put them back after.
+
+    zeus (2.5) takes no generator: its sampler and moves draw from numpy's legacy global stream (``np.random``), and
+    ``DifferentialMove`` picks its walker pairs with Python's ``random.sample`` (KNOWN_ISSUES V63: that unseeded stream
+    made two runs with one seed differ). Both are seeded here from two draws of the chain's generator and the number
+    of steps already saved (a resumed chain continues with other draws than its first segment), and restored on exit,
+    so a run depends on its seed only and leaves the caller's global streams as it found them.
+    """
+    np_state, py_state = np.random.get_state(), random.getstate()
+    a, b = (int(x) for x in rng.integers(0, 2 ** 63, size=2))
+    np.random.seed(np.random.SeedSequence([a, int(steps_done)]).generate_state(4))
+    random.seed(np.random.SeedSequence([b, int(steps_done)]).generate_state(1, dtype=np.uint64)[0].item())
+    try:
+        yield
+    finally:
+        np.random.set_state(np_state)
+        random.setstate(py_state)
+
+
 def _segments(folder: Path, k: int) -> list[Path]:
     return sorted(folder.glob(f"chain_{k}_seg*.h5"), key=lambda p: int(p.stem.split("seg")[1]))
 
@@ -278,8 +310,10 @@ def read_chain(folder: Path, k: int) -> tuple[np.ndarray, np.ndarray]:
 
 
 def run_chain(target, folder: Path, k: int, *, X0, Z0, nwalkers: int, settings: dict, pool=None,
-              chainmanager=None) -> dict:
-    """Run (or continue) chain ``k``; returns steps run now, the stop reason and zeus's counters."""
+              chainmanager=None, rng=None) -> dict:
+    """Run (or continue) chain ``k``; returns steps run now, the stop reason and zeus's counters. With ``rng`` (a
+    ``numpy.random.Generator``), zeus's random draws come from it (``zeus_streams``); without, from the global
+    streams as they are."""
     import zeus
     from zeus import callbacks as cb
 
@@ -308,7 +342,8 @@ def run_chain(target, folder: Path, k: int, *, X0, Z0, nwalkers: int, settings: 
                  r_cb]
     t0 = time.perf_counter()
     # zeus's own progress bar, one per chain (owner's choice, 2026-12-18): a chain can run for hours
-    sampler.run_mcmc(X0, nsteps=remaining, log_prob0=Z0, progress=True, callbacks=callbacks)
+    with zeus_streams(rng, steps_done) if rng is not None else _as_is():
+        sampler.run_mcmc(X0, nsteps=remaining, log_prob0=Z0, progress=True, callbacks=callbacks)
     steps_now = int(sampler.get_chain().shape[0])
     stopped = "convergence" if steps_now < remaining else "max_steps"
     saved = read_chain(folder, k)[0]
@@ -531,12 +566,13 @@ def run_mcmc(run_dir, settings: dict, *, log=None, chainmanager=None, pool=None,
 
             local_pool = mp.get_context("spawn").Pool(int(settings["processes"]))
         for k in chain_ids:
+            # every draw of the chain from this one generator: the start, then zeus's streams (zeus_streams; V63)
             rng = np.random.default_rng(int(settings["seed"]) + 1000 * k + int(rank))
-            np.random.seed(int(settings["seed"]) + 1000 * k + int(rank))  # zeus draws from numpy's global stream
             X0, Z0 = start_ball(target, mean, cov, lay.lower[index], lay.upper[index], nwalkers,
                                 float(settings["start_scale"]), rng)
             runs[k] = run_chain(target, folder, k, X0=X0, Z0=Z0, nwalkers=nwalkers, settings=settings,
-                                pool=pool if chainmanager is not None else local_pool, chainmanager=chainmanager)
+                                pool=pool if chainmanager is not None else local_pool, chainmanager=chainmanager,
+                                rng=rng)
             log.info("[MCMC] %s chain %d: %d steps now (%d saved), stopped by %s.", job, k, runs[k]["steps_now"],
                      runs[k]["steps_total"], runs[k]["stopped_by"])
         if local_pool is not None:

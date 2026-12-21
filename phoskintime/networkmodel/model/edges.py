@@ -34,7 +34,8 @@ target a kinase (the activities would read each other).
 - ``"dirichlet"`` (λ option 4, opt-in; owner decision 2026-12-19): the weights of every target's edges are fitted on
   a simplex per row, with a Dirichlet prior centred on the given weights and a fitted concentration κ. See
   ``fit.dirichlet``. A built-in set may be redeclared with only ``id`` and ``weights = "dirichlet"`` (and its
-  settings); its edges stay the run's.
+  settings); its edges stay the run's. A run fits both built-in sets this way: ``site_kinases`` and (round 2)
+  ``regulators``, whose signed weights are fitted as shares of |w| with each edge's sign kept.
 
 Entry points: ``EdgeSet``, ``parse_edges`` (the loader), ``DEFAULT``, ``of`` (a mechanism's sets), ``record``.
 

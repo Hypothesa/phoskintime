@@ -47,9 +47,9 @@ ORDERS = ("exclusive", "sequential", "combinatorial", "independent")
 INITIAL = ("single_site", "independent_product", "chain")
 MOVE_STYLES = ("star", "chain")
 MOVE_KINDS = ("modify", "demodify")
-#: the initial-state rule of a group that does not declare one (the shipped sets' rules: N20 for the chain)
-DEFAULT_INITIAL = {"exclusive": "single_site", "sequential": "chain", "combinatorial": "single_site",
-                   "independent": "single_site"}
+#: the initial-state rule of a group that does not declare one (the shipped sets' rules: N20 for the chain); an
+#: ``independent`` group has none and must state its own (owner decision, round 2 of the no-hardcoding run)
+DEFAULT_INITIAL = {"exclusive": "single_site", "sequential": "chain", "combinatorial": "single_site"}
 #: the size caps of a generated model (``[forms] max_forms_per_protein`` / ``max_states``)
 MAX_FORMS_PER_PROTEIN = 4096
 MAX_STATES = 100_000
@@ -122,7 +122,7 @@ class SiteGroup:
         id (str): The group's id.
         ptm (str): Its PTM type ("" = the file's first).
         order (str): ``exclusive``, ``sequential``, ``combinatorial`` or ``independent`` (``ORDERS``).
-        initial (str): The initial-state rule ("" = ``DEFAULT_INITIAL`` of the order).
+        initial (str): The initial-state rule ("" = ``DEFAULT_INITIAL`` of the order; required for ``independent``).
         sites (tuple | None): Site names it takes.
         residues (tuple | None): Residue letters it takes.
         proteins (tuple | None): The proteins it applies to.
@@ -142,8 +142,16 @@ class SiteGroup:
 
         Returns:
             str: ``single_site``, ``independent_product`` or ``chain``.
+
+        Raises:
+            FormTableError: An ``independent`` group without its own rule (it has no default).
         """
-        return self.initial or DEFAULT_INITIAL[self.order]
+        if self.initial:
+            return self.initial
+        if self.order not in DEFAULT_INITIAL:
+            raise FormTableError(f"site group {self.id!r}: order {self.order!r} has no default initial rule; state "
+                                 f"initial (one of {list(INITIAL)})")
+        return DEFAULT_INITIAL[self.order]
 
     def selects(self, gene: str, site: str) -> bool:
         """Whether the group takes this site of this protein (``proteins``, ``sites``, ``residues``).

@@ -26,11 +26,20 @@ Entry points: ``Extra``, ``Fold``, ``fold_view``, ``blocks_end``, ``extras_of``.
 
 The kinase–substrate complexes (``Complexes``) are the elementary binding, unbinding and catalysis steps E + S ⇌ C
 → E + P, written by mass action: each step's rate is its rate constant times the product of its reactants' amounts
-(the rates of the file give them). The saturating rate laws of the shipped saturation family (S·P / (1 + P)) have
-the Michaelis–Menten form, which is this scheme reduced by the quasi-steady-state assumption on C (Briggs and
-Haldane 1925; when the reduction holds: Segel and Slemrod 1989); with ``[[complexes]]`` the complexes are states of
-the model and nothing is reduced. Compartments are SBML Level 3
-compartments (``exchange.sbml_model``).
+(the rates of the file give them); with ``[[complexes]]`` the complexes are states of the model and nothing is
+reduced. Reduced by the quasi-steady-state assumption on C (Briggs and Haldane 1925; when the reduction holds:
+Segel and Slemrod 1989), this scheme gives the Michaelis–Menten rate kcat·E_T·P / (Km + P) in the substrate P, with
+Km = (koff + kcat) / kon (``models/examples/kinase_complex.toml``, whose binding rate is kon·w with the edge weight
+w, approaches it with Km = (koff + kcat) / (kon·w) at small E_T).
+
+The shipped saturation family (``models/saturation.toml``) is not built from this scheme. Its rate laws are written
+directly as rectangular hyperbolas in the state's own amount: modification S·P / (1 + P) and translation
+C·R / (1 + R). The amounts P and R are dimensionless (fold-change units, ``exchange.sbml_model``), S = W·(c_k·K) is
+the site's kinase inflow (1/min) and C the translation rate (1/min). Each rate is half its maximum S (or C) at
+P = 1 (R = 1): the half-saturation constant is fixed at one unit of the amount and is not a parameter of the model.
+This is therefore not Michaelis–Menten kinetics with a Km of its own. It has the algebraic form of the reduction
+above only under the scaling Km = 1 (the amount measured in units of Km), with S in the place of kcat·E_T.
+Compartments are SBML Level 3 compartments (``exchange.sbml_model``).
 
 References:
     - Mass-action kinetics of reaction networks: Horn F., Jackson R. (1972) General mass action kinetics. Arch
@@ -299,6 +308,11 @@ COMPLEX_SYMBOLS = {"enzyme", "complex", "w", "K", "kinase"}
 COMPLEX_SPECIES = {"enzyme", "complex", "from", "to", "K"}
 _COMPLEX = {"id", "edges", "bind", "unbind", "catalysis", "enzyme_initial", "sbo", "go", "doc"}
 _COMPARTMENT = {"id", "size", "doc"}
+#: ``[protein_total]``: which compartments a protein's total reads (``Ptotal``, the TF activity); required with
+#: ``[[compartments]]`` (owner decision: no default)
+_PROTEIN_TOTAL = {"compartment", "doc"}
+#: ``[protein_total] compartment``: every compartment (the forms and their copies), else one declared compartment
+TOTAL_ALL = "all"
 _TRANSPORT = {"id", "to", "forms", "proteins", "import", "export", "reactions", "sbo", "go", "doc"}
 
 
@@ -462,6 +476,21 @@ class Templates:
     compartments: tuple = ()
     transport: tuple = ()
     complexes: tuple = ()
+    #: ``[protein_total] compartment``: the compartments a protein's ``sum(forms, ...)`` reads (Ptotal, and so the TF
+    #: activity): ``all`` or a compartment id; "" without compartments (the protein blocks)
+    total: str = ""
+
+    def total_compartments(self) -> tuple:
+        """The compartments the protein total reads, in declared order (``[protein_total]``).
+
+        Returns:
+            tuple[str, ...]: Compartment ids; the home compartment alone without ``[[compartments]]``.
+        """
+        if not self.compartments or not self.total:
+            return (self.home,)
+        if self.total == TOTAL_ALL:
+            return tuple(c.id for c in self.compartments)
+        return (self.total,)
 
     @property
     def home(self) -> str:
@@ -609,6 +638,9 @@ def parse_templates(doc: dict, where: str, *, own: dict, callable_: dict, reacti
     """
     comps_doc, trans_doc = doc.get("compartments") or [], doc.get("transport") or []
     cplx_doc = doc.get("complexes") or []
+    if "protein_total" in doc and not comps_doc:
+        raise TemplateError(f"{where}: [protein_total] says which [[compartments]] a protein's total reads; the file "
+                            "declares none")
     if not (comps_doc or trans_doc or cplx_doc):
         return None
     for key, val in (("compartments", comps_doc), ("transport", trans_doc), ("complexes", cplx_doc)):
@@ -674,7 +706,31 @@ def parse_templates(doc: dict, where: str, *, own: dict, callable_: dict, reacti
     complexes = _parse_complexes(cplx_doc, where, own=own, callable_=callable_, reactions=reactions,
                                  scope_symbols=scope_symbols, species_symbols=species_symbols, ptm=ptm or {},
                                  kinase_symbols=kinase_symbols, edges=edges, crosstalk=crosstalk)
-    return Templates(tuple(comps), tuple(transports), tuple(complexes))
+    total = _protein_total(doc.get("protein_total"), where, comps) if comps else ""
+    return Templates(tuple(comps), tuple(transports), tuple(complexes), total=total)
+
+
+def _protein_total(entry, where: str, comps) -> str:
+    """``[protein_total] compartment`` of a file with ``[[compartments]]``: required (no default), ``all`` or a
+    declared compartment."""
+    ids = [c.id for c in comps]
+    allowed = [TOTAL_ALL, *ids]
+    lines = (f"\n    [protein_total]\n    compartment = \"{ids[0]}\"   # the home compartment's forms only (the model "
+             f"before this key)\n    # compartment = \"{TOTAL_ALL}\"  # each form summed over every compartment (its "
+             "copies too)")
+    if entry is None:
+        raise TemplateError(f"{where}: [[compartments]] #1 ({ids[0]}): a file with compartments must state which of "
+                            f"them a protein's total reads (Ptotal, every sum(forms, ...) of an assignment, and so the TF "
+                            f"activity of a TF): add{lines}\n(allowed values of compartment: {allowed})")
+    if not isinstance(entry, dict):
+        raise TemplateError(f"{where}: [protein_total] must be a table")
+    extra = sorted(set(entry) - _PROTEIN_TOTAL)
+    if extra:
+        raise TemplateError(f"{where}: [protein_total]: unknown key(s) {extra}; allowed {sorted(_PROTEIN_TOTAL)}")
+    value = entry.get("compartment")
+    if value not in allowed:
+        raise TemplateError(f"{where}: [protein_total] compartment must be one of {allowed}, got {value!r}:{lines}")
+    return str(value)
 
 
 def _parse_complexes(entries, where, *, own, callable_, reactions, scope_symbols, species_symbols, ptm,
