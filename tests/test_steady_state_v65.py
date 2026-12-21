@@ -45,8 +45,8 @@ def test_the_config_key_refuses_newton(tmp_path):
     from phoskintime.config_loader import load_config_toml
 
     text = (ROOT / "configs" / "config.toml").read_text(encoding="utf-8")
-    (tmp_path / "c.toml").write_text(text.replace('initial_condition_policy = "data"', 'initial_condition_policy = '
-                                                  '"data"\nsteady_state_method = "newton"', 1), encoding="utf-8")
+    (tmp_path / "c.toml").write_text(text.replace('initial_condition_policy = "per_layer"', 'initial_condition_policy = '
+                                                  '"per_layer"\nsteady_state_method = "newton"', 1), encoding="utf-8")
     with pytest.raises(ValueError, match=MESSAGE):
         load_config_toml(tmp_path / "c.toml")
 

@@ -12,7 +12,7 @@ import pandas as pd
 
 from phoskintime.networkmodel.model.build_matrix import site_key
 from phoskintime.networkmodel.run.config import TIME_POINTS_PROTEIN, RESULTS_DIR
-from phoskintime.networkmodel.model.initial_conditions import build_y0_from_data
+from phoskintime.networkmodel.model.initial_conditions import build_y0_from_data, rest_layers
 from phoskintime.config.logconf import setup_logger
 
 logger = setup_logger(log_dir=RESULTS_DIR)
@@ -687,6 +687,15 @@ class System:
             self._ic_data["df_pho"],
             max_pho_frac=float(getattr(self, "max_pho_frac", 0.3)),  # the run's option (default 0.3)
         )
+        # the states without a measurement at the first time (initial_condition_policy "per_layer", N18)
+        self.ic_rest = None if self.idx is None else rest_layers(
+            self.idx, self._ic_data["df_prot"], self._ic_data["df_rna"], self._ic_data["df_pho"],
+            t_init=float(self.kin.grid[0]))
+        if getattr(self, "ic_policy", "data") == "per_layer":  # no later measurement is copied to the first time
+            for i in range(self.idx.N):
+                st = int(self.idx.offset_y[i])
+                if st in set(self.ic_rest["free"]):
+                    self.custom_y0[st] = 1.0  # a placeholder: the initial assignment (steady state) replaces it
 
     def rhs(self, t, y):
         """Retired (KNOWN_ISSUES N10): the legacy numba right-hand side differed from the fitted model
@@ -699,20 +708,38 @@ class System:
         """
         raise NotImplementedError("System.rhs is retired (KNOWN_ISSUES N10); use phoskintime.networkmodel.sim.trajectory.rhs_value.")
 
-    ic_policy = "data"  # [networkmodel] initial_condition_policy: "data" | "steady_state_all" (T1.2)
+    ic_policy = "data"  # [networkmodel] initial_condition_policy: "per_layer" | "data" | "steady_state_all" (T1.2)
     steady_state_tol = 1e-8
+    ic_rest = None  # rest_layers of the attached data (set_initial_conditions)
+
+    def rest_states(self) -> dict | None:
+        """The per-layer rule's steady-state states (``initial_conditions.rest_layers``) when the policy is
+        "per_layer" and some state has no measurement at the first time, else None."""
+        if getattr(self, "ic_policy", "data") != "per_layer":
+            return None
+        rest = getattr(self, "ic_rest", None)
+        if rest is None and getattr(self, "custom_y0", None) is None:  # no data: every layer starts at rest
+            from phoskintime.networkmodel.model.initial_conditions import rest_layers
+
+            rest = rest_layers(self.idx, None, None, None)
+        return rest if rest and (rest["free"] or rest["scaled"]) else None
 
     def y0(self) -> np.ndarray:
         """Return the initial state under the run's policy.
 
-        That is the data-built state, or ("steady_state_all") the rest point of the current parameters under the
-        pre-stimulus drive.
+        That is the data-built state, ("steady_state_all") the rest point of the current parameters under the
+        pre-stimulus drive, or ("per_layer") the data-built state with every layer that has no measurement at the
+        first time at its steady state under the current parameters (``rest_states``; KNOWN_ISSUES N18).
 
         Returns:
             np.ndarray: The initial state.
         """
         if getattr(self, "ic_policy", "data") == "steady_state_all":
             return self.steady_state_y0()
+        if System.rest_states(self) is not None:  # "per_layer": the SBML model's initial assignments at θ (N18)
+            from phoskintime.networkmodel.sim.simulate_sbml import model_of
+
+            return model_of(self).initial_state(self, t0=float(self.kin.grid[0]), y0=System.data_y0(self))
         return System.data_y0(self)
 
     def steady_state_y0(self) -> np.ndarray:

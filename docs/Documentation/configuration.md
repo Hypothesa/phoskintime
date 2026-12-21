@@ -76,6 +76,7 @@ PhosKinTime, write the input paths and `output_dir` as **absolute paths**; `phos
 | `ck_prior_centre` | `kinopt_beta` | `kinopt_beta` \| `design` |
 | `tf_orphan_policy` | `data_drive` | `data_drive`, the only policy since v0.7.0 (KNOWN_ISSUES N31) |
 | `data_drive_fallback` | `state` | `state` \| `drop`: a TF without the chosen data becomes its own state or loses its edges |
+| `unobserved_rate_prior` | `measured` | `measured` \| `file`: the A–D priors of a TF in `data_drive_fallback = "state"`, from a pilot fit's rates of the measured proteins (lognormal, width at least 0.25; KNOWN_ISSUES V29), or the prior file's |
 | `tf_kinase_input` | `drive` | `drive` \| `activity` (the former default): how a TF that is a kinase enters the TF input (KNOWN_ISSUES V33) |
 | `tf_data_drive_measurement` | `mrna` | `mrna` \| `protein` \| `phospho` |
 | `weight_smoothing_kin`, `weight_smoothing_tf` | `0.0` | λ in [0, 1] |
@@ -123,7 +124,7 @@ successful ones is kept. Profiles, the posterior and empirical Bayes run in sbml
 |---|---|---|
 | `scaling_method` | `fc_start` | `fc_start` (each series divided by its value at the baseline time), `robust_fc`, `max_scale`, `mean_scale`, `l2_norm`, `raw` / `none` |
 | `normalize_fc_steady` | `false` | re-normalise protein and phospho series to t = 0 after loading |
-| `initial_condition_policy` | `data` | the initial state: `data` (from the baseline observations) \| `steady_state_all` (the pre-stimulus steady state of the parameters) \| `model_defaults` (the fixed default state: mRNA and the unmodified protein 1.0, every other state 0.01) |
+| `initial_condition_policy` | `per_layer` | the initial state: `per_layer` (a layer measured at the first time starts there, the others at their steady state under the current parameters; KNOWN_ISSUES N18) \| `data` (from the baseline observations, v0.7.2's default) \| `steady_state_all` (the pre-stimulus steady state of the parameters) \| `model_defaults` (the fixed default state: mRNA and the unmodified protein 1.0, every other state 0.01) |
 | `drive_extrapolation` | `hold` | kinase drive after the last measured time: `hold` \| `baseline` (decay to 1 with `drive_baseline_tau` minutes) |
 | `max_pho_frac` | `0.3` | v0.7.1. `initial_condition_policy = "data"`: the largest phosphorylated fraction of a protein's initial amount; the site masses at the baseline are scaled to at most this share of the total protein. In (0, 1]. Also the starting guess of the steady-state search under `steady_state_all` |
 | `prescribed` | `""` | v0.7.1. Series that are model inputs, not observations, comma-separated: `protein:<gene>`, `rna:<gene>`, `phospho:<gene>:<site>`. They are marked `prescribed` in the bundle and left out of its metrics and of the goodness-of-fit plot. The fit itself is not changed. The series of a data-driven regulator are marked so without being listed |

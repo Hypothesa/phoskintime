@@ -27,6 +27,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from tests.policy_pin import pin_data
 
 ROOT = Path(__file__).resolve().parents[1]
 GOLDEN = Path(__file__).resolve().parent / "fixtures" / "multicondition_golden" / "single_condition.json"
@@ -38,7 +39,7 @@ def example_problem(tmp_path_factory):
     from phoskintime.networkmodel.run import api
 
     root = tmp_path_factory.mktemp("mc")
-    conf = api.write_example(root / "project", n_starts=2, cores=1)
+    conf = pin_data(api.write_example(root / "project", n_starts=2, cores=1))
     return api.problem(conf, work_dir=root / "work")
 
 
@@ -220,7 +221,7 @@ def two_condition_case(tmp_path_factory):
     from phoskintime.networkmodel.run.example import PROTEIN_TIMES as PT, RNA_TIMES as RT
 
     root = tmp_path_factory.mktemp("two_condition")
-    conf = api.write_example(root / "project", n_starts=2, cores=1)
+    conf = pin_data(api.write_example(root / "project", n_starts=2, cores=1))
     paths = _write_two_condition_inputs(root / "data")
     flags = [a for key, path in paths.items() for a in (f"--{key.replace('_', '-')}", str(path))]
     theta_true = None

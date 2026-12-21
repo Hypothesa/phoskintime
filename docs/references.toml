@@ -839,3 +839,27 @@ key = "libsedml"
 cited_as = "Bergmann F.T. libSEDML"
 where = "phoskintime/networkmodel/exchange/credits.py"
 reason = "no DOI published (credits.py says so); OpenAlex has no record (no match)."
+
+[[reference]]
+key = "meurer2017"
+doi = "10.7717/peerj-cs.103"
+title = "SymPy: symbolic computing in Python"
+first_author = "Aaron Meurer"
+year = 2017
+venue = "PeerJ Computer Science"
+issue = "vol. 3, p. e103"
+cited_as = "Meurer et al. 2017"
+openalex = "W2417863416"
+verified = "openalex"
+
+[[reference]]
+key = "varadhan2008"
+doi = "10.1111/j.1467-9469.2007.00585.x"
+title = "Simple and Globally Convergent Methods for Accelerating the Convergence of Any EM Algorithm"
+first_author = "Ravi Varadhan"
+year = 2008
+venue = "Scandinavian Journal of Statistics"
+issue = "vol. 35, issue 2, pp. 335-353"
+cited_as = "Varadhan & Roland 2008"
+openalex = "W2008049885"
+verified = "openalex"

@@ -299,6 +299,8 @@ def build_model(plan, sys_obj, *, model_id: str | None = None, notes: str | None
             unit = U.dimensionless if key in dimensionless_ids else U.per_min
             parameters.append(Parameter(key, value=float(value), unit=unit, constant=True,
                                         sboTerm=SBO["kinetic_constant"]))
+    for key, formula in (getattr(plan, "species_initial", None) or {}).items():  # N18: per-layer steady state
+        initial_assignments.append(InitialAssignment(key, formula, unit=U.dimensionless))
     # kinase activity Kt = c_k * K, one per kinase
     for k in plan.kinases:
         parameters.append(Parameter(sid("Kt", k), value=None, unit=U.per_min, constant=False,

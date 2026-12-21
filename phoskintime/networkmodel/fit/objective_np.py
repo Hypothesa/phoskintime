@@ -535,8 +535,9 @@ class Objective:
         #: None (the default) changes nothing: a single-condition objective never calls it.
         self.param_hook = None
         self.ic_policy = str(getattr(self.sys, "ic_policy", "data"))
-        if self.ic_policy not in ("data", "steady_state_all"):
-            raise ValueError(f"initial_condition_policy must be 'data' or 'steady_state_all', got {self.ic_policy!r}")
+        if self.ic_policy not in ("data", "steady_state_all", "per_layer"):
+            raise ValueError("initial_condition_policy must be 'per_layer', 'data' or 'steady_state_all', got "
+                             f"{self.ic_policy!r}")
         prior = problem.prior
         if prior is not None and getattr(prior, "n_hyper", 0) and prior.mode != "penalty":
             raise NotImplementedError("pooling fixed_tau is defined in mode 'penalty' only")

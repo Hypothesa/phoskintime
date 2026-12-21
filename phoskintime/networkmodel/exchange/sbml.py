@@ -139,6 +139,9 @@ class ExportPlan:
     #: parameter id -> unit of a group computed at t0 (``initial`` in [[parameters]]; its formula is in
     #: initial_assignments)
     derived_units: dict = field(default_factory=dict)
+    #: species id -> SBML formula of its initial amount: the per-layer rule's steady state (initial_condition_policy
+    #: "per_layer", KNOWN_ISSUES N18; exchange.rest_start)
+    species_initial: dict = field(default_factory=dict)
     #: the conservation laws of the reactions, {species: coefficient} each (model.conservation; [] for the shipped
     #: files): the steady-state solve takes its method from them
     conservation_laws: list = field(default_factory=list)
@@ -387,7 +390,10 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
     if np.any(all_drives < -1e-10):
         plan.notes.append("Some fitted phosphorylation drives are negative; these imply signed ")
         plan.notes.append("effective reversible fluxes, not conventional nonnegative enzyme rates.")
-    y0 = np.asarray(sys_obj.y0(), dtype=float)
+    # under "per_layer" the data-built state: the steady-state species get their initial assignment below (sys.y0()
+    # evaluates this model)
+    rest = sys_obj.rest_states() if hasattr(sys_obj, "rest_states") else None
+    y0 = np.asarray(sys_obj.data_y0() if rest is not None else sys_obj.y0(), dtype=float)
     if y0.size != idx.state_dim or np.any(~np.isfinite(y0)):
         raise ValueError("Initial-condition state vector invalid")
     if np.any(y0 < 0):
@@ -855,6 +861,20 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
         if key in used:
             add_param(key, value)
             plan.initial_assignments[key] = formula
+    if rest is not None:  # N18: the layers without a measurement at the first time start at their steady state
+        from phoskintime.networkmodel.exchange.rest_start import rest_assignments
+
+        scaled = {g: ([state_map[k] for k in ks], float(np.sum(y0[ks]))) for g, ks in rest["scaled"].items()}
+        plan.species_initial = rest_assignments(plan, [state_map[k] for k in rest["free"]], scaled)
+        # a file with the per-protein group sbml "Rstart" fits the mRNA start instead (N18, opt-in;
+        # models/examples/fitted_mrna_start.toml)
+        for k in rest["free"]:
+            gene = next((g for i, g in enumerate(genes) if int(idx.offset_y[i]) == k), None)
+            if gene is not None and sid("Rstart", gene) in plan.parameters:
+                plan.species_initial[state_map[k]] = sid("Rstart", gene)
+        plan.notes.append(f"Initial state per layer (initial_condition_policy per_layer): {len(plan.species_initial)} "
+                          "species without a measurement at the first time start at their steady state (initial "
+                          "assignments).")
     from phoskintime.networkmodel.model.conservation import conservation_laws
 
     plan.conservation_laws = conservation_laws(plan)

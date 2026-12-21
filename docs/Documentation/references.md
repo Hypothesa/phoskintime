@@ -18,7 +18,7 @@ How each entry was verified:
 
 For what to cite when you publish a run, see [Cite](cite.md).
 
-## Publications (46)
+## Publications (48)
 
 | key | cited as | title | first author | year | venue | DOI | verified |
 |---|---|---|---|---|---|---|---|
@@ -68,6 +68,8 @@ For what to cite when you publish a run, see [Cite](cite.md).
 | `waskom2021` | Waskom 2021 | seaborn: statistical data visualization | Michael Waskom | 2021 | The Journal of Open Source Software, vol. 6, issue 60, p. 3021 | [10.21105/joss.03021](https://doi.org/10.21105/joss.03021) | openalex ([W3128261063](https://openalex.org/W3128261063)) |
 | `welsh2023` | Welsh et al. 2023 | libRoadRunner 2.0: a high performance SBML simulation and analysis library | Ciaran Welsh | 2023 | Bioinformatics, vol. 39, issue 1, p. btac770 | [10.1093/bioinformatics/btac770](https://doi.org/10.1093/bioinformatics/btac770) | openalex+crossref ([W2951522607](https://openalex.org/W2951522607)) |
 | `xin2016` | Xin et al. 2016 | High-performance web services for querying gene and variant annotation | Jiwen Xin | 2016 | Genome biology, vol. 17, issue 1, p. 91 | [10.1186/s13059-016-0953-9](https://doi.org/10.1186/s13059-016-0953-9) | openalex ([W2347037915](https://openalex.org/W2347037915)) |
+| `meurer2017` | Meurer et al. 2017 | SymPy: symbolic computing in Python | Aaron Meurer | 2017 | PeerJ Computer Science, vol. 3, p. e103 | [10.7717/peerj-cs.103](https://doi.org/10.7717/peerj-cs.103) | openalex ([W2417863416](https://openalex.org/W2417863416)) |
+| `varadhan2008` | Varadhan & Roland 2008 | Simple and Globally Convergent Methods for Accelerating the Convergence of Any EM Algorithm | Ravi Varadhan | 2008 | Scandinavian Journal of Statistics, vol. 35, issue 2, pp. 335-353 | [10.1111/j.1467-9469.2007.00585.x](https://doi.org/10.1111/j.1467-9469.2007.00585.x) | openalex ([W2008049885](https://openalex.org/W2008049885)) |
 
 ## Software releases (19)
 

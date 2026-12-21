@@ -361,12 +361,12 @@ def test_the_config_loader_reads_the_options(tmp_path):
     text = Path("configs/config.toml").read_text()
     assert "steady_state_method" not in text  # the shipped config leaves them at their defaults
     assert load_config_toml("configs/config.toml").options["steady_state_method"] == "simulation"
-    new = text.replace('initial_condition_policy = "data"', 'initial_condition_policy = "data"\n'
+    new = text.replace('initial_condition_policy = "per_layer"', 'initial_condition_policy = "per_layer"\n'
                        'steady_state_method = "simulation+newton"\nsteady_state_wall_time = 5', 1)
     (tmp_path / "c.toml").write_text(new)
     cfg = load_config_toml(tmp_path / "c.toml")
     assert cfg.options["steady_state_method"] == "simulation+newton" and cfg.options["steady_state_wall_time"] == 5.0
-    (tmp_path / "bad.toml").write_text(text.replace('initial_condition_policy = "data"',
-                                                    'initial_condition_policy = "data"\nsteady_state_method = "nleq"', 1))
+    (tmp_path / "bad.toml").write_text(text.replace('initial_condition_policy = "per_layer"',
+                                                    'initial_condition_policy = "per_layer"\nsteady_state_method = "nleq"', 1))
     with pytest.raises(ValueError, match="steady_state_method"):
         load_config_toml(tmp_path / "bad.toml")

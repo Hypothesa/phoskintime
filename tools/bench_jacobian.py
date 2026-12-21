@@ -499,7 +499,8 @@ def prepare(args, bn, times: dict) -> dict:
     n = knobs.pop("n_proteins")
     paths, times["generate"] = _timed(gen.write_network, work / "data", n, args.seed, **knobs)
     conf = gen.write_network_config(work, paths, args.model, protein_times=knobs.get("protein_times"),
-                                    rna_times=knobs.get("rna_times"))
+                                    rna_times=knobs.get("rna_times"),
+                                    settings={"initial_condition_policy": args.initial_condition_policy})
     os.environ["PHOSKINTIME_NETWORKMODEL_CONFIG"] = str(conf)
 
     from sbmlsim.fit.options import ObjectiveType
@@ -678,6 +679,9 @@ def main(argv=None) -> dict:
                    help="Threads (default: the config's cores; 0 = the machine's but one, as the runner).")
     r.add_argument("--threads", type=int, nargs="+", help="Thread counts of way 2 (default 1 2 4 ... cores).")
     r.add_argument("--repeat", type=int, default=3, help="Timings per Jacobian (the median is recorded).")
+    r.add_argument("--initial-condition-policy", default="data",
+                   help="The run's initial_condition_policy (default data: the recorded benchmarks' start, v0.7.2's "
+                        "default; per_layer is the shipped config's since N18).")
     r.add_argument("--start-index", type=int, default=0, help="Which start of the multistart (default 0).")
     r.add_argument("--start-seconds", type=float, default=600.0,
                    help="Cap of the start that gives θ_mid (default 600; 0 = no cap, as the shipped config).")

@@ -39,6 +39,21 @@ def new_roadrunner(sbml: str):
         return roadrunner.RoadRunner(sbml)
 
 
+def without_species_initial_assignments(sbml: str) -> str:
+    """``sbml`` without the initial assignments of its species (the per-layer rule's rest states, N18): a
+    steady-state solve starts from its guess, not from them. Other initial assignments are kept."""
+    import libsbml
+
+    doc = libsbml.readSBMLFromString(sbml)
+    m = doc.getModel()
+    drop = [ia.getSymbol() for ia in m.getListOfInitialAssignments() if m.getSpecies(ia.getSymbol()) is not None]
+    if not drop:
+        return sbml
+    for sym in drop:
+        m.removeInitialAssignment(sym)
+    return libsbml.writeSBMLToString(doc)
+
+
 def _param_keys() -> tuple:
     from phoskintime.networkmodel.model.parameter_table import ParameterTable
 
@@ -146,6 +161,14 @@ class SbmlModel:
         # initial amounts read by the formulas ({P0}, {R0}, {x0}; exchange.sbml): initial assignments, evaluated
         # from the initial state at every start (start)
         self._initial = bool(getattr(plan, "initial_assignments", None))
+        # species whose initial amount is an initial assignment (initial_condition_policy "per_layer", N18): their
+        # value at every start is the assignment's, from the current parameters and the other initial amounts
+        rest = dict(getattr(plan, "species_initial", None) or {})
+        self._rest_pos = np.array([k for k, s in enumerate(plan.state_map) if s in rest], dtype=int)
+        self._initial = self._initial or bool(rest)
+        # roadrunner refuses an initial amount for a species with an initial assignment: the others' indices
+        fl_ids = list(self.rr.model.getFloatingSpeciesIds())
+        self._init_index = np.array([k for k, s in enumerate(fl_ids) if s not in rest], dtype=np.int32)
         #: the model's conservation laws (model.conservation; the steady-state method follows them)
         self.conservation_laws = list(getattr(plan, "conservation_laws", None) or [])
         self.last_steady_state: dict = {}
@@ -174,23 +197,41 @@ class SbmlModel:
             if lam in p and lam in self._lambdas:
                 m[wrap(lam)] = p[lam]
 
-    def start(self, sys, t0: float, y0) -> None:
+    def start(self, sys, t0: float, y0, *, keep_state: bool = False) -> None:
         """Reset to the start of a solve: the System's current parameters, model time ``t0`` and the state ``y0``.
         A model whose formulas read initial amounts (initial assignments, ``exchange.sbml``) takes ``y0`` as its
-        initial amounts and re-evaluates them (roadrunner ``resetAll``); the others as before (``reset``)."""
+        initial amounts and re-evaluates them (roadrunner ``resetAll``); the others as before (``reset``).
+        The per-layer rule's states take their initial assignments' values unless ``keep_state`` (a steady-state
+        solve, which starts from its guess)."""
         rr = self.rr
+        y0 = np.asarray(y0, dtype=float)
         if self._initial:
             state = np.empty(self._n_floating)
-            state[self._order] = np.asarray(y0, dtype=float)
-            rr.model.setFloatingSpeciesInitAmounts(state)
-            if self._derived:  # a parameter computed at t0 (initial = "..."): from the current θ
+            state[self._order] = y0
+            if self._rest_pos.size:
+                rr.model.setFloatingSpeciesInitAmounts(self._init_index, state[self._init_index])
+            else:
+                rr.model.setFloatingSpeciesInitAmounts(state)
+            if self._derived or self._rest_pos.size:  # formulas computed at t0 read the current θ
                 self.set_parameters(sys, init=True)
             rr.resetAll()
+            if self._rest_pos.size and not keep_state:  # the per-layer rule's states: their assignments (N18)
+                y0 = y0.copy()
+                now = np.asarray(rr.model.getFloatingSpeciesAmounts(), dtype=float)[self._order]
+                y0[self._rest_pos] = now[self._rest_pos]
         else:
             rr.reset()
         self.set_parameters(sys)
         rr.model.setTime(float(t0))
         self._set_state(y0)
+        return y0
+
+    def initial_state(self, sys, *, t0: float, y0) -> np.ndarray:
+        """The state a solve starts from: ``y0`` with the per-layer rule's states (initial assignments) evaluated at
+        the System's current parameters (KNOWN_ISSUES N18); ``y0`` itself for a model without them."""
+        if not self._rest_pos.size:
+            return np.asarray(y0, dtype=float).copy()
+        return self.start(sys, float(t0), y0)
 
     def _set_state(self, y) -> None:
         if self._order.size != self._n_floating:  # every floating species has a state index (_check_state_map)
@@ -205,7 +246,7 @@ class SbmlModel:
         t = np.asarray(t_eval, dtype=float)
         y0 = np.asarray(sys.y0() if y0 is None else y0, dtype=float)
         rr = self.rr
-        self.start(sys, float(t[0]), y0)
+        y0 = self.start(sys, float(t[0]), y0)
         integ = rr.integrator
         integ.relative_tolerance = float(rtol)
         integ.absolute_tolerance = float(atol)
@@ -257,7 +298,7 @@ class SbmlModel:
         if y is None:
             return self._failed(rec, tol, opts)
         if self._initial:  # the accepted state's own initial amounts
-            self.start(sys, t0, y)
+            self.start(sys, t0, y, keep_state=True)
         resid = self.rates(sys, t0, y)
         rec["max_abs_rate"] = S.max_abs(resid)
         rec["min_state"] = float(np.min(y)) if y.size else 0.0
@@ -433,7 +474,7 @@ class SbmlModel:
         from phoskintime.networkmodel.sim import steady as S
 
         if getattr(self, "_rr_frozen", None) is None:
-            self._rr_frozen = new_roadrunner(S.frozen_time_sbml(self.sbml))
+            self._rr_frozen = new_roadrunner(S.frozen_time_sbml(without_species_initial_assignments(self.sbml)))
         return self._rr_frozen
 
     def _start_frozen(self, rr, sys, t0: float, y0) -> None:
@@ -445,7 +486,7 @@ class SbmlModel:
     def _steady_runner(self):
         """The moiety-reduced roadrunner instance of a model with conservation laws (built once)."""
         if getattr(self, "_rr_reduced", None) is None:
-            rr = new_roadrunner(self.sbml)
+            rr = new_roadrunner(without_species_initial_assignments(self.sbml))
             rr.conservedMoietyAnalysis = True
             self._rr_reduced = rr
             _log().info(f"[SteadyState] the model has {len(self.conservation_laws)} conservation law(s): steady "
@@ -461,7 +502,7 @@ class SbmlModel:
     def _start_on(self, rr, sys, t0: float, y0) -> None:
         """``start`` on ``rr`` (the model's instance or its moiety-reduced one)."""
         if rr is self.rr:
-            self.start(sys, t0, y0)
+            self.start(sys, t0, y0, keep_state=True)
             return
         order = self._order_of(rr)
         state = np.asarray(rr.model.getFloatingSpeciesInitAmounts(), dtype=float).copy()

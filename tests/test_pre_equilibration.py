@@ -44,8 +44,8 @@ def test_config_key_and_default():
     import phoskintime.networkmodel.run.config as nm_config
 
     cfg = load_config_toml("configs/config.toml")
-    assert cfg.initial_condition_policy == "data" and cfg.steady_state_tol == 1e-8
-    assert nm_config.INITIAL_CONDITION_POLICY == "data"
+    assert cfg.initial_condition_policy == "per_layer" and cfg.steady_state_tol == 1e-8  # N18 (2026-12-21)
+    assert nm_config.INITIAL_CONDITION_POLICY == "per_layer"
 
 
 def test_config_rejects_an_unknown_policy(tmp_path):
@@ -54,7 +54,7 @@ def test_config_rejects_an_unknown_policy(tmp_path):
     from phoskintime.config_loader import load_config_toml
 
     text = Path("configs/config.toml").read_text()
-    bad = text.replace('initial_condition_policy = "data"', 'initial_condition_policy = "pre"', 1)
+    bad = text.replace('initial_condition_policy = "per_layer"', 'initial_condition_policy = "pre"', 1)
     assert bad != text
     (tmp_path / "c.toml").write_text(bad)
     with pytest.raises(ValueError, match="initial_condition_policy"):

@@ -431,7 +431,9 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
         idx.observable_sbml = {g: _table.group(g).sbml for g in idx.observables.scale_offset_groups}
     sys_obj.tf_kinase_input = str(opts["tf_kinase_input"])  # V33: activity (c_k*K x 1 min) | drive (K)
     # "model_defaults" starts from the fixed default state but solves like "data" (no pre-equilibration)
-    sys_obj.ic_policy = "steady_state_all" if run_eff.get("initial_condition_policy") == "steady_state_all" else "data"
+    # a run that did not record the policy (made before T1.2) used "data"; "per_layer" since N18 (2026-12-21)
+    _policy = str(run_eff.get("initial_condition_policy") or "data")
+    sys_obj.ic_policy = _policy if _policy in ("steady_state_all", "per_layer") else "data"
     sys_obj.steady_state_tol = float(run_eff.get("steady_state_tol", 1e-8))
     # how its steady states are computed (sim.steady; a run made before these options: roadrunner's Newton solver,
     # which only a finished run's rebuild may use: a live run's options passed run.options.effective, which refuses it)

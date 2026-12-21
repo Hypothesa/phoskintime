@@ -70,7 +70,7 @@ def _code_root() -> Path:
 
 
 #: initial state of a run: from the data, the pre-stimulus steady state, or the fixed default state
-INITIAL_CONDITION_POLICIES = ("data", "steady_state_all", "model_defaults")
+INITIAL_CONDITION_POLICIES = ("per_layer", "data", "steady_state_all", "model_defaults")
 
 #: the project's concept DOI (all versions, Zenodo); the same constant as the run bundle's (phoskintime.common.bundle.build)
 PROJECT_DOI = "10.5281/zenodo.15334702"
@@ -278,7 +278,7 @@ class PhosKinConfig:
     drive_extrapolation: str = "hold"
     drive_baseline_tau: float = 60.0
     parameterisation: str = "softplus"  # T1.1: optimizer coordinate "softplus" | "log"
-    initial_condition_policy: str = "data"  # T1.2: "data" | "steady_state_all" | "model_defaults"
+    initial_condition_policy: str = "per_layer"  # N18 | "data" | "steady_state_all" | "model_defaults"
     use_initial_condition_from_data: bool = True  # derived: initial_condition_policy != "model_defaults"
     steady_state_tol: float = 1e-8  # max |dy/dt| accepted for "steady_state_all"
     tf_orphan_policy: str = "data_drive"  # N31: the only policy since v0.7.0
@@ -596,7 +596,7 @@ def load_config_toml(path: str | Path) -> PhosKinConfig:
     parameterisation = str(cfg.get("parameterisation", "softplus"))
     if parameterisation not in ("softplus", "log"):
         raise ValueError(f"[networkmodel] parameterisation must be 'softplus' or 'log', got {parameterisation!r}.")
-    initial_condition_policy = str(cfg.get("initial_condition_policy", "data"))
+    initial_condition_policy = str(cfg.get("initial_condition_policy", "per_layer"))
     if initial_condition_policy not in INITIAL_CONDITION_POLICIES:
         raise ValueError(f"[networkmodel] initial_condition_policy must be one of {INITIAL_CONDITION_POLICIES}, got "
                          f"{initial_condition_policy!r}.")

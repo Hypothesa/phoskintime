@@ -20,6 +20,7 @@ import pandas as pd
 import pytest
 
 from tests.test_multicondition import _write_two_condition_inputs
+from tests.policy_pin import pin_data
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = Path(__file__).resolve().parent / "fixtures" / "conditions_example"
@@ -31,7 +32,7 @@ def _problem(root: Path, perturbation=None, flags=()):
     """The two-condition problem; ``perturbation``: the "inh" cell (None: the example conditions file)."""
     from phoskintime.networkmodel.run import api
 
-    conf = api.write_example(root / "project", n_starts=2, cores=1)
+    conf = pin_data(api.write_example(root / "project", n_starts=2, cores=1))
     paths = _write_two_condition_inputs(root / "data")
     if perturbation is None:
         shutil.copyfile(EXAMPLE / "conditions.csv", paths["conditions"])
@@ -140,7 +141,8 @@ def test_a_one_condition_problem_keeps_its_export(tmp_path):
     """The one-condition export writes "c0" and no condition columns (the golden exports pin every byte)."""
     from phoskintime.networkmodel.run import api
 
-    problem = api.problem(api.write_example(tmp_path / "project", n_starts=2, cores=1), work_dir=tmp_path / "w")
+    problem = api.problem(pin_data(api.write_example(tmp_path / "project", n_starts=2, cores=1)),
+                          work_dir=tmp_path / "w")
     ref = _export(problem, tmp_path / "v1")
     assert "per_condition" not in ref
     assert (tmp_path / "v1" / "conditions.tsv").read_text() == "conditionId\nc0\n"

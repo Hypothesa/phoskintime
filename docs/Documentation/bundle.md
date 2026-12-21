@@ -11,8 +11,13 @@ series has the state `<protein>_<psite>|<state_pattern>`, so it never collides w
 State series; every other run is written as 1.3, byte for byte as before. A bundle of a shipped form set with State
 series lists `forms` in `missing` (its ids `P_`, `X_`, `M_` name its forms). A 1.4 bundle passes the 1.3 contract
 with `bundle_schema` set to `"1.3"` (the table `forms` is then an unknown table: a warning, not an error).
-`bundle verify` checks 1.0 to 1.4 bundles. The `layer` column may, from 1.4 on, name a layer id of the mechanism
+`bundle verify` checks 1.0 to 1.6 bundles. The `layer` column may, from 1.4 on, name a layer id of the mechanism
 file; PhosKinTime still writes `rna`, `protein` and `phospho` (declared formula layers are not written yet).
+
+Schema 1.5 adds the nullable column `condition` of `kinase_activity` and `steady_state`, written for a run over several
+experimental conditions. Schema 1.6 (KNOWN_ISSUES N18) adds the value `per_layer` of `initial_state.policy`, the default
+initial state since v0.7.3; PhosKinTime writes 1.6 only for a run with that policy (it has 1.5's tables), and every
+other run in its earlier schema, unchanged.
 
 Schema 1.3 (PhosKinTime 0.7.2, mechanism format 2) adds the required manifest fields `fitted` and `observations`,
 the optional fields `model_inputs` (the mechanism file's prescribed inputs, role `input`, never observed) and
@@ -105,7 +110,7 @@ KinOpt and TFOpt. This page is the reference for developers of readers.
 | `warnings` | `{code, message}`, e.g. `input_not_copied`, `posterior_fixed_parameters`, `synthetic`, `input_without_state` |
 | `provenance` | since 1.2: the top-level `[provenance]` table of the run's config.toml, copied unchanged; absent without one |
 | `portable_paths` | since 1.2: `true` when the provenance copies and `inputs[].source_path` had their absolute paths replaced (`.` project folder, `phoskintime==<version>` code root, `~` home); absent otherwise |
-| `initial_state` | since 1.2: `{policy, max_pho_frac}`, the run's `initial_condition_policy` (`data`, `steady_state_all`, `model_defaults`) and phosphorylated-fraction cap |
+| `initial_state` | since 1.2: `{policy, max_pho_frac}`, the run's `initial_condition_policy` (`data`, `steady_state_all`, `model_defaults`; since 1.6 also `per_layer`) and phosphorylated-fraction cap |
 | `input_strictness` | since 1.2: `strict` or `lenient` when the run checked its inputs so; absent for the default `legacy` |
 | `conditions` | since 1.2: the run's conditions table, `[{id, stimulus, perturbation, dose, description, ...}]` in its order; the `condition` columns name these ids. Absent for one implicit condition (the columns are then null) |
 | `fitted` | since 1.3: `false` for a model without data (its values are given, not estimated) |

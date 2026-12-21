@@ -14,6 +14,7 @@ import numpy as np
 import pytest
 
 from phoskintime.networkmodel.model import mechanism as M
+from tests.policy_pin import pin_data
 
 EXAMPLES = M.MODELS_DIR / "examples"
 DECLARED = {"site_weighted_activity": {"beta0": 1.0, "beta_site": 1.0},
@@ -118,7 +119,7 @@ def test_t3_synthesis_from_activators_and_repressors(tmp_path):
 def test_the_example_project_builds_the_fit_problem(tmp_path, name):
     from phoskintime.networkmodel.run import api
 
-    conf = api.write_example(tmp_path / "proj")
+    conf = pin_data(api.write_example(tmp_path / "proj"))
     prob = api.problem(conf, ["--mechanism", str(EXAMPLES / f"{name}.toml")], work_dir=tmp_path / "work")
     names = list(prob.parameter_names)
     held = prob.zero_influence["held_by_mechanism"]
@@ -132,7 +133,7 @@ def test_t1_takes_kinopts_beta_and_holds_it(tmp_path):
     from phoskintime.networkmodel.run import api
     from phoskintime.networkmodel.sim.simulate_sbml import model_of
 
-    conf = api.write_example(tmp_path / "proj")
+    conf = pin_data(api.write_example(tmp_path / "proj"))
     prob = api.problem(conf, ["--mechanism", str(EXAMPLES / "site_weighted_activity.toml")], work_dir=tmp_path / "w")
     sys_ = prob.sys
     # the example workbook: K1's protein row -0.4 and its site T_3 1.4 (signed, as KinOpt writes them)
@@ -187,7 +188,7 @@ def test_the_fit_holds_an_unread_group_at_its_start(tmp_path):
 
     from tests.mechanism_files import t3_with_unread_group
 
-    conf = api.write_example(tmp_path / "proj")
+    conf = pin_data(api.write_example(tmp_path / "proj"))
     prob = api.problem(conf, ["--mechanism", str(t3_with_unread_group(tmp_path))], work_dir=tmp_path / "w")
     sl = prob.layout["tf_scale"]
     assert prob.fixed_mask[sl].all()
@@ -230,7 +231,7 @@ def test_t3_n2_has_one_kd_per_tf(tmp_path):
 def test_t3_the_fit_does_not_estimate_a(tmp_path, name):
     from phoskintime.networkmodel.run import api
 
-    conf = api.write_example(tmp_path / "proj")
+    conf = pin_data(api.write_example(tmp_path / "proj"))
     prob = api.problem(conf, ["--mechanism", str(EXAMPLES / f"{name}.toml")], work_dir=tmp_path / "w")
     assert prob.zero_influence["derived_by_mechanism"] == ["A_i"]
     sl = prob.layout["A_i"]
@@ -249,7 +250,7 @@ def test_the_value_provenance_of_a_fit(tmp_path):
     from phoskintime.networkmodel.model.provenance import LABELS as VALUE_PROVENANCE
     from phoskintime.networkmodel.run import api
 
-    conf = api.write_example(tmp_path / "proj")
+    conf = pin_data(api.write_example(tmp_path / "proj"))
     from tests.mechanism_files import t3_with_unread_group
 
     t3 = api.problem(conf, ["--mechanism", str(t3_with_unread_group(tmp_path))], work_dir=tmp_path / "w3")

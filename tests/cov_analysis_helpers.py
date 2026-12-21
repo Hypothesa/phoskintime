@@ -31,7 +31,8 @@ def synthetic_run() -> tuple[Path, Path]:
     """(run folder, its config.toml) of the shared synthetic fit with a Laplace posterior."""
     folder = Path(tempfile.mkdtemp(prefix="cov_analysis_run_"))
     atexit.register(shutil.rmtree, folder, ignore_errors=True)
-    out, conf, rc = run_networkmodel(folder, flags=RUN_FLAGS, settings={"n_starts": 2, "laplace_draws": 20})
+    out, conf, rc = run_networkmodel(folder, flags=RUN_FLAGS, settings={"n_starts": 2, "laplace_draws": 20,
+                                                                   "initial_condition_policy": '"data"'})
     assert rc == 0, (folder / "run.log").read_text()[-4000:]
     return out, conf
 

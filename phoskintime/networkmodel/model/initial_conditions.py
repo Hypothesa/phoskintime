@@ -155,6 +155,65 @@ def _dict_at_time(df, key_cols, t0, value_col="fc", time_col="time", tol=1e-8):
         return {tuple(row[key_cols].astype(str)): float(row[value_col]) for _, row in g.iterrows()}
 
 
+def _keys_at_time(df, key_cols, t0, tol):
+    """The keys (str, or tuples of str) with a finite value at time ``t0`` (within ``tol``)."""
+    return set(_dict_at_time(df, key_cols, t0, tol=tol))
+
+
+def rest_layers(idx, df_prot, df_rna, df_pho, *, t_init=0.0, time_tol=1e-8) -> dict:
+    """Which states of the per-layer initial state (initial_condition_policy "per_layer"; KNOWN_ISSUES N18, owner
+    decision 2026-12-21) start at the pre-stimulus steady state instead of a measurement.
+
+    The rule, per protein and layer, data-agnostic: a layer with a measurement at the first time ``t_init`` starts
+    there; a layer without one starts at the steady state of the current parameters at ``t_init``, the other states
+    held at their initial values. No later measurement is copied back to ``t_init``.
+
+    - mRNA: the measurement at ``t_init``, else the steady state of R (``free``).
+    - protein: the total at ``t_init``; its split over the forms is the phospho data at ``t_init`` when the protein has
+      any, otherwise the steady-state split scaled to the measured total (``scaled``). A protein without a total at
+      ``t_init`` starts with every form at the steady state (``free``), whatever its phospho data.
+    - the species templates' states (``Index.extras``) keep their declared initial amounts.
+
+    Args:
+        idx (Index): The network index.
+        df_prot, df_rna, df_pho (pd.DataFrame | None): The observations (``protein``, [``psite``,] ``time``, ``fc``).
+        t_init (float): The first time of the model (the solver's start).
+        time_tol (float): Tolerance when matching times.
+
+    Returns:
+        dict: {"free": sorted state indices at the steady state, "scaled": {protein: state indices of its forms},
+            "layers": {protein: {"mrna": "data" | "steady_state", "protein": "data" | "steady_state",
+            "forms": "data" | "steady_state_split" | "steady_state" | "none"}}}.
+    """
+    if df_pho is not None and "state" in getattr(df_pho, "columns", ()):
+        df_pho = df_pho[df_pho["state"].fillna("").astype(str).str.strip().eq("")]
+    rna = _keys_at_time(df_rna, ["protein"], t_init, time_tol)
+    prot = _keys_at_time(df_prot, ["protein"], t_init, time_tol)
+    pho = {g for g, _ in _keys_at_time(df_pho, ["protein", "psite"], t_init, time_tol)}
+    ends = list(np.asarray(idx.offset_y, dtype=int)[1:]) + [int(getattr(idx, "offset_c", idx.state_dim))]
+    free, scaled, layers = [], {}, {}
+    for i, gene in enumerate(idx.proteins):
+        st, end = int(idx.offset_y[i]), int(ends[i])
+        forms = list(range(st + 1, end))
+        rec = {"mrna": "data" if gene in rna else "steady_state"}
+        if gene not in rna:
+            free.append(st)
+        if gene not in prot:
+            free.extend(forms)
+            rec.update(protein="steady_state", forms="steady_state" if len(forms) > 1 else "none")
+        else:
+            rec["protein"] = "data"
+            if len(forms) <= 1:
+                rec["forms"] = "none"
+            elif gene in pho:
+                rec["forms"] = "data"
+            else:
+                scaled[gene] = forms
+                rec["forms"] = "steady_state_split"
+        layers[gene] = rec
+    return {"free": sorted(free), "scaled": scaled, "layers": layers}
+
+
 def build_y0_from_data(
         idx,
         df_prot,

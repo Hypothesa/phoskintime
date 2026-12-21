@@ -4,6 +4,28 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The initial state is set per layer** (`initial_condition_policy = "per_layer"`, the new default; KNOWN_ISSUES
+  N18, owner decision 2026-12-21). A layer measured at the first time starts at its measurement; a layer without one
+  starts at its steady state under the current parameters at t₀ (the other states held). No later measurement is
+  copied to t₀: the mRNA start used to be the 4-min value. The steady states are SBML initial assignments, solved
+  symbolically per group of coupled free species (`exchange.rest_start`, SymPy), so both fit engines, the PEtab
+  export and the simulator use the same start at every θ. A mechanism that computes a parameter from a free species'
+  own initial amount (`models/examples/activator_repressor*.toml`) is refused under this policy, with an error naming
+  `data` and `steady_state_all`. Opt-in: the per-protein group of SBML name `Rstart` fits R(0) of each gene without
+  an mRNA point at t₀ (`models/examples/fitted_mrna_start.toml`). `initial_condition_policy = "data"` gives v0.7.2's
+  start; a finished run rebuilds with its own policy. Bundles of per-layer runs are schema **1.6** (1.5 with the
+  value `per_layer` of `initial_state.policy`); other runs keep their schema.
+- **TFs without data in their own state get rate priors from the measured proteins** (`data_drive_fallback =
+  "state"`, KNOWN_ISSUES V29, owner decision 2026-12-21). A pilot fit, then per group A_i..D_i a lognormal centred
+  at the geometric mean of the fitted rates of the proteins with data (not the data-driven TFs), with width their
+  ln-sd (at least 0.25); the main fit starts at the pilot's optimum. The rule, the groups and the priors are in
+  `metadata.json` (`unobserved`), the parameters are labelled "unobserved" in `parameter_status.csv` and the
+  bundle's parameter tables, and their profile widths are recorded. `unobserved_rate_prior = "file"` keeps the
+  prior file's priors. They start at rest (per-layer rule).
+- **SQUAREM acceleration of the empirical-Bayes outer loop** (`empirical_bayes_acceleration = "squarem"`, opt-in;
+  KNOWN_ISSUES N33, owner decision 2026-12-21; Varadhan & Roland 2008, scheme S3): on the synthetic
+  normal-normal test the plain loop needs 173 inner fits, SQUAREM 12, to the same fixed point.
+  `empirical_bayes_max_iter` (default 50) sets the outer loop's limit.
 - **A mechanism file declares species of its own** (`[[species]]`, KNOWN_ISSUES V51, owner decision 2026-12-21):
   a drug, a ligand, a scaffold, one state per model with an initial amount (SBML species `sp_<id>`). Reactions of
   every scope list them among their reactants, products and modifiers; the new scope `per = "global"` runs a

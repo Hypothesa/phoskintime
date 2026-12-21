@@ -20,6 +20,7 @@ from phoskintime.networkmodel.model.parameter_table import ParameterTable
 from phoskintime.networkmodel.model.params import (PRESET_GROUPS, Layout, SlicesDeprecationWarning, init_raw_params,
                                                    theta_order, unpack_params)
 from tests.mechanism_files import written_out
+from tests.policy_pin import pin_data
 
 EXAMPLES = M.MODELS_DIR / "examples"
 IDX = SimpleNamespace(proteins=["A", "B", "K1"], sites=[["S_1", "S_2"], ["Y_4"], ["T_3"]], kinases=["K1", "K2"],
@@ -123,7 +124,7 @@ def test_system_update_is_generic_and_private_copies_every_group():
 def test_the_real_system_holds_only_the_tables_groups(tmp_path):
     from phoskintime.networkmodel.run import api
 
-    conf = api.write_example(tmp_path / "proj")
+    conf = pin_data(api.write_example(tmp_path / "proj"))
     new = tmp_path / "t3.toml"
     new.write_text((EXAMPLES / "activator_repressor.toml").read_text(encoding="utf-8"), encoding="utf-8")
     prob = api.problem(conf, ["--mechanism", str(new)], work_dir=tmp_path / "w")
@@ -203,7 +204,7 @@ def test_t3_without_tf_scale_has_the_same_data_term(tmp_path):
     goes with it (a constant of the fit)."""
     from phoskintime.networkmodel.run import api
 
-    conf = api.write_example(tmp_path / "proj")
+    conf = pin_data(api.write_example(tmp_path / "proj"))
     from tests.mechanism_files import t3_with_unread_group
 
     with_placeholder = t3_with_unread_group(tmp_path)
@@ -378,7 +379,7 @@ def test_a_logit_group_gives_the_same_model_at_the_same_values(tmp_path, _mode):
     from phoskintime.networkmodel.run import api
 
     P = _mode
-    conf = api.write_example(tmp_path / "proj")
+    conf = pin_data(api.write_example(tmp_path / "proj"))
     text = (EXAMPLES / "saturating_drive.toml").read_text(encoding="utf-8")
     plain, logit = tmp_path / "plain.toml", tmp_path / "logit.toml"
     plain.write_text(text, encoding="utf-8")
@@ -403,7 +404,7 @@ def test_a_problem_built_later_does_not_change_an_earlier_objective(tmp_path, _m
     objective's value at the same θ unchanged (bit for bit), and both stay right in either order of evaluation."""
     from phoskintime.networkmodel.run import api
 
-    conf = api.write_example(tmp_path / "proj")
+    conf = pin_data(api.write_example(tmp_path / "proj"))
     text = (EXAMPLES / "saturating_drive.toml").read_text(encoding="utf-8")
     plain, logit = tmp_path / "plain.toml", tmp_path / "logit.toml"
     plain.write_text(text, encoding="utf-8")

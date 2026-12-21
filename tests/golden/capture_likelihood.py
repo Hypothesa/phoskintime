@@ -56,6 +56,7 @@ def _problem(run: Path, conf: Path):
 
     p = write_inputs(run / "in")
     argv = ["--conf", str(conf), "--output-dir", str(run), "--cores", "1",
+            "--initial-condition-policy", "data",  # the records predate N18's per_layer default (v0.7.2's start)
             *[x for k in ("kinase_net", "tf_net", "ms", "rna", "kinopt", "tfopt")
               for x in (f"--{k.replace('_', '-')}", str(p[k]))]]
     args, _ = parse_runtime_args(argv)

@@ -96,6 +96,11 @@ OPTIONS: tuple[Option, ...] = (
          "the profiles' refits and empirical Bayes), 0 for sbmlsim's default of 100 per estimated parameter. A fit "
          "that reaches the limit stops with MaxEvaluations and is recorded as not converged.", low=0,
          run_default=0),
+    _opt("unobserved_rate_prior", "choice", "measured",
+         "The A-D prior of a TF without data in its own state (data_drive_fallback = \"state\"; KNOWN_ISSUES V29): "
+         "measured (default: lognormal from the measured proteins' fitted rates, via a pilot fit; recorded in "
+         "metadata unobserved) | file (the priors file's, as before v0.7.3).", choices=("measured", "file"),
+         run_default="file"),
     _opt("empirical_bayes_acceleration", "choice", "none",
          "Acceleration of the empirical-Bayes outer loop (pooling = \"empirical_bayes\"): none (plain EM-style "
          "updates, the default) | squarem (Varadhan & Roland 2008, scheme S3: the same fixed point in fewer inner "

@@ -181,7 +181,8 @@ def build(case: str, conf: Path, work: Path):
         raise ValueError(case)
     logging.disable(logging.WARNING)
     try:
-        return api.problem(conf, args, work_dir=work / "work")
+        # the records predate N18's per_layer default: v0.7.2's initial state
+        return api.problem(conf, [*args, "--initial-condition-policy", "data"], work_dir=work / "work")
     finally:
         logging.disable(logging.NOTSET)
 

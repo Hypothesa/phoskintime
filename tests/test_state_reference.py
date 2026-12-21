@@ -21,6 +21,7 @@ import pytest
 
 from phoskintime.networkmodel.model import mechanism as M
 from phoskintime.networkmodel.model.observables import ObservablesError, StateReferenceError, parse_observables
+from tests.policy_pin import pin_data
 
 METHYL = M.MODELS_DIR / "examples" / "methylation_chain.toml"
 PHOSPHO = '''[[observables]]
@@ -51,7 +52,7 @@ def project(tmp_path_factory):
     from phoskintime.networkmodel.run.example import write_example_project
 
     work = tmp_path_factory.mktemp("v55")
-    conf = write_example_project(work / "example")
+    conf = pin_data(write_example_project(work / "example"))
     old = os.environ.get("PHOSKINTIME_NETWORKMODEL_CONFIG")
     os.environ["PHOSKINTIME_NETWORKMODEL_CONFIG"] = str(conf)
     yield work, conf

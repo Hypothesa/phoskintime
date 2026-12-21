@@ -1086,6 +1086,10 @@ def parameter_groups_of(mech: Mechanism) -> list:
     return list(_shipped_of(mech).groups)
 
 
+#: SBML name of the opt-in fitted mRNA start group (per protein): R(0) of a gene without an mRNA point at t0 (N18)
+RSTART_SBML = "Rstart"
+
+
 def unused_groups(mech: Mechanism) -> list[str]:
     """The parameter groups (θ ids) that no rate law and no assignment of the file reads (``{<sbml name>}``): they
     have no effect on the model, and the fit holds them at their start values (``fit.problem``; T3's tf_scale, whose
@@ -1106,6 +1110,7 @@ def unused_groups(mech: Mechanism) -> list[str]:
         # a dotted placeholder reads the group after the dot: {tf.Kd} is the TF's Kd (model.assignments)
         read.update(m.group(1) for m in re.finditer(r"\{[A-Za-z_][A-Za-z0-9_]*\.([A-Za-z_][A-Za-z0-9_]*)\}", text))
     observed = {g for o in (mech.observables or ()) for g in (getattr(o, "scale", ""), getattr(o, "offset", "")) if g}
+    read.add(RSTART_SBML)  # the fitted mRNA start: read by the per-layer initial assignments (exchange.sbml; N18)
     return [g.id for g in parameter_groups_of(mech) if g.sbml not in read and g.id not in observed]
 
 

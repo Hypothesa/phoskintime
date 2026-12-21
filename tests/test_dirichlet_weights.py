@@ -13,6 +13,7 @@ from scipy import stats
 
 from phoskintime.networkmodel.fit import dirichlet as D
 from phoskintime.networkmodel.model import mechanism as M
+from tests.policy_pin import pin_data
 
 EXAMPLE = M.MODELS_DIR / "examples" / "dirichlet_weights.toml"
 TF_EXAMPLE = M.MODELS_DIR / "examples" / "dirichlet_tf_weights.toml"
@@ -97,7 +98,7 @@ def test_the_example_declares_the_groups():
 def _problem(tmp_path, mechanism, prior=LIKELIHOOD):
     from phoskintime.networkmodel.run import api
 
-    conf = api.write_example(tmp_path / "proj")
+    conf = pin_data(api.write_example(tmp_path / "proj"))
     obs = "log_fc_gaussian" if prior == LIKELIHOOD else "linear_fc_mse"  # a likelihood prior needs the likelihood
     return api.problem(conf, ["--mechanism", str(mechanism), "--prior-file", str(prior), "--observation-model", obs],
                        work_dir=tmp_path / "w")

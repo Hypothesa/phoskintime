@@ -3,7 +3,8 @@ checked) and the bundle check.
 
 The writer writes 1.3 (``BUNDLE_SCHEMA``) for every run whose forms are a shipped set and that has no State series,
 unchanged; a model with generated forms or State series is written as 1.4 (``LATEST_SCHEMA``), and a run over several
-experimental conditions as 1.5 (``CONDITIONS_SCHEMA``: the condition column of kinase_activity and steady_state;
+experimental conditions as 1.5 (``CONDITIONS_SCHEMA``: the condition column of kinase_activity and steady_state);
+a run under initial_condition_policy "per_layer" is written as 1.6 (``PER_LAYER_SCHEMA``: 1.5 with that policy;
 ``schema_for``).
 
 The contract has the format phoskintime-vis reads from ``contracts/<producer>/<version>/`` (and KinOpt/TFOpt publish):
@@ -32,8 +33,11 @@ LATEST_SCHEMA = "1.4"
 #: The schema of a run over several experimental conditions (KNOWN_ISSUES V58): 1.4 with the nullable column
 #: ``condition`` of ``kinase_activity`` and ``steady_state`` (bundle.build: ``schema_for``).
 CONDITIONS_SCHEMA = "1.5"
+#: The schema of a run under initial_condition_policy "per_layer" (KNOWN_ISSUES N18): 1.5 with that value in
+#: ``initial_state.policy`` (bundle.build: ``schema_for``).
+PER_LAYER_SCHEMA = "1.6"
 #: Versions this PhosKinTime can check.
-SUPPORTED_SCHEMAS = ("1.0", "1.1", "1.2", "1.3", "1.4", "1.5")
+SUPPORTED_SCHEMAS = ("1.0", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6")
 #: Folder of the packaged contract (published copies: contracts/phoskintime/<version> and phoskintime/common/bundle/schema/).
 CONTRACT_DIR = Path(__file__).resolve().parent / "contract" / BUNDLE_SCHEMA
 #: Parquet type names of the contract dtypes.

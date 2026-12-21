@@ -25,8 +25,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from phoskintime.common.bundle.contract import BUNDLE_SCHEMA, CONDITIONS_SCHEMA, LATEST_SCHEMA, load_contract, \
-    order_sha256
+from phoskintime.common.bundle.contract import BUNDLE_SCHEMA, CONDITIONS_SCHEMA, LATEST_SCHEMA, PER_LAYER_SCHEMA, \
+    load_contract, order_sha256
 
 REPOSITORY = "https://github.com/bibymaths/phoskintime"
 DOI = "10.5281/zenodo.15334702"  # all versions
@@ -97,10 +97,25 @@ def condition_folders(run: Path) -> dict:
     return {str(c): Path(run) / str(folders.get(c, f"{CONDITIONS_FOLDER}/{c}")) for c in rec.get("ids", [])}
 
 
+def _run_policy(run: Path) -> str:
+    """The run's initial_condition_policy from its metadata.json ("data" when not recorded, as ``_initial_state``)."""
+    meta = run / "metadata.json"
+    if not meta.is_file():
+        return "data"
+    try:
+        es = json.loads(meta.read_text(encoding="utf-8")).get("effective_settings") or {}
+    except (OSError, ValueError):
+        return "data"
+    return str(es.get("initial_condition_policy") or "data")
+
+
 def schema_for(run: Path) -> str:
     """The bundle schema a run is written in: 1.5 (``CONDITIONS_SCHEMA``) for a run over several experimental
     conditions (``condition_folders``), 1.4 (``LATEST_SCHEMA``) for a model with generated forms or State series
-    (``model_trajectories.csv`` rows with a ``state_pattern``), else 1.3 (``BUNDLE_SCHEMA``), unchanged."""
+    (``model_trajectories.csv`` rows with a ``state_pattern``), else 1.3 (``BUNDLE_SCHEMA``), unchanged. A run under
+    initial_condition_policy "per_layer" (N18) is written as 1.6 (``PER_LAYER_SCHEMA``, which has 1.5's tables)."""
+    if _run_policy(Path(run)) == "per_layer":
+        return PER_LAYER_SCHEMA
     if condition_folders(run):
         return CONDITIONS_SCHEMA
     if has_generated_forms(run):
@@ -577,7 +592,7 @@ def _per_condition(run: Path, rel: str) -> str | None:
 def _by_condition(run: Path, rel: str, version: str) -> list:
     """Schema 1.5: ``[(condition id, path)]`` of a multi-condition run's per-condition files ``conditions/<id>/<rel>``
     (the conditions without one left out); empty for an earlier schema or any other run."""
-    if version != CONDITIONS_SCHEMA:
+    if version not in (CONDITIONS_SCHEMA, PER_LAYER_SCHEMA):
         return []
     return [(c, folder / rel) for c, folder in condition_folders(run).items() if (folder / rel).is_file()]
 
@@ -808,6 +823,11 @@ def build_tables(run_dir, version: str | None = None) -> BuiltTables:
         "perturbation_samples": EXPERIMENTS,
         "matrix_labels": "the run has no network matrices",
     }
+    if version == PER_LAYER_SCHEMA:  # 1.5's nullable condition column; null for a run with one implicit condition
+        for name in ("kinase_activity", "steady_state"):
+            tab = out.tables.get(name)
+            if tab is not None and "condition" not in tab.columns:
+                tab.insert(2, "condition", pd.Series([None] * len(tab), index=tab.index, dtype=object))
     for name in load_contract(version)["tables"]:
         if name not in out.tables and not any(m["artifact"] == name for m in out.missing + out.skipped):
             out.missing.append({"artifact": name, "reason": reasons.get(name, NOT_PRODUCED), "workflow": WORKFLOW})

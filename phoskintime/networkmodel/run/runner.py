@@ -236,10 +236,13 @@ def build_parser(config_defaults: dict[str, Any]) -> argparse.ArgumentParser:
     parser.add_argument("--parameterisation", choices=["softplus", "log"],
                         default=config_defaults.get("parameterisation", "softplus"),
                         help="Optimizer coordinate of the positive parameters: softplus (default) or log (T1.1).")
-    parser.add_argument("--initial-condition-policy", choices=["data", "steady_state_all", "model_defaults"],
-                        default=config_defaults.get("initial_condition_policy", "data"),
-                        help="Initial state: data-built (default) or the steady state of all states under the "
-                             "pre-stimulus drive (T1.2).")
+    parser.add_argument("--initial-condition-policy",
+                        choices=["per_layer", "data", "steady_state_all", "model_defaults"],
+                        default=config_defaults.get("initial_condition_policy", "per_layer"),
+                        help="Initial state: per_layer (default: a layer measured at the first time starts there, "
+                             "the others at their steady state; N18), data (the first measurement of each layer), "
+                             "steady_state_all (every state at rest under the pre-stimulus drive, T1.2) or "
+                             "model_defaults.")
     parser.add_argument("--steady-state-tol", type=float,
                         default=config_defaults.get("steady_state_tol", 1e-8),
                         help="Accepted max |dy/dt| of the steady state (steady_state_all).")
@@ -1031,6 +1034,50 @@ def _run_fit_sbmlsim(problem_def, theta_start, args) -> dict:
 
 
 
+def _unobserved_rate_prior(args, problem_def, net, theta0):
+    """V29 (owner decision 2026-12-21): the A–D prior of the TFs without data from the measured proteins' fitted
+    rates (phoskintime.networkmodel.fit.unobserved). A pilot fit with the run's prior in ``unobserved_pilot/``; the
+    problem's prior is replaced and metadata "unobserved" recorded. Returns (prior, warm start) or None (no such TF,
+    or ``unobserved_rate_prior = "file"``)."""
+    from phoskintime.common.results import update_metadata
+    from phoskintime.networkmodel.fit import fit_pypesto, fit_sbmlsim
+    from phoskintime.networkmodel.fit import unobserved as U
+    from phoskintime.networkmodel.model import parameterisation as P
+    from phoskintime.networkmodel.run.run_settings import load_run_settings
+
+    tfs = U.unobserved_tfs(getattr(net, "tf_info", None), list(net.idx.proteins))
+    if not tfs:
+        return None
+    names = list(problem_def.parameter_names)
+    record = {"proteins": tfs, "label": U.LABEL, "rate_prior": str(getattr(args, "unobserved_rate_prior", "measured")),
+              "parameters": [n for n in names if U._entity(n)[1] in set(tfs)]}
+    if record["rate_prior"] != "measured":
+        update_metadata(args.output_dir, {"unobserved": record})
+        return None
+    engine = str(getattr(args, "fit_engine", "sbmlsim"))
+    module = fit_pypesto if engine == "pypesto" else fit_sbmlsim
+    folder = Path(args.output_dir) / "unobserved_pilot"
+    logger.info("[Unobserved] %d TF(s) without data in their own state (%s): pilot fit for the A-D prior from the "
+                "measured proteins (V29)", len(tfs), ", ".join(tfs))
+    ms = module.fit(problem_def, theta0, output_dir=folder, eff=load_run_settings(args.output_dir),
+                    n_starts=int(args.n_starts), seed=int(args.seed) + 1, cores=int(args.cores))
+    best = ms["best"][names].iloc[0].to_numpy(dtype=np.float64)
+    phys = np.asarray(P.to_physical_np(best, "logaddexp"), float)  # as parameter_status reads θ
+    rule = U.measured_rate_prior(names, phys, tfs, exclude=set((net.tf_info or {}).get("driven") or {}))
+    prior = U.with_measured_prior(problem_def.prior, rule["parameters"])
+    problem_def.set_prior(prior)
+    pilot_f = float(ms["summary"].loc[ms["summary"]["selected_best"], "final_objective"].iloc[0])
+    record.update(pilot={"folder": "unobserved_pilot", "objective": pilot_f, "n_starts": int(args.n_starts)},
+        rule=f"per group of A_i..D_i: lognormal(exp(mean ln θ̂), max(sd ln θ̂, {U.SD_FLOOR:g})) over the proteins "
+             "with data, from the pilot fit; the main fit starts at the pilot's optimum",
+        groups=rule["groups"], priors={k: {"centre": c, "width": w} for k, (c, w) in rule["parameters"].items()})
+    update_metadata(args.output_dir, {"unobserved": record})
+    for g, v in rule["groups"].items():
+        logger.info("[Unobserved] %s: ln centre %.4f, sd %.4f from %d measured protein(s)", g, v["mu"], v["sd"],
+                    v["n_measured"])
+    return prior, best
+
+
 def _run_exports(args) -> list[tuple[str, str]]:
     """The exports a finished run writes, as ``(format, label)`` (the run option ``exports``).
 
@@ -1587,7 +1634,22 @@ def main():
                              "run per condition: " + "; ".join(_refused) + ".")
         _condition_inputs(args, problem_def, net)
 
+    # The fit (PHASE_FINAL_ADD4/ADD6): the run's PEtab problem fitted in sbmlsim (networkmodel.fit.fit_sbmlsim);
+    # what has no PEtab form is refused before any fit, the V29 pilot's included.
+    from phoskintime.networkmodel.fit import fit_sbmlsim as _fs
+    from phoskintime.networkmodel.run.run_settings import load_run_settings as _lrs
+
+    if str(getattr(args, "fit_engine", "sbmlsim")) == "pypesto":
+        from phoskintime.networkmodel.fit import fit_pypesto as _fs
+    _why = _fs.unsupported(problem_def, _lrs(args.output_dir))
+    if _why:
+        raise SystemExit("This run cannot be fitted: " + "; ".join(_why) + " has no form in the run's PEtab problem.")
+
     theta_start = theta0  # first start of the fit
+    _unobs = _unobserved_rate_prior(args, problem_def, net, theta0)  # V29
+    if _unobs is not None:
+        nm_prior, theta_start = _unobs
+        _pm.write_resolved_prior(problem_def, args.output_dir, with_centre=False)
     if nm_prior.pools("empirical_bayes"):
         # PHASE_FINAL_ADD7 item 6: the outer loop around sbmlsim fits and sbmlsim's Laplace variances
         nm_prior, theta_start = _empirical_bayes_pooling_sbmlsim(args, problem_def, theta0)
@@ -1610,15 +1672,6 @@ def main():
         objective_at_start=None)
     logger.info("[Output] Model specification: %s", _spec_dir)
 
-    # The fit (PHASE_FINAL_ADD4/ADD6): the run's PEtab problem fitted in sbmlsim (phoskintime.networkmodel.fit.fit_sbmlsim).
-    from phoskintime.networkmodel.fit import fit_sbmlsim as _fs
-    from phoskintime.networkmodel.run.run_settings import load_run_settings as _lrs
-
-    if str(getattr(args, "fit_engine", "sbmlsim")) == "pypesto":
-        from phoskintime.networkmodel.fit import fit_pypesto as _fs
-    _why = _fs.unsupported(problem_def, _lrs(args.output_dir))
-    if _why:
-        raise SystemExit("This run cannot be fitted: " + "; ".join(_why) + " has no form in the run's PEtab problem.")
     ms = _run_fit_sbmlsim(problem_def, theta_start, args)
     _names = list(problem_def.parameter_names)
     best_x = ms["best"][_names].iloc[0].to_numpy(dtype=np.float64)
@@ -1840,10 +1893,21 @@ def main():
         os.makedirs(os.path.join(args.output_dir, "profiles"), exist_ok=True)
         _ident_rep["table"].to_csv(os.path.join(args.output_dir, "profiles", "identifiability_report.csv"),
                                    index=False)
+    from phoskintime.networkmodel.fit import unobserved as _U
+
+    _unobs_tfs = set(_U.unobserved_tfs(getattr(net, "tf_info", None), list(idx.proteins)))
+    _unobs_names = [n for n in parameter_names if _U._entity(n)[1] in _unobs_tfs]
     param_status = parameter_status(parameter_names, theta_best, xl, xu, slices, _design_info,
                                     fixed_names=_zi_names, identifiability=_ident, profile_info=_profile_info,
                                     fit_gap=_fit_gap,
-                                    fixed_notes={f"c_k[{k}]": WEIGHT_SET_NOTE for k in _zi["c_k_weight_set"]})
+                                    fixed_notes={f"c_k[{k}]": WEIGHT_SET_NOTE for k in _zi["c_k_weight_set"]},
+                                    unobserved=_unobs_names)
+    if _unobs_names:  # V29: their profile widths (ln upper/lower; None: not profiled)
+        import json as _json
+
+        _meta_now = _json.loads((Path(args.output_dir) / "metadata.json").read_text(encoding="utf-8"))
+        _upd_meta(args.output_dir, {"unobserved": {**(_meta_now.get("unobserved") or {}),
+                                                   "profile_widths": _U.profile_widths(param_status, _unobs_names)}})
     if _ident_meta.get("profiles_run"):
         _fi = param_status[param_status["fit_inside_interval"].notna()]
         _ident_meta["fit_inside_interval"] = {

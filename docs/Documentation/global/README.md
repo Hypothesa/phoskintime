@@ -80,9 +80,16 @@ decision 2026-12-02); the runner and every rebuild share one implementation (`ph
   identifiable: no data influence") and left out of the prior term. Once interaction data for those TFs are fed into
   the network, they enter the model as modelled proteins.
 - An orphan without the chosen data falls back (`data_drive_fallback`): `"state"` (default; it keeps its name and is
-  its own mRNA and protein state, its activity the simulated protein) or `"drop"` (its edges are removed). The protein
-  states of such TFs have no data and move freely (KNOWN_ISSUES V29); constraining them is
-  [issue #86](https://github.com/bibymaths/phoskintime/issues/86).
+  its own mRNA and protein state, its activity the simulated protein) or `"drop"` (its edges are removed).
+  Such a TF has no data, and its states are constrained (KNOWN_ISSUES V29, owner decision 2026-12-21):
+  - it starts at rest at t₀ (`initial_condition_policy = "per_layer"`, the default);
+  - its rates A_i..D_i get priors from the measured proteins (`unobserved_rate_prior = "measured"`, the default): a
+    pilot fit (`unobserved_pilot/`, the run's starts), then per group g a lognormal with centre exp(mean ln θ̂_g)
+    and width max(sd ln θ̂_g, 0.25) over the proteins with data (the data-driven TFs, whose rows are inputs, are
+    left out); the main fit starts at the pilot's optimum. `"file"` keeps the prior file's priors;
+  - the rule, the groups (members, mean, sd), the priors and the profile widths (ln(upper/lower) where profiled)
+    are in `metadata.json` `unobserved`; `parameter_status.csv` labels the parameters "unobserved", and so do the
+    bundle's parameter tables.
 - Every TF edge uses its own TF's β. Every fallback and every dropped edge is a warning, and the run records the
   policy, the driven TFs, the fallbacks and the dropped edges (`metadata.json` `regulators`).
 
@@ -258,9 +265,28 @@ Reproducibility:
 
 `[networkmodel] initial_condition_policy` (`--initial-condition-policy`) selects how a solve starts:
 
-- `"data"` (default): the state built from the data: mRNA at its first observed
-  value, protein and phosphosites from the t = 0 data. It does not depend on the parameters and is generally not a
-  rest point of the model.
+- `"per_layer"` (default since v0.7.3; owner decision 2026-12-21, KNOWN_ISSUES N18): per protein and layer, data
+  agnostic. A layer with a measurement at the first time t₀ starts there; a layer without one starts at its steady
+  state under the current parameters at t₀, the other states held at their initial values. No later measurement is
+  copied back to t₀.
+  - mRNA: the measurement at t₀, else R(0) = R\* with dR/dt = 0 (for the shipped files R\* = synth(t₀)/B).
+  - protein: its total at t₀, split over the forms by the phospho data at t₀; without phospho data there, by the
+    forms' steady-state split, scaled to the measured total. A protein without a total at t₀ starts with every form
+    at rest (this is the start of a TF without data in its own state, V29).
+  - The steady states are written into the SBML model as initial assignments (`exchange.rest_start`): every
+    consumer (both fit engines, the PEtab export, the simulator) evaluates the same start at any θ. Each group of
+    coupled free species is solved symbolically; it must be linear in them, as in the shipped files. A mechanism that
+    computes a parameter from a free species' own initial amount (`initial = "..."` in [[parameters]], e.g.
+    `models/examples/activator_repressor.toml`) is a circular definition and stops with an error naming the
+    alternatives. A species no reaction changes keeps its initial amount (1.0 for an mRNA without a t₀ point).
+  - A layer without a t₀ point is compared as a fold change against its own first measured time (`scaling_method
+    = "fc_start"`, the RNA baseline time), as before.
+  - Opt-in: fitted R(0). A mechanism file with the per-protein group of SBML name `Rstart` fits R(0) of each gene
+    without an mRNA point at t₀ (`models/examples/fitted_mrna_start.toml`: bounds `R_lo`..`R_hi`, a lognormal prior
+    around 1). A gene measured at t₀ keeps its measurement; its `Rstart` is then unused.
+- `"data"` (v0.7.2's default): the state built from the data: mRNA at its first observed
+  value (also when that is later than t₀), protein and phosphosites from the t = 0 data. It does not depend on the
+  parameters and is generally not a rest point of the model.
 - `"steady_state_all"`: pre-equilibration. Every state starts at the steady state of the current parameters under the
   pre-stimulus kinase drive (its first knot, held): f(t₀, y*, θ) = 0, computed on the run's SBML model from the
   data-built state (see [How a steady state is computed](#how-a-steady-state-is-computed)). A rest point is accepted

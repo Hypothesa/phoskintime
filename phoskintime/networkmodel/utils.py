@@ -1136,7 +1136,8 @@ PRIOR_SET_NOTE = "fitted value set by the prior"
 
 
 def parameter_status(parameter_names, theta_raw, xl, xu, slices, design_info, fixed_names=(),
-                     rel=BOUND_PROXIMITY_REL, identifiability=None, profile_info=None, fit_gap=None, fixed_notes=None):
+                     rel=BOUND_PROXIMITY_REL, identifiability=None, profile_info=None, fit_gap=None, fixed_notes=None,
+                     unobserved=()):
     """Status of every fitted parameter (N22, P3 decision 5).
 
     status: "interior"; "below_resolvable_rate" / "above_resolvable_rate" (within rel of a sampling-design bound:
@@ -1172,6 +1173,8 @@ def parameter_status(parameter_names, theta_raw, xl, xu, slices, design_info, fi
         profile_info (dict | None): Parameter name -> value_data_only, lower, upper (physical).
         fit_gap (dict | None): {data_fit, f_ref, threshold} for fit_inside_interval.
         fixed_notes (dict | None): Parameter name -> note appended to the label of a fixed parameter.
+        unobserved (Iterable[str]): Parameters of a TF without data in its own state (V29): "; unobserved ..."
+            is appended to their status and label, and they are not point estimates.
 
     Returns:
         DataFrame: parameter, group, value, lower, upper, status, label, identifiability, is_estimate, value_fit,
@@ -1232,6 +1235,10 @@ def parameter_status(parameter_names, theta_raw, xl, xu, slices, design_info, fi
         is_est = status == "interior" and str(ident).startswith(IDENTIFIABILITY_LABELS[0])
         if inside is False and name not in fixed:
             status, label, is_est = f"{status}; {PRIOR_SET_NOTE}", f"{label}; {PRIOR_SET_NOTE}", False
+        if name in set(unobserved):  # V29: a TF without data in its own state
+            from phoskintime.networkmodel.fit.unobserved import LABEL as _UNOBSERVED
+
+            status, label, is_est = f"{status}; unobserved", f"{label}; {_UNOBSERVED}", False
         rows.append({"parameter": name, "group": g, "value": v, "lower": a, "upper": b, "status": status,
                      "label": label, "identifiability": ident, "is_estimate": is_est,
                      "value_fit": v, "value_data_only": v_do, "profile_lower": p_lo, "profile_upper": p_hi,
