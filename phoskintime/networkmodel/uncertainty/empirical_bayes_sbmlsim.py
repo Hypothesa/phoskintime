@@ -153,10 +153,14 @@ def fit_pools_sbmlsim(problem_def, *, theta0, output_dir, eff: dict, cores: int 
     def ln_theta(raw):
         return np.log(np.asarray(P.to_physical_np(np.asarray(raw, float)), float))
 
-    if max_iter is None:
-        max_iter = int(eff.get("empirical_bayes_max_iter", MAX_ITER) or MAX_ITER)
-    if acceleration is None:
-        acceleration = str(eff.get("empirical_bayes_acceleration", "none") or "none")
+    if max_iter is None or acceleration is None:  # the run's options (recorded under effective_settings.options)
+        from phoskintime.networkmodel.run.options import from_run
+
+        opts = from_run(eff or {})
+        if max_iter is None:
+            max_iter = int(opts.get("empirical_bayes_max_iter") or MAX_ITER)
+        if acceleration is None:
+            acceleration = str(opts.get("empirical_bayes_acceleration") or "none")
     t0 = time.perf_counter()
     theta_none, f_none, _, _ = _fit_and_laplace(problem_def, prior.independent(), theta0, work / "none", laplace=False,
                                                 **kw)

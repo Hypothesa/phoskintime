@@ -79,3 +79,51 @@ def test_plain_em_unchanged_by_the_new_argument():
     assert [h["mu"] for h in a["history"]] == [h["mu"] for h in b["history"]]
     assert [h["tau"] for h in a["history"]] == [h["tau"] for h in b["history"]]
     assert all("squarem" not in h for h in a["history"])
+
+
+@pytest.mark.parametrize("options, want", [
+    ({"empirical_bayes_acceleration": "squarem", "empirical_bayes_max_iter": 7}, ("squarem", 7)),
+    ({}, ("none", 50)),
+])
+def test_the_runs_recorded_options_reach_the_loop(tmp_path, monkeypatch, options, want):
+    """fit_pools_sbmlsim reads the acceleration and the limit from the run's effective_settings, where the options
+    are recorded under "options" (a top-level read missed them, and a B5 run with squarem ran the plain loop)."""
+    from types import SimpleNamespace
+
+    from phoskintime.networkmodel.uncertainty import empirical_bayes_sbmlsim as eb
+
+    class Prior:
+        mode, aggregation, strength, calibration = "likelihood", "sum", 1.0, {}
+        rows = [{"parameter": "D_i[A]"}, {"parameter": "D_i[B]"}]
+
+        def pools(self, kind):
+            return {"D_i": [0, 1]}
+
+        def independent(self):
+            return "independent"
+
+        def initial_pool_values(self):
+            return {"D_i": (0.0, 1.0)}
+
+        def with_pool_values(self, values, **kw):
+            return ("pooled", values)
+
+    problem = SimpleNamespace(prior=Prior(), idx=SimpleNamespace(kinases=[], proteins=["A", "B"], sites=[[], []]),
+                              lower=np.full(2, -50.0), upper=np.full(2, 50.0), set_prior=lambda p: None)
+    monkeypatch.setattr(eb, "_fit_and_laplace", lambda *a, **k: (np.zeros(2), 1.0, {}, None))
+    seen = {}
+
+    class Stop(Exception):
+        pass
+
+    def loop(*a, **k):
+        seen.update(k)
+        raise Stop
+
+    monkeypatch.setattr(eb, "run_empirical_bayes", loop)
+    from phoskintime.networkmodel.uncertainty.empirical_bayes import EmpiricalBayesError
+
+    with pytest.raises(EmpiricalBayesError):  # the loop's failure, wrapped; the call itself is what is checked
+        eb.fit_pools_sbmlsim(problem, theta0=np.zeros(2), output_dir=tmp_path, eff={"options": options},
+                             rtol=1e-8, atol=1e-10)
+    assert (seen["acceleration"], seen["max_iter"]) == want
