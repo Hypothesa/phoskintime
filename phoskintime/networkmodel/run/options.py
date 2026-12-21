@@ -91,6 +91,11 @@ OPTIONS: tuple[Option, ...] = (
          "Seconds one repeat may run, 0 for no limit (`run_optimization(timeout=)`). A repeat out of time keeps "
          "the parameters it reached and is recorded as not converged, which bounds the long tail of a multistart "
          "instead of cutting the number of repeats.", low=0.0, run_default=0.0),
+    _opt("fit_max_evaluations", "int", 0,
+         "Model evaluations one least-squares fit may take (`max_nfev` of sbmlsim's least squares, in the main fit, "
+         "the profiles' refits and empirical Bayes), 0 for sbmlsim's default of 100 per estimated parameter. A fit "
+         "that reaches the limit stops with MaxEvaluations and is recorded as not converged.", low=0,
+         run_default=0),
     _opt("fit_serial", "bool", False,
          "Run the repeats on one thread whatever `cores` says (`run_optimization(serial=)`), for a reproducible "
          "trace or a shared machine. The result of a seed does not depend on the number of threads either way.",

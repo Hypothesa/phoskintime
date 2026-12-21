@@ -127,7 +127,8 @@ def _raw_vector(problem_def, values: dict[str, float]) -> np.ndarray:
 
 
 def lsq_options(eff: dict) -> dict:
-    """``ftol``, ``xtol`` and ``gtol`` of sbmlsim's least squares from the run's ``fit_tolerance`` option.
+    """``ftol``, ``xtol`` and ``gtol`` of sbmlsim's least squares from the run's ``fit_tolerance`` option, and
+    ``max_nfev`` from ``fit_max_evaluations`` when it is set (0, the default: sbmlsim's 100 per parameter).
 
     Only the least-squares optimizer takes them; differential evolution is given none of them.
     """
@@ -137,7 +138,11 @@ def lsq_options(eff: dict) -> dict:
     if str(opts.get("fit_algorithm", "least_square")) != "least_square":
         return {}
     tol = float(opts["fit_tolerance"])
-    return {"ftol": tol, "xtol": tol, "gtol": tol}
+    out = {"ftol": tol, "xtol": tol, "gtol": tol}
+    max_eval = int(opts.get("fit_max_evaluations", 0) or 0)
+    if max_eval > 0:
+        out["max_nfev"] = max_eval
+    return out
 
 
 def run_options(eff: dict) -> dict:
