@@ -194,6 +194,11 @@ def _resolve(words):
 _PASS_THROUGH = {"run", "analyze", "simulate", "export"}
 
 
+#: SGR codes (colour, bold): typer forces rich's terminal mode on GitHub Actions (GITHUB_ACTIONS), so a --help there is
+#: coloured and an option such as --workspace is split by codes; the checks read the plain text.
+_ANSI = re.compile(r"\x1b\[[0-9;]*m")
+
+
 def _help_argv(path, rest):
     """The ``python -m`` argv of a pass-through command's help (None: run's parser is built in-process)."""
     from phoskintime.networkmodel.analysis import ANALYSES
@@ -217,7 +222,7 @@ def _help_text(argv: tuple) -> str:
         return "--list"
     done = subprocess.run([sys.executable, "-m", *argv], cwd=ROOT, capture_output=True, text=True, timeout=300)
     assert done.returncode == 0, (argv, done.stderr[-2000:])
-    return done.stdout
+    return _ANSI.sub("", done.stdout)
 
 
 def _run_help() -> str:
@@ -243,7 +248,7 @@ def _check_phoskintime(words, page) -> None:
     else:
         res = CliRunner().invoke(app, path + ["--help"])
         assert res.exit_code == 0, res.output
-        text = res.output
+        text = _ANSI.sub("", res.output)
     for opt in options:
         assert re.search(rf"(?<![\w-]){re.escape(opt)}(?![\w-])", text), \
             f"{page}: phoskintime {' '.join(words)}: {opt} is not an option of phoskintime {' '.join(path)}"

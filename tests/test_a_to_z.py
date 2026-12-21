@@ -237,6 +237,11 @@ def _command(tool, words):
     return cmd, path
 
 
+#: SGR codes (colour, bold): typer forces rich's terminal mode on GitHub Actions (GITHUB_ACTIONS), so a --help there is
+#: coloured and an option such as --workspace is split by codes; the checks read the plain text.
+_ANSI = re.compile(r"\x1b\[[0-9;]*m")
+
+
 def test_a_command_example_parses_and_its_help_runs(tool, tmp_path, monkeypatch):
     from typer.testing import CliRunner
 
@@ -259,11 +264,11 @@ def test_a_command_example_parses_and_its_help_runs(tool, tmp_path, monkeypatch)
             done = subprocess.run([sys.executable, "-m", "phoskintime.config.cli", *help_args], cwd=ROOT,
                                   capture_output=True, text=True, timeout=300)
             assert done.returncode == 0, (help_args, done.stderr[-2000:])
-            text = done.stdout
+            text = _ANSI.sub("", done.stdout)
         else:
             res = runner.invoke(app, path + ["--help"])
             assert res.exit_code == 0, (path, res.output)
-            text = res.output
+            text = _ANSI.sub("", res.output)
             if "--help" not in args:  # parse the example (no command runs): every path it names exists here
                 for a in args:
                     if a.startswith("-") or a.isdigit():
