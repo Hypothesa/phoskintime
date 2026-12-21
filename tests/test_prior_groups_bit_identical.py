@@ -4,7 +4,10 @@
 (penalty sum and mean, likelihood at two strengths, mode none, mixed families with hierarchical groups and fixed rows,
 empirical-Bayes pools before and after ``with_pool_values``, a fixed_tau pool, a [[laplacian]] term) and per θ (22),
 ``float.hex`` of ``Prior.term``, ``Prior.neg_log_density``, a SHA-256 of ``Prior.residuals`` and the objective's terms
-with that prior, and the prior-off objective, captured before the change. A fresh capture must be identical.
+with that prior, and the prior-off objective, captured before the change. A fresh capture must be identical on the
+CPU level the record was captured at (``tests/golden/cpu.py``). On another level numpy's exp and log differ in the last
+bit, so the comparison is skipped there: the record proves a refactor, on the machine that made it (owner decision
+2026-12-21, PR #104's CI).
 """
 from __future__ import annotations
 
@@ -12,6 +15,7 @@ import json
 
 import pytest
 
+from tests.golden import cpu
 from tests.golden.capture_prior_groups import OUT, run
 
 
@@ -28,6 +32,8 @@ def test_the_record_is_complete():
         assert len(at) == 22 and not any("error" in a for a in at), name
 
 
+@pytest.mark.skipif(not cpu.same_as_capture(), reason="bit-identical only at the CPU level the record was captured at (tests/golden/cpu.py); numpy's exp and log "
+                           "differ in the last bit on others")
 def test_every_number_is_bit_identical(captured):
     golden = json.loads(OUT.read_text(encoding="utf-8"))
     assert captured["theta_sha256"] == golden["theta_sha256"], "other θ"

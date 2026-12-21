@@ -1,9 +1,11 @@
-"""The exports of the four shipped families are what they were before the no-hardcoding phases (bit-identical).
+"""The exports of the four shipped families are what they were before the no-hardcoding phases.
 
 ``tests/golden/exports/<family>/petab.json`` holds the PEtab v1 export of each family on the synthetic network at
 θ_start, linear and log parameters (``tests/golden/capture_exports.py``), captured at the head of phase 0. Every text
-must be identical and every number bit-identical (``RTOL`` 0): the phases change how parameters, layers and
-observables are declared, not what a shipped family exports.
+must be identical and every number within ``RTOL`` relative or ``ATOL`` absolute (``tests/test_golden_mechanism.py``):
+numpy's exp and log differ in the last bit between CPUs (AVX512 and AVX2), and the record was captured on one. On
+that CPU the numbers are bit-identical; the test prints how many are not. The phases change how parameters, layers
+and observables are declared, not what a shipped family exports.
 """
 from __future__ import annotations
 
@@ -15,7 +17,7 @@ import pytest
 
 from tests.golden.capture import FAMILIES
 from tests.golden.capture_exports import OUT as GOLDEN, run_family
-from tests.test_golden_mechanism import compare
+from tests.test_golden_mechanism import ATOL, RTOL, compare
 
 
 @pytest.fixture(scope="module")
@@ -39,6 +41,6 @@ def test_the_family_exports_what_it_exported(captured, family):
     golden = json.loads((GOLDEN / family / "petab.json").read_text(encoding="utf-8"))
     new = json.loads((Path(captured) / family / "petab.json").read_text(encoding="utf-8"))
     report = {}
-    diffs = compare(golden, new, rtol=0.0, report=report)
+    diffs = compare(golden, new, rtol=RTOL, atol=ATOL, report=report)
     print(f"{family}: {report.get('n_numbers', 0)} numbers, {report.get('n_not_identical', 0)} not bit-identical")
     assert not diffs, f"{family}: {len(diffs)} differences:\n" + "\n".join(diffs[:40])

@@ -1,8 +1,9 @@
-"""The observation model ``log_fc_gaussian`` of the four shipped families is what it was before phase 2 (bit-identical).
+"""The observation model ``log_fc_gaussian`` of the four shipped families is what it was before phase 2.
 
 ``tests/golden/likelihood/<family>/likelihood_<noise_sigma>.json`` holds the objective term by term at two points and
 the PEtab v1 export of each family under ``log_fc_gaussian`` (``tests/golden/capture_likelihood.py``), captured at the
-head of phase 2 before the observation code changed. Every text must be identical and every number bit-identical.
+head of phase 2 before the observation code changed. Every text must be identical and every number within ``RTOL``
+relative or ``ATOL`` absolute (``tests/test_golden_mechanism.py``; bit-identical on the CPU that captured the record).
 """
 from __future__ import annotations
 
@@ -14,7 +15,7 @@ import pytest
 
 from tests.golden.capture import FAMILIES
 from tests.golden.capture_likelihood import OUT as GOLDEN, SIGMA_MODES, run_family
-from tests.test_golden_mechanism import compare
+from tests.test_golden_mechanism import ATOL, RTOL, compare
 
 CASES = [(f, m) for f in FAMILIES for m in SIGMA_MODES]
 
@@ -43,7 +44,7 @@ def test_the_likelihood_is_what_it_was(captured, family, noise_sigma):
     golden = json.loads((GOLDEN / family / name).read_text(encoding="utf-8"))
     new = json.loads((Path(captured) / family / name).read_text(encoding="utf-8"))
     report = {}
-    diffs = compare(golden, new, rtol=0.0, report=report)
+    diffs = compare(golden, new, rtol=RTOL, atol=ATOL, report=report)
     print(f"{family}/{noise_sigma}: {report.get('n_numbers', 0)} numbers, {report.get('n_not_identical', 0)} not "
           "bit-identical")
     assert not diffs, f"{family}/{noise_sigma}: {len(diffs)} differences:\n" + "\n".join(diffs[:40])

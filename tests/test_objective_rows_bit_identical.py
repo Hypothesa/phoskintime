@@ -3,7 +3,10 @@
 ``tests/golden/objective_rows/<case>.json`` (``tests/golden/capture_objective_rows.py``) holds, per case and per θ
 (θ_start, the golden records' second θ, 20 seeded draws inside the bounds), ``float.hex`` of the objective, the data
 term, the prior term and the breakdown, and a SHA-256 of each modality's predictions, captured at 9818788 before the
-change. A fresh capture must be identical: every number bit for bit.
+change. A fresh capture must be identical, every number bit for bit, on the CPU level the records were captured at
+(``tests/golden/cpu.py``). On another level numpy's exp and log differ in the last bit (at random θ the objective by
+up to 1.7e-10 relative), so the comparison is skipped there: the record proves a refactor, on the machine that made
+it (owner decision 2026-12-21, PR #104's CI).
 """
 from __future__ import annotations
 
@@ -13,6 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import pytest
 
+from tests.golden import cpu
 from tests.golden.capture_objective_rows import CASES, OUT, run_case
 
 
@@ -32,6 +36,8 @@ def test_the_record_is_complete():
         assert all(set(a["pred_sha256"]) for a in rec["at"]), case
 
 
+@pytest.mark.skipif(not cpu.same_as_capture(), reason="bit-identical only at the CPU level the record was captured at (tests/golden/cpu.py); numpy's exp and log "
+                           "differ in the last bit on others")
 @pytest.mark.parametrize("case", CASES)
 def test_the_objective_is_bit_identical(captured, case):
     golden = json.loads((OUT / f"{case}.json").read_text(encoding="utf-8"))

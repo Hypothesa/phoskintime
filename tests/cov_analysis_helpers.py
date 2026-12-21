@@ -17,8 +17,13 @@ from pathlib import Path
 
 from tests.synthetic_network import ROOT, run_networkmodel
 
+#: --fit-max-evaluations: on a CPU without AVX512 (GitHub's runners) both repeats of this fit reach sbmlsim's default
+#: of 100 evaluations per parameter (3300) and stop with MaxEvaluations at the minimum's costs; with AVX512 they
+#: converge after 151 and 205. numpy's exp and log differ in the last bit between the two (tests/golden/cpu.py), and
+#: the fit's course turns on it. The helper alone raises the limit (owner decision 2026-12-21, PR #104's CI).
 RUN_FLAGS = ["--seed", "3", "--observation-model", "log_fc_gaussian",
-             "--prior-file", str(ROOT / "configs" / "priors_likelihood.toml"), "--posterior-method", "laplace"]
+             "--prior-file", str(ROOT / "configs" / "priors_likelihood.toml"), "--posterior-method", "laplace",
+             "--fit-max-evaluations", "20000"]
 
 
 @functools.lru_cache(maxsize=1)

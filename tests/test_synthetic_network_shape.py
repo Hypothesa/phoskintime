@@ -3,11 +3,13 @@ network_shape): it produces the shape it is asked for, and its defaults are phas
 from __future__ import annotations
 
 import hashlib
+import re
 import tomllib
 
 import pandas as pd
 import pytest
 
+from tests.golden import cpu
 from tests.synthetic_network import (PROTEIN_TIMES, RNA_TIMES, network_shape, write_network,
                                      write_network_config)
 
@@ -16,12 +18,22 @@ def _sha(path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def _sha_rounded(path) -> str:
+    """SHA-256 of the file with each decimal number rounded to 12 significant digits (the same at every CPU level)."""
+    return hashlib.sha256(re.sub(rb"-?\d+\.\d+(?:[eE][-+]?\d+)?", lambda m: b"%.12g" % float(m.group()),
+                                 path.read_bytes())).hexdigest()
+
+
 def test_defaults_are_phase0_generator(tmp_path):
     # the files of tools/bench_network.py at 2125020 (25 proteins, seed 0): earlier benchmarks/*.json stay comparable
     paths = write_network(tmp_path, 25, 0)
     assert _sha(paths["kinase_net"]) == "1c263b170f3194a8718ab92a30200e37b4f523785882c13d887899bb62826be0"
     assert _sha(paths["tf_net"]) == "4dfa2ca4d600716aacb24d5475db079c98d8aae2c499f848485780d486ba3e0f"
-    assert _sha(paths["ms"]) == "8f4099bbda1593b6a3a35382718596a27e38ae989bac183424dbebcb26d3a68a"
+    # the MS values go through numpy's exp and log, which differ in the last bit between CPU levels
+    # (tests/golden/cpu.py): bit for bit at the level the hash was taken at, rounded to 12 digits at any other
+    if cpu.same_as_capture():
+        assert _sha(paths["ms"]) == "8f4099bbda1593b6a3a35382718596a27e38ae989bac183424dbebcb26d3a68a"
+    assert _sha_rounded(paths["ms"]) == "1a3f0e163b6317ddd00e07373a76bcb65baf7e313ba794ac58d29cdb8d596cda"
     assert _sha(paths["rna"]) == "6b8a0bc15ab117cc3bf6bae8eb60ac135b0df7d412f533730b663571438636e9"
     shape = network_shape(paths)
     assert (shape["proteins"], shape["kinases"], shape["tfs"], shape["sites"]) == (25, 5, 2, 64)

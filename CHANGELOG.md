@@ -134,7 +134,7 @@ All notable changes to this project are documented here.
   refuse it with a message that names the default `"simulation"` and `"simulation+newton"`.
   `tests/test_steady_state_v65.py`.
 
-### Round-3 fixes from the full suite (KNOWN_ISSUES V67, V68, V69 fixed)
+### Round-3 fixes from the full suite (KNOWN_ISSUES V67–V70 fixed)
 
 - **A fitted weight-smoothing λ acts in the run** (V67). Since the runner reads the model's conservation laws before
   the first parameter update, the SBML model it kept had no λ parameter, so `weight_smoothing_estimate` fitted with
@@ -148,6 +148,20 @@ All notable changes to this project are documented here.
   `steady_state_method = "simulation"` the rest point is accepted at max |dy/dt| <= `steady_state_tol`, about
   1.1e-6 from the exact one on that network; `tests/test_s6_end_to_end.py` now takes the bound from the run's own
   record. The library is unchanged.
+- **New `[networkmodel]` key `fit_max_evaluations`** (`--fit-max-evaluations`; V70): the evaluations one
+  least-squares fit may take (`max_nfev`), 0 (the default) for sbmlsim's 100 per estimated parameter. The library's
+  behaviour is unchanged; the shared synthetic test fit (`tests/cov_analysis_helpers.py`) sets 20000 (owner decision
+  2026-12-21).
+- **The golden and bit-identical records hold on every CPU** (V70). numpy's `exp` and `log` differ in the last bit
+  between AVX512 and AVX2 CPUs, so on GitHub's runners a start value of 1.0 came out as 1.0 where the records, made on
+  an AVX512 machine, hold 0.9999999999999999. The export and likelihood goldens now compare numbers within 1e-12
+  relative or 1e-15 absolute, as the mechanism golden does (text stays exact; TSV cells and `;` lists are compared
+  number by number). The two bit-identical refactor records (prior groups, objective rows) are checked at the CPU
+  level they were captured at (`tests/golden/cpu.py`) and skipped on others: there `two_conditions` differs by up to
+  1.7e-10 relative at random θ. The synthetic network's MS file is checked by a hash of its values rounded to 12
+  digits. The help-text checks strip the colour codes typer adds on GitHub Actions. A capture that times out (600 s,
+  was 1800 s) reports the child's whole output: on CI every objective-rows capture printed a traceback and hung, which
+  did not happen here.
 
 ### SBML ecosystem update (no-hardcoding round 2)
 

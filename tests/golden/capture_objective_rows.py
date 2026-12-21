@@ -221,15 +221,25 @@ def capture_in_process(case: str, out: Path) -> None:
     out.write_text(json.dumps(rec, indent=1, sort_keys=True) + "\n", encoding="utf-8")
 
 
-def run_case(case: str, out_dir: Path, *, timeout: int = 1800) -> Path:
-    """Capture ``case`` in a fresh process into ``out_dir/<case>.json``."""
+def run_case(case: str, out_dir: Path, *, timeout: int = 600) -> Path:
+    """Capture ``case`` in a fresh process into ``out_dir/<case>.json``.
+
+    A case takes about 12 s; on PR #104's CI every case printed a traceback and then ran into the timeout (1800 s
+    then), which pytest showed truncated. A timeout now raises with the child's whole output.
+    """
     import subprocess
 
     out = Path(out_dir) / f"{case}.json"
     env = {k: v for k, v in os.environ.items() if k != "PHOSKINTIME_NETWORKMODEL_CONFIG"}
-    res = subprocess.run([sys.executable, "-m", "tests.golden.capture_objective_rows", "--case", case, "--out",
-                          str(out), "--in-process"], cwd=ROOT, env=env, capture_output=True, text=True,
-                         timeout=timeout)
+    try:
+        res = subprocess.run([sys.executable, "-m", "tests.golden.capture_objective_rows", "--case", case, "--out",
+                              str(out), "--in-process"], cwd=ROOT, env=env, capture_output=True, text=True,
+                             timeout=timeout)
+    except subprocess.TimeoutExpired as err:
+        def text(b):
+            return b.decode("utf-8", "replace") if isinstance(b, bytes) else (b or "")
+        raise RuntimeError(f"capture of {case} did not finish in {timeout} s:\n--- stdout ---\n"
+                           f"{text(err.stdout)[-3000:]}\n--- stderr ---\n{text(err.stderr)[-12000:]}") from None
     if res.returncode:
         raise RuntimeError(f"capture of {case} failed:\n{res.stdout[-3000:]}\n{res.stderr[-6000:]}")
     return out
