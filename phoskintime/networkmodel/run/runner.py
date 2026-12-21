@@ -1029,7 +1029,9 @@ def _run_fit_sbmlsim(problem_def, theta_start, args) -> dict:
         "accepted_starts": n_ok, "acceptance_rule": ENGINE_TEXT[engine]["acceptance_rule"],
         "constant_offset": f"{engine}_cost - final_objective is the engine's normalisation constant of the likelihood "
                            "and the prior (for sbmlsim: problem/petab_v1/phoskintime_reference.json)",
-        "status_counts": s["convergence_status"].value_counts().to_dict()}})
+        "status_counts": s["convergence_status"].value_counts().to_dict(),
+        "budget_exhausted": int(ms.get("n_budget_exhausted", 0)),
+        "evaluation_budget": ms.get("evaluation_budget")}})
     return ms
 
 

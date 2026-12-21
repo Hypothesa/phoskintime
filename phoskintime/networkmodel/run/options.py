@@ -92,10 +92,14 @@ OPTIONS: tuple[Option, ...] = (
          "the parameters it reached and is recorded as not converged, which bounds the long tail of a multistart "
          "instead of cutting the number of repeats.", low=0.0, run_default=0.0),
     _opt("fit_max_evaluations", "int", 0,
-         "Model evaluations one least-squares fit may take (`max_nfev` of sbmlsim's least squares, in the main fit, "
-         "the profiles' refits and empirical Bayes), 0 for sbmlsim's default of 100 per estimated parameter. A fit "
-         "that reaches the limit stops with MaxEvaluations and is recorded as not converged.", low=0,
-         run_default=0),
+         "A fixed number of model evaluations one least-squares fit may take (`max_nfev` of sbmlsim's least squares, "
+         "in the main fit, the profiles' refits and empirical Bayes); 0 (default): the budget scales with the "
+         "parameters, fit_evaluations_per_parameter x the estimated parameters. A start that reaches it has the "
+         "status budget_exhausted (\"budget exhausted, not converged\") in multistart_summary.csv, metadata.json "
+         "and the console, and is never selected as a fit.", low=0, run_default=0),
+    _opt("fit_evaluations_per_parameter", "int", 100,
+         "The evaluation budget per estimated parameter when fit_max_evaluations is 0 (100: sbmlsim's own rule, "
+         "the budget runs had before the option).", low=1, run_default=100),
     _opt("unobserved_rate_prior", "choice", "measured",
          "The A-D prior of a TF without data in its own state (data_drive_fallback = \"state\"; KNOWN_ISSUES V29): "
          "measured (default: lognormal from the measured proteins' fitted rates, via a pilot fit; recorded in "

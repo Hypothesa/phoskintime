@@ -89,7 +89,7 @@ def _fit_and_laplace(problem_def, prior, theta_start, folder: Path, *, eff, core
     from phoskintime.networkmodel.fit.fit_sbmlsim import lsq_options
 
     run_optimization(problem, settings, size=1, seed=0, n_cores=int(cores), show_progress=False,
-                     runs_dir=folder / "runs", sampling=SamplingType.START, **lsq_options(eff))
+                     runs_dir=folder / "runs", sampling=SamplingType.START, **lsq_options(eff, len(problem.parameters)))
     row = OptimizationResult.from_directory(folder / "runs").df_fits.sort_values("cost").iloc[0]
     values = {p.pid: float(row[p.pid]) for p in problem.parameters}
     theta = _raw_vector(problem_def, values)

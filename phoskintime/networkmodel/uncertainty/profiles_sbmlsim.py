@@ -127,13 +127,18 @@ def _refit(problem_def, yaml_file, starts, *, out: Path, eff: dict, rtol, atol, 
         runs.mkdir(parents=True)
         try:
             run_optimization(problem, settings, size=1, seed=0, n_cores=int(cores), show_progress=False,
-                             runs_dir=runs, sampling=SamplingType.START, **lsq_options(eff))
+                             runs_dir=runs, sampling=SamplingType.START, **lsq_options(eff, len(problem.parameters)))
             r = OptimizationResult.from_directory(runs).df_fits.iloc[0]
             raw = _raw_vector(problem_def, {c: r[c] for c in r.index})
-            ok = bool(r.get("success", True)) and math.isfinite(float(r["cost"]))
+            from phoskintime.networkmodel.fit.fit_sbmlsim import BUDGET_EXHAUSTED
+
+            exhausted = str(r.get("message", "") or "").startswith("MaxEvaluations")  # round 4: its own status
+            ok = bool(r.get("success", True)) and math.isfinite(float(r["cost"])) and not exhausted
             f = float(problem_def.value(raw, prior_off=True)) if ok else float("nan")
-            records.append({"start": label, "f": f, "status": "converged" if ok else "failed",
-                            "sbmlsim_cost": float(r["cost"]), "stop_reason": "sbmlsim least_squares",
+            records.append({"start": label, "f": f,
+                            "status": BUDGET_EXHAUSTED if exhausted else ("converged" if ok else "failed"),
+                            "sbmlsim_cost": float(r["cost"]),
+                            "stop_reason": f"sbmlsim least_squares: {r.get('message', '')}".rstrip(": "),
                             "f_at_start": float(problem_def.value(np.asarray(th0, float), prior_off=True))})
             thetas[label] = raw
         except Exception as exc:  # recorded, not hidden

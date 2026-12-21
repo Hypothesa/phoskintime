@@ -538,3 +538,35 @@ def test_experiments_start_from_the_run_and_its_draws(run, tmp_path):
     result = sim.simulate(model, sim.preset("timecourse", model, times=(0.0, 30.0, 120.0)), draws=mcmc)
     assert result.draws["n"] == 5 and result.draws["source"] == "mcmc"
     assert len(laplace) == 5 and set(mcmc.columns) <= set(laplace.columns) <= set(model.parameters)
+
+
+def test_a_start_that_used_its_budget_is_budget_exhausted_never_a_fit(problem, tmp_path, caplog):
+    """Round 4: a start stopped by its evaluation budget has the status budget_exhausted, is not selected, is
+    counted in the console, and a run whose every start ran out says so."""
+    import logging
+
+    from phoskintime.networkmodel.fit import fit_sbmlsim
+
+    good = {"values": {}, "cost": 1.0, "success": True}
+    out = {"values": {}, "cost": 0.5, "success": True, "budget_exhausted": True}  # a lower cost, but not a fit
+    with caplog.at_level(logging.WARNING):
+        res = fit_sbmlsim.score_repeats(problem, [{"start_id": 0, **out}, {"start_id": 1, **good}], seed=1,
+                                        output_dir=tmp_path, engine="sbmlsim", runs_dir="r")
+    s = res["summary"].set_index("start_id")
+    assert s.loc[0, "convergence_status"] == fit_sbmlsim.BUDGET_EXHAUSTED and not s.loc[0, "success"]
+    assert s.loc[1, "convergence_status"] == "converged" and res["best_start_id"] == 1
+    assert res["n_budget_exhausted"] == 1 and "BUDGET EXHAUSTED, NOT CONVERGED" in caplog.text
+    with pytest.raises(RuntimeError, match="2 of them budget exhausted, not converged"):
+        fit_sbmlsim.score_repeats(problem, [{"start_id": k, **out} for k in (0, 1)], seed=1,
+                                  output_dir=tmp_path / "all", engine="sbmlsim", runs_dir="r")
+
+
+def test_the_evaluation_budget_scales_with_the_parameters():
+    """Round 4: no global number; per parameter (100, sbmlsim's own rule) unless a fixed budget is set."""
+    from phoskintime.networkmodel.fit.fit_sbmlsim import evaluation_budget, lsq_options
+
+    assert evaluation_budget({}, 34) == 3400 and evaluation_budget({}, 187) == 18700
+    assert evaluation_budget({"options": {"fit_evaluations_per_parameter": 250}}, 40) == 10000
+    assert evaluation_budget({"options": {"fit_max_evaluations": 777}}, 40) == 777
+    assert evaluation_budget({}, None) is None
+    assert lsq_options({}, 12)["max_nfev"] == 1200 and "max_nfev" not in lsq_options({})
