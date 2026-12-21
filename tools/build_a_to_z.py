@@ -242,8 +242,10 @@ CONCEPTS = (
      MECH_PAGE, "Experiment design from a design file"),
     ("edge set", "a named, weighted set of edges (input, kinase or protein to kinase, protein or site)", MECH_PAGE,
      "Edge sets (`[[edges]]`)"),
-    ("extra block (state vector)", "the states after the protein blocks: compartment copies, free kinases and "
-     "complexes", MECH_PAGE, "The extra block of the state vector"),
+    ("declared species", "a species of the mechanism file's own (`[[species]]`): a drug, a ligand, one state per "
+     "model", MECH_PAGE, "Declared species"),
+    ("extra block (state vector)", "the states after the protein blocks: compartment copies, free kinases, "
+     "complexes and declared species", MECH_PAGE, "The extra block of the state vector"),
     ("fold-change floor", "the floor of every model fold change (`fc_floor`)", "Documentation/configuration.md",
      "Objective"),
     ("form", "one state of a protein: a set of modified sites (with their PTM states)", MECH_PAGE,
@@ -341,6 +343,7 @@ def mechanism_tables() -> dict:
         "protein_total": ("[protein_total]", ("Compartments and transport",), templates._PROTEIN_TOTAL),
         "transport": ("[[transport]]", ("Compartments and transport",), templates._TRANSPORT),
         "complexes": ("[[complexes]]", ("Kinase–substrate complexes",), templates._COMPLEX),
+        "species": ("[[species]]", ("Declared species",), templates._SPECIES),
     }
 
 
@@ -369,6 +372,7 @@ DESCRIPTIONS = {
     ("table", "compartments"): "compartments with sizes; the first is home",
     ("table", "transport"): "per protein, a copy of its forms in another compartment with import and export",
     ("table", "complexes"): "kinase-substrate complexes by mass action for an edge set",
+    ("table", "species"): "a species of the file's own (a drug, a ligand), one state per model",
     ("mechanism", "doc"): _DOC,
     ("mechanism", "family"): "a label for the records (the model code of a shipped family, the SBML model id); "
                              "default: the name",
@@ -513,6 +517,12 @@ DESCRIPTIONS = {
     ("complexes", "id"): "the entry's name, in the reaction ids `rx_<id>_bind_...`",
     ("complexes", "sbo"): "the reactions' SBO term",
     ("complexes", "unbind"): "the rate of complex → Kfree + from",
+    ("species", "compartment"): "the species' compartment (a `[[compartments]]` id); default home",
+    ("species", "doc"): _DOC,
+    ("species", "id"): "the species' symbol `{<id>}`; the SBML species `sp_<id>`",
+    ("species", "initial"): "its amount at the start (a number >= 0)",
+    ("species", "name"): "its SBML name; default the id",
+    ("species", "sbo"): "its SBO term; default material entity",
     ("bundle", "knockouts"): "predicted values per protein, knockout, state, layer and time; a network-model "
                              "bundle declares it missing (not produced)",
     ("bundle", "multistart"): "one row per multistart repeat: its objective, whether it converged and was selected",
@@ -572,6 +582,12 @@ doc = "me2 has no mass at the first time under initial = single_site (KNOWN_ISSU
     ('''[protein_total]
 compartment = "all"
 doc = "the TF activity reads the protein in every compartment"
+''', {}),
+    ('''[[species]]
+id = "L"
+initial = 0.0
+compartment = "nuc"
+doc = "a ligand that only exists in the nucleus"
 ''', {}),
     ('''[forms]
 max_states = 100000

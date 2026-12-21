@@ -76,7 +76,8 @@ each R stays at its initial amount and the stoichiometry has one conservation la
 The network is the same for every mechanism. PhosKinTime builds it from the inputs
 (`phoskintime.networkmodel.exchange.sbml.make_plan`): the edges (the KinOpt weights W of each site's kinases, the
 TFOpt weights of each gene's TFs), the kinase drives K_k(t) = c_k · PCHIP(kinase fold changes) (or c_k times the
-file's `[[inputs]]`), and the initial state of every species. The file cannot add species (KNOWN_ISSUES V51).
+file's `[[inputs]]`), and the initial state of every species. A file adds species of its own with `[[species]]`
+(below: Declared species).
 
 What is computed from the network the file declares: the derived quantities (`[[assignments]]`: the inflow S of each
 site, the TF input and the synthesis rate `synth`), the parameters (`[[parameters]]`) and what the data layers
@@ -243,7 +244,7 @@ go = "GO:0006468"
 | key | meaning |
 |---|---|
 | `kind` | an identifier; the SBML reaction id is `rx_<kind>_<label>` and its name `<kind> <label>` |
-| `per` | the scope the reaction is repeated over: `protein`, `site` (forms `singletons` and `prefixes`), or `state` and `state_site` (forms `subsets`); `form` and `move` for every table (generated forms: `protein`, `form`, `move` only; below) |
+| `per` | the scope the reaction is repeated over: `protein`, `site` (forms `singletons` and `prefixes`), or `state` and `state_site` (forms `subsets`); `form` and `move` for every table (generated forms: `protein`, `form`, `move` only; below); `global`: once per model, on the file's declared species (below: Declared species) |
 | `move`, `ptm`, `from_state`, `to_state` | `per = "move"` only: which moves (`modify` or `demodify`, required), of which PTM type and between which states |
 | `when` | `state_site` only, and required there: `bit_clear` (the site is unmodified in the pattern) or `bit_set` |
 | `reactants`, `products` | lists of species symbols of the scope |
@@ -261,8 +262,10 @@ go = "GO:0006468"
 | `state` | the protein symbols, `m` (the pattern index), `M` (its form), `D_state` (D plus the Dp of the pattern's modified sites) |
 | `state_site` | the state symbols, `site`, `S`, `Dp`, `M_to` (the pattern with the site's bit flipped) |
 
-The species symbols are `R`, `P`, `M0`, `X`, `prev`, `M` and `M_to`; the others are parameters, assignments or
-labels.
+| `global` | the file's global parameter groups and global assignments, and its declared species |
+
+The species symbols are `R`, `P`, `M0`, `X`, `prev`, `M` and `M_to`, and the ids of the file's `[[species]]` (every
+scope); the others are parameters, assignments or labels.
 
 ### What the loader refuses
 
@@ -274,7 +277,10 @@ labels.
 - a scope that the forms do not have, or `when` missing or misplaced;
 - a rate or assignment formula outside the formula language (below), with the column of the error;
 - an unknown symbol in a rate;
-- a species in a rate that the reaction does not list as reactant, product or modifier;
+- a species in a rate that the reaction does not list as reactant, product or modifier (a declared species is
+  added as a modifier instead);
+- a `global` reaction in a file without `[[species]]`, one that changes no declared species, or one that lists a
+  protein's species or `"regulators"` / `"site_kinases"`;
 - two reactions of the same kind in the same scope;
 - a file with no reaction of the `[ptm]` modification kind whose modifiers are `"site_kinases"`. The kinases' inflow S
   must drive the modification.
@@ -1064,8 +1070,8 @@ Example: `models/examples/dirichlet_tf_weights.toml`.
 
 ## Species templates: compartments, transport and complexes
 
-Three opt-in tables add states that are not a protein's forms: copies of forms in a second compartment, free
-kinases and kinase–substrate complexes. A file without them compiles exactly as before; the four shipped files have
+Four opt-in tables add states that are not a protein's forms: copies of forms in a second compartment, free
+kinases, kinase–substrate complexes and species the file declares. A file without them compiles exactly as before; the four shipped files have
 none.
 
 ### The extra block of the state vector
@@ -1074,9 +1080,10 @@ The new states go in one block after every protein's block: `Index.offset_c` is 
 `Index.extras` lists its states in order (`model.templates.Extra`), and `state_dim = offset_c + len(extras)`. The
 protein blocks, `offset_y` and every per-protein position stay as they are. The order of the block: per protein,
 per `[[transport]]` entry and per copied form, the copies; then the free kinases (sorted); then, per protein and
-per modification move, one complex per kinase of the move's site. The copies and the complexes start at 0, a
-free kinase at `enzyme_initial`. The dense diagnostics name them `<protein>:state<k>@<compartment>`,
-`<kinase>:free` and `<protein>:state<k>.<site>@<kinase>`.
+per modification move, one complex per kinase of the move's site; then the declared species in file order. The
+copies and the complexes start at 0, a free kinase at `enzyme_initial`, a declared species at its `initial`. The
+dense diagnostics name them `<protein>:state<k>@<compartment>`, `<kinase>:free`, `<protein>:state<k>.<site>@<kinase>`
+and the declared species' id.
 
 Each SBML floating species must have a state index: the simulator refuses a model whose species and state vector
 differ (`sim.simulate_sbml`), instead of integrating a species with no initial value.
@@ -1187,10 +1194,60 @@ the test asks for 1 % on the modified form and on the complex's quasi-steady sta
 Example: `models/examples/kinase_complex.toml`. Its rates do not read the kinase drive `{K}`; write `{K}` into
 `bind` for a drive that modulates binding.
 
+### Declared species (`[[species]]`)
+
+A species of the file's own: a drug, a ligand, a scaffold. Each is one state of the model (not one per protein), an
+SBML species `sp_<id>` with the amount `initial` at the start (dimensionless, as every amount).
+
+```toml
+[[species]]
+id = "I"                    # the symbol {I}; SBML species sp_I
+initial = 1.0               # the amount at the start (>= 0)
+name = "kinase inhibitor"   # optional: the SBML name (default: the id)
+sbo = "SBO:0000020"         # optional: its SBO term (default SBO:0000240, material entity)
+# compartment = "nuc"       # optional: a [[compartments]] id (default: the home compartment)
+
+[[reactions]]
+kind = "drug_clearance"
+per = "global"              # once per model
+reactants = ["I"]
+rate = "{k_clear} * {I}"
+
+[[reactions]]
+kind = "drug_induced_decay"
+per = "protein"             # per protein, as any reaction of the scope
+reactants = ["P"]
+rate = "{k_tox} * {I} * {P}"   # reads I without listing it: I becomes a modifier
+
+[[assignments]]
+id = "K"
+per = "kinase"
+formula = "{ck} * {drive} / (1 + {I} / {K_I})"
+```
+
+- The id is a symbol of every scope and of the assignments. It cannot be a scope's symbol, a parameter group or an
+  assignment of the file.
+- A reaction of any scope lists declared species among its `reactants`, `products` and `modifiers`. A per-protein
+  reaction can consume or release one: `reactants = ["P"]`, `products = ["P", "L"]` releases L at the rate of
+  each protein.
+- A rate that reads a declared species without listing it gets it as a modifier. A network species (`P`, `X`, ...)
+  read by a rate must still be listed.
+- `per = "global"` runs a reaction once per model. Its rate reads the file's global parameter groups and global
+  assignments and its declared species. It must change a declared species and cannot list a protein's species.
+- The parameters of these rates are the file's own groups (`[[parameters]]`, `per = "global"` with a value and a
+  prior), fitted like any other.
+- A declared species is not observed: no data layer reads it. Its trajectory is in the SBML simulation and the
+  Explorer (group "Declared species").
+
+Example: `models/examples/drug_inhibitor.toml`, a kinase inhibitor cleared at `k_clear` (I(t) = exp(−k_clear·t)) that
+divides every kinase's activity by 1 + I/K_I and speeds the decay of the unmodified form. With `initial = 0` the
+model equals the shipped distributive model (`tests/test_declared_species.py`).
+
 ### What reads the templates
 
 - **SBML** (`exchange.sbml`, `sbml_model`): the compartments, the species in them (SBO complex `SBO:0000253` for a
-  complex), the transport and complex reactions. libsbml finds no errors in either example (tested).
+  complex; a declared species its own `sbo` or material entity `SBO:0000240`), the transport, complex and declared
+  species' reactions. libsbml finds no errors in either example (tested).
 - **PEtab** (`exchange.petab`): the observable formulas sum the copies and complexes as the objective does; the
   export's self-checks (the written SBML against the System's right-hand side, the formulas against PhosKinTime's
   predictions) pass for both examples.
@@ -1198,7 +1255,8 @@ Example: `models/examples/kinase_complex.toml`. Its rates do not read the kinase
   complexes are in them only through the series they count towards; `model/model.xml` carries every species. The
   bundle is contract 1.3, as before: the templates add no table or column.
 - **SBGN** (`exchange.sbgn`): a compartment glyph per compartment around its species, a complex glyph (the kinase
-  and the substrate's form) per complex, a macromolecule "ct:free kinase" per free kinase. A kinase drive that no
+  and the substrate's form) per complex, a macromolecule "ct:free kinase" per free kinase, a simple chemical per
+  declared species. A kinase drive that no
   reaction reads is left out of the PD map (SBGN refuses an orphaned entity pool node).
 - **Explorer** (`app.explorer`): free kinases and complexes in their own groups, labelled "K1 free kinase" and by
   their SBML names; a copy as its form's label with "in <compartment>"; a site's occupancy sums its form over the

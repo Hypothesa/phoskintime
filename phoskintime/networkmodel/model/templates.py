@@ -13,7 +13,10 @@ after the blocks (``state_dim`` without extras), and ``Index.extras`` describes 
 
 - ``copy``: a copy of a protein's form in a second compartment (``[[compartments]]``, ``[[transport]]``);
 - ``enzyme``: the free kinase of a kinase–substrate complex template (``[[complexes]]``);
-- ``complex``: a kinase bound to a substrate form at one of its sites.
+- ``complex``: a kinase bound to a substrate form at one of its sites;
+- ``species``: a species the mechanism file declares (``[[species]]``, KNOWN_ISSUES V51): a drug, a ligand, a
+  scaffold, one state per model, with the initial amount the file gives; reactions of the file's scopes (and of the
+  ``global`` scope, once per model) change and read it.
 
 A model without templates has no extras (``offset_c == state_dim``): the presets' state vector is v0.7.1's.
 
@@ -61,7 +64,7 @@ import numpy as np
 #: the compartment of every species of a model without [[compartments]] (the SBML compartment "cell")
 HOME = "cell"
 #: the kinds of extra state
-KINDS = ("copy", "enzyme", "complex")
+KINDS = ("copy", "enzyme", "complex", "species")
 
 
 @dataclass(frozen=True)
@@ -69,14 +72,16 @@ class Extra:
     """One state of the extra block (see the module docstring).
 
     Attributes:
-        kind (str): ``copy`` | ``enzyme`` | ``complex``.
+        kind (str): ``copy`` | ``enzyme`` | ``complex`` | ``species``.
         protein (int): The protein whose form the state holds (``copy``, ``complex``); -1 for an enzyme.
         form (int): The position (0 = the first form) of that form in the protein's table; -1 for an enzyme.
         compartment (str): The compartment the state is in.
         kinase (str): The kinase (``enzyme``, ``complex``); "" for a copy.
         site (int): The site the kinase is bound at (its index in the protein's site order; ``complex``), else -1.
         to (int): The form the catalysis makes (``complex``: the position after the site's modification), else -1.
-        template (int): The index of the template in its section of the file (``[[transport]]`` / ``[[complexes]]``).
+        template (int): The index of the template in its section of the file (``[[transport]]`` / ``[[complexes]]`` /
+            ``[[species]]``).
+        species (str): The declared species' id (``species``), else "".
     """
 
     kind: str
@@ -87,6 +92,7 @@ class Extra:
     site: int = -1
     to: int = -1
     template: int = 0
+    species: str = ""
 
 
 @dataclass(frozen=True)
@@ -253,7 +259,8 @@ def fold_of(idx) -> Fold | None:
 
 
 def initial_of(idx) -> np.ndarray:
-    """The initial amounts of the extra states: 0 for copies and complexes, ``enzyme_initial`` for a free kinase.
+    """The initial amounts of the extra states: 0 for copies and complexes, ``enzyme_initial`` for a free kinase, the
+    declared ``initial`` for a declared species.
 
     Args:
         idx: The network's ``model.network.Index``.
@@ -267,6 +274,8 @@ def initial_of(idx) -> np.ndarray:
     for n, e in enumerate(extras):
         if e.kind == "enzyme":
             out[n] = float(templates.complexes[e.template].enzyme_initial)
+        elif e.kind == "species":
+            out[n] = float(templates.species[e.template].initial)
     return out
 
 
@@ -286,6 +295,8 @@ def extra_names(idx) -> list[str]:
             out.append(f"{idx.proteins[e.protein]}:state{e.form}@{e.compartment}")
         elif e.kind == "enzyme":
             out.append(f"{e.kinase}:free")
+        elif e.kind == "species":
+            out.append(e.species)
         else:
             out.append(f"{idx.proteins[e.protein]}:state{e.form}.{idx.sites[e.protein][e.site]}@{e.kinase}")
     return out
@@ -293,7 +304,7 @@ def extra_names(idx) -> list[str]:
 
 # ---- the declarations ---------------------------------------------------------------------------------------------
 class TemplateError(ValueError):
-    """A ``[[compartments]]``, ``[[transport]]`` or ``[[complexes]]`` entry the library cannot use."""
+    """A ``[[compartments]]``, ``[[transport]]``, ``[[complexes]]`` or ``[[species]]`` entry the library cannot use."""
 
 
 #: which forms of a protein a transport copies
@@ -314,6 +325,9 @@ _PROTEIN_TOTAL = {"compartment", "doc"}
 #: ``[protein_total] compartment``: every compartment (the forms and their copies), else one declared compartment
 TOTAL_ALL = "all"
 _TRANSPORT = {"id", "to", "forms", "proteins", "import", "export", "reactions", "sbo", "go", "doc"}
+_SPECIES = {"id", "initial", "compartment", "name", "sbo", "doc"}
+#: the SBML id prefix of a declared species (``sp_<id>``)
+SPECIES_PREFIX = "sp"
 
 
 @dataclass(frozen=True)
@@ -328,6 +342,31 @@ class Compartment:
 
     id: str
     size: float = 1.0
+    doc: str = ""
+
+
+@dataclass(frozen=True)
+class Species:
+    """One ``[[species]]`` entry: a species of the model that is not a protein's mRNA or form (KNOWN_ISSUES V51).
+
+    Its amount is a state of the model (dimensionless, as every amount), one per model, in the extra block. The
+    file's reactions list it by its id among their reactants, products and modifiers, and their rates and the
+    assignments read it as ``{<id>}``; a reaction of the ``global`` scope runs once per model.
+
+    Attributes:
+        id (str): The id (the rate symbol ``{<id>}``; SBML species ``sp_<id>``).
+        initial (float): Its amount at the start (>= 0).
+        compartment (str): Its compartment (a ``[[compartments]]`` id; "" for the home compartment).
+        name (str): Its SBML name (default: the id).
+        sbo (str): Its SBO term ("" for none).
+        doc (str): The entry's ``doc``.
+    """
+
+    id: str
+    initial: float
+    compartment: str = ""
+    name: str = ""
+    sbo: str = ""
     doc: str = ""
 
 
@@ -471,11 +510,13 @@ class Templates:
         compartments (tuple[Compartment, ...]): The compartments; the first is the home compartment.
         transport (tuple[Transport, ...]): The transport templates.
         complexes (tuple[Complexes, ...]): The complex templates (at most one).
+        species (tuple[Species, ...]): The declared species (``[[species]]``), in file order.
     """
 
     compartments: tuple = ()
     transport: tuple = ()
     complexes: tuple = ()
+    species: tuple = ()
     #: ``[protein_total] compartment``: the compartments a protein's ``sum(forms, ...)`` reads (Ptotal, and so the TF
     #: activity): ``all`` or a compartment id; "" without compartments (the protein blocks)
     total: str = ""
@@ -523,7 +564,7 @@ class Templates:
 
     def extras(self, idx, interactions=None) -> list:
         """The extra states of the index (``Index.extras``): per protein its copies (transport by transport, form by
-        form), then the complex templates' states (``complex_extras``).
+        form), then the complex templates' states (``complex_extras``), then the declared species in file order.
 
         Args:
             idx: The network's ``model.network.Index``.
@@ -549,7 +590,9 @@ class Templates:
                                             f"{t.to!r} already (two transports to one compartment share a form)")
                     seen.add(key)
                     out.append(Extra("copy", protein=i, form=pos, compartment=t.to, template=n))
-        return out + complex_extras(self, idx, interactions)
+        species = [Extra("species", compartment=x.compartment or self.home, template=n, species=x.id)
+                   for n, x in enumerate(self.species)]
+        return out + complex_extras(self, idx, interactions) + species
 
 
 def complex_extras(templates, idx, interactions) -> list:
@@ -609,9 +652,57 @@ def _check_rate(text: str, allowed: set, species: set, listed: set, what: str, c
                             f"{sorted(listed)})")
 
 
+def parse_species(entries, where: str, reserved) -> tuple:
+    """The ``[[species]]`` entries of a file (``Species``, file order). Raises TemplateError, naming the entry.
+
+    Args:
+        entries: The parsed ``[[species]]`` array (None or [] for none).
+        where (str): The file (messages).
+        reserved (Iterable[str]): Names an id cannot take: the scopes' symbols, the file's own parameter groups and
+            assignments.
+
+    Returns:
+        tuple[Species, ...]: The declared species.
+    """
+    import math
+
+    if not entries:
+        return ()
+    if not isinstance(entries, list) or not all(isinstance(e, dict) for e in entries):
+        raise TemplateError(f"{where}: [[species]] must be an array of tables")
+    reserved = set(reserved)
+    out = []
+    for n, e in enumerate(entries, start=1):
+        what = f"{where}: [[species]] #{n} ({e.get('id', '?')})"
+        extra = sorted(set(e) - _SPECIES)
+        if extra:
+            raise TemplateError(f"{what}: unknown key(s) {extra}; allowed {sorted(_SPECIES)}")
+        xid = e.get("id")
+        if not isinstance(xid, str) or not xid.isidentifier() or xid.startswith("_"):
+            raise TemplateError(f"{what}: id must be an identifier (the rate symbol {{id}}), got {xid!r}")
+        if xid in reserved:
+            raise TemplateError(f"{what}: id {xid!r} is already a symbol of the file (a scope's symbol, a parameter "
+                                "group or an assignment)")
+        if xid in {x.id for x in out}:
+            raise TemplateError(f"{what}: species {xid!r} is declared twice")
+        init = e.get("initial")
+        if isinstance(init, bool) or not isinstance(init, (int, float)) or not math.isfinite(float(init)) \
+                or float(init) < 0:
+            raise TemplateError(f"{what}: initial must be a number >= 0 (the amount at the start), got {init!r}")
+        comp = e.get("compartment", "")
+        if not isinstance(comp, str):
+            raise TemplateError(f"{what}: compartment must be a [[compartments]] id, got {comp!r}")
+        for key in ("name", "sbo", "doc"):
+            if not isinstance(e.get(key, ""), str):
+                raise TemplateError(f"{what}: {key} must be a string, got {e.get(key)!r}")
+        out.append(Species(xid, float(init), comp, str(e.get("name", "")), str(e.get("sbo", "")),
+                           str(e.get("doc", ""))))
+    return tuple(out)
+
+
 def parse_templates(doc: dict, where: str, *, own: dict, callable_: dict, reactions, scope_symbols: dict,
                     species_symbols: set, ptm: dict | None = None, kinase_symbols: set = frozenset(), edges=(),
-                    crosstalk=()) -> Templates | None:
+                    crosstalk=(), species=()) -> Templates | None:
     """The species templates of a file, or None when it declares none (``[[compartments]]``, ``[[transport]]``,
     ``[[complexes]]``). Raises TemplateError, naming the file and the entry.
 
@@ -627,6 +718,7 @@ def parse_templates(doc: dict, where: str, *, own: dict, callable_: dict, reacti
         kinase_symbols (set): The kinase-scope symbols of the file.
         edges (tuple): The file's edge sets (``model.edges.parse_edges``).
         crosstalk (tuple): The file's crosstalk rules.
+        species (tuple[Species, ...]): The file's declared species (``parse_species``).
 
     Returns:
         Templates | None: The templates.
@@ -641,7 +733,7 @@ def parse_templates(doc: dict, where: str, *, own: dict, callable_: dict, reacti
     if "protein_total" in doc and not comps_doc:
         raise TemplateError(f"{where}: [protein_total] says which [[compartments]] a protein's total reads; the file "
                             "declares none")
-    if not (comps_doc or trans_doc or cplx_doc):
+    if not (comps_doc or trans_doc or cplx_doc or species):
         return None
     for key, val in (("compartments", comps_doc), ("transport", trans_doc), ("complexes", cplx_doc)):
         if not isinstance(val, list) or not all(isinstance(e, dict) for e in val):
@@ -707,7 +799,11 @@ def parse_templates(doc: dict, where: str, *, own: dict, callable_: dict, reacti
                                  scope_symbols=scope_symbols, species_symbols=species_symbols, ptm=ptm or {},
                                  kinase_symbols=kinase_symbols, edges=edges, crosstalk=crosstalk)
     total = _protein_total(doc.get("protein_total"), where, comps) if comps else ""
-    return Templates(tuple(comps), tuple(transports), tuple(complexes), total=total)
+    for x in species:
+        if x.compartment and x.compartment not in {c.id for c in comps}:
+            raise TemplateError(f"{where}: [[species]] {x.id}: compartment {x.compartment!r} is not a [[compartments]] "
+                                f"entry ({[c.id for c in comps]})")
+    return Templates(tuple(comps), tuple(transports), tuple(complexes), total=total, species=tuple(species))
 
 
 def _protein_total(entry, where: str, comps) -> str:

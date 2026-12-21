@@ -65,7 +65,7 @@ def _token(text: str) -> str:
 
 
 GROUPS = {"R": "mrna", "P": "protein", "X": "site", "Xsite": "site", "M": "state", "F": "state", "Ptotal": "total",
-          "Kfree": "free_kinase", "Cx": "complex",
+          "Kfree": "free_kinase", "Cx": "complex", "sp": "declared",
           "S": "site_drive",
           "K": "kinase_drive", "Kt": "kinase_activity", "TFinput": "tf_input", "synth": "synthesis"}
 QUANTITIES = ("value", "fold_change", "delta", "log2_ratio")
@@ -177,7 +177,8 @@ def _compartment_copies(m) -> dict:
 def template_names(sbml: str) -> dict:
     """``{species id: label}`` of the species templates' states (model.templates): a free kinase ``Kfree_<k>`` ("K1
     free kinase"), a complex ``Cx_...`` (its SBML name, "K1:P_A complex at S_1") and a compartment copy
-    ``<form>_in_<compartment>`` (its form's label and the compartment, "A pS1 in nuc"); {} for other models."""
+    ``<form>_in_<compartment>`` (its form's label and the compartment, "A pS1 in nuc") and a declared species ``sp_<id>``
+    (its SBML name); {} for other models."""
     import libsbml
 
     m = libsbml.readSBMLFromString(sbml).getModel()
@@ -191,6 +192,8 @@ def template_names(sbml: str) -> dict:
             out[key] = f"{key[len('Kfree_'):]} free kinase"
         elif key.startswith("Cx_"):
             out[key] = sp.getName() or key
+        elif key.startswith("sp_"):  # a declared species ([[species]], KNOWN_ISSUES V51)
+            out[key] = sp.getName() or key[len("sp_"):]
     for base, copies in _compartment_copies(m).items():
         for key, comp in copies:
             out[key] = f"{names.get(base, label(base))} in {comp}"

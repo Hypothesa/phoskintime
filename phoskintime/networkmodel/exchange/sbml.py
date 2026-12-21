@@ -163,6 +163,8 @@ class ExportPlan:
     species_names: dict = field(default_factory=dict)
     #: species id -> (kind, protein or kinase, ...) of the species of the extra block (model.templates.Extra)
     extras: dict = field(default_factory=dict)
+    #: species id -> SBO term of a declared species with its own ``sbo`` ([[species]], KNOWN_ISSUES V51)
+    species_sbo: dict = field(default_factory=dict)
 
 
 def sid(prefix: str, *parts: object) -> str:
@@ -484,11 +486,16 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
     from phoskintime.networkmodel.model import edges as _edges
 
     own_sets = _own_edge_sets(_edges.own(mech), genes, sites, kinases, inputs_env, plan)
+    # the file's declared species ([[species]], model.templates; KNOWN_ISSUES V51): {<id>} -> sp_<id> in every scope
+    from phoskintime.networkmodel.model.templates import SPECIES_PREFIX
+
+    declared_species = tuple(getattr(getattr(forms, "templates", None), "species", ()) or ())
+    species_env = {x.id: sid(SPECIES_PREFIX, x.id) for x in declared_species}
 
     def kinase_env(kinase):
         """The placeholders of a kinase's scope (model.assignments): its parameters, K, and its own protein's
         per-protein assignments ({protein.<id>}, when the kinase is a protein of the model)."""
-        env = {"kinase": kinase, "K": sid("K", kinase), "__protein__": kinase in gene_names, **inputs_env,
+        env = {"kinase": kinase, "K": sid("K", kinase), "__protein__": kinase in gene_names, **inputs_env, **species_env,
                **{g.sbml: g.sbml for g in ptable.groups if g.per == "global"},
                **{g.sbml: sid(g.sbml, kinase) for g in ptable.groups if g.per == "kinase"}}
         if kinase in gene_names:
@@ -525,7 +532,7 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
                 add_assignment(sid(a.id, kinase), _expand(a, env, kinase_sets(kinase)))
     for a in assigns:
         if a.per == "global":
-            env = {**{g.sbml: g.sbml for g in ptable.groups if g.per == "global"}, **inputs_env,
+            env = {**{g.sbml: g.sbml for g in ptable.groups if g.per == "global"}, **inputs_env, **species_env,
                    **{x.id: x.id for x in assigns if x.per == "global"}}
             add_assignment(a.id, _expand(a, env, {}))
 
@@ -640,6 +647,7 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
                 np.sum(y0[[column_of[name] for name in total_states[gene]]]))))
         env.update({lam: lam for lam, on in (("lambda_kin", blend_kin), ("lambda_tf", blend_tf)) if on})
         env.update(inputs_env)
+        env.update(species_env)
         env.update({g.sbml: g.sbml for g in ptable.groups if g.per == "global"})
         env.update({a.id: a.id for a in assigns if a.per == "global"})
         env.update({g.sbml: sid(g.sbml, gene) for g in ptable.groups if g.per == "protein" and has(g, gene)})
@@ -799,8 +807,9 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
             else:
                 mods = ids(rx.modifiers)
             signed = bool(site is not None and rx.reversible_if_signed_drive and signed_sites[site])
-            add_reaction(rx.kind, label, ids(rx.reactants), ids(rx.products), mods, rx.rate.format(**env),
-                         reversible=signed, sbo=rx.sbo, go=rx.go)
+            add_reaction(rx.kind, label, ids(rx.reactants), ids(rx.products),
+                         mods + _read_species(rx, species_env), rx.rate.format(**env), reversible=signed,
+                         sbo=rx.sbo, go=rx.go)
 
         signed_sites = {site: bool(np.any(all_drives[int(idx.offset_s[i]) + j] < -1e-10))
                         for j, site in enumerate(sites[gene])}
@@ -814,6 +823,16 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
         if templates is not None and templates.transport:  # model.templates: transport, and reactions of the copies
             emit_transport(mech, templates, tables[gene], gene, i, base, protein_states[gene], sites[gene],
                            site_env, emit, extra_ids)
+
+    # the reactions of the global scope (KNOWN_ISSUES V51): once per model, on the declared species
+    global_rx = mech.scope("global") if hasattr(mech, "scope") else []
+    if global_rx:
+        env_g = {**{g.sbml: g.sbml for g in ptable.groups if g.per == "global"}, **inputs_env, **species_env,
+                 **{a.id: a.id for a in assigns if a.per == "global"}}
+        for rx in global_rx:
+            add_reaction(rx.kind, "model", [env_g[n] for n in rx.reactants], [env_g[n] for n in rx.products],
+                         [env_g[n] for n in rx.modifiers] + _read_species(rx, species_env), rx.rate.format(**env_g),
+                         sbo=rx.sbo, go=rx.go)
 
     plan.counts = {"genes": len(genes), "kinases": len(kinases),
                    "sites": sum(map(len, sites.values())), "species": len(plan.species),
@@ -922,7 +941,7 @@ def _extra_species(plan, idx, templates, genes, sites, protein_states, y0, state
     """The species of the extra block (model.templates; ``Index.extras``, from ``Index.offset_c``): their ids, initial
     amounts, compartments and names in the plan, and their places in ``state_map``. Returns
     ``{(kind, protein, form, compartment, kinase, site): species id}``; {} without templates."""
-    from phoskintime.networkmodel.model.templates import blocks_end, extras_of
+    from phoskintime.networkmodel.model.templates import SPECIES_PREFIX, blocks_end, extras_of
 
     extras = extras_of(idx)
     if templates is None:
@@ -942,6 +961,11 @@ def _extra_species(plan, idx, templates, genes, sites, protein_states, y0, state
             name = f"{label} in {e.compartment}"
         elif e.kind == "enzyme":
             key, name = sid("Kfree", e.kinase), f"free kinase {e.kinase}"
+        elif e.kind == "species":  # a declared species ([[species]], KNOWN_ISSUES V51)
+            x = templates.species[e.template]
+            key, name = sid(SPECIES_PREFIX, x.id), x.name or x.id
+            if x.sbo:
+                plan.species_sbo[key] = x.sbo
         else:
             gene = genes[e.protein]
             base = protein_states[gene][e.form]
@@ -955,9 +979,18 @@ def _extra_species(plan, idx, templates, genes, sites, protein_states, y0, state
         plan.extras[key] = {"kind": e.kind, "protein": genes[e.protein] if e.protein >= 0 else "",
                             "form": protein_states[genes[e.protein]][e.form] if e.protein >= 0 else "",
                             "compartment": e.compartment or templates.home, "kinase": e.kinase,
-                            "site": sites[genes[e.protein]][e.site] if e.site >= 0 else ""}
+                            "site": sites[genes[e.protein]][e.site] if e.site >= 0 else "",
+                            **({"species": e.species} if e.kind == "species" else {})}
         out[(e.kind, e.protein, e.form, e.compartment, e.kinase, e.site)] = key
     return out
+
+
+def _read_species(rx, species_env: dict) -> list:
+    """The declared species (``[[species]]``) a reaction's rate reads but does not list: modifiers of the reaction
+    (KNOWN_ISSUES V51), in the order of the declarations."""
+    used = set(re.findall(r"\{([A-Za-z_][A-Za-z0-9_]*)\}", rx.rate))
+    listed = set(rx.reactants) | set(rx.products) | (set(rx.modifiers) if not isinstance(rx.modifiers, str) else set())
+    return [sp for name, sp in species_env.items() if name in used and name not in listed]
 
 
 def _total_states(templates, i: int, states: list, extra_ids: dict) -> list:

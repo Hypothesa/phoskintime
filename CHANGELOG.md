@@ -4,6 +4,13 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **A mechanism file declares species of its own** (`[[species]]`, KNOWN_ISSUES V51, owner decision 2026-12-21):
+  a drug, a ligand, a scaffold, one state per model with an initial amount (SBML species `sp_<id>`). Reactions of
+  every scope list them among their reactants, products and modifiers; the new scope `per = "global"` runs a
+  reaction once per model; rates and assignments read them as `{<id>}` (a rate that reads one without listing it
+  gets it as a modifier). SBML, PEtab, SBGN (a simple chemical) and the Explorer (group "Declared species") carry
+  them. Example `models/examples/drug_inhibitor.toml`: a kinase inhibitor cleared over time that inhibits every
+  kinase and speeds the decay of the unmodified form. The shipped files are unchanged.
 - **`process_and_scale_raw_data` refuses more time columns than time points** (KNOWN_ISSUES V14, owner decision
   2026-12-21): an `InputError`, as the readers raise, where the surplus columns were dropped silently. The readers
   already refused such files, so runs are unchanged.

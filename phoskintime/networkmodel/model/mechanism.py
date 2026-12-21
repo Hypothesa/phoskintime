@@ -84,6 +84,9 @@ MODEL_CODES = {"distributive": 0, "sequential": 1, "combinatorial": 2, "saturati
 #: ``form`` and ``move`` are the generator's scopes (model.form_table): every table has them.
 SCOPES = {"singletons": ("protein", "site", "form", "move"), "prefixes": ("protein", "site", "form", "move"),
           "subsets": ("protein", "state", "state_site", "form", "move"), "generated": ("protein", "form", "move")}
+#: the scope of a reaction that runs once per model (KNOWN_ISSUES V51): its rate reads the file's global parameter
+#: groups and assignments and its declared species (``[[species]]``), and it lists only declared species
+GLOBAL = "global"
 #: the scopes that run over a site (its S, Dp, kinases and own groups)
 SITE_SCOPES = ("site", "state_site", "move")
 _PROTEIN = {"gene", "R", "A", "B", "C", "D", "E", "synth"}
@@ -99,7 +102,7 @@ SYMBOLS = {
 SPECIES = {"R", "P", "M0", "X", "prev", "M", "M_to", "form", "from", "to"}
 _TOP = {"format", "mechanism", "forms", "ptm", "reactions", "parameters", "inputs", "observables", "assignments",
         "bounds", "functions", "edges", "site_groups", "crosstalk", "skeleton", "compartments", "transport",
-        "complexes", "protein_total"}
+        "complexes", "protein_total", "species"}
 #: keys of a skeleton preset file (``models/skeletons/<name>.toml``) and of a file's ``[skeleton]`` table
 _SKELETON_FILE = {"format", "skeleton", "reactions", "parameters"}
 _SKELETON_META = {"name", "doc"}
@@ -422,15 +425,27 @@ def _load(path) -> Mechanism:
     except (FormulaError, ValueError) as err:
         raise MechanismError(str(err)) from None
     callable_ = {**builtins(), **functions}
+    from phoskintime.networkmodel.model.templates import TemplateError, parse_species
+
+    try:  # [[species]] (KNOWN_ISSUES V51): their ids are species symbols of every scope
+        species = parse_species(doc.get("species"), where, set().union(*SYMBOLS.values()) | own["protein"]
+                                | own["site"] | _kinase_symbols(doc) | {"drive", "deg", "kinase", "K"})
+    except TemplateError as err:
+        raise MechanismError(str(err)) from None
+    sp_ids = {x.id for x in species}
+    own_global = _own_global(doc)
     reactions = []
     seen = set()
     for n, r in enumerate(doc.get("reactions") or [], start=1):
         what = f"[[reactions]] #{n} ({r.get('kind', '?')})"
         unknown(r, _REACTION, what)
         per = r.get("per")
-        if per not in SCOPES[forms.sets]:
-            raise MechanismError(f"{where}: {what}: per must be one of {SCOPES[forms.sets]} for [forms] sets = "
-                                 f"{forms.sets!r}, got {per!r}")
+        if per == GLOBAL and not species:
+            raise MechanismError(f"{where}: {what}: per = 'global' runs once per model on declared species; the file "
+                                 "declares no [[species]]")
+        if per not in (*SCOPES[forms.sets], GLOBAL):
+            raise MechanismError(f"{where}: {what}: per must be one of {[*SCOPES[forms.sets], GLOBAL]} for [forms] "
+                                 f"sets = {forms.sets!r}, got {per!r}")
         when = r.get("when")
         if (per == "state_site") != (when is not None) or when not in (None, "bit_set", "bit_clear"):
             raise MechanismError(f"{where}: {what}: 'when' (bit_set | bit_clear) is required for per = 'state_site' "
@@ -448,24 +463,34 @@ def _load(path) -> Mechanism:
             _parse_formula(rate, template=True, where=f"{where}: {what}: rate", functions=callable_)
         except FormulaError as err:
             raise MechanismError(str(err)) from None
-        allowed = SYMBOLS[per] | own["protein"] | (own["site"] if per in SITE_SCOPES else set())
+        if per == GLOBAL:
+            allowed = own_global | sp_ids
+        else:
+            allowed = SYMBOLS[per] | own["protein"] | (own["site"] if per in SITE_SCOPES else set()) | sp_ids
         bad = sorted(_fields(rate) - allowed)
         if bad:
             raise MechanismError(f"{where}: {what}: unknown symbol(s) {bad} in rate; allowed {sorted(allowed)}")
+        species_symbols = SPECIES | sp_ids
         lists = {}
         for key in ("reactants", "products"):
             items = r.get(key, [])
-            if not isinstance(items, list) or any(s not in allowed or s not in SPECIES for s in items):
+            if not isinstance(items, list) or any(s not in allowed or s not in species_symbols for s in items):
                 raise MechanismError(f"{where}: {what}: {key} must list species symbols of the scope "
-                                     f"({sorted(allowed & SPECIES)}), got {items!r}")
+                                     f"({sorted(allowed & species_symbols)}), got {items!r}")
             lists[key] = tuple(items)
+        if per == GLOBAL and not (lists["reactants"] or lists["products"]):
+            raise MechanismError(f"{where}: {what}: a global reaction changes a declared species (reactants or "
+                                 "products)")
         mods = r.get("modifiers", [])
+        if isinstance(mods, str) and per == GLOBAL:
+            raise MechanismError(f"{where}: {what}: modifiers 'regulators' and 'site_kinases' need a protein or site "
+                                 "scope")
         if isinstance(mods, str):
             if mods not in ("regulators", "site_kinases"):
                 raise MechanismError(f"{where}: {what}: modifiers must be 'regulators', 'site_kinases' or a list")
             if mods == "site_kinases" and per not in SITE_SCOPES:
                 raise MechanismError(f"{where}: {what}: modifiers 'site_kinases' needs a site scope")
-        elif not isinstance(mods, list) or any(s not in allowed or s not in SPECIES for s in mods):
+        elif not isinstance(mods, list) or any(s not in allowed or s not in species_symbols for s in mods):
             raise MechanismError(f"{where}: {what}: modifiers must list species symbols of the scope, got {mods!r}")
         listed = set(lists["reactants"]) | set(lists["products"]) | (set(mods) if isinstance(mods, list) else set())
         used = (_fields(rate) & SPECIES) - listed
@@ -514,13 +539,13 @@ def _load(path) -> Mechanism:
         bound_entries = parse_entries(doc.get("bounds") or [], where)
     except (InputError, ValueError) as e:  # ObservablesError, EdgeError are ValueErrors
         raise MechanismError(str(e)) from None
-    from phoskintime.networkmodel.model.templates import TemplateError, parse_templates
+    from phoskintime.networkmodel.model.templates import parse_templates
 
     try:  # species templates (model.templates): compartments with transport, kinase-substrate complexes
         templates = parse_templates(doc, where, own=own, callable_=callable_, reactions=reactions,
                                     scope_symbols=SYMBOLS, species_symbols=SPECIES, ptm=ptm,
                                     kinase_symbols=_kinase_symbols(doc), edges=edges,
-                                    crosstalk=tuple(getattr(forms.spec, "crosstalk", ()) or ()))
+                                    crosstalk=tuple(getattr(forms.spec, "crosstalk", ()) or ()), species=species)
     except TemplateError as err:
         raise MechanismError(str(err)) from None
     if templates is not None:
@@ -984,6 +1009,18 @@ def _own_symbols(doc) -> dict:
         elif isinstance(aid, str) and per == "site":
             out["site"].add(aid)
     return out
+
+
+def _own_global(doc) -> set:
+    """The rate-law symbols of the ``global`` scope a file adds: the SBML names of its global parameter groups and the
+    ids of its global assignments."""
+    from phoskintime.networkmodel.model.assignments import DEFAULT
+
+    out = {e["sbml"] for e in doc.get("parameters") or [] if isinstance(e, dict) and e.get("per") == "global"
+           and isinstance(e.get("sbml"), str)}
+    entries = [(a.id, a.per) for a in DEFAULT] + [(e.get("id"), e.get("per")) for e in doc.get("assignments") or []
+                                                  if isinstance(e, dict)]
+    return out | {aid for aid, per in entries if isinstance(aid, str) and per == "global"}
 
 
 def _kinase_symbols(doc) -> set:

@@ -133,6 +133,9 @@ def _species_roles(plan) -> dict[str, dict[str, Any]]:
                           "compartment": e["compartment"]}
         elif e["kind"] == "enzyme":
             roles[key] = {"kind": "free_kinase", "name": e["kinase"]}
+        elif e["kind"] == "species":  # a declared species ([[species]], KNOWN_ISSUES V51)
+            roles[key] = {"kind": "declared", "name": (getattr(plan, "species_names", None) or {}).get(
+                key, e.get("species", key)), "compartment": e["compartment"]}
         else:
             roles[key] = {"kind": "complex", "gene": e["protein"], "kinase": e["kinase"],
                           "state": dict(roles.get(e["form"], {}).get("state", {}))}
@@ -267,6 +270,9 @@ def pd_map(plan, map_id: str = "pd"):
                 g.glyph.append(L.Glyph(id=f"{gid[s]}_sv{j}", class_value=L.GlyphClass.STATE_VARIABLE,
                                        state=L.Glyph.State(value=_state_value(mod), variable=str(site)),
                                        bbox=_bbox(L, sx, sy, _SV_W, _SV_H)))
+        elif role["kind"] == "declared":  # a declared species ([[species]]): a simple chemical (a drug, a ligand)
+            g = L.Glyph(id=gid[s], class_value=L.GlyphClass.SIMPLE_CHEMICAL, label=L.Label(text=role["name"]),
+                        bbox=box)
         else:
             label = role.get("name", s)
             g = L.Glyph(id=gid[s], class_value=L.GlyphClass.MACROMOLECULE, label=L.Label(text=label), bbox=box)

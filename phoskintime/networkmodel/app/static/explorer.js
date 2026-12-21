@@ -20,7 +20,8 @@
   const GROUP_LABEL = { mrna: 'mRNA', protein: 'Protein (unmodified)', site: 'Phosphosites', state: 'States',
     total: 'Total protein', site_drive: 'Phosphorylation drive', kinase_drive: 'Kinase drive',
     kinase_activity: 'Kinase activity', tf_input: 'TF input', synthesis: 'mRNA synthesis',
-    free_kinase: 'Free kinase', complex: 'Kinase-substrate complexes', other: 'Other' };
+    free_kinase: 'Free kinase', complex: 'Kinase-substrate complexes', declared: 'Declared species',
+    other: 'Other' };
   const PRESET_TARGET = { inhibit: 'kinases', knockout: 'kinases', dose_response: 'kinases', pulse: 'kinases',
     knockdown: 'genes' };
 

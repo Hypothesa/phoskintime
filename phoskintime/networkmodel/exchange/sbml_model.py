@@ -55,6 +55,7 @@ SBO = {
     "dephosphorylation": "SBO:0000330",
     "kinetic_constant": "SBO:0000009",
     "complex": "SBO:0000253",         # non-covalent complex (model.templates: a kinase bound to a substrate form)
+    "declared": "SBO:0000240",        # material entity ([[species]], KNOWN_ISSUES V51; an entry's own sbo replaces it)
     "framework": "SBO:0000062",       # continuous framework
 }
 
@@ -246,14 +247,15 @@ def build_model(plan, sys_obj, *, model_id: str | None = None, notes: str | None
                                    sboTerm=SBO["kinase_drive"], name=label, annotations=ann.get(key)))
             continue
         role = {"R": "mrna", "P": "protein", "X": "phospho", "M": "protein", "F": "protein", "Kfree": "protein",
-                "Cx": "complex"}[key.split("_", 1)[0]]
+                "Cx": "complex", "sp": "declared"}[key.split("_", 1)[0]]
         states = (getattr(plan, "form_states", None) or {}).get(key)  # a generated form (model.form_table)
         named = {} if states is None else {
             "name": " ".join(f"{s}:{v}" for s, v in states.items()) or "unmodified"}
         if key in extra_names:  # a species of the extra block (model.templates)
             named = {"name": extra_names[key]}
+        sbo = (getattr(plan, "species_sbo", None) or {}).get(key) or SBO[role]
         species.append(Species(key, compartment=in_compartment.get(key, home), initialAmount=float(initial),
-                               hasOnlySubstanceUnits=True, substanceUnit=U.dimensionless, sboTerm=SBO[role],
+                               hasOnlySubstanceUnits=True, substanceUnit=U.dimensionless, sboTerm=sbo,
                                annotations=ann.get(key), **named))
 
     parameters, rules = [], []
