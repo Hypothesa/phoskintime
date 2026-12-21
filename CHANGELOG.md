@@ -157,7 +157,8 @@ All notable changes to this project are documented here.
   an AVX512 machine, hold 0.9999999999999999. The export and likelihood goldens now compare numbers within 1e-12
   relative or 1e-15 absolute, as the mechanism golden does (text stays exact; TSV cells and `;` lists are compared
   number by number). The two bit-identical refactor records (prior groups, objective rows) are checked at the CPU
-  level they were captured at (`tests/golden/cpu.py`) and skipped on others: there `two_conditions` differs by up to
+  dispatch target they were captured at (numpy's highest, `tests/golden/cpu.py`: a newer AVX512 CPU runs numpy's
+  `AVX512_ICL`/`AVX512_SPR` loops and gives other start values) and skipped on others: there `two_conditions` differs by up to
   1.7e-10 relative at random θ. The synthetic network's MS file is checked by a hash of its values rounded to 12
   digits. The help-text checks strip the colour codes typer adds on GitHub Actions. A capture that times out (600 s,
   was 1800 s) reports the child's whole output: on CI every objective-rows capture printed a traceback and hung, which

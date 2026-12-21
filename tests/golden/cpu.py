@@ -8,18 +8,23 @@ decisions 2026-12-21, PR #104's CI. ``NPY_DISABLE_CPU_FEATURES=X86_V4`` runs num
 """
 from __future__ import annotations
 
-#: The level of the machine that captured ``tests/golden/prior_groups/`` and ``tests/golden/objective_rows/``.
+#: The dispatch target of the machine (a Skylake Xeon, AVX512_SKX) that captured ``tests/golden/prior_groups/`` and ``tests/golden/objective_rows/``.
 CAPTURED_AT = "X86_V4"
 
 
 def level() -> str:
-    """numpy's highest x86-64 level in use here (``X86_V4``, ``X86_V3``, ...), or ``"other"`` off x86."""
+    """numpy's highest dispatch target this CPU runs (``__cpu_dispatch__``, in numpy's order: ``X86_V3``, ``X86_V4``,
+    ``AVX512_ICL``, ``AVX512_SPR`` on x86), or its baseline if it runs none.
+
+    Not the x86-64 level alone: PR #104's second CI run had AVX512 (``X86_V4``) on a newer CPU, where numpy's
+    ``AVX512_ICL``/``AVX512_SPR`` loops gave other start values than the Skylake machine that captured the records.
+    """
     from numpy._core import _multiarray_umath as m
 
-    found = [k for k, on in m.__cpu_features__.items() if on and k.startswith("X86_V")]
-    return max(found, key=lambda k: int(k[5:])) if found else "other"
+    found = [k for k in m.__cpu_dispatch__ if m.__cpu_features__.get(k)]
+    return found[-1] if found else (m.__cpu_baseline__[-1] if m.__cpu_baseline__ else "other")
 
 
 def same_as_capture() -> bool:
-    """Whether numpy runs at the level the bit-identical records were captured at."""
+    """Whether numpy dispatches to the target the bit-identical records were captured at."""
     return level() == CAPTURED_AT

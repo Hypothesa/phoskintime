@@ -36,8 +36,8 @@ def test_the_record_is_complete():
         assert all(set(a["pred_sha256"]) for a in rec["at"]), case
 
 
-@pytest.mark.skipif(not cpu.same_as_capture(), reason="bit-identical only at the CPU level the record was captured at (tests/golden/cpu.py); numpy's exp and log "
-                           "differ in the last bit on others")
+@pytest.mark.skipif(not cpu.same_as_capture(), reason=f"bit-identical only at the CPU target the record was captured at "
+                           f"({cpu.CAPTURED_AT}, tests/golden/cpu.py); this one is {cpu.level()}")
 @pytest.mark.parametrize("case", CASES)
 def test_the_objective_is_bit_identical(captured, case):
     golden = json.loads((OUT / f"{case}.json").read_text(encoding="utf-8"))

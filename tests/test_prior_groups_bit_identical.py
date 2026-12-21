@@ -32,8 +32,8 @@ def test_the_record_is_complete():
         assert len(at) == 22 and not any("error" in a for a in at), name
 
 
-@pytest.mark.skipif(not cpu.same_as_capture(), reason="bit-identical only at the CPU level the record was captured at (tests/golden/cpu.py); numpy's exp and log "
-                           "differ in the last bit on others")
+@pytest.mark.skipif(not cpu.same_as_capture(), reason=f"bit-identical only at the CPU target the record was captured at "
+                           f"({cpu.CAPTURED_AT}, tests/golden/cpu.py); this one is {cpu.level()}")
 def test_every_number_is_bit_identical(captured):
     golden = json.loads(OUT.read_text(encoding="utf-8"))
     assert captured["theta_sha256"] == golden["theta_sha256"], "other θ"
