@@ -53,8 +53,8 @@ def _wide():
 ])
 def test_scaling_methods_of_the_wide_tables(method, first_row):
     report = {}
-    out = U.process_and_scale_raw_data(_wide(), [0.0, 5.0, 10.0], ["protein", "psite"], scale_method=method,
-                                       epsilon=0.5, report=report)
+    out = U.process_and_scale_raw_data(_wide().drop(columns="x4"), [0.0, 5.0, 10.0], ["protein", "psite"],
+                                       scale_method=method, epsilon=0.5, report=report)
     assert list(out.columns) == ["protein", "psite", "time", "fc"] and set(out["time"]) == {0.0, 5.0, 10.0}
     a = out[out["protein"] == "A"].sort_values("time")
     assert np.allclose(a["fc"], first_row) and set(a["psite"]) == {"S_1"}
@@ -264,3 +264,14 @@ def test_a_refit_holds_the_profiled_parameter_and_reports_a_failure(monkeypatch,
     else:
         assert res.ok and res.u[0] == 3.0 and res.u[1] == pytest.approx(3.0, abs=1e-6)
         assert res.cost == pytest.approx(2.0, abs=1e-9)
+
+
+def test_more_time_columns_than_time_points_is_an_error():
+    """KNOWN_ISSUES V14: the helper refuses surplus x-columns, as the readers do, where it dropped them silently."""
+    from phoskintime.networkmodel.data.io import InputError
+
+    with pytest.raises(InputError, match=r"4 time columns \(x1..x4\) but 3 time points"):
+        U.process_and_scale_raw_data(_wide(), [0.0, 5.0, 10.0], ["protein", "psite"])
+    out = U.process_and_scale_raw_data(_wide().drop(columns="x4"), [0.0, 5.0, 10.0, 20.0], ["protein", "psite"],
+                                       scale_method="raw")
+    assert set(out["time"]) == {0.0, 5.0, 10.0}  # fewer columns than points: the first points, as before

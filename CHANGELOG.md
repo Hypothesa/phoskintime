@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here.
 
+## [Unreleased]
+
+- **`process_and_scale_raw_data` refuses more time columns than time points** (KNOWN_ISSUES V14, owner decision
+  2026-12-21): an `InputError`, as the readers raise, where the surplus columns were dropped silently. The readers
+  already refused such files, so runs are unchanged.
+
 ## [0.7.2] - 2026-12-20 - mechanism format 2
 
 ### Multi-condition runs after the fit (no-hardcoding round 3)

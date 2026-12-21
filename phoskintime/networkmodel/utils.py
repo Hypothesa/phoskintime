@@ -123,8 +123,8 @@ def normalize_fc_to_t0(df):
 def process_and_scale_raw_data(df, time_points, id_cols, scale_method='fc_start', epsilon=1e-3, report=None):
     """Convert wide raw data into scaled tidy time-series data.
 
-    The columns x1, x2, ... are mapped in order to ``time_points`` (surplus columns are ignored), scaled per row, and
-    melted to one row per value. Scale methods: "raw"/"none" (unchanged); "fc_start" (divided by the value at the first
+    The columns x1, x2, ... are mapped in order to ``time_points`` (more columns than points: ``InputError``), scaled
+    per row, and melted to one row per value. Scale methods: "raw"/"none" (unchanged); "fc_start" (divided by the value at the first
     time; series with a zero, near-zero or non-finite first value are skipped and counted, N7); "robust_fc" (divided by
     the first value + ``epsilon``); "max_scale", "mean_scale", "l2_norm" (divided by the row's maximum, mean or L2 norm,
     ``epsilon`` where that is 0). Rows with a missing value or time are dropped; protein identifiers are upper-cased
@@ -149,13 +149,17 @@ def process_and_scale_raw_data(df, time_points, id_cols, scale_method='fc_start'
     x_cols = [c for c in df.columns if re.fullmatch(r"x\d+", str(c))]
 
     if not x_cols:
-        logger.warning(f"No 'x' columns found. Returning empty.")
+        logger.warning("No 'x' columns found. Returning empty.")
         return pd.DataFrame()
 
     x_cols.sort(key=lambda c: int(c[1:]))
 
-    if len(x_cols) > len(time_points):
-        x_cols = x_cols[:len(time_points)]
+    if len(x_cols) > len(time_points):  # V14: an error, as the readers' (io._check_time_columns)
+        from phoskintime.networkmodel.data.io import InputError
+
+        raise InputError(f"{len(x_cols)} time columns (x1..x{len(x_cols)}) but {len(time_points)} time points: "
+                         "pass a time grid with a point per column (surplus columns were dropped silently before, "
+                         "KNOWN_ISSUES V14).")
 
     t_map = {xc: tp for xc, tp in zip(x_cols, time_points)}
 
