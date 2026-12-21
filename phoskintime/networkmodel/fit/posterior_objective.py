@@ -290,13 +290,46 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
     # N31, N32: the run's own regulator settings.
     from phoskintime.networkmodel.data.tf_orphans import attach_tf_drive, drop_driven_observations, prepare_regulators
 
+    # N32 (owner decision 2026-12-21): negative kinase weights, sites without kinase weight, the data-driven λ
+    _options.check_combinations(opts)
+    negative_kinase = str(opts["negative_kinase_weights"])
+    if negative_kinase == "inhibit":
+        from phoskintime.networkmodel.data.tf_orphans import check_inhibit_mechanism
+
+        try:
+            check_inhibit_mechanism(mechanism)
+        except ValueError as err:
+            raise _options.OptionError(f"[networkmodel] {err}") from None
+    no_kinase = str(opts["sites_without_kinase"])
+    kin_starts = None
+    if str(opts["weight_smoothing_kin_source"]) == "data":
+        start_edges, start_alpha, start_rec = _nm_io.kinopt_start_alpha(
+            getattr(args, "kinopt", None), opts["kinopt_run_dir"], float(opts["kinopt_ensemble_tol"]))
+        kin_starts = (start_edges, start_alpha)
+        report["kinopt_starts_for_lambda"] = start_rec
     df_kin, df_tf_model, idx, tf_info = prepare_regulators(
         df_kin, df_tf, df_prot, df_pho, df_rna, drive_pho=df_pho_unfiltered, kin_beta_map=kin_beta_map,
         tf_beta_map=tf_beta_map, policy=str(opts["tf_orphan_policy"]),
         measurement=str(opts["tf_data_drive_measurement"]), fallback=str(opts["data_drive_fallback"]),
         lambda_kin=float(opts["weight_smoothing_kin"]), lambda_tf=float(opts["weight_smoothing_tf"]),
         signed=str(opts["weight_smoothing_signed"]), estimate=bool(opts["weight_smoothing_estimate"]), log=log,
-        forms=mechanism.forms)
+        forms=mechanism.forms, negative_kinase=negative_kinase, no_kinase=no_kinase, kin_starts=kin_starts)
+    if idx.no_kinase_sites and basal_group(mechanism) is None:
+        raise _options.OptionError(
+            f"[networkmodel] sites_without_kinase = 'basal': the sites {[f'{p}_{s}' for p, s in idx.no_kinase_sites]} "
+            f"have all kinase weights zero and get a basal rate of an unknown kinase, but the mechanism "
+            f"{mechanism.name!r} ({mechanism.path}) declares no parameter group tagged 'basal_inflow' (per = 'site', "
+            "where = 'no_kinase'; copy k_basal from models/distributive.toml); or set sites_without_kinase = "
+            "'exclude' (or 'keep').")
+    if tf_info["sites_without_kinase"]["mode"] == "exclude" and tf_info["sites_without_kinase"]["sites"]:
+        excluded = {tuple(p) for p in tf_info["sites_without_kinase"]["pairs"]}
+        n_before = len(df_pho)
+        df_pho = df_pho.loc[[(str(p), str(s)) not in excluded
+                             for p, s in zip(df_pho["protein"], df_pho["psite"])]].copy()
+        report["sites_without_kinase_excluded"] = {
+            "sites": tf_info["sites_without_kinase"]["sites"],
+            "observation_rows": tf_info["sites_without_kinase"]["observation_rows"],
+            "phospho_rows_removed": int(n_before - len(df_pho))}
     from phoskintime.networkmodel.data.tf_orphans import driven_inputs
 
     # model_inputs.csv: what the driven TFs read -- for "phospho" the sites before the mechanistic site filter, which
@@ -371,9 +404,13 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
         lo, hi = bounds["c_k"]
         defaults["c_k"] = np.full(len(idx.kinases), float(np.sqrt(lo * hi)))
     held = {}  # estimate = false: model constants, not in θ (signed values allowed: KinOpt's β)
+    empty = {}  # a where = "no_kinase" group without a flagged site (N32): an empty attribute of the System
     for gid, d in (getattr(mechanism, "declared", None) or {}).items():  # the file's own groups: its start value
         g = next(x for x in _table.groups if x.id == gid)
         ents = _table.entities(g, idx)
+        if getattr(g, "where", "") == "no_kinase" and not ents:  # N32: no site without kinase weight: not in θ
+            empty[gid] = np.zeros(0)
+            continue
         if d.get("source") == "kinopt_beta":
             vals = declared_from_kinopt(g, ents, kinase_beta, weights.site_beta("site_kinases"),
                                         held=not d["estimate"], log=log)
@@ -406,7 +443,7 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
     if any(d.get("source") == "kinopt_beta" for d in (getattr(mechanism, "declared", None) or {}).values()) \
             and weights.provenance("site_kinases") is not None:
         sys_obj.value_tools["kinopt_beta"] = weights.provenance("site_kinases")
-    for gid, vals in held.items():
+    for gid, vals in {**empty, **held}.items():
         setattr(sys_obj, gid, vals)
     # the shared System's drives are the first condition's (kinase and TF alike); with one condition all of the data
     attach_tf_drive(sys_obj, idx, tf_drives.get(conditions[0].id, tf_info))
@@ -520,6 +557,13 @@ def _condition_tf_drives(tf_info, conditions, df_prot, df_rna, df_pho, out: dict
         if r is not None:
             rows.append(r.assign(condition=cond.id))
     return pd.concat(rows, ignore_index=True) if rows else None
+
+
+def basal_group(mechanism):
+    """The mechanism's group tagged ``basal_inflow`` (sites_without_kinase = "basal", N32), or None."""
+    from phoskintime.networkmodel.model.parameter_table import ParameterTable
+
+    return next((g for g in ParameterTable.of(mechanism).groups if "basal_inflow" in g.tags), None)
 
 
 LAMBDA_START_MIN = 1e-3  # weight_smoothing_estimate: λ starts at max(configured λ, 1e-3) (positive coordinate)

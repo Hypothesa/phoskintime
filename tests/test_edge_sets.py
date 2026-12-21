@@ -60,8 +60,8 @@ def test_the_presets_have_the_two_builtin_edge_sets_and_their_table(family):
     assert mech.edges == E.DEFAULT
     assert [s.id for s in mech.edges] == ["site_kinases", "regulators"]
     assert not E.estimated(mech) and not E.own(mech)
-    # the parameter table is the eight groups of v0.7.x: no edge groups
-    assert ParameterTable.of(mech).ids == ["A_i", "B_i", "C_i", "D_i", "E_i", "c_k", "tf_scale", "Dp_i"]
+    # the parameter table is the eight groups of v0.7.x and the basal rate (N32): no edge groups
+    assert ParameterTable.of(mech).ids == ["A_i", "B_i", "C_i", "D_i", "E_i", "c_k", "tf_scale", "Dp_i", "k_basal"]
     assert [a.formula for a in mech.assignments if a.id == "K"] == ["{ck} * {drive}"]
 
 

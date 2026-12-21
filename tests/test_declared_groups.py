@@ -42,12 +42,12 @@ def test_the_loader_reads_a_declared_group(tmp_path):
     from phoskintime.networkmodel.model.parameter_table import ParameterTable
 
     mech = M.load(_file(tmp_path))
-    assert list(mech.declared) == ["rho"]
+    assert list(mech.declared) == ["k_basal", "rho"]  # k_basal: the shipped file's own group (N32)
     assert mech.declared["rho"]["value"] == 0.1 and mech.declared["rho"]["prior"]["family"] == "lognormal"
     table = ParameterTable.of(mech)
-    assert table.ids[-1] == "rho" and len(table.ids) == 9
+    assert table.ids[-1] == "rho" and len(table.ids) == 10
     assert "rho" in mech.bounds
-    assert M.load(M.MODELS_DIR / "distributive.toml").declared == {}
+    assert list(M.load(M.MODELS_DIR / "distributive.toml").declared) == ["k_basal"]
 
 
 @pytest.mark.parametrize("change, message", [

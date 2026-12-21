@@ -99,7 +99,7 @@ def test_the_loader_takes_any_groups_but_every_group_the_rates_read(tmp_path):
     head = text.split("\n# ---- parameter bounds")[0]
     (tmp_path / "none.toml").write_text(head)
     m = mech.load(tmp_path / "none.toml")
-    assert m.bounds == {} and set(mech.bound_rules_of(m)) == set(mech.PARAMETER_GROUPS)
+    assert m.bounds == {} and set(mech.bound_rules_of(m)) == {*mech.PARAMETER_GROUPS, "k_basal"}
     one = head + ('\n[[parameters]]\nid = "B_i"\nper = "protein"\nsbml = "B"\n'
                   'bounds = { lower = "k_min_rna", upper = "k_max_rna" }\n')
     (tmp_path / "one.toml").write_text(one)
@@ -150,7 +150,7 @@ def test_the_built_in_files_have_bounds_without_data(family):
     idx, _, _, tf, _ = _case()
     q = br.quantities(idx, tf_mat=tf, time_points=GRIDS, has_data=False)
     out, rec = br.evaluate(mech.builtin(CODES[family]).bounds, q)
-    assert set(out) == set(mech.PARAMETER_GROUPS) and all(r["data"] == "no data" for r in rec.values())
+    assert set(out) == {*mech.PARAMETER_GROUPS, "k_basal"} and all(r["data"] == "no data" for r in rec.values())
     assert all(0 < lo <= hi for lo, hi in out.values())
     assert out["c_k"][1] == 15.0
 

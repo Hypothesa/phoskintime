@@ -821,7 +821,10 @@ def fit_prior(problem: Problem, args, *, output_dir, log) -> Any:
     from phoskintime.networkmodel.fit.priors import with_declared
 
     spec = with_ck_centre(load_spec(prior_path), str(getattr(args, "ck_prior_centre", "kinopt_beta")))
-    spec = with_declared(spec, getattr(getattr(problem, "sys", None), "mechanism", None))  # the file's own groups
+    from phoskintime.networkmodel.fit.priors import parse_parameter_name
+
+    spec = with_declared(spec, getattr(getattr(problem, "sys", None), "mechanism", None),  # the file's own groups
+                         present={parse_parameter_name(str(n))[0] for n in problem.parameter_names})
     from phoskintime.networkmodel.fit.priors import with_edges
 
     spec = with_edges(spec, getattr(getattr(problem, "sys", None), "mechanism", None))  # λ option 4's groups

@@ -20,6 +20,8 @@ def _params():
     slices, n = {}, 0
     sizes = {"protein": 2, "kinase": 2, "site": 3, "global": 1}
     for g in t.groups:
+        if g.where == "no_kinase":  # k_basal (N32): no site of Idx lacks kinase weight
+            continue
         slices[g.id] = slice(n, n + sizes[g.per])
         n += sizes[g.per]
     # sites x kinases: AKT1 -> TP53_S15 and MDM2_S166, ATM -> TP53_S15, TP53_S20

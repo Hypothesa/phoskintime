@@ -164,11 +164,32 @@ OPTIONS: tuple[Option, ...] = (
          "λ in [0, 1]: smoothing of the kinase-site weights over each site's edges (N32).", low=0.0, high=1.0),
     _opt("weight_smoothing_tf", "float", 0.0,
          "λ in [0, 1]: smoothing of the TF weights over each target's edges (N32).", low=0.0, high=1.0),
-    _opt("weight_smoothing_signed", "choice", "exclude",
-         "Rows with a negative weight: exclude (legacy: left unsmoothed) | magnitude (smooth |w| per row, keep each "
-         "edge's sign; LK-1).", choices=("exclude", "magnitude")),
+    _opt("weight_smoothing_signed", "choice", "groups",
+         "Rows with a negative weight: groups (default since N32, owner decision 2026-12-21: activators are smoothed "
+         "toward the activators' mean |w|, repressors toward the repressors'; signs never flip) | exclude (former "
+         "default: left unsmoothed) | magnitude (smooth |w| over the row, keep each edge's sign; LK-1).",
+         choices=("groups", "exclude", "magnitude"), run_default="exclude"),
     _opt("weight_smoothing_estimate", "bool", False,
          "Estimate λ_kin and λ_tf as two fitted parameters (one per matrix; LK-1); the configured λ is the start.",),
+    _opt("weight_smoothing_kin_source", "choice", "fixed",
+         "λ of the kinase-site rows: fixed (weight_smoothing_kin, one λ) | data (opt-in, N32: λ_r per site from the "
+         "spread of KinOpt's α across its starts, λ_r = v_r / (v_r + d_r); needs kinopt_run_dir, "
+         "weight_smoothing_kin = 0 and no weight_smoothing_estimate).", choices=("fixed", "data")),
+    _opt("weight_smoothing_tf_source", "choice", "fixed",
+         "λ of the TF-target rows: fixed (weight_smoothing_tf) | data (refused: TFOpt publishes no per-start "
+         "results that PhosKinTime reads).", choices=("fixed", "data")),
+    _opt("negative_kinase_weights", "choice", "drop",
+         "A negative kinase→site weight (never a negative phosphorylation flux; N32): drop (default: the edge is "
+         "removed and listed in metadata.json regulators.negative_kinase_weights) | inhibit (kept as an inhibitor "
+         "that divides the site's drive; needs a mechanism whose S is sum(w > 0) / (1 + sum(w < 0)), as T2 "
+         "models/examples/saturating_drive.toml) | keep (the former behaviour: it subtracts from S; runs made "
+         "before the option).", choices=("drop", "inhibit", "keep"), run_default="keep"),
+    _opt("sites_without_kinase", "choice", "basal",
+         "A site whose kinase weights are all zero (N32): basal (default: a fitted basal rate of an unknown kinase, "
+         "the mechanism file's group tagged basal_inflow, added to its S; flagged in metadata.json) | exclude (the "
+         "site and its observations leave the model, listed in metadata.json regulators.sites_without_kinase) | "
+         "keep (the former behaviour: no inflow, uniform weights under weight_smoothing_kin > 0; runs made before "
+         "the option).", choices=("basal", "exclude", "keep"), run_default="keep"),
     # --- ingestion (A1) -------------------------------------------------------------------------------------------
     _opt("missing_alpha_policy", "choice", "row_mean",
          "Network edges without a KinOpt/TFOpt α: row_mean (default, the mean α of the row's covered edges: a "
@@ -421,7 +442,9 @@ def check_combinations(values: dict, *, scaling_method: str | None = None,
 
     Checks: a ``kinopt_alpha_source`` other than "workbook" needs ``kinopt_run_dir``; "ensemble_member" needs
     ``kinopt_ensemble_member >= 0``; ``observable_reference = "control"`` needs ``initial_condition_policy =
-    "steady_state_all"`` and ``scaling_method`` "none" (or "raw"), each checked only when given.
+    "steady_state_all"`` and ``scaling_method`` "none" (or "raw"), each checked only when given;
+    ``weight_smoothing_kin_source = "data"`` needs ``kinopt_run_dir``, ``weight_smoothing_kin = 0`` and no
+    ``weight_smoothing_estimate``; ``weight_smoothing_tf_source = "data"`` is refused (TFOpt has no per-start results).
 
     Args:
         values (dict): {option key: value}.
@@ -447,6 +470,22 @@ def check_combinations(values: dict, *, scaling_method: str | None = None,
     if values.get("weight_smoothing_estimate") and values.get("weight_smoothing_signed") == "exclude":
         # an estimated λ needs a defined target for every row (the excluded rows would have none)
         pass
+    if values.get("weight_smoothing_tf_source", "fixed") == "data":
+        raise OptionError("[networkmodel] weight_smoothing_tf_source = 'data' needs TFOpt's per-start weights; TFOpt "
+                          "publishes no per-start results that PhosKinTime reads (only the selected start's α and "
+                          "β, in the workbook or the run bundle). Use weight_smoothing_tf_source = 'fixed' with "
+                          "weight_smoothing_tf.")
+    if values.get("weight_smoothing_kin_source", "fixed") == "data":
+        if not values.get("kinopt_run_dir"):
+            raise OptionError("[networkmodel] weight_smoothing_kin_source = 'data' needs kinopt_run_dir (the KinOpt "
+                              "run folder with General/multistart_params.npz): λ per site comes from the spread of "
+                              "KinOpt's α across its starts.")
+        if float(values.get("weight_smoothing_kin", 0.0) or 0.0) != 0.0:
+            raise OptionError("[networkmodel] weight_smoothing_kin_source = 'data' sets λ per site from KinOpt's "
+                              "starts; leave weight_smoothing_kin at 0 (it would be ignored).")
+        if values.get("weight_smoothing_estimate"):
+            raise OptionError("[networkmodel] weight_smoothing_kin_source = 'data' and weight_smoothing_estimate "
+                              "both set λ_kin; choose one.")
 
 
 def add_arguments(parser, defaults: dict) -> None:

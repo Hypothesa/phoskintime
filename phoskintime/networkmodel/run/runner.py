@@ -1458,9 +1458,15 @@ def main():
         if _n.startswith("c_k[") and _n[4:-1] in _zi["c_k_weight_set"]:
             _why += f"; {WEIGHT_SET_NOTE}"
         logger.warning("[Identifiability] %s: %s (%s; fixed at its start value).", _n, ZERO_INFLUENCE_LABEL, _why)
+    _basal = [f"{p}_{s}" for p, s in (getattr(idx, "no_kinase_sites", None) or ())]
     for _s in _zi["sites_without_kinase_inflow"]:
-        logger.warning("[Identifiability] site %s has no kinase inflow (all edge weights <= %g); its Dp_i only sets "
-                       "the decay of its initial value (N24).", _s, _zi["threshold"])
+        if _s in _basal:
+            logger.warning("[Identifiability] site %s has no kinase inflow (all edge weights <= %g): its inflow is "
+                           "a fitted basal rate of an unknown kinase, k_basal[%s] (sites_without_kinase = 'basal', "
+                           "N32).", _s, _zi["threshold"], _s)
+        else:
+            logger.warning("[Identifiability] site %s has no kinase inflow (all edge weights <= %g); its Dp_i only "
+                           "sets the decay of its initial value (N24).", _s, _zi["threshold"])
     from phoskintime.common.results import update_metadata as _upd_meta
 
     _upd_meta(args.output_dir, {"zero_influence": {
@@ -1469,6 +1475,7 @@ def main():
         "label": ZERO_INFLUENCE_LABEL, "fixed_parameters": _zi_names,
         "set_by_kinopt_weight": [f"c_k[{k}]" for k in _zi["c_k_weight_set"]], "set_by_kinopt_weight_note": WEIGHT_SET_NOTE,
         "sites_without_kinase_inflow": _zi["sites_without_kinase_inflow"],
+        "sites_with_basal_rate": _basal,  # N32: k_basal[<site>], the basal rate of an unknown kinase
         "unused_by_mechanism": list(_unused), "held_by_mechanism": list(_held),
         "derived_by_mechanism": list(_derived)}})
     # where each parameter's value comes from (owner decision Q7): parameter_provenance.csv (the bundle's table
