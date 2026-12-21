@@ -1189,3 +1189,118 @@ V66).
   new tests, 207 passed; the gate1 cases with the goldens, 106 passed; the s6 test passed. Docs build: no issues.
 - Release preparation (c414e2d): version 0.7.2, the CHANGELOG section, `release-notes/v0.7.2.md`.
   `check-release v0.7.2` names only CITATION.cff (owner-only) and `.zenodo.json` (built from it).
+
+## Round 4: N18, N32, N33, V29, N37 (owner decisions of 2026-12-21)
+
+Branch `feat/round4` (from `develop` at 927f1eb). The integrator worked N33, N18 and V29; agents worked N32 (`r4/n32`)
+and N37 (`r4/n37`) in worktrees, and both branches were reviewed and merged. Nothing pushed.
+
+### N33: SQUAREM (integrator, 21cafbd; fix 8d4ad23)
+
+- `empirical_bayes_acceleration = "none" | "squarem"` (opt-in) and `empirical_bayes_max_iter` (50). SQUAREM scheme S3
+  (Varadhan & Roland 2008, doi:10.1111/j.1467-9469.2007.00585.x, checked in OpenAlex) on x = (μ, ln τ) per pool;
+  the step length is capped at −1, a non-finite jump or τ ≤ τ_min falls back to the plain step, and the next inner
+  fit is the stabilisation step.
+- Test (`tests/test_empirical_bayes_squarem.py`, normal-normal model): the same fixed point as plain EM, 12 inner fits
+  instead of 173.
+- Found on the B5 rerun: the outer loop read the option from the top level of the run settings, where it is not
+  recorded, so the first "squarem" run ran the plain loop. Fixed, and tested (8d4ad23).
+- B5, c_k pooled (20 starts, per-layer start, N32 weights): plain EM converged in 25 iterations (μ̂ −2.27,
+  τ̂ 2.96), SQUAREM in 12 (μ̂ −1.48, τ̂ 2.95); objectives 0.03216 and 0.03213 (pooling none: 0.03157). Data-only
+  profiles of the six c_k (B5, pooling none): five flat over the whole box, c_k[ABL2] an upper limit only. c_k is
+  weakly identified: the pool is nearly flat and its mean depends on the path.
+
+### N18: the initial state per layer (integrator, 27171b7)
+
+- `initial_condition_policy = "per_layer"` (default): a layer with a measurement at t₀ starts there; the others
+  start at their steady state under θ at t₀ with the other states held, as SBML initial assignments. Each group of
+  coupled free species (a strongly connected component) is solved symbolically with SymPy and must be linear in
+  them; species no reaction changes keep their amount; a protein whose total is measured but not its phospho forms
+  takes the forms' steady-state split, scaled to the total. A cycle with an initial amount the mechanism reads
+  (`activator_repressor`: A from R0_) is refused (SBML L3V1 forbids circular initial assignments).
+- Fitted R(0), opt-in: the per-protein group with SBML name `Rstart`, read by the initial assignments
+  (`models/examples/fitted_mrna_start.toml`; prior lognormal(1, 0.3), so 95 % of the mass lies within the data
+  bounds; `unused_groups` counts the group as read, so the fit does not hold it).
+- Steady-state solves start from their guess: their roadrunner instances are built without the species' initial
+  assignments.
+- Goldens and the tests that recorded values before N18 pin `data` (`tests/policy_pin.py`); they are bit-identical.
+  Bundle contract 1.6 (1.5 plus `per_layer` in `initial_state.policy`) is written only for per-layer runs.
+- B4–B6 (ABL2 subnetwork, regenerated with `export_subnetworks --hops 1`; its proteins with sites, TFs and kinases match the README's B4
+  table (the α values were not compared);
+  20 starts, data with named time columns converted from `data/` into a scratch folder):
+
+  | Run | R(0) | mRNA | protein | phospho | prior | total |
+  |---|---|---|---|---|---|---|
+  | B4 | 4-min value at t₀ (`data`) | 0.01632 | 0.00361 | 0.00239 | 0.00163 | 0.02395 |
+  | B4 | steady state (`per_layer`) | 0.02160 | 0.00465 | 0.00199 | 0.00183 | 0.03007 |
+  | B4 | fitted R(0) | 0.01635 | 0.00359 | 0.00240 | 0.00162 | 0.02395 |
+  | B5 | 4-min value at t₀ | 0.01625 | 0.00583 | 0.00219 | 0.00157 | 0.02584 |
+  | B5 | steady state | 0.02153 | 0.00629 | 0.00192 | 0.00183 | 0.03157 |
+  | B5 | fitted R(0) | 0.01636 | 0.00569 | 0.00228 | 0.00151 | 0.02584 |
+  | B6 | 4-min value at t₀ | 0.01631 | 0.00363 | 0.00225 | 0.00176 | 0.02396 |
+  | B6 | steady state | 0.02159 | 0.00452 | 0.00194 | 0.00204 | 0.03009 |
+  | B6 | fitted R(0) | 0.01628 | 0.00357 | 0.00232 | 0.00180 | 0.02397 |
+
+  R̂(0) is 0.99–1.00 (fold change against the 4-min level) for ABL2 and MAPK3; the TFs' `Rstart` is unused (their
+  mRNA is an input). The steady-state start costs +0.0061 to +0.0057 in total, +0.0053 in the mRNA term.
+- Under `per_layer` with fold-change data only products such as C·A/B are identified per protein (three null
+  directions in the design FIM of the synthetic two-condition example, log det F = −inf; its test pins `data`).
+
+### N32: weights (agent `r4/n32`: c559331, 238e59a, 2fef8c3)
+
+- λ stays 0 by default; every zero-weight edge is listed (`metadata.json` `regulators.zero_weight_edges`, with its
+  row). `kinopt_alpha_source = "ensemble_mean"` is recommended in the docs.
+- Data-driven λ (opt-in, `weight_smoothing_kin_source = "data"`): per site row r over the KinOpt starts,
+  v_r = mean_e Var_s(w_es), d_r = mean_e (w̄_e − w̄_r)², λ_r = v_r / (v_r + d_r) (0 for one edge). TFOpt publishes no
+  per-start results, so the TF side refuses "data".
+- Negative kinase weights: `negative_kinase_weights = "drop"` (default; listed) | `inhibit` (needs a mechanism with
+  S = Σ₊/(1 + Σ₋)) | `keep`. Negative TF weights: smoothing within sign groups (`weight_smoothing_signed = "groups"`).
+- Sites with only zero weights: a fitted basal rate `k_basal` (SBML `kb_<site>`, bounds k_min..k_max_phospho,
+  flagged), or `sites_without_kinase = "exclude"` with a report. The four shipped files gained the group, so their
+  sha256 changed; earlier runs rebuild through `SHIPPED_FILE_SHA256`. Goldens bit-identical.
+
+### N37: inputs (agent `r4/n37`: 3b6a0fd, e2d253e, f5e67ed)
+
+- `input_strictness = "strict"` is the default; `legacy` is refused for new runs (kept to rebuild old ones).
+- Relative paths in config.toml resolve against the config file's folder (the shipped config uses `../data/...`).
+- Time columns are named by their time, in `time_unit` (min, h, s); `x1, x2, …` is refused with the conversion
+  command. Converter: `phoskintime convert-times FILE --times … | --grid <layer>` (`api.convert_times`); tested to
+  read exactly as the old file read by position, and on `data/` (a converted scratch copy gives the reference
+  inputs' digest, `tests/test_networkmodel_io.py`).
+- Proposals for phoskintime-models, KinOpt and TFOpt: `docs/Documentation/decisions/N37_proposals.md` (nothing changed
+  there). KinOpt reads `x1..x14` by name and will stop on the new files until its proposal is applied.
+
+### Integration (2aff44e, 866dfe6)
+
+- Full suite after both merges (5 shards): 2,591 passed, 1 failed (the reference-input digest read `data/` with
+  positional columns; fixed). Goldens bit-identical throughout.
+
+### V29: TFs without data (integrator, 27171b7)
+
+- B4–B6 with `tf_data_drive_measurement = "protein"` (the three TFs NKX3-1, NR1H3, TP53 have no protein data, so
+  they fall back to their own state; under the default "mrna" they are data-driven and V29 changes nothing). 20
+  starts; data-only profiles of the TFs' 12 A–D parameters. "Old" is the behaviour before round 4 (`data` start,
+  the prior file's priors); "file" is the rest start with the prior file's priors; "measured" is the round-4 default.
+
+  | Run | Variant | total | mRNA | TF protein FC range | A–D profiles (12) | converged starts |
+  |---|---|---|---|---|---|---|
+  | B4 | old | 0.03239 | 0.02520 | 0.17–1.82 | 4 two-sided, 4 one-sided, 4 flat | 18/20 |
+  | B4 | file | 0.06261 | 0.05679 | 1.000 (constant) | 12 flat | 20/20 |
+  | B4 | measured | 0.06262 | 0.05679 | 1.000 | 12 flat | 15/20 * |
+  | B5 | old | 0.03378 | | | (profiles not finished) | 18/20 * |
+  | B5 | file | 0.06564 | 0.05679 | 1.000 | 12 flat | 20/20 |
+  | B5 | measured | 0.06565 | 0.05679 | 1.000 | 12 flat | 4/20 |
+  | B6 | old | 0.03237 | 0.02509 | 0.15–2.17 | 4 two-sided, 4 one-sided, 4 flat | 17/20 |
+  | B6 | file | 0.06417 | 0.05679 | 1.000 | 12 flat | 20/20 |
+  | B6 | measured | 0.06417 | 0.05679 | 1.000 | 12 flat | 20/20 * |
+
+  \* with `fit_max_evaluations = 20000`: under sbmlsim's default (100 per parameter, 3,700 here) every start of B4
+  and B6 "measured" and of B5 "old" ended at the limit.
+- Finding: a TF without data that starts at rest and that nothing drives stays at its rest point, so it is a
+  constant input of its targets. The old fits used the relaxation from an off-rest start: about half the
+  objective (0.032 vs 0.063), with the mRNA term most of the difference. With the TF constant its A–D only scale
+  its targets' synthesis, and the data-only profiles are flat to the bounds whatever the prior. The measured prior
+  gives the same fit as the file's (it only shapes the posterior), and it slows sbmlsim's least squares. For the
+  owner: keep `data_drive_fallback = "state"` as the default, or make it "drop" now that the state is a constant.
+- For comparison, under the default (TFs driven by their mRNA) and per-layer start: B4 0.03007, B5 0.03157,
+  B6 0.03009 (N18 table).
