@@ -4,6 +4,26 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Round 4 (owner review 2026-12-21).**
+  - The evaluation budget scales with the estimated parameters (`fit_evaluations_per_parameter`, 100: sbmlsim's own
+    rule, so earlier fits are unchanged; `fit_max_evaluations` sets a fixed budget). A start that uses it up has the
+    status `budget_exhausted` ("budget exhausted, not converged") in `multistart_summary.csv`, `metadata.json`
+    (`multistart.budget_exhausted`, `multistart.evaluation_budget`) and the console, and is never selected.
+  - `phoskintime convert-times --check`: a dry run that writes nothing and checks that every value is identical
+    before and after the conversion.
+  - A mechanism file may declare `[mechanism] initial_condition_policy`, the start its formulas need. It is used
+    when the run leaves the policy at its default. Both `activator_repressor` examples declare `"data"`, so they run
+    with the default `per_layer`. Their sha256 changed; a run that recorded the earlier file rebuilds from the
+    current one (`fit.problem.SHIPPED_FILE_SHA256`):
+
+    | File | sha256 recorded by the run | sha256 now |
+    |---|---|---|
+    | `models/examples/activator_repressor.toml` | `a7db6224992fb2015f02a2a2b88b95b767cb16280bfba5ec7233fc67767774b4` | `9b1956fe2776b62b6d206e43d3bfdf7cda8c8c9777f7d5c44e265c9c98f98c27` |
+    | `models/examples/activator_repressor_n2.toml` | `5f373f3043a6f37649b1a78a9617c519079e2d7cac0460382f69fa2be5661ca3` | `477988c1e872c7deaa16876f382edba47e50bd943ac889cedb293f37f0bd587e` |
+
+  - Docs: when to try fitted R(0), and which configs and examples are reference-dataset specific
+    (Run settings, "Reference-dataset and generic settings"); round-4 records in `docs/Documentation/decisions/round4/`.
+
 - **The initial state is set per layer** (`initial_condition_policy = "per_layer"`, the new default; KNOWN_ISSUES
   N18, owner decision 2026-12-21). A layer measured at the first time starts at its measurement; a layer without one
   starts at its steady state under the current parameters at t₀ (the other states held). No later measurement is

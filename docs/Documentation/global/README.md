@@ -261,6 +261,25 @@ Reproducibility:
 - Every run writes its model specification `model_spec/` (inputs with their sha256, settings, parameter layout,
   prior). Profiles, the posterior and the exports rebuild the problem from it.
 
+## Reference-dataset and generic settings
+
+The engine is model- and data-agnostic: no default is chosen for one dataset. What is specific to the reference
+dataset (the TNBC time courses with mRNA from 4 min) lives in files you can read and replace:
+
+| file | kind | what is dataset-specific |
+|---|---|---|
+| `configs/config.toml` | reference | its input paths, time grids (`[networkmodel.timepoints]`), `time_unit`, bounds and priors are the reference dataset's; the recommendations for it are written there as comments (fitted R(0), below) |
+| `configs/priors_*.toml` | reference | prior centres and widths taken from the reference fits |
+| `phoskintime example` (`run/example.py`) | generic | a synthetic project: its own grids and genes, made for tests and tutorials |
+| `models/*.toml`, `models/skeletons/` | generic | the model families; no data in them |
+| `models/examples/*.toml` | generic | expressiveness examples; `activator_repressor*` declare the start they need |
+| `models/examples/fitted_mrna_start.toml` | generic, opt-in | fitted R(0) for any gene without an mRNA point at t₀ |
+| `tests/` fixtures, goldens | regression | reference-fit numbers kept as regression fixtures, not as defaults |
+
+Recommended for the reference dataset (from round 4; not a default): fitted R(0)
+(`mechanism = "models/examples/fitted_mrna_start.toml"`), because its mRNA is first measured at 4 min. The numbers
+are in [decisions/round4](../decisions/round4/README.md).
+
 ## Initial state (`initial_condition_policy`)
 
 `[networkmodel] initial_condition_policy` (`--initial-condition-policy`) selects how a solve starts:
@@ -278,12 +297,22 @@ Reproducibility:
     coupled free species is solved symbolically; it must be linear in them, as in the shipped files. A mechanism that
     computes a parameter from a free species' own initial amount (`initial = "..."` in [[parameters]], e.g.
     `models/examples/activator_repressor.toml`) is a circular definition and stops with an error naming the
-    alternatives. A species no reaction changes keeps its initial amount (1.0 for an mRNA without a t₀ point).
+    alternatives. Such a file declares the start it needs (`[mechanism] initial_condition_policy = "data"`, as both
+    `activator_repressor` examples do); a run that leaves the policy at its default uses the declared one (logged,
+    and `initial_condition_policy_source = "mechanism file"` in the run settings), and a run that chooses a policy
+    (on the command line, or in its config with a value other than `per_layer`) keeps its own. A species no reaction changes keeps its initial amount (1.0 for an mRNA without a t₀ point).
   - A layer without a t₀ point is compared as a fold change against its own first measured time (`scaling_method
     = "fc_start"`, the RNA baseline time), as before.
   - Opt-in: fitted R(0). A mechanism file with the per-protein group of SBML name `Rstart` fits R(0) of each gene
     without an mRNA point at t₀ (`models/examples/fitted_mrna_start.toml`: bounds `R_lo`..`R_hi`, a lognormal prior
     around 1). A gene measured at t₀ keeps its measurement; its `Rstart` is then unused.
+  - **When to try fitted R(0).** If a layer's first measurement is well after t₀ (for example mRNA first measured
+    at 4 min when the stimulus is at 0) and its fits are poor, try fitted R(0). This is guidance, not a default:
+    `per_layer` stays the default for any data. Compare the two fits with `phoskintime compare` (AIC/BIC), and look
+    at the profiles of the `Rstart` parameters: a flat profile means the data do not determine that gene's start.
+    For the reference dataset (TNBC, mRNA from 4 min) the round-4 comparison is in
+    [decisions/round4](../decisions/round4/README.md), and its recommended setting is recorded in the reference
+    configuration, not in the engine (see [Reference-dataset settings](#reference-dataset-and-generic-settings)).
 - `"data"` (v0.7.2's default): the state built from the data: mRNA at its first observed
   value (also when that is later than t₀), protein and phosphosites from the t = 0 data. It does not depend on the
   parameters and is generally not a rest point of the model.

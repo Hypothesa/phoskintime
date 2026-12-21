@@ -114,6 +114,9 @@ tfopt  = "../data/tfopt_results.xlsx"
 # rate laws) must name the same family as default_model; relative paths resolve against this file's folder, then the
 # repository. A file set here is recorded with its sha256 (model_spec/spec.json), and a rebuild checks it.
 # Reference: docs/Documentation/mechanisms.md.
+# Recommended for this reference dataset (round 4; KNOWN_ISSUES N18; not a default, not set here): its mRNA is
+# first measured at 4 min, so fitted R(0) -- mechanism = "../models/examples/fitted_mrna_start.toml" -- compare
+# with phoskintime compare; numbers in docs/Documentation/decisions/round4/.
 mechanism = ""
 
 # Edges of the networks that the KinOpt/TFOpt "Alpha Values" sheet does not list (KNOWN_ISSUES N35):

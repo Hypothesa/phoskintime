@@ -1,0 +1,10 @@
+run,variant,fit_max_evaluations,converged_starts,total,mrna,tf_protein_fc_min,tf_protein_fc_max,profile_labels_AD
+B4,"data start, file priors",default,18/20,0.0323935,0.0251956,0.164606,1.81811,estimate (two-sided): 4; not identifiable (flat): 4; upper limit only: 3; lower limit only: 1
+B4,"per_layer, file priors",default,20/20,0.0626078,0.0567947,1,1,not identifiable (flat): 12
+B4,"per_layer, measured priors",20000,15/20,0.0626234,0.0567947,1,1,not identifiable (flat): 12
+B5,"data start, file priors",20000,18/20,0.0337819,,,,profiles not finished (run stopped)
+B5,"per_layer, file priors",default,19/20,0.0656375,0.0567947,1,1,not identifiable (flat): 12
+B5,"per_layer, measured priors",default,4/20,0.0656493,0.0567947,1,1,not identifiable (flat): 12
+B6,"data start, file priors",default,17/20,0.0323726,0.0250925,0.154043,2.17232,estimate (two-sided): 4; not identifiable (flat): 4; upper limit only: 3; lower limit only: 1
+B6,"per_layer, file priors",default,19/20,0.0641653,0.0567947,1,1,not identifiable (flat): 12
+B6,"per_layer, measured priors",20000,20/20,0.0641722,0.0567947,1,1,not identifiable (flat): 12

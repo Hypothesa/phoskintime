@@ -1,0 +1,7 @@
+parameter,value,lower,upper,profile_lower,profile_upper,label
+c_k[ABL2],0.000928919,0.000109751,11.0355,0.000109751,0.144667,upper limit only; fitted value set by the prior
+c_k[CDK1],0.243882,0.000109751,11.0355,0.000109751,11.0355,not identifiable (flat); fitted value set by the prior
+c_k[CDK2],0.0339,0.000109751,11.0355,0.000109751,11.0355,not identifiable (flat); fitted value set by the prior
+c_k[CDK5],0.816475,0.000109751,11.0355,0.000109751,11.0355,not identifiable (flat); fitted value set by the prior
+c_k[MAPK3],0.696666,0.000109751,11.0355,0.000109751,11.0355,not identifiable (flat); fitted value set by the prior
+c_k[MAPK8],0.0363545,0.000109751,11.0355,0.000109751,11.0355,not identifiable (flat); fitted value set by the prior
