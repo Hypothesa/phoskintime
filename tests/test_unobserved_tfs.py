@@ -77,3 +77,32 @@ def test_the_status_label():
     t9, p1 = tab.iloc[0], tab.iloc[1]
     assert t9["status"].endswith("; unobserved") and U.LABEL in t9["label"] and not t9["is_estimate"]
     assert "unobserved" not in p1["label"]
+
+
+def test_flat_from_the_start_parameters_are_fixed(tmp_path):
+    """V29 (round-4 review): a TF-without-data parameter that moves the data-only objective by nothing across its
+    box is fixed at its start value; one that moves it is fitted; other proteins' parameters are not tested."""
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    from phoskintime.common.results import update_metadata
+    from phoskintime.networkmodel.run import runner
+
+    names = ["A_i[T]", "B_i[T]", "A_i[P]"]
+    update_metadata(tmp_path, {})
+
+    def value(theta, prior_off=False):
+        assert prior_off
+        return 1.0 + 0.3 * float(theta[1]) ** 2 + 0.0 * float(theta[0]) + 0.5 * float(theta[2]) ** 2
+
+    prob = SimpleNamespace(parameter_names=names, n_model=3, lower=np.array([-2.0, -2.0, -2.0]),
+                           upper=np.array([2.0, 2.0, 2.0]), fixed_mask=np.zeros(3, bool),
+                           zero_influence={"names": []}, value=value)
+    net = SimpleNamespace(tf_info={"fallback": {"T": "state"}}, idx=SimpleNamespace(proteins=["P", "T"]))
+    fixed = runner._fix_flat_unobserved(SimpleNamespace(output_dir=str(tmp_path)), prob, net, np.array([0.5, 0.1, 0.2]))
+    assert fixed == ["A_i[T]"]
+    assert prob.fixed_mask.tolist() == [True, False, False] and prob.lower[0] == prob.upper[0] == 0.5
+    assert prob.zero_influence["unobserved_flat"] == ["A_i[T]"] and "A_i[T]" in prob.zero_influence["names"]
+    import json
+    assert json.loads((tmp_path / "metadata.json").read_text())["unobserved_flat"]["parameters"] == ["A_i[T]"]

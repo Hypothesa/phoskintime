@@ -79,9 +79,12 @@ decision 2026-12-02); the runner and every rebuild share one implementation (`ph
   still in the model, but nothing reads them and no data constrain them: their rate parameters are fixed ("not
   identifiable: no data influence") and left out of the prior term. Once interaction data for those TFs are fed into
   the network, they enter the model as modelled proteins.
-- An orphan without the chosen data falls back (`data_drive_fallback`): `"state"` (default; it keeps its name and is
-  its own mRNA and protein state, its activity the simulated protein) or `"drop"` (its edges are removed).
-  Such a TF has no data, and its states are constrained (KNOWN_ISSUES V29, owner decision 2026-12-21):
+- An orphan without the chosen data falls back (`data_drive_fallback`): `"drop"` (default since round 4: its edges
+  are removed, each listed with its reason in `regulators_dropped_edges.csv`) or `"state"` (it keeps its name and is
+  its own mRNA and protein state, its activity the simulated protein). `"state"` is accepted only for a TF that at
+  least one TF edge regulates: an unregulated TF without data starts at rest and stays there, a constant whose rates
+  no data can see, so the run is refused. Parameters of such a TF that are flat from the start are fixed at their
+  start values. Such a TF has no data, and its states are constrained (KNOWN_ISSUES V29, owner decisions 2026-12-21):
   - it starts at rest at t₀ (`initial_condition_policy = "per_layer"`, the default);
   - its rates A_i..D_i get priors from the measured proteins (`unobserved_rate_prior = "measured"`, the default): a
     pilot fit (`unobserved_pilot/`, the run's starts), then per group g a lognormal with centre exp(mean ln θ̂_g)

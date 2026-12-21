@@ -536,7 +536,7 @@ def _record_effective_settings(args, custom_bounds, slices, xl, xu, weight_cfg) 
             "steady_state_tol": float(args.steady_state_tol)}),
         "tf_orphan_policy": str(getattr(args, "tf_orphan_policy", "data_drive")),
         "tf_data_drive_measurement": str(getattr(args, "tf_data_drive_measurement", "mrna")),
-        "data_drive_fallback": str(getattr(args, "data_drive_fallback", "state")),
+        "data_drive_fallback": str(getattr(args, "data_drive_fallback", "drop")),
         "weight_smoothing_kin": float(getattr(args, "weight_smoothing_kin", 0.0)),
         "weight_smoothing_tf": float(getattr(args, "weight_smoothing_tf", 0.0)),
         # every registered run option as the run uses it (phoskintime.networkmodel.run.options); rebuilds read them from here
@@ -1034,6 +1034,81 @@ def _run_fit_sbmlsim(problem_def, theta_start, args) -> dict:
 
 
 
+def _write_dropped_edges(output_dir, tf_info: dict, model_proteins: set) -> None:
+    """V29 (owner decision, round-4 review): every TF edge the regulators lost, with its reason, in
+    ``regulators_dropped_edges.csv`` (tf, target, reason, tf_dropped: the TF is not a protein of the model); written
+    whenever the run has a TF network, empty when nothing was dropped. The same list is metadata
+    ``regulators.dropped_edges``."""
+    import pandas as pd
+
+    rows = [{"tf": tf, "target": target, "reason": reason} for tf, target, reason in tf_info.get("dropped_edges") or []]
+    frame = pd.DataFrame(rows, columns=["tf", "target", "reason"])
+    frame["tf_dropped"] = ~frame["tf"].isin(model_proteins) if len(frame) else pd.Series(dtype=bool)
+    frame.to_csv(os.path.join(output_dir, "regulators_dropped_edges.csv"), index=False)
+    gone = sorted(set(frame.loc[frame["tf_dropped"], "tf"])) if len(frame) else []
+    if len(frame):
+        logger.warning("[TF] %d TF edge(s) dropped, %d TF(s) without any edge left%s (regulators_dropped_edges.csv)",
+                       len(frame), len(gone), f": {', '.join(gone)}" if gone else "")
+
+
+#: V29: a parameter is flat from the start when moving it from θ0 to either bound changes the data-only objective by
+#: no more than this, relative to max(1, |f(θ0)|) (the ODE solver's own noise is ~1e-10 relative)
+FLAT_START_REL = 1e-9
+
+
+def _fix_flat_unobserved(args, problem_def, net, theta0) -> list:
+    """V29 (owner decision, round-4 review): the parameters of the TFs without data (state fallback) that are flat
+    from the start are fixed at their start values, not fitted.
+
+    Flat from the start: the data-only objective at θ0 and with the parameter alone moved to its lower and to its
+    upper bound differ by at most ``FLAT_START_REL`` × max(1, |f(θ0)|). The fixed parameters join the zero-influence
+    record (``zero_influence["unobserved_flat"]``, the fixed mask written to model_spec/), so parameter_status and
+    value_provenance show them as held at their start values, and metadata "unobserved" lists them.
+
+    Returns:
+        list[str]: The names fixed (empty when there is no such TF or parameter).
+    """
+    import numpy as np
+
+    from phoskintime.common.results import update_metadata
+    from phoskintime.networkmodel.fit import unobserved as U
+
+    tfs = set(U.unobserved_tfs(getattr(net, "tf_info", None), list(net.idx.proteins)))
+    if not tfs:
+        return []
+    names = list(problem_def.parameter_names)
+    n = int(problem_def.n_model)
+    th0 = np.asarray(theta0, dtype=np.float64)
+    f0 = float(problem_def.value(th0, prior_off=True))
+    scale = FLAT_START_REL * max(1.0, abs(f0))
+    flat = []
+    for j in range(n):
+        if problem_def.fixed_mask[j] or U._entity(names[j])[1] not in tfs:
+            continue
+        moved = []
+        for edge in (problem_def.lower[j], problem_def.upper[j]):
+            th = th0.copy()
+            th[j] = edge
+            moved.append(abs(float(problem_def.value(th, prior_off=True)) - f0))
+        if max(moved) <= scale:
+            flat.append(j)
+    if not flat:
+        return []
+    for j in flat:
+        problem_def.lower[j] = problem_def.upper[j] = th0[j]
+        problem_def.fixed_mask[j] = True
+    fixed = [names[j] for j in flat]
+    zi = problem_def.zero_influence
+    zi["unobserved_flat"] = fixed
+    zi["names"] = list(zi.get("names") or []) + fixed
+    update_metadata(args.output_dir, {"unobserved_flat": {"parameters": fixed, "rule": (
+        f"data-only objective moved by <= {FLAT_START_REL:g} x max(1, |f(θ0)|) when the parameter alone goes from "
+        "θ0 to either bound: fixed at θ0, not fitted (V29)"), "objective_at_start": f0}})
+    logger.warning("[Unobserved] %d parameter(s) of the TFs without data are flat from the start and fixed at their "
+                   "start values (V29): %s", len(fixed), ", ".join(fixed))
+    return fixed
+
+
 def _unobserved_rate_prior(args, problem_def, net, theta0):
     """V29 (owner decision 2026-12-21): the A–D prior of the TFs without data from the measured proteins' fitted
     rates (phoskintime.networkmodel.fit.unobserved). A pilot fit with the run's prior in ``unobserved_pilot/``; the
@@ -1454,6 +1529,7 @@ def main():
     protein_labels_arr = np.array(idx.proteins)
     pd.DataFrame({"Target": protein_labels_arr[tf_coo.row], "Source_TF": protein_labels_arr[tf_coo.col],
                   "Weight": tf_coo.data}).to_csv(os.path.join(args.output_dir, "network_tf_mat.csv"), index=False)
+    _write_dropped_edges(args.output_dir, getattr(net, "tf_info", None) or {}, set(idx.proteins))
     if not _multi:  # several conditions: each condition's own drive knots (_condition_inputs)
         pd.DataFrame(kin_in.Kmat, index=idx.kinases, columns=[f"t_{t}" for t in kin_in.grid]).to_csv(
             os.path.join(args.output_dir, "network_kinase_inputs.csv"))
@@ -1653,6 +1729,7 @@ def main():
         raise SystemExit("This run cannot be fitted: " + "; ".join(_why) + " has no form in the run's PEtab problem.")
 
     theta_start = theta0  # first start of the fit
+    _fix_flat_unobserved(args, problem_def, net, theta0)  # V29: flat from the start: fixed, not fitted
     _unobs = _unobserved_rate_prior(args, problem_def, net, theta0)  # V29
     if _unobs is not None:
         nm_prior, theta_start = _unobs

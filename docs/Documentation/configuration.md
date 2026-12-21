@@ -119,7 +119,7 @@ time column when it reads as a number; the numbers are in `time_unit` and are co
 | `dataset_manifest` | `""` | a dataset manifest to read the input set from instead of the six input keys; the run records its hash |
 | `ck_prior_centre` | `kinopt_beta` | `kinopt_beta` \| `design` |
 | `tf_orphan_policy` | `data_drive` | `data_drive`, the only policy since v0.7.0 (KNOWN_ISSUES N31) |
-| `data_drive_fallback` | `state` | `state` \| `drop`: a TF without the chosen data becomes its own state or loses its edges |
+| `data_drive_fallback` | `drop` | `drop` \| `state`: a TF without the chosen data loses its edges (each listed with its reason in `regulators_dropped_edges.csv`) or becomes its own state. `state` needs at least one regulating edge into the TF; without one the run is refused, since the state would start at rest and stay a constant (V29). Its parameters that are flat from the start (the data-only objective does not move when one alone goes to either bound) are fixed at their start values, not fitted |
 | `unobserved_rate_prior` | `measured` | `measured` \| `file`: the A–D priors of a TF in `data_drive_fallback = "state"`, from a pilot fit's rates of the measured proteins (lognormal, width at least 0.25; KNOWN_ISSUES V29), or the prior file's |
 | `tf_kinase_input` | `drive` | `drive` \| `activity` (the former default): how a TF that is a kinase enters the TF input (KNOWN_ISSUES V33) |
 | `tf_data_drive_measurement` | `mrna` | `mrna` \| `protein` \| `phospho` |
