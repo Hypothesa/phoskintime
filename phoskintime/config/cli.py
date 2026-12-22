@@ -519,6 +519,35 @@ def study_init(folder: Path = typer.Argument(..., help="The new study folder (cr
                f"then: phoskintime study check {conf.parent})")
 
 
+@study_app.command("map")
+def study_map(folder: Path = typer.Argument(..., exists=True, help="The study folder."),
+              ptmweave: str = typer.Option("", help="The ptmweave command (default: [study] ptmweave, $PTMWEAVE "
+                                                     "or ptmweave)."),
+              mapping: str = typer.Option("", help="An identifier mapping table instead of ptmweave's cached "
+                                                   "UniProt table."),
+              offline: bool = typer.Option(False, help="ptmweave uses only its cached files.")):
+    """Map the study's entities to canonical ids with ptmweave map (ids_input.csv -> ids.csv in the folder).\f
+
+    Args:
+        folder (Path): The study folder.
+        ptmweave (str): The ptmweave command.
+        mapping (str): A mapping table.
+        offline (bool): Cached files only.
+
+    Raises:
+        typer.Exit: With code 1 if the entities cannot be collected or ptmweave fails.
+    """
+    from phoskintime.study import StudyError, map_ids
+
+    try:
+        rec = map_ids(folder, command=ptmweave or None, mapping_table=mapping or None, offline=offline)
+    except StudyError as err:
+        typer.echo(f"error: {err}", err=True)
+        raise typer.Exit(code=1) from None
+    typer.echo(f"{rec['entities']} entities: {rec['ok']} mapped"
+               + "".join(f", {n} {k}" for k, n in rec["not_ok"].items()) + f" (ids.csv in {folder})")
+
+
 @study_app.command("check")
 def study_check(folder: Path = typer.Argument(..., exists=True, help="The study folder."),
                 json_out: bool = typer.Option(False, "--json", help="Print the full report as JSON.")):

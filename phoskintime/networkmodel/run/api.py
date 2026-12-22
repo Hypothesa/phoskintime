@@ -1453,6 +1453,8 @@ CLI_EQUIVALENTS: dict = {
     "compare": CliEquivalent("compare_runs"),
     "study init": CliEquivalent(None, "the study folders' own package: phoskintime.study.init(path, network=...) "
                                       "writes the folder and returns its config.toml"),
+    "study map": CliEquivalent(None, "the study folders' own package: phoskintime.study.map_ids(path) runs ptmweave "
+                                     "map and returns the counts the command prints"),
     "study check": CliEquivalent(None, "the study folders' own package: phoskintime.study.check(path) returns the "
                                        "report the command prints (study record, validation)"),
     "study run": CliEquivalent(None, "the study folders' own package: phoskintime.study.run(path) writes the inputs "

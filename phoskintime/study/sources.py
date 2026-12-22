@@ -30,12 +30,13 @@ import numpy as np
 import pandas as pd
 
 from phoskintime.networkmodel.data.time_columns import parse_time_header
-from phoskintime.study import ids
+from phoskintime.study import ids, mapping
 
-LONG_COLUMNS = ["id", "protein", "psite", "gene", "ptm", "condition", "replicate", "state", "time", "value"]
+LONG_COLUMNS = ["id", "protein", "psite", "gene", "ptm", "condition", "replicate", "state", "time", "value", "sd"]
 #: reserved sheet names
 META_SHEET, CONDITIONS_SHEET = "meta", "conditions"
-_ID_COLUMNS = {"protein", "gene", "residue", "position", "site", "ptm", "ptm_id", "condition", "replicate", "state"}
+_ID_COLUMNS = {"protein", "gene", "residue", "position", "site", "ptm", "ptm_id", "condition", "replicate", "state",
+               "sd"}
 _SITE_TEXT = re.compile(r"^(?P<residue>[A-Za-z])_?(?P<position>[0-9]+)$")
 DEFAULT_CONDITION = "default"
 
@@ -71,7 +72,8 @@ def _where_mask(df: pd.DataFrame, where: dict | None, label: str) -> np.ndarray:
     return mask
 
 
-def read_xlsx_sheet(path: Path, sheet: str, *, site: bool, where: dict | None = None) -> pd.DataFrame:
+def read_xlsx_sheet(path: Path, sheet: str, *, site: bool, where: dict | None = None, id_map: dict | None = None,
+                    unmapped: list | None = None, entities: list | None = None) -> pd.DataFrame:
     """One observation sheet as a long table (times and values as written).
 
     Args:
@@ -79,6 +81,11 @@ def read_xlsx_sheet(path: Path, sheet: str, *, site: bool, where: dict | None = 
         sheet (str): The sheet.
         site (bool): The sheet's layer is per site (phospho).
         where (dict | None): The observable's row filter.
+        id_map (dict | None): ``study.mapping.read``'s table: a row without ``ptm_id`` takes the id of its entity
+            there; an entity ptmweave did not map leaves its rows out (listed in ``unmapped``).
+        unmapped (list | None): Filled with ``{entity, status, reason, sheet, rows}`` of the rows left out.
+        entities (list | None): Filled with the entity keys of the rows without ``ptm_id`` (``study map``); no row
+            is resolved then.
 
     Returns:
         pd.DataFrame: ``LONG_COLUMNS``.
@@ -106,7 +113,7 @@ def read_xlsx_sheet(path: Path, sheet: str, *, site: bool, where: dict | None = 
     if "site" in raw.columns and ("residue" in raw.columns or "position" in raw.columns):
         raise SourceError(f"{label}: give a site either as 'site' or as 'residue' and 'position', not both")
     raw = raw.loc[_where_mask(raw, where, label)].reset_index(drop=True)
-    rows = []
+    rows, claimed = [], {}  # canonical id -> the entities (ids.csv) that map to it
     for i, r in raw.iterrows():
         rec = {c: r[c] for c in raw.columns if c in _ID_COLUMNS}
         if "site" in rec:
@@ -115,8 +122,27 @@ def read_xlsx_sheet(path: Path, sheet: str, *, site: bool, where: dict | None = 
                 raise SourceError(f"{label} row {i + 2}: site {r['site']!r} is not like S15 or S_15")
             if m is not None:
                 rec["residue"], rec["position"] = m["residue"].upper(), int(m["position"])
+        has_id = _clean(rec.get("ptm_id")) != ""
+        if entities is not None:
+            if not has_id:
+                entities.append(mapping.key(rec, site=site))
+            continue
+        if id_map is not None and not has_id:
+            k = mapping.key(rec, site=site)
+            hit = id_map.get(k)
+            if hit is None:
+                raise SourceError(f"{label} row {i + 2}: entity {k} is not in {mapping.IDS}; run phoskintime study map")
+            if hit["status"] != "ok" or not hit["id"]:
+                if unmapped is not None:
+                    unmapped.append({"entity": " ".join(x for x in k if x), "status": hit["status"],
+                                     "reason": hit["reason"], "sheet": sheet, "row": i + 2})
+                continue
+            rec = {**rec, "ptm_id": hit["id"]}
+            claimed.setdefault(hit["id"], set()).add(" ".join(x for x in k if x))
         try:
-            cid = ids.row_id(rec, site=site, where=f"{label} row {i + 2}")
+            cid = ids.row_id({**rec, **({"protein": None, "residue": None, "position": None, "ptm": None}
+                                        if id_map is not None and not has_id else {})},
+                             site=site, where=f"{label} row {i + 2}")
         except ids.IdError as err:
             raise SourceError(str(err)) from None
         protein, psite = ids.to_engine(cid)
@@ -124,10 +150,17 @@ def read_xlsx_sheet(path: Path, sheet: str, *, site: bool, where: dict | None = 
         base = {"id": cid, "protein": protein, "psite": psite, "gene": _clean(rec.get("gene")), "ptm": ptm,
                 "condition": _clean(rec.get("condition")) or DEFAULT_CONDITION,
                 "replicate": _clean(rec.get("replicate")), "state": _clean(rec.get("state"))}
+        sd = pd.to_numeric(pd.Series([rec.get("sd")]), errors="coerce").iloc[0]  # the row's noise sd (noise = "data")
         for c, t in times.items():
-            rows.append({**base, "time": t, "value": r[c]})
+            rows.append({**base, "time": t, "value": r[c], "sd": sd})
+    many = {i: sorted(e) for i, e in claimed.items() if len(e) > 1}
+    if many:
+        i, e = next(iter(sorted(many.items())))
+        raise SourceError(f"{label}: {len(many)} canonical id(s) are reached by several entities, e.g. {i} by "
+                          f"{', '.join(e)} (ids.csv); keep one row per id, or give them as replicates of one entity")
     out = pd.DataFrame(rows, columns=LONG_COLUMNS)
     out["value"] = pd.to_numeric(out["value"], errors="coerce")
+    out["sd"] = pd.to_numeric(out["sd"], errors="coerce")
     return out.dropna(subset=["value"]).reset_index(drop=True)
 
 
@@ -253,11 +286,13 @@ def read_ptmcurve(bundle: Path, *, site: bool, where: dict | None = None) -> tup
     out = pd.DataFrame({"id": obs["site_id"].astype(str), "protein": [p for p, _ in eng], "psite": [s for _, s in eng],
                         "gene": "", "ptm": obs["ptm"], "condition": obs["condition"].map(_clean).replace("", DEFAULT_CONDITION),
                         "replicate": rep, "state": "", "time": pd.to_numeric(obs["time"], errors="coerce"),
-                        "value": pd.to_numeric(obs["value"], errors="coerce")}, columns=LONG_COLUMNS)
+                        "value": pd.to_numeric(obs["value"], errors="coerce"),
+                        "sd": pd.to_numeric(obs["noise_sd"], errors="coerce") if "noise_sd" in obs.columns
+                        else np.nan}, columns=LONG_COLUMNS)
     out = out.dropna(subset=["value", "time"]).reset_index(drop=True)
     sigma = pd.to_numeric(obs.get("sigma", pd.Series(dtype=float)), errors="coerce")
     rec = {"bundle": bundle.name, "package_version": meta.get("version"), "format_version": meta.get("format_version"),
            "rows": int(n_all), "rows_used": int(used.sum()), "rows_layer": int(len(out)),
            "tech_replicates": bool(any(tech)), "sigma_present": bool(np.isfinite(sigma).any()),
-           "sigma_used": False, "curves_read": False, "series_baseline_read": False, "reference_time_from": ref_from}
+           "sigma_used": False, "noise_sd_present": bool("noise_sd" in obs.columns), "curves_read": False, "series_baseline_read": False, "reference_time_from": ref_from}
     return out, decl, rec

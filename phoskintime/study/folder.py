@@ -43,7 +43,8 @@ DEFAULT_MECHANISM, DEFAULT_DATA, DEFAULT_NETWORK = "mechanism.toml", "data.xlsx"
 NO_NETWORK = "none"
 #: the data layers and whether a layer's rows are sites
 LAYERS = {"mrna": False, "protein": False, "phospho": True}
-_STUDY_KEYS = {"name", "mechanism", "data", "network", "sources", "doc"}
+_STUDY_KEYS = {"name", "mechanism", "data", "network", "sources", "doc", "ptmweave", "network_storage",
+               "network_build", "kinopt", "tfopt", "kinopt_run_dir"}
 _OBS_STUDY_KEYS = {"sheet", "bundle", "where"}
 
 
@@ -98,6 +99,8 @@ class Study:
     entities: pd.DataFrame
     files: dict[str, str]
     warnings: list[str] = field(default_factory=list)
+    unmapped: list[dict] = field(default_factory=list)
+    id_table: bool = False
 
     @property
     def no_network(self) -> bool:
@@ -115,7 +118,21 @@ class Study:
                                "replicates": sorted(map(str, v.rows["replicate"].unique())),
                                "conversion": v.conversion, **({"bundle": v.record} if v.record else {})}
                            for k, v in self.layers.items()},
-                "network_record": self.network_record, "files_sha256": self.files, "warnings": self.warnings}
+                "network_record": self.network_record, "files_sha256": self.files, "warnings": self.warnings,
+                "ids": {"table": "ids.csv (ptmweave map)" if self.id_table else None,
+                        "unmapped": _unmapped_summary(self.unmapped)}}
+
+
+def _unmapped_summary(rows: list[dict]) -> list[dict]:
+    """One entry per unmapped entity: its status, ptmweave's reason, the sheets and the number of rows left out."""
+    out = {}
+    for r in rows:
+        e = out.setdefault(r["entity"], {"entity": r["entity"], "status": r["status"], "reason": r["reason"],
+                                         "sheets": [], "rows": 0})
+        e["rows"] += 1
+        if r["sheet"] not in e["sheets"]:
+            e["sheets"].append(r["sheet"])
+    return sorted(out.values(), key=lambda e: e["entity"])
 
 
 def _rel(root: Path, value, what: str, *, must_exist: bool) -> Path:
@@ -196,6 +213,7 @@ def load(path) -> Study:
             raise StudyError(f"{data.name} sheet 'meta' declares sheet {name!r}, which the file does not have")
 
     layers, used_sheets, warnings = {}, set(), []
+    id_map, unmapped = _id_map(root, data, mech, sheets), []
     for e in _observables(mech):
         layer, site = e["layer"], LAYERS[e["layer"]]
         where = e.get("where")
@@ -225,7 +243,7 @@ def load(path) -> Study:
             raise StudyError(f"sheet {sheet!r} feeds two layers")
         used_sheets.add(sheet)
         try:
-            rows = sources.read_xlsx_sheet(data, sheet, site=site, where=where)
+            rows = sources.read_xlsx_sheet(data, sheet, site=site, where=where, id_map=id_map, unmapped=unmapped)
             decl = convert.resolve(f"{data.name} sheet {sheet!r}", meta=meta.get(sheet), config=declared.get(sheet))
             rows, crec = convert.apply(rows, decl, f"{data.name} sheet {sheet!r}")
         except (sources.SourceError, convert.ConvertError) as err:
@@ -237,6 +255,9 @@ def load(path) -> Study:
                          "remove them)")
     if not layers:
         raise StudyError(f"{root}: no data (no layer has a sheet or a bundle)")
+    if unmapped:
+        warnings.append(f"{len(_unmapped_summary(unmapped))} entities ptmweave map did not map: their "
+                        f"{len(unmapped)} rows are left out (listed in the study record, ids.unmapped)")
     for k in declared:
         if k not in used_sheets and k not in {v.where_from for v in layers.values()}:
             raise StudyError(f"{conf} [study.sources.{k}]: no layer reads {k!r}")
@@ -265,7 +286,84 @@ def load(path) -> Study:
     ent = ent.drop_duplicates(subset=["id"]).sort_values("id", kind="stable").reset_index(drop=True)
     return Study(root=root, name=str(st.get("name") or root.name), config_path=conf, config=cfg, mechanism=mech,
                  data=data, network=network, layers=layers, conditions=conditions, kinase_edges=kin, tf_edges=tf,
-                 network_record=net_rec, entities=ent, files=folder_files(root), warnings=warnings)
+                 network_record=net_rec, entities=ent, files=folder_files(root), warnings=warnings,
+                 unmapped=unmapped, id_table=id_map is not None)
+
+
+def _xlsx_plan(mech: Path, sheets: list) -> list[tuple]:
+    """(layer, sheet, site, where) of the layers an xlsx sheet feeds."""
+    out = []
+    for e in _observables(mech):
+        if "bundle" in e:
+            continue
+        sheet = e.get("sheet", e["layer"])
+        if sheet in sheets and sheet not in (sources.META_SHEET, sources.CONDITIONS_SHEET):
+            out.append((e["layer"], sheet, LAYERS[e["layer"]], e.get("where")))
+    return out
+
+
+def entities(path) -> list[tuple]:
+    """The entity keys of a study's xlsx rows without ``ptm_id`` (the input of ``ptmweave map``)."""
+    root = Path(path).expanduser().resolve()
+    st, mech, data = _paths(root)
+    if data is None:
+        return []
+    sheets = pd.ExcelFile(data).sheet_names
+    out = []
+    for _, sheet, site, where in _xlsx_plan(mech, sheets):
+        try:
+            sources.read_xlsx_sheet(data, sheet, site=site, where=where, entities=out)
+        except sources.SourceError as err:
+            raise StudyError(str(err)) from None
+    return out
+
+
+def map_ids(path, *, command: str | None = None, mapping_table: str | None = None, offline: bool = False) -> dict:
+    """Write ``ids_input.csv`` and run ``ptmweave map`` into ``ids.csv`` (``phoskintime study map``).
+
+    Returns:
+        dict: ``{entities, ok, not_ok: {status: n}}``.
+    """
+    from phoskintime.study import mapping
+
+    root = Path(path).expanduser().resolve()
+    st, _, _ = _paths(root)
+    ents = entities(root)
+    mapping.write_input(root, ents)
+    try:
+        mapping.run_ptmweave(root, command=command or st.get("ptmweave"), mapping=mapping_table, offline=offline)
+        table = mapping.read(root, ents) or {}
+    except mapping.MappingError as err:
+        raise StudyError(str(err)) from None
+    status = pd.Series([v["status"] for v in table.values()], dtype=object).value_counts().to_dict()
+    return {"entities": len(table), "ok": int(status.pop("ok", 0)), "not_ok": status}
+
+
+def _paths(root: Path):
+    conf = root / CONFIG
+    if not conf.is_file():
+        raise StudyError(f"{root}: no {CONFIG}")
+    try:
+        st = tomllib.loads(conf.read_text(encoding="utf-8")).get("study")
+    except tomllib.TOMLDecodeError as err:
+        raise StudyError(f"{conf}: {err}") from None
+    if not isinstance(st, dict):
+        raise StudyError(f"{conf}: no [study] table (phoskintime study init writes one)")
+    mech = _rel(root, st.get("mechanism", DEFAULT_MECHANISM), "mechanism", must_exist=True)
+    data = _rel(root, st["data"], "data", must_exist=True) if "data" in st else \
+        (root / DEFAULT_DATA if (root / DEFAULT_DATA).is_file() else None)
+    return st, mech, data
+
+
+def _id_map(root: Path, data, mech: Path, sheets: list):
+    from phoskintime.study import mapping
+
+    if data is None:
+        return None
+    try:
+        return mapping.read(root, entities(root))
+    except mapping.MappingError as err:
+        raise StudyError(str(err)) from None
 
 
 def _check_layers(layers: dict[str, Layer]) -> None:

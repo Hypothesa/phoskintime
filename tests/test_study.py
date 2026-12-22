@@ -297,3 +297,82 @@ def test_ptmweave_source_without_score_kind_is_refused(tmp_path):
     (net_dir / "manifest.json").write_text(json.dumps(man), encoding="utf-8")
     with pytest.raises(ptmweave.NetworkError, match="no score_kind"):
         ptmweave.adapt(ptmweave.read(net_dir), data_ids=set())
+
+
+FAKE_PTMWEAVE = '''import sys, pandas as pd
+# stands in for `ptmweave map IN -o OUT`: GENE* symbols map to their table's accession, GENEX is unknown
+_, cmd, src, _o, out = sys.argv[:5]
+table = {"GENEA": "P10001", "GENEB": "P10002", "KINA": "K10001", "TFA": "T10001", "GENEA2": "P10001"}
+df = pd.read_csv(src, dtype=str, keep_default_na=False)
+rows = []
+for i, r in enumerate(df.to_dict("records"), 1):
+    acc = table.get(r["gene"])
+    sid = None if acc is None else (acc if not r["residue"] else f"{acc}-{r['residue']}-{r['position']}-{r['ptm']}")
+    rows.append({"input_row": i, "input": r["gene"], "id": sid, "accession": acc, "gene": r["gene"],
+                 "residue": r["residue"], "position": r["position"], "ptm": r["ptm"],
+                 "status": "ok" if acc else "unknown", "reason": None if acc else "not found in the mapping table"})
+pd.DataFrame(rows).to_csv(out, index=False)
+'''
+
+
+def _symbol_study(tmp_path, extra=None):
+    """The synthetic study with gene symbols only (no accessions) in the protein and phospho sheets."""
+    import sys
+
+    root = write_study(tmp_path / "s")
+    with pd.ExcelFile(root / "data.xlsx") as xf:
+        sheets = {s: pd.read_excel(xf, sheet_name=s) for s in xf.sheet_names}
+    for s in ("protein", "phospho", "mrna"):
+        sheets[s]["protein"] = None
+    if extra is not None:
+        sheets["protein"] = pd.concat([sheets["protein"], extra(sheets["protein"])], ignore_index=True)
+    with pd.ExcelWriter(root / "data.xlsx") as xw:
+        for s, df in sheets.items():
+            df.to_excel(xw, sheet_name=s, index=False)
+    script = tmp_path / "fake_ptmweave.py"
+    script.write_text(FAKE_PTMWEAVE, encoding="utf-8")
+    return root, f"{sys.executable} {script}"
+
+
+def test_ids_from_ptmweave_map_and_unmapped_listed(tmp_path):
+    from phoskintime.study import map_ids
+
+    def unknown(df):
+        x = df[df["gene"] == "GENEA"].copy()
+        x["gene"] = "GENEX"
+        return x
+
+    root, cmd = _symbol_study(tmp_path, unknown)
+    with pytest.raises(StudyError, match="ptm_id|protein|accession|id"):
+        load(root)  # symbols only and no id table: no id
+    rec = map_ids(root, command=cmd)
+    assert rec["not_ok"] == {"unknown": 1} and rec["ok"] >= 4
+    st = load(root)
+    assert set(st.layers["protein"].rows["protein"]) == {"P10001", "P10002", "K10001", "T10001"}
+    assert "P10001-S-5-phospho" in set(st.layers["phospho"].rows["id"])
+    un = st.record()["ids"]["unmapped"]
+    assert [u["entity"] for u in un] == ["GENEX"] and un[0]["status"] == "unknown" and un[0]["rows"] > 0
+    assert "not found" in un[0]["reason"]
+    # a sheet that changes after the mapping: the id table is stale
+    with pd.ExcelFile(root / "data.xlsx") as xf:
+        sheets = {s: pd.read_excel(xf, sheet_name=s) for s in xf.sheet_names}
+    sheets["protein"].loc[0, "gene"] = "GENEB2"
+    with pd.ExcelWriter(root / "data.xlsx") as xw:
+        for s, df in sheets.items():
+            df.to_excel(xw, sheet_name=s, index=False)
+    with pytest.raises(StudyError, match="study map"):
+        load(root)
+
+
+def test_two_entities_with_one_id_are_an_error(tmp_path):
+    from phoskintime.study import map_ids
+
+    def alias(df):
+        x = df[df["gene"] == "GENEA"].copy()
+        x["gene"] = "GENEA2"
+        return x
+
+    root, cmd = _symbol_study(tmp_path, alias)
+    map_ids(root, command=cmd)
+    with pytest.raises(StudyError, match="several entities.*P10001.*GENEA, GENEA2"):
+        load(root)

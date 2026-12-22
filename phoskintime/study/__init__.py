@@ -3,6 +3,8 @@
 The public interface, stable from this version:
 
 - ``init(path, network=True)``: a new study folder from the templates (``phoskintime study init``);
+- ``map_ids(path)``: the canonical ids of the study's entities from ``ptmweave map`` (``phoskintime study map``;
+  ``ids_input.csv`` and ``ids.csv`` in the folder; ``phoskintime.study.mapping``);
 - ``load(path)``: read a study folder (``folder.Study``): every source converted, the network adapted;
 - ``check(path)``: load it, write the engine's inputs to a temporary folder and validate them as a run would
   (``phoskintime study check``); returns the report;
@@ -18,10 +20,10 @@ from __future__ import annotations
 import tempfile
 from pathlib import Path
 
-from phoskintime.study.folder import Study, StudyError, load
+from phoskintime.study.folder import Study, StudyError, load, map_ids
 from phoskintime.study.template import init
 
-__all__ = ["Study", "StudyError", "check", "init", "load", "run"]
+__all__ = ["Study", "StudyError", "check", "init", "load", "map_ids", "run"]
 
 
 def check(path, *, work_dir=None) -> dict:

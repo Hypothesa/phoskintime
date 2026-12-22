@@ -14,7 +14,7 @@ def test_cli_commands():
     assert group.commands["networkmodel"].hidden  # former name of `run`
     assert set(group.commands["bundle"].commands) == {"create", "verify", "inspect"}
     assert set(group.commands["bounds"].commands) == {"show"}
-    assert set(group.commands["study"].commands) == {"init", "check", "run"}
+    assert set(group.commands["study"].commands) == {"init", "map", "check", "run"}
 
 
 def test_analyze_and_export_list_their_registries():

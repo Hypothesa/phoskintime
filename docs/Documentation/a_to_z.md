@@ -452,6 +452,7 @@ The examples are tested (`tests/test_a_to_z.py`): a config key's line shows its 
 | `phoskintime study` | command | Study folders: config, mechanism, data (xlsx or ptmcurve bundles) and a ptmweave network in one folder (phoskintime.study). | <code>phoskintime study --help</code> | [Command line](cli.md) |
 | `phoskintime study check` | command | Read a study folder, write the engine's inputs to a temporary folder and validate them as the run will. | <code>phoskintime study check --help</code> | [Command line](cli.md) |
 | `phoskintime study init` | command | Write a new study folder from the templates. | <code>phoskintime study init --help</code> | [Command line](cli.md) |
+| `phoskintime study map` | command | Map the study's entities to canonical ids with ptmweave map (ids_input.csv -&gt; ids.csv in the folder). | <code>phoskintime study map --help</code> | [Command line](cli.md) |
 | `phoskintime study run` | command | Run a study folder; the run's bundle carries the folder with the sha256 of each file. | <code>phoskintime study run --help</code> | [Command line](cli.md) |
 | `symbol` | mechanism file, `[[bounds]]` | the group: its SBML name (`E`) or its id (`E_i`) | <code>symbol = "E"</code> | [Mechanism files: Per-parameter bounds (`[[bounds]]`)](mechanisms.md#per-parameter-bounds-bounds) |
 | synthesis rate (`synth`) | concept | the current transcription rate of a gene |  | [Glossary](../Learn/glossary.md) |

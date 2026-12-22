@@ -83,6 +83,21 @@ PhosKinTime joins data and network only on this id. If a row has a `ptm_id`, it 
 disagree with it are an error. A protein id may not contain `-`, `_` or blanks. Any PTM type works: the `ptm`
 column names it, and `where` selects it.
 
+**Ids from gene symbols: `phoskintime study map`.** Gene symbols are display only, so no symbol has to be an id.
+`phoskintime study map <folder>` collects the entities of the sheets' rows that have no `ptm_id`. Their columns are
+`protein`, `gene`, `residue`, `position` and `ptm`, and they go into `ids_input.csv`. The command then runs
+`ptmweave map ids_input.csv -o ids.csv` (ptmweave ≥ 0.2.0). PhosKinTime runs the command and does not import
+ptmweave. The command comes from `[study] ptmweave`, `$PTMWEAVE` or `ptmweave` on the path, in that order.
+
+- A study with an `ids.csv` takes each row's id from it.
+- An entity that ptmweave did not map has its rows left out. Its status (`unknown`, `ambiguous_gene`, `isoform`,
+  `residue_mismatch`) and ptmweave's reason are listed in the run's record (`ids.unmapped`), and `study check`
+  warns about them.
+- Two entities that reach the same id are an error, for example two histone genes with one protein product. Keep
+  one row per id, or give the rows as replicates of one entity.
+- An `ids_input.csv` that no longer lists the sheets' entities is stale, and that is an error: run `study map`
+  again. Both files stay in the folder, so the record holds their sha256s.
+
 **The data describe themselves.** Every source declares `time_unit` (`s`, `min`, `h`) and `value_type`:
 
 - for an xlsx sheet, in the `meta` sheet (`sheet`, `time_unit`, `value_type`, `baseline`);

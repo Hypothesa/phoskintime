@@ -20,6 +20,8 @@ All notable changes to this project are documented here.
     wins over the readable columns; a mismatch is an error. Gene names are display only.
   - The ptmweave adapter takes the kinase → phospho-site and TF → gene edges. It reports phosphatase edges, other
     PTM types and protein–protein edges, and it lists unmatched entities and the network files' sha256.
+    Ids from gene symbols come from `phoskintime study map` (ptmweave map ≥ 0.2.0, run as a command): unmapped
+    entities are listed with ptmweave's status and reason, two entities with one id are an error.
     Scores are read with the manifest's `score_kind` per source (a source without one is an error) and are never
     weights. The adapter is tested against ptmweave 0.2.0's example network (copied into
     `tests/fixtures/ptmweave_example_network`).
