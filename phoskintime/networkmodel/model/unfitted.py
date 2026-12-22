@@ -174,7 +174,9 @@ def _values(table, idx, parameters: dict, provenance: dict, drawn=None) -> tuple
             raise UnfittedError(f"no value for parameter group {g.id!r} ({g.label}); give every group of "
                                 f"{table.ids} (a number, a list in entity order or a table by entity), or draw the "
                                 "missing ones from the prior (phoskintime build --draw-from-prior)")
-        names = table.names_of(g, idx)
+        # a global group without a structural effect here (V73 (2): tf_scale without a TF edge) has no parameter but
+        # keeps its value as a constant of the model
+        names = table.names_of(g, idx) or ([g.id] if g.per == "global" else [])
         ents = [e if not isinstance(e, tuple) else f"{e[0]}_{e[1]}" for e in table.entities(g, idx)]
         p = drawn[g.id] if g.id in drawn else _labels(g, ents, provenance.get(g.id))
         v = parameters[g.id]

@@ -35,7 +35,7 @@ from phoskintime.study.folder import Study, StudyError, folder_files
 
 #: [networkmodel] keys the study sets (a study config must not set them)
 SET_KEYS = ("kinase_net", "tf_net", "ms", "rna", "kinopt", "tfopt", "conditions", "collectri", "mechanism",
-            "time_unit", "output_dir", "dataset_manifest")
+            "time_unit", "output_dir", "dataset_manifest", "noise_sd_file")
 
 
 def _wide(rows: pd.DataFrame, key: list[str], times: list[float], *, cond: bool, rep: bool, state: bool):
@@ -99,6 +99,13 @@ def write_inputs(study: Study, folder: Path) -> dict:
     if study.conditions is not None:
         out["conditions"] = folder / "conditions.csv"
         study.conditions.to_csv(out["conditions"], index=False)
+    sd_rows = [r.rows.assign(layer=name) for name, r in L.items() if "sd" in r.rows.columns
+               and np.isfinite(r.rows["sd"].to_numpy(float)).any()]
+    if sd_rows:  # the observations' own sd (noise = "data"), long, minutes, linear fold-change scale
+        sd = pd.concat(sd_rows, ignore_index=True)[["layer", "protein", "psite", "condition", "replicate", "state",
+                                                    "time", "sd"]]
+        out["noise_sd_file"] = folder / "noise_sd.csv"
+        sd.to_csv(out["noise_sd_file"], index=False)
     study.entities.to_csv(folder / "entities.csv", index=False)
     grids = {"protein": grid_ms,
              "phospho_protein": _grid(pho_rows) if pho_rows is not None else grid_ms,

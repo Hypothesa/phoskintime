@@ -20,9 +20,18 @@ GROUP_CENTRES = {"A_i": 1.0, "B_i": 0.05, "C_i": 0.5, "D_i": 0.05, "Dp_i": 0.1, 
 # a penalty on the linear scale: normal, unit width, mean over all parameters, strength = the config's lambda_prior
 LINEAR = ('[global]\nmode = "penalty"\nstrength = "regularization_lambda"\naggregation = "mean"\nsource = "s"\n'
           '[group.c_k]\nfamily = "normal"\nscale = "linear"\ncenter = "kinopt_beta"\ncenter_floor = 0.01\n'
-          'center_fallback = 1.0\nwidth = 1.0\nsource = "s"\nwaiver = "w"\n'
+          'center_fallback = 1.0\nwidth = 1.0\nsource = "s"\n'
           + "".join(f'[group.{g}]\nfamily = "normal"\nscale = "linear"\ncenter = {c}\nwidth = 1.0\nsource = "s"\n'
-                    'waiver = "w"\n' for g, c in GROUP_CENTRES.items()))
+                    '' for g, c in GROUP_CENTRES.items()))
+
+
+@pytest.fixture
+def no_mass_check(monkeypatch):
+    """These tests check the prior term's arithmetic on test priors (width 1 near the lower bound 1e-4). The mass check
+    for priors a user writes (V73 (3)) is tested in test_validation; here it is off."""
+    from phoskintime.networkmodel.fit import priors
+
+    monkeypatch.setattr(priors, "MIN_MASS", 0.0)
 
 
 def _spec(tmp_path, text):
@@ -39,7 +48,7 @@ def _linear(tmp_path):
                    regularization_lambda=LAM, spec_path=path)
 
 
-def test_linear_normal_resolves_to_its_centres(tmp_path):
+def test_linear_normal_resolves_to_its_centres(tmp_path, no_mass_check):
     pr = _linear(tmp_path)
     assert pr.mode == "penalty" and pr.aggregation == "mean" and pr.strength == LAM and pr.n == len(NAMES)
     np.testing.assert_array_equal([r["center"] for r in pr.rows], CENTRES)
@@ -47,7 +56,7 @@ def test_linear_normal_resolves_to_its_centres(tmp_path):
     assert all(r["source"] for r in pr.rows)
 
 
-def test_linear_normal_term_is_bit_identical_to_the_mean_square_formula(tmp_path):
+def test_linear_normal_term_is_bit_identical_to_the_mean_square_formula(tmp_path, no_mass_check):
     pr = _linear(tmp_path)
     d0 = CENTRES
 
@@ -69,7 +78,7 @@ def test_mode_none_has_no_term(tmp_path):
     assert pr.term(np.ones(len(NAMES))) is None and not pr.active
 
 
-def test_zero_strength_has_no_term(tmp_path):
+def test_zero_strength_has_no_term(tmp_path, no_mass_check):
     from phoskintime.networkmodel.fit.priors import load_spec, resolve
 
     pr = resolve(load_spec(_spec(tmp_path, LINEAR)), NAMES, LO, HI, kinopt_beta={"K0": 0.3}, regularization_lambda=0.0)
@@ -78,7 +87,7 @@ def test_zero_strength_has_no_term(tmp_path):
 
 @pytest.mark.parametrize("text, match", [
     ('[global]\nmode = "penalty"\nsource = "s"\n[group.A_i]\nfamily = "normal"\ncenter = 1.0\nwidth = 1.0\n'
-     'source = "s"\nwaiver = "w"\n', "not covered"),
+     'source = "s"\n', "not covered"),
     ('[global]\nmode = "penalty"\nsource = "s"\nbogus = 1\n', "unknown keys"),
     ('[global]\nmode = "penalty"\nsource = "s"\n[group.X_i]\nfamily = "flat"\nsource = "s"\n', "unknown group"),
     ('[global]\nmode = "sometimes"\nsource = "s"\n', "mode must be"),
@@ -109,7 +118,8 @@ def test_validation_centre_mass_width_entities(tmp_path):
     with pytest.raises(PriorSpecError, match="prior mass"):
         resolve(load_spec(_spec(tmp_path, head + _all_groups(ok.replace('"design_range/4"', "5.0")))), NAMES, LO, HI)
     waived = ok.replace('"design_range/4"', "5.0") + 'waiver = "wide on purpose"\n'
-    resolve(load_spec(_spec(tmp_path, head + _all_groups(waived))), NAMES, LO, HI)
+    with pytest.raises(PriorSpecError, match="'waiver' was removed"):  # V73 (3): no waivers
+        load_spec(_spec(tmp_path, head + _all_groups(waived)))
     with pytest.raises(PriorSpecError, match="width must be > 0"):
         resolve(load_spec(_spec(tmp_path, head + _all_groups(ok.replace('"design_range/4"', "0.0")))), NAMES, LO, HI)
     extra = '[entity."A_i:NOPE"]\nfamily = "flat"\nsource = "s"\n'
@@ -133,7 +143,7 @@ def test_entity_override_and_fixed_parameters(tmp_path):
     assert pr.rows[2]["center"] == 20.0
 
 
-def test_resolved_csv_round_trip(tmp_path):
+def test_resolved_csv_round_trip(tmp_path, no_mass_check):
     from phoskintime.networkmodel.fit.priors import Prior
 
     pr = _linear(tmp_path)
@@ -153,15 +163,15 @@ def _mixed(tmp_path, mode):
     txt = (f'[global]\nmode = "{mode}"\nstrength = 2.0\naggregation = "sum"\nsource = "s"\n'
            + "".join(f"[group.{g}]\nfamily = \"lognormal\"\ncenter = \"design_geomean\"\nwidth = \"design_range/4\"\n"
                      f"source = \"s\"\n" for g in ("A_i", "B_i", "C_i", "D_i"))
-           + '[group.c_k]\nfamily = "normal"\ncenter = 1.0\nwidth = 2.0\nsource = "s"\nwaiver = "w"\n'
-           + '[group.Dp_i]\nfamily = "halfnormal"\nwidth = 3.0\nsource = "s"\nwaiver = "w"\n'
+           + '[group.c_k]\nfamily = "normal"\ncenter = 1.0\nwidth = 2.0\nsource = "s"\n'
+           + '[group.Dp_i]\nfamily = "halfnormal"\nwidth = 3.0\nsource = "s"\n'
            + '[group.E_i]\nfamily = "normal"\nscale = "log"\ncenter = 0.5\nwidth = 1.5\nsource = "s"\n'
            + '[group.tf_scale]\nfamily = "flat"\nsource = "s"\n')
     return resolve(load_spec(_spec(tmp_path, txt)), NAMES, LO, HI)
 
 
 @pytest.mark.parametrize("mode", ["penalty", "likelihood"])
-def test_petab_translation_matches_the_term(tmp_path, mode):
+def test_petab_translation_matches_the_term(tmp_path, mode, no_mass_check):
     """−Σ log p_PEtab(θ) − term(θ) is the same constant for every θ inside the bounds."""
     from scipy import stats
 
@@ -203,7 +213,7 @@ def test_hierarchical_lognormal_partial_pooling(tmp_path):
            + "".join(f"[group.{g}]\nfamily = \"flat\"\nsource = \"s\"\n"
                      for g in ("A_i", "B_i", "C_i", "D_i", "Dp_i", "E_i", "tf_scale"))
            + '[group.c_k]\nfamily = "hierarchical_lognormal"\ncenter = 0.3\nwidth = 1.0\nhyper_width = 2.0\n'
-             'source = "s"\nwaiver = "w"\n')
+             'source = "s"\n')
     pr = resolve(load_spec(_spec(tmp_path, txt)), NAMES, LO, HI)
     x = np.full(len(NAMES), 0.5)
     x[0], x[1] = 0.2, 0.8
@@ -214,7 +224,7 @@ def test_hierarchical_lognormal_partial_pooling(tmp_path):
         pr.to_petab()
 
 
-def test_objective_prior_through_the_interface(tmp_path):
+def test_objective_prior_through_the_interface(tmp_path, no_mass_check):
     """objective_np.Objective: prior=None and a mode-"none" Prior give the same (data-only) objective, bit for bit;
     a linear-scale Prior adds exactly its term to the data terms. The data term depends on θ only through the
     trajectory, so a fixed trajectory stands in for the SBML simulation here."""
@@ -235,8 +245,8 @@ def test_objective_prior_through_the_interface(tmp_path):
     lo, hi = np.full(2, 1e-3), np.full(2, 5.0)
     none = resolve(load_spec(_spec(tmp_path, '[global]\nmode = "none"\nsource = "s"\n')), names, lo, hi)
     leg_txt = ('[global]\nmode = "penalty"\nstrength = 0.1\naggregation = "mean"\nsource = "s"\n'
-               '[group.A_i]\nfamily = "normal"\ncenter = 1.0\nwidth = 1.0\nsource = "s"\nwaiver = "w"\n'
-               '[group.B_i]\nfamily = "normal"\ncenter = 0.05\nwidth = 1.0\nsource = "s"\nwaiver = "w"\n')
+               '[group.A_i]\nfamily = "normal"\ncenter = 1.0\nwidth = 1.0\nsource = "s"\n'
+               '[group.B_i]\nfamily = "normal"\ncenter = 0.05\nwidth = 1.0\nsource = "s"\n')
     leg = resolve(load_spec(_spec(tmp_path, leg_txt)), names, lo, hi)
 
     def objective(prior):
@@ -262,7 +272,7 @@ def test_hierarchical_hyper_residual_uses_the_mean_log_centre(tmp_path):
            + "".join(f"[group.{g}]\nfamily = \"flat\"\nsource = \"s\"\n"
                      for g in ("A_i", "B_i", "C_i", "D_i", "Dp_i", "E_i", "tf_scale"))
            + '[group.c_k]\nfamily = "hierarchical_lognormal"\ncenter = "kinopt_beta"\ncenter_fallback = 1.0\n'
-             'width = 1.0\nhyper_width = 2.0\nsource = "s"\nwaiver = "w"\n')
+             'width = 1.0\nhyper_width = 2.0\nsource = "s"\n')
     pr = resolve(load_spec(_spec(tmp_path, txt)), NAMES, LO, HI, kinopt_beta={"K0": 0.3})  # K1 -> fallback 1.0
     x = np.full(len(NAMES), 0.5)
     x[0], x[1] = 0.2, 0.8
@@ -270,3 +280,28 @@ def test_hierarchical_hyper_residual_uses_the_mean_log_centre(tmp_path):
     m = 0.5 * (math.log(0.2) + math.log(0.8))
     hyper = (m - 0.5 * (math.log(0.3) + math.log(1.0))) / 2.0
     assert np.any(np.isclose(r, hyper, rtol=0, atol=1e-15))
+
+
+def test_the_mass_check_is_for_priors_a_user_writes(tmp_path):
+    """V73 (3): every prior is truncated to its bounds; a copy of a prior the package ships (k_basal's, in the
+    shipped mechanism files) is not checked; the same prior written with another width is."""
+    import tomllib
+
+    from phoskintime.networkmodel.fit.priors import PriorSpecError, load_spec, resolve, shipped_entries, _canonical
+    from phoskintime.networkmodel.model.mechanism import MODELS_DIR
+
+    shipped = next(p["prior"] for p in tomllib.loads((MODELS_DIR / "distributive.toml").read_text())["parameters"]
+                   if p["id"] == "k_basal")
+    assert _canonical(shipped) in shipped_entries()
+
+    def text(entry):
+        import json
+
+        body = "".join(f"{k} = {json.dumps(v)}\n" for k, v in entry.items())
+        return ('[global]\nmode = "penalty"\nstrength = 1.0\naggregation = "sum"\nsource = "s"\n'
+                f'[group.k_basal]\n{body}')
+
+    names, lo, hi = ["k_basal[P0_S1]"], np.array([0.02]), np.array([0.5])  # a coarse grid's narrow box
+    resolve(load_spec(_spec(tmp_path, text(shipped))), names, lo, hi)
+    with pytest.raises(PriorSpecError, match="prior mass"):
+        resolve(load_spec(_spec(tmp_path, text({**shipped, "width": 2.5}))), names, lo, hi)

@@ -158,10 +158,10 @@ def quantities(idx, *, tf_mat, kin_in=None, df_prot=None, df_rna=None, time_poin
     return Quantities(values=v, has_data=bool(has_data))
 
 
-def _order(rules: dict, *, with_data: bool) -> list[str]:
-    """The groups in dependency order (a group after every group it reads)."""
+def _order(rules: dict, *, with_data: bool, absent=frozenset()) -> list[str]:
+    """The groups in dependency order (a group after every group it reads; a group in ``absent`` has no bounds)."""
     for g, r in rules.items():
-        missing = sorted(r.refs(with_data=with_data) - set(rules))
+        missing = sorted(r.refs(with_data=with_data) - set(rules) - set(absent))
         if missing:
             raise BoundRuleError(f"bounds of {g!r} read the bounds of {missing}, which have no rule")
     done, order, active = set(), [], []
@@ -173,7 +173,7 @@ def _order(rules: dict, *, with_data: bool) -> list[str]:
             cycle = active[active.index(g):] + [g]
             raise BoundRuleError(f"the bound rules read each other in a cycle: {' -> '.join(cycle)}")
         active.append(g)
-        for dep in sorted(rules[g].refs(with_data=with_data)):
+        for dep in sorted(rules[g].refs(with_data=with_data) - set(absent)):
             visit(dep)
         active.pop()
         done.add(g)
@@ -184,12 +184,16 @@ def _order(rules: dict, *, with_data: bool) -> list[str]:
     return order
 
 
-def evaluate(rules: dict, q: Quantities) -> tuple[dict, dict]:
+def evaluate(rules: dict, q: Quantities, *, absent=frozenset()) -> tuple[dict, dict]:
     """Evaluate every group's bounds.
 
     Args:
         rules (dict): group -> BoundRule.
         q (Quantities): The vocabulary's values.
+        absent: Groups without a parameter in this network (V73 (1), owner decision 2026-12-22), left out of
+            ``rules`` before evaluation. A rule may still name their bounds in a branch it does not take
+            (``if_else(tf_edges > 0, 1 + tf_scale.upper, 1)``): they read NaN, so a rule that uses one evaluates to
+            NaN and is an error.
 
     Returns:
         (dict, dict): group -> (lower, upper) as floats, and group -> record (``lower_rule``, ``upper_rule``,
@@ -200,7 +204,8 @@ def evaluate(rules: dict, q: Quantities) -> tuple[dict, dict]:
             does not evaluate to a finite number; lower > upper.
     """
     out, record, ctx = {}, {}, dict(q.values)
-    for g in _order(rules, with_data=q.has_data):
+    ctx.update({g: {"lower": np.nan, "upper": np.nan} for g in absent if g not in rules})
+    for g in _order(rules, with_data=q.has_data, absent=absent):
         r = rules[g]
         use_free = not q.has_data and r.lower_without_data is not None
         lo_e, hi_e = (r.lower_without_data, r.upper_without_data) if use_free else (r.lower, r.upper)

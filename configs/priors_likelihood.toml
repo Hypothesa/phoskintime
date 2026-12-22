@@ -64,7 +64,6 @@ center_fallback = "design_geomean"
 width = "design_range/4"
 pooling = "none"
 source = "KinOpt β per kinase (kinopt_results.xlsx); sd_log = design range/4"
-waiver = "a KinOpt β away from the design middle puts more than 5 % of the mass outside the box"
 
 [group.tf_scale]
 family = "flat"

@@ -130,6 +130,8 @@ class ParameterTable:
             return [(p, s) for p, sites in zip(idx.proteins, idx.sites) for s in sites if (str(p), str(s)) in flagged]
         if g.per == "site":
             return [(p, s) for p, sites in zip(idx.proteins, idx.sites) for s in sites if keep is None or str(p) in keep]
+        if "tf_gain" in (getattr(g, "tags", None) or ()) and getattr(idx, "tfs", None) == []:
+            return []  # V73 (2): a TF gain without a TF edge has no structural effect: no parameter
         return [None]
 
     def names_of(self, g: Group, idx) -> list[str]:

@@ -1268,6 +1268,9 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
         # folder (the files are in provenance/study/); absent otherwise
         **({"study": {k: study_rec.get(k) for k in ("name", "label", "mechanism", "data", "network",
                                                     "files_sha256")}} if study_rec else {}),
+        # V73 (2): parameter groups with no structural effect in this network (not estimated); absent otherwise
+        **({"removed_parameters": metadata["removed_parameters"]}
+           if isinstance(metadata.get("removed_parameters"), dict) else {}),
     }
     manifest_bytes = (json.dumps(manifest, indent=2, ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8")
 

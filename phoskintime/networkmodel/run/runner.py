@@ -1608,6 +1608,14 @@ def main():
     logger.info("[Model] %d conservation law(s)%s", len(_laws),
                 "; steady states keep the totals of the initial state" if _laws else "")
 
+    _removed = dict(getattr(problem_def.sys, "removed_groups", None) or {})
+    if _removed:  # V73 (2): groups with no structural effect in this network, not in θ (absent otherwise)
+        import numpy as _np
+
+        _upd_meta(args.output_dir, {"removed_parameters": {
+            g: {"reason": why, "estimated": False,
+                "value": [float(v) for v in _np.atleast_1d(getattr(problem_def.sys, g, []))] or None}
+            for g, why in _removed.items()}})
     theta0, xl, xu = problem_def.theta_start, problem_def.lower, problem_def.upper
     _record_effective_settings(args, custom_bounds, slices, xl, xu, weight_cfg)
 

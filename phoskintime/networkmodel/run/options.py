@@ -238,6 +238,15 @@ OPTIONS: tuple[Option, ...] = (
          "phoskintime.networkmodel.data.time_columns). Columns x1, x2, ... are refused: convert such a file once "
          "with phoskintime convert-times.",
          choices=("unset", "min", "h", "s"), run_default="min"),
+    _opt("noise", "choice", "uniform",
+         "The weight of each observation in the loss (V73 (4), owner decision 2026-12-22): uniform (default: every "
+         "row weighs 1, as before) | data (w ∝ 1/sd² from the data's own sd -- a study's ptmcurve noise_sd or "
+         "xlsx sd column, in noise_sd_file -- on the scale of the residual: linear fold change for "
+         "linear_fc_mse, ln fold change for the likelihood; normalised to mean 1 per layer; a row without sd is an "
+         "error).", choices=("uniform", "data")),
+    _opt("noise_sd_file", "path", "",
+         "The observations' sd for noise = \"data\": a long table (layer, protein, psite, condition, replicate, "
+         "time in minutes, sd on the linear fold-change scale); written by phoskintime.study."),
     _opt("dataset_manifest", "path", "",
          "A dataset manifest (inputs/dataset_manifest.json of an earlier run, or one written by "
          "phoskintime.networkmodel.data.dataset.dataset_manifest) to read the input set from instead of the six input "

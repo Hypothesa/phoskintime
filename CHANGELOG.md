@@ -4,6 +4,13 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **V73, owner decisions 2026-12-22.** Parameter groups with no parameter in the network are removed before the
+  bound rules are evaluated (no evaluation after a failure). A group with no structural effect is not estimated and
+  is listed as `removed_parameters` in metadata.json and the bundle manifest (`c_k` without kinases; `tf_scale`
+  without TF edges, kept as a constant). Every prior is truncated to its bounds; the 95 % mass check applies to
+  priors a user writes, and `waiver` is now an error (breaking for priors files with a waiver; the shipped files lost
+  c_k's waiver, old runs rebuild). New opt-in option `noise = "data"` (with `noise_sd_file`, written by a study):
+  observations weighed by 1/sd² from the data's own sd; the default `uniform` is unchanged.
 - **Study folders** (`phoskintime.study`; `phoskintime study init|check|run`; owner decisions 2026-12-21). One
   folder holds `config.toml` (with a `[study]` table), `mechanism.toml`, `data.xlsx` (and/or ptmcurve bundles) and a
   ptmweave network, and paths are relative to the folder. Docs: Documentation, "Study folders".
@@ -109,6 +116,8 @@ All notable changes to this project are documented here.
   | `models/combinatorial.toml` | `45dfc31aab2b5a1da5be56e8d05efdfbfb871bc868c68d7ea6da9c4a9ef8b994` | `19a2f0a64c9be1f81303527f1b889c5e55208f6660b3a4f07994e30fd47db340` |
   | `models/saturation.toml` | `aea966a8a8ecbf6eb9dd5a91ac07826c6fd204f79080d3146d432c0c8b18f5ba` | `e1de9828128776f16649edbd3b49e473d0efb81240bfb6b011a99f3074dc069d` |
   | `models/saturation.toml` | `88e88e7136f75926b9b60f8cbfde57ce0d6d86cc2d763b83c899f1482e17e39c` | `e1de9828128776f16649edbd3b49e473d0efb81240bfb6b011a99f3074dc069d` |
+  | `configs/priors_lognormal.toml` | `b043607cc940593368a0edd8a73baaaef075d2f2de8e158b58128b14b824e98b` | `e92aac5896150e7ee934d8fc74de601c8cbab400be142eabf1936430284d00b2` |
+  | `configs/priors_likelihood.toml` | `59ba1dab2b404cf3b5ece19972c8bcdc290834cd7ba166e6161294deea268a14` | `42c74145fc7794acf91ec329e65fda029dd874b67f2059c1b46f33d6b6c85543` |
 - **Input handling, owner decision N37 (2026-12-21); breaking, see "Migrating from v0.7.2" below.**
   - **Time columns are named by their time** (`0`, `0.5`, `4`, `960`) in the MS and RNA files, in the unit of the new
     key `[networkmodel] time_unit` (`min`, the default, `h` or `s`; also `--time-unit`). Each header is matched to a

@@ -450,6 +450,19 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
             defaults[gid] = vals
         else:
             held[gid] = vals
+    # V73 (2), owner decision 2026-12-22: a group with no structural effect in this network has no parameter in θ
+    # (ParameterTable.entities: c_k without kinases, a tf_gain group such as tf_scale without TF edges). A global one
+    # stays in the model as a constant at its start value, where it multiplies an input that is zero.
+    removed = {}
+    for g in _table.groups:
+        if g.id in defaults and not _table.entities(g, idx):
+            removed[g.id] = "no kinase" if g.per == "kinase" else "no TF edge" if "tf_gain" in g.tags \
+                else "no entity"
+            if g.per == "global":
+                held[g.id] = np.atleast_1d(np.asarray(defaults.pop(g.id), dtype=float))
+    if removed:
+        log.info("[Model] parameters without a structural effect, not estimated: %s",
+                 ", ".join(f"{k} ({v})" for k, v in removed.items()))
     if opts["weight_smoothing_estimate"]:
         defaults["lambda_kin"] = max(float(opts["weight_smoothing_kin"]), LAMBDA_START_MIN)
         defaults["lambda_tf"] = max(float(opts["weight_smoothing_tf"]), LAMBDA_START_MIN)
@@ -468,6 +481,7 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
     sys_obj = System(idx, W_global, tf_mat, kin_in, defaults, tf_deg)
     sys_obj.dirichlet = dirichlet  # λ option 4 (fit.dirichlet): the fitted rows; System.update rebuilds W from v
     sys_obj.held_groups = dict(held)  # the mechanism file's held groups (model constants; exchange.sbml.make_plan)
+    sys_obj.removed_groups = removed  # V73 (2): group -> why it has no parameter (metadata, bundle manifest)
     # where a held kinopt_beta group's values come from (fit.problem.value_provenance: from_tool)
     sys_obj.value_tools = {}
     if any(d.get("source") == "kinopt_beta" for d in (getattr(mechanism, "declared", None) or {}).values()) \
@@ -556,6 +570,19 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
         df_pho = _replicates.restore(df_pho, _full["pho"])
         log.info("[Data] Replicates: the loss uses %s protein, %s RNA and %s phospho rows (every replicate); the "
                  "initial state, drives and bounds use their means", len(df_prot), len(df_rna), len(df_pho))
+    if opts["noise"] == "data":  # V73 (4): w ∝ 1/sd² from the data's own sd (data.noise_weights)
+        from phoskintime.networkmodel.data import noise_weights as _nw
+
+        try:
+            _sd = _nw.read(opts["noise_sd_file"])
+            _scale = "linear" if getattr(args, "observation_model", "linear_fc_mse") == "linear_fc_mse" else "log"
+            df_prot, rec_p = _nw.apply(df_prot, _sd, "protein", scale=_scale)
+            df_rna, rec_r = _nw.apply(df_rna, _sd, "mrna", scale=_scale)
+            df_pho, rec_s = _nw.apply(df_pho, _sd, "phospho", scale=_scale)
+        except _nw.NoiseWeightError as err:
+            raise _options.OptionError(str(err)) from None
+        report["noise_weights"] = {"protein": rec_p, "mrna": rec_r, "phospho": rec_s}
+        log.info("[Data] noise = data: rows weighed by 1/sd² (%s; mean 1 per layer)", rec_p.get("scale", ""))
     return SimpleNamespace(idx=idx, df_kin=df_kin, df_tf_model=df_tf_model, tf_info=tf_info, df_prot=df_prot,
                            df_rna=df_rna, df_pho=df_pho, df_prot_raw=df_prot_raw,
                            df_pho_raw=df_pho_unfiltered, kin_in=kin_in, W_global=W_global,

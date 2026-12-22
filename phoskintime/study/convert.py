@@ -120,10 +120,16 @@ def apply(df: pd.DataFrame, decl: dict, where: str) -> tuple[pd.DataFrame, dict]
     v = pd.to_numeric(out["value"], errors="coerce").to_numpy(float)
     vt = decl["value_type"]
     steps = []
+    has_sd = "sd" in out.columns and bool(np.isfinite(pd.to_numeric(out["sd"], errors="coerce")).any())
+    sd = pd.to_numeric(out["sd"], errors="coerce").to_numpy(float) if has_sd else None
     if vt in ("log2_fc", "log2_intensity"):
         v = np.power(2.0, v)
         steps.append("2 ** value")
+        if has_sd:  # first-order delta method: sd(2**x) = ln 2 * 2**x * sd(x)
+            sd = np.log(2.0) * v * sd
     out["value"] = v
+    if has_sd:
+        out["sd"] = sd
     dropped = []
     if vt in ("intensity", "log2_intensity"):
         keys = [c for c in ("id", "condition", "replicate") if c in out.columns]
@@ -141,7 +147,7 @@ def apply(df: pd.DataFrame, decl: dict, where: str) -> tuple[pd.DataFrame, dict]
             if not np.isfinite(b) or b == 0.0:
                 dropped.append(list(map(str, key if isinstance(key, tuple) else (key,))))
                 continue
-            parts.append(g.assign(value=g["value"] / b))
+            parts.append(g.assign(value=g["value"] / b, **({"sd": g["sd"] / b} if has_sd else {})))
         out = pd.concat(parts, ignore_index=True) if parts else out.iloc[:0]
     n_in = len(out)
     out = out[np.isfinite(out["value"].to_numpy(float)) & np.isfinite(out["time"].to_numpy(float))]
@@ -150,5 +156,13 @@ def apply(df: pd.DataFrame, decl: dict, where: str) -> tuple[pd.DataFrame, dict]
     rec = {"source": where, "time_unit": decl["time_unit"], "time_factor_to_min": factor, "value_type": vt,
            "conversion": steps or ["none"], "baseline": shown, "declared_by": decl["declared_by"],
            "rows_in": int(len(df)), "rows_out": int(len(out)), "non_finite_dropped": int(n_in - len(out)),
-           "series_without_baseline": dropped}
+           "series_without_baseline": dropped,
+           "sd": None if not has_sd else {
+               "rows": int(np.isfinite(out["sd"].to_numpy(float)).sum()),
+               "conversion": {"linear_fc": "none", "log2_fc": "ln 2 * fc * sd (first-order delta method)",
+                              "intensity": "sd / the series' reference value (its own sd not propagated)",
+                              "log2_intensity": "ln 2 * fc * sd, first-order delta method (the reference "
+                                                "value's own sd not propagated)",
+                              }.get(vt, "none"),
+               "scale": "linear fold change"}}
     return out.reset_index(drop=True), rec

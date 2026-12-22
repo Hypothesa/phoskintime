@@ -452,7 +452,8 @@ source = "..."              # required: where the value comes from
 ```
 
 Validation at load: every fitted parameter covered, unknown keys refused, centre inside the bounds, at least 95 % of
-the prior mass inside the bounds (or `waiver = "<reason>"`), widths > 0. Parameters fixed for lack of data influence
+the prior mass inside the bounds for a prior the user writes (the package's own priors are not checked; every prior
+is truncated to its bounds; no waivers, V73), widths > 0. Parameters fixed for lack of data influence
 are kept in the term but not validated. Penalty mode: `strength · Σ r²` (or the mean), r the standardized residual
 (`(ln θ − ln c)/w` for lognormal). Likelihood mode: the families' normalized negative log densities with widths
 `w/√strength` (strength = pseudo-observations).

@@ -506,24 +506,12 @@ def mechanism_bounds(mech, idx, df_prot, df_rna, tf_mat, kin_in, *, time_points=
                       delta=delta)
     from phoskintime.networkmodel.model.parameter_table import ParameterTable
 
-    try:
-        bounds, groups = br.evaluate(rules, q)
-    except br.BoundRuleError:
-        # a group without a parameter in this network (no kinase: no c_k; a study without a network, phoskintime.study)
-        # has no bounds; its rule may not evaluate (var() of no kinase drive). Only then are the rules evaluated
-        # without those groups, so a run whose rules evaluate keeps exactly its bounds.
-        empty = {g.id for g in ParameterTable.of(mech).groups if not ParameterTable.entities(g, idx)}
-        if not empty & set(rules):
-            raise
-        log.info("[Bounds] groups without a parameter in this network, no bounds: %s", sorted(empty & set(rules)))
-        bounds, groups = br.evaluate({k: v for k, v in rules.items() if k not in empty}, q)
-
-    # a group of the basal rate (where = "no_kinase", N32) without a flagged site has no parameter: no bounds either,
-    # so a network without such a site records exactly what it did before the group existed
-    for g in ParameterTable.of(mech).groups:
-        if getattr(g, "where", "") == "no_kinase" and not ParameterTable.entities(g, idx):
-            bounds.pop(g.id, None)
-            groups.pop(g.id, None)
+    # V73 (1), owner decision 2026-12-22: a group without a parameter in this network (no kinase: no c_k; no TF edge:
+    # no tf_scale; no flagged site: no k_basal, N32) is removed before the rules are evaluated, and has no bounds
+    empty = {g.id for g in ParameterTable.of(mech).groups if not ParameterTable.entities(g, idx)} & set(rules)
+    if empty:
+        log.info("[Bounds] groups without a parameter in this network, no bounds: %s", sorted(empty))
+    bounds, groups = br.evaluate({k: v for k, v in rules.items() if k not in empty}, q, absent=frozenset(empty))
     from phoskintime.networkmodel.model import edges as _edges
 
     for es in _edges.estimated(mech):  # λ option 4: the boxes the [[edges]] entry declares (fit.dirichlet)

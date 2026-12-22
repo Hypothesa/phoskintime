@@ -376,3 +376,60 @@ def test_two_entities_with_one_id_are_an_error(tmp_path):
     map_ids(root, command=cmd)
     with pytest.raises(StudyError, match="several entities.*P10001.*GENEA, GENEA2"):
         load(root)
+
+
+def _with_noise(root, sd=("mrna", "protein", "phospho"), noise=True):
+    """The study's sheets ``sd`` with an sd column (0.1 for r1, 0.2 for r2) and noise = "data" in its config."""
+    if sd:
+        with pd.ExcelFile(root / "data.xlsx") as xf:
+            sheets = {s: pd.read_excel(xf, sheet_name=s) for s in xf.sheet_names}
+        for name in sd:
+            sheets[name]["sd"] = np.where(sheets[name]["replicate"] == "r1", 0.1, 0.2)
+        with pd.ExcelWriter(root / "data.xlsx") as xw:
+            for s, df in sheets.items():
+                df.to_excel(xw, sheet_name=s, index=False)
+    if noise:
+        cfg = root / "config.toml"
+        cfg.write_text(cfg.read_text(encoding="utf-8").replace("[networkmodel]\n", '[networkmodel]\nnoise = "data"\n', 1),
+                       encoding="utf-8")
+    return root
+
+
+def test_noise_data_weighs_rows_by_their_sd(tmp_path):
+    from phoskintime.networkmodel.run import api
+
+    root = _with_noise(write_study(tmp_path / "s", network=False))
+    st = load(root)
+    conv = st.layers["protein"].conversion
+    assert conv["sd"]["conversion"] == "none" and conv["sd"]["rows"] > 0
+    p = api.problem(materialize(st, tmp_path / "run"), work_dir=tmp_path / "w")
+    w = p.net.df_prot.set_index("replicate")["w"]
+    assert np.allclose(w.groupby(level=0).first().to_dict()["r1"], 1.6)  # 100 and 25, mean 1 over equal counts
+    assert np.allclose(w.groupby(level=0).first().to_dict()["r2"], 0.4)
+    assert np.isclose(p.net.df_prot["w"].mean(), 1.0)
+    assert set(np.round(p.net.df_pho["w"], 9)) == {1.6, 0.4}
+    # a layer without an sd column: an error, not a default weight
+    part = _with_noise(write_study(tmp_path / "p", network=False), sd=("protein",))
+    with pytest.raises(Exception, match="mrna rows have no positive sd"):
+        api.problem(materialize(load(part), tmp_path / "run_p"), work_dir=tmp_path / "w2")
+
+
+def test_noise_default_is_uniform_and_data_without_sd_is_an_error(tmp_path):
+    from phoskintime.networkmodel.run import api
+
+    root = _with_noise(write_study(tmp_path / "s", network=False), noise=False)
+    p = api.problem(materialize(load(root), tmp_path / "run"), work_dir=tmp_path / "w")
+    assert (p.net.df_prot["w"] == 1.0).all()  # the default: unchanged
+    root2 = _with_noise(write_study(tmp_path / "s2", network=False), sd=())
+    with pytest.raises(Exception, match="noise_sd_file"):
+        api.problem(materialize(load(root2), tmp_path / "run2"), work_dir=tmp_path / "w3")
+
+
+def test_sd_of_log2_intensity_by_the_delta_method():
+    """ptmcurve's noise_sd on log2 intensity: sd(fc) = ln 2 * fc * sd (the reference value's own sd not carried)."""
+    df = pd.DataFrame({"id": "P10001", "condition": "default", "replicate": "r1", "time": [0.0, 1.0],
+                       "value": [10.0, 11.0], "sd": [0.1, 0.1]})
+    decl = convert.resolve("t", metadata={"time_unit": "h", "value_type": "log2_intensity", "baseline": 0.0})
+    out, rec = convert.apply(df, decl, "t")
+    assert np.allclose(out["value"], [1.0, 2.0]) and np.allclose(out["sd"], np.log(2) * np.array([1.0, 2.0]) * 0.1)
+    assert "delta method" in rec["sd"]["conversion"] and list(out["time"]) == [0.0, 60.0]

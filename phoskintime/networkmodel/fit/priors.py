@@ -34,7 +34,6 @@ Priors file schema (TOML):
                                                        # priors file); one (mu, tau) per subgroup, others "default"
     hyper_width = <number>                             # hierarchical_lognormal: sd_log of the group mean about center
     source = "..."                                     # required: where the value comes from
-    waiver = "..."                                     # allows < 95 % prior mass inside the bounds (reason)
 
     [entity."<group>:<entity>"]                        # overrides for one parameter (same keys)
 
@@ -89,7 +88,7 @@ GLOBAL_KEYS = {"mode", "strength", "aggregation", "source", "pseudo_observations
 INIT_KEYS = {"family", "within", "source", "n_starts"}
 ENTRY_KEYS = {"family", "center", "center_floor", "center_fallback", "width", "scale", "pooling", "hyper_width",
               "tau", "mu_width", "group_by",
-              "source", "waiver"}
+              "source"}
 MIN_MASS = 0.95
 #: the [[laplacian]] terms of a resolved prior, next to priors_resolved.csv (fit.graph_prior)
 LAPLACIAN_FILE = "priors_laplacian.json"
@@ -232,6 +231,10 @@ def load_spec(path) -> dict:
 
 def _check_entry(p, where, entry):
     """Raise PriorSpecError for unknown keys, an unknown family or a scale other than linear/log in one entry."""
+    if "waiver" in entry:
+        raise PriorSpecError(f"{p} [{where}]: 'waiver' was removed (V73 (3), owner decision 2026-12-22): every prior "
+                             f"is truncated to its bounds, and a prior you write must have at least {MIN_MASS:.0%} of "
+                             "its mass inside them; widen or move it")
     bad = set(entry) - ENTRY_KEYS
     if bad:
         raise PriorSpecError(f"{p} [{where}]: unknown keys {sorted(bad)}")
@@ -239,6 +242,46 @@ def _check_entry(p, where, entry):
         raise PriorSpecError(f"{p} [{where}]: family must be one of {FAMILIES}, got {entry['family']!r}")
     if "scale" in entry and entry["scale"] not in ("linear", "log"):
         raise PriorSpecError(f"{p} [{where}]: scale must be 'linear' or 'log'")
+
+
+def _canonical(entry: dict) -> str:
+    import json
+
+    return json.dumps(entry, sort_keys=True, default=str)
+
+
+_SHIPPED = None
+
+
+def shipped_entries() -> frozenset:
+    """The prior entries the package ships (V73 (3)): every ``[group.*]`` / ``[entity.*]`` entry of the priors files
+    in ``configs/`` and every ``[[parameters]] prior`` of the mechanism files in ``models/``, as canonical JSON. A
+    copy of one of them (a study folder's priors file or mechanism file) is the package's prior, not one the user
+    wrote: the mass check does not apply to it."""
+    global _SHIPPED
+    if _SHIPPED is None:
+        import tomllib
+
+        from phoskintime.networkmodel.model.mechanism import MODELS_DIR
+
+        root = Path(MODELS_DIR).resolve().parent
+        out = set()
+        for f in sorted((root / "configs").glob("priors_*.toml")):
+            try:
+                d = tomllib.loads(f.read_text(encoding="utf-8"))
+            except (OSError, tomllib.TOMLDecodeError):
+                continue
+            for table in ("group", "entity"):
+                out |= {_canonical(e) for e in (d.get(table) or {}).values() if isinstance(e, dict)}
+        for f in sorted(Path(MODELS_DIR).rglob("*.toml")):
+            try:
+                d = tomllib.loads(f.read_text(encoding="utf-8"))
+            except (OSError, tomllib.TOMLDecodeError):
+                continue
+            out |= {_canonical(p["prior"]) for p in (d.get("parameters") or [])
+                    if isinstance(p, dict) and isinstance(p.get("prior"), dict)}
+        _SHIPPED = frozenset(out)
+    return _SHIPPED
 
 
 def _phi(x):
@@ -264,8 +307,8 @@ def resolve(spec: dict, parameter_names, lower, upper, *, fixed=None, kinopt_bet
 
     Per parameter, the group entry is overlaid by its entity entry (implicit flat for the weight-smoothing λ). Mode
     "none" makes every prior flat. The centre and width are resolved (``_resolve_center``, ``_resolve_width``) and,
-    for a free unpooled parameter, at least ``MIN_MASS`` of the prior mass must lie inside the bounds unless the entry
-    has a waiver. Pools "fixed_tau" get one hyperparameter row each; members of "empirical_bayes" pools start at
+    every prior is truncated to its bounds, and for a free unpooled parameter whose prior the user wrote (not one the
+    package ships, ``shipped_entries``) at least ``MIN_MASS`` of the prior mass must lie inside the bounds (V73 (3)). Pools "fixed_tau" get one hyperparameter row each; members of "empirical_bayes" pools start at
     (mean ln design middle, width 1) with their independent values kept under "independent".
 
     Args:
@@ -323,10 +366,12 @@ def resolve(spec: dict, parameter_names, lower, upper, *, fixed=None, kinopt_bet
             raise PriorSpecError(f"Parameter {name!r} belongs to no parameter group")
         key = f"{grp}:{ent}" if ent else grp
         entry = dict(groups.get(grp, {}))
+        written_by = [groups[grp]] if grp in groups else []  # the entries as given (V73 (3): shipped or written)
         if not entry and grp in IMPLICIT_FLAT:
             entry = {"family": "flat", "source": IMPLICIT_FLAT[grp]}
         if key in entities:
             entry.update(entities[key])
+            written_by.append(entities[key])
             used_entities.add(key)
         if mode == "none":
             entry = {"family": "flat", "source": entry.get("source") or g["source"]}
@@ -378,14 +423,18 @@ def resolve(spec: dict, parameter_names, lower, upper, *, fixed=None, kinopt_bet
         if fam == "hierarchical_lognormal" and not (hw > 0.0):
             raise PriorSpecError(f"Parameter {name!r}: hierarchical_lognormal needs hyper_width > 0")
         mass = float("nan") if (fixed or partial) else _mass_inside(fam, scale, c, w, lo, hi)
-        if not (fixed or partial) and mass < MIN_MASS and not entry.get("waiver"):
+        # V73 (3), owner decision 2026-12-22: every prior is truncated to its bounds (the fit and the samplers stay
+        # inside them; for a prior with a fixed centre and width the normalising constant does not depend on θ, so
+        # the objective is unchanged). The mass check is for the priors a user writes, not the package's own.
+        written = any(_canonical(e) not in shipped_entries() for e in written_by)
+        if not (fixed or partial) and mass < MIN_MASS and written:
             raise PriorSpecError(f"Parameter {name!r}: only {mass:.3f} of the prior mass inside the bounds "
-                                 f"[{lo:.6g}, {hi:.6g}] (< {MIN_MASS}); add a waiver with a reason or widen/move it")
+                                 f"[{lo:.6g}, {hi:.6g}] (< {MIN_MASS}); widen or move the prior")
         rows.append({"parameter": str(name), "group": grp, "entity": ent, "family": fam, "center": c, "width": w,
                      "scale": scale, "pooling": pooling, "pool": pool,
                      "hyper_width": hw, "source": (f"{note}; " if note else "") + str(entry["source"]),
                      "center_spec": "" if cspec is None else str(cspec), "width_spec": "" if wspec is None else str(wspec),
-                     "waiver": str(entry.get("waiver", "")), "mass_inside_bounds": mass, "lower": lo, "upper": hi,
+                     "waiver": "", "mass_inside_bounds": mass, "lower": lo, "upper": hi,
                      "fixed": fixed, "fixed_in_term": False})
     unused = sorted(set(entities) - used_entities)
     if unused:

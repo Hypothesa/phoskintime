@@ -115,7 +115,8 @@ def test_the_loader_takes_any_groups_but_every_group_the_rates_read(tmp_path):
 
 # ---- parity with v0.7.1 ---------------------------------------------------------------------------------------------
 def _case(*, tf_density="sparse", var="normal", rna="data", n_sites=(3, 1), prot="data"):
-    idx = SimpleNamespace(N=2, n_sites=list(n_sites), kinases=["K1", "K2"])
+    idx = SimpleNamespace(N=2, n_sites=list(n_sites), kinases=["K1", "K2"], proteins=["P1", "P2"],
+                          sites=[[f"S_{i + 1}" for i in range(n)] for n in n_sites])  # no tfs: tf_scale kept
     df_prot = pd.DataFrame({"fc": [1.0, 1.2, 0.8]}) if prot == "data" else pd.DataFrame({"fc": []})
     df_rna = {"data": pd.DataFrame({"fc": [1.0, 1.5, 0.6]}), "empty": pd.DataFrame({"fc": []}),
               "high": pd.DataFrame({"fc": [3.0, 0.1, np.nan, -1.0]})}[rna]

@@ -22,7 +22,9 @@ def test_the_new_hashes_are_the_shipped_files():
     # round 4: and the two activator_repressor examples (they declare [mechanism] initial_condition_policy)
     assert sorted(set(pm.SHIPPED_FILE_SHA256.values())) == sorted(
         [_sha(ROOT / "models" / f"{f}.toml") for f in FAMILIES]
-        + [_sha(ROOT / "models" / "examples" / f"{f}.toml") for f in EXAMPLES])
+        + [_sha(ROOT / "models" / "examples" / f"{f}.toml") for f in EXAMPLES]
+        # V73 (3): the priors files without c_k's waiver
+        + [_sha(ROOT / "configs" / f"priors_{f}.toml") for f in ("lognormal", "likelihood")])
 
 
 def test_the_table_is_the_changelogs():

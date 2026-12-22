@@ -178,6 +178,12 @@ def _file_record(path, run_dir) -> dict:
 #: model (tests/test_skeleton_equivalence.py, the goldens), so a run that recorded an earlier file rebuilds from the
 #: current one; the rebuild still checks the objective at theta_hat against fit.json. Table in CHANGELOG.md.
 SHIPPED_FILE_SHA256 = {
+    # V73 (3), owner decision 2026-12-22: the shipped priors files without c_k's waiver (every prior is truncated to its
+    # bounds; the mass check is for priors a user writes). A rebuild reads the run's own priors_resolved.csv.
+    "b043607cc940593368a0edd8a73baaaef075d2f2de8e158b58128b14b824e98b":
+        "e92aac5896150e7ee934d8fc74de601c8cbab400be142eabf1936430284d00b2",  # configs/priors_lognormal.toml
+    "59ba1dab2b404cf3b5ece19972c8bcdc290834cd7ba166e6161294deea268a14":
+        "42c74145fc7794acf91ec329e65fda029dd874b67f2059c1b46f33d6b6c85543",  # configs/priors_likelihood.toml
     # v0.7.x -> the current file
     "a699ca3954533e35f0a1cd974466510da940a06375ccdd6a416fcccfbb30f540":
         "887f2fa1df6d0fdaa2f51342d5fb4b425f22a9b9649662709ff77986bd2b32f8",  # models/distributive.toml
@@ -235,7 +241,8 @@ def verify_files(spec: dict, run_dir) -> dict[str, Path]:
             continue
         if got is None:
             bad.append(f"{label}: {path} is missing")
-        elif got != rec["sha256"] and not (key == "mechanism" and SHIPPED_FILE_SHA256.get(rec["sha256"]) == got):
+        elif got != rec["sha256"] and not ((key == "mechanism" or label == "prior file")
+                                           and SHIPPED_FILE_SHA256.get(rec["sha256"]) == got):
             bad.append(f"{label}: {path} changed (sha256 {got[:12]}…, recorded {rec['sha256'][:12]}…)")
     if bad:
         raise ModelSpecError("The run cannot be rebuilt, its recorded files differ: " + "; ".join(bad))
@@ -1064,8 +1071,14 @@ def value_provenance(problem: Problem) -> list[dict]:
         rows.append(V.row(name, group, e))
     declared = dict(getattr(mech, "declared", None) or {})
     tools = dict(getattr(sys_obj, "value_tools", None) or {})
+    removed = dict(getattr(sys_obj, "removed_groups", None) or {})
     for gid in (getattr(sys_obj, "held_groups", None) or {}):
         d = declared.get(gid) or {}
+        if gid in removed:  # V73 (2): no structural effect in this network, a constant at its start value
+            rows.append(V.row(gid, gid, {"provenance": "placeholder",
+                                         "note": f"no structural effect ({removed[gid]}): a constant at its start "
+                                                 "value, not estimated"}))
+            continue
         if d.get("source"):
             if d["source"] not in tools:
                 raise ModelSpecError(f"{gid}: value = {d['source']!r} without the tool's workbook recorded")
