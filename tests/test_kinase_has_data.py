@@ -127,7 +127,7 @@ def test_a_site_with_a_declared_kinase_kinopt_did_not_fit_takes_the_default_weig
     from phoskintime.networkmodel.data.tf_orphans import declared_drive_sites
 
     out, rec = declared_drive_sites(DECL_EDGES, _declared(["D"]), KINOPT_EDGES)
-    assert rec == {"kinases": ["D"], "sites": [["A", "S_1"]], "weights": "default"}
+    assert rec == {"kinases": ["D"], "sites": [["A", "S_1"]], "weights": "default", "not_fitted": [["B", "S_5"]]}
     assert list(out["alpha"]) == [1.0, 1.0, 0.4, 1.0]  # A S_1: every edge 1.0; A S_2 keeps KinOpt's; B S_5 unfitted
     assert list(DECL_EDGES["alpha"]) == [0.7, 1.0, 0.4, 1.0]  # not changed in place
     kept, rec = declared_drive_sites(DECL_EDGES, _declared(["D"]), KINOPT_EDGES, use_kinopt=True)

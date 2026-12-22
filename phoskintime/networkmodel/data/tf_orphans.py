@@ -804,20 +804,26 @@ def declared_drive_sites(df_kin, kinase_input, kinopt_edges, *, use_kinopt: bool
         log (logging.Logger | None): Logger.
 
     Returns:
-        tuple: (the edges, the record ``{kinases, sites: [[protein, psite]], weights}``; empty lists when none).
+        tuple: (the edges, the record ``{kinases, sites: [[protein, psite]], weights, not_fitted: [[protein, psite]]}``;
+        ``sites``: the sites whose α were reset (or kept, ``weights = "kinopt"``); ``not_fitted``: the other sites of
+        the declared-drive kinases KinOpt did not fit, which KinOpt did not fit at all (no α to reset); empty lists
+        when none).
     """
     log = log or logger
-    rec = {"kinases": [], "sites": [], "weights": "kinopt" if use_kinopt else "default"}
+    rec = {"kinases": [], "sites": [], "weights": "kinopt" if use_kinopt else "default", "not_fitted": []}
     declared = set(declared_kinases(df_kin, kinase_input))
     if not declared or not kinopt_edges:
         return df_kin, rec
     fitted = {(p, q) for p, q, _ in kinopt_edges}
     key = list(zip(df_kin["protein"].astype(str), df_kin["psite"].astype(str), df_kin["kinase"].astype(str)))
+    rec["not_fitted"] = [list(x) for x in sorted({(p, q) for p, q, k in key if k in declared and (p, q) not in fitted})]
     lacking = {(p, q) for p, q, k in key if k in declared and (p, q) in fitted and (p, q, k) not in kinopt_edges}
+    rec["kinases"] = sorted({k for p, q, k in key if k in declared and (p, q, k) not in kinopt_edges})
+    if rec["not_fitted"]:
+        log.warning("[Kinase] %d site(s) of the kinase(s) with a declared drive were not fitted by KinOpt (%s): %s",
+                    len(rec["not_fitted"]), DECLARED_REASON, ", ".join(f"{p} {q}" for p, q in rec["not_fitted"][:10]))
     if not lacking:
         return df_kin, rec
-    rec["kinases"] = sorted({k for p, q, k in key if (p, q) in lacking and k in declared
-                             and (p, q, k) not in kinopt_edges})
     rec["sites"] = [list(x) for x in sorted(lacking)]
     if use_kinopt:
         log.warning("[Kinase] %d site(s) have a kinase with a declared drive that KinOpt did not fit (%s); KinOpt's "

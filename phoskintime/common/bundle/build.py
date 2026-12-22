@@ -1183,6 +1183,10 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
         warnings.append({"code": "kinase_fallback_not_compared", "message":
                          "the KinOpt bundle records no kinase_data; its kinase edges were not compared"})
     _dds = (metadata.get("inputs_report") or {}).get("declared_drive_sites") or {}
+    if _dds.get("not_fitted"):
+        warnings.append({"code": "declared_drive_sites_not_fitted", "message": (
+            f"{len(_dds['not_fitted'])} site(s) of kinase(s) with a declared drive were not fitted by KinOpt "
+            f"({', '.join(_dds['kinases'][:10])}): their edges have no KinOpt α")})
     if _dds.get("sites"):
         warnings.append({"code": "declared_drive_sites", "message": (
             f"{len(_dds['sites'])} site(s) have a kinase with a declared drive that KinOpt did not fit "

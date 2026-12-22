@@ -176,7 +176,8 @@ A network is the format `ptmweave-network/1`: `manifest.json`, `nodes` and `edge
   are: every edge of a site KinOpt fitted without a declared-drive kinase of that site takes PhosKinTime's default
   weight, α = 1.0, as without a KinOpt result (no per-site rescaling: a site's rate is Σ α·K). The sites and kinases
   are listed in `metadata.json` `inputs_report.declared_drive_sites` (`kinases`, `sites`, `weights`), the run log and
-  the bundle warning `declared_drive_sites`. `use_kinopt_weights_with_declared_drives = true` keeps KinOpt's α
+  the bundle warning `declared_drive_sites`. The other sites of those kinases, which KinOpt did not fit at all, are
+  listed there too (`not_fitted`, warning `declared_drive_sites_not_fitted`). `use_kinopt_weights_with_declared_drives = true` keeps KinOpt's α
   (recorded there as `weights = "kinopt"`). This holds for a KinOpt workbook as for a bundle.
 - **A TF without data** loses its edges by default (`data_drive_fallback = "drop"`, V29).
 

@@ -333,7 +333,7 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
     # owner decision 2026-12-22: KinOpt's α of a site leave out a kinase with a declared drive it did not fit
     df_kin, _dds = declared_drive_sites(df_kin, mechanism.inputs.get("kinase_drive"), set(_nm_io.KINOPT_FITTED_EDGES),
                                         use_kinopt=bool(opts["use_kinopt_weights_with_declared_drives"]), log=log)
-    if _dds["sites"]:
+    if _dds["sites"] or _dds["not_fitted"]:
         report["declared_drive_sites"] = _dds
     _declared = declared_kinases(df_kin, mechanism.inputs.get("kinase_drive"))
     df_kin, df_tf_model, idx, tf_info = prepare_regulators(
