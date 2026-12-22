@@ -193,6 +193,7 @@ Standards, methods and the full reference list: [Cite](https://bibymaths.github.
 
 ```bash
 pixi run -e dev test            # unit tests (synthetic inputs, no data needed)
+pixi run -e dev test -n 4 --dist loadfile  # the same, in parallel (as CI runs them)
 pixi run check-import
 pixi run -e dev test-notebooks  # executes the tutorial notebooks (notebooks/NN_*.ipynb)
 pixi run -e docs docs-build     # documentation (Zensical, zensical.toml); executes the tutorials first
