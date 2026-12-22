@@ -9,7 +9,15 @@ import logging
 
 import numpy as np
 import pandas as pd
-from .dataclasses import *
+from .dataclasses import (
+    EncodedNetwork,
+    IdentifiabilityDiagnostics,
+    MotifTable,
+    NetworkPreprocessingConfig,
+    NetworkPreprocessingResult,
+    SparseThetaTensor,
+    TripletTable,
+)
 from .io_adapters import encode_kinase_network
 from .kernels import (feed_forward_motifs, identifiability_kernel, pruning_flags, score_triplets,
                       sparse_indices_values, top_k_keep)

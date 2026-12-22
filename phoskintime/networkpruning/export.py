@@ -1,19 +1,23 @@
 """Export of a network-pruning result to CSV, JSON and ``.npz`` files (``export_preprocessing_result``)."""
 from __future__ import annotations
+import logging
 from pathlib import Path
 import json
 import numpy as np
 import pandas as pd
+
+logger = logging.getLogger(__name__)
 
 
 def _base(output_dir, subdir="networkpruning"):
     """``<output_dir>/tables/<subdir>`` via the result-directory contract, else ``<output_dir>/<subdir>`` (created)."""
     try:
         from phoskintime.common.results import ensure_result_dir
-        paths = ensure_result_dir(output_dir);
+        paths = ensure_result_dir(output_dir)
         root = paths["tables"] / subdir
-    except Exception:
+    except Exception as exc:  # noqa: BLE001 - the tables still go somewhere, said in the log
         root = Path(output_dir) / subdir
+        logger.warning("[networkpruning] no result-directory layout in %s (%s): tables go to %s", output_dir, exc, root)
     root.mkdir(parents=True, exist_ok=True)
     return root
 
