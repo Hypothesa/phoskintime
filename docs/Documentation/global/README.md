@@ -279,16 +279,17 @@ dataset (the TNBC time courses with mRNA from 4 min) lives in files you can read
 | `models/examples/fitted_mrna_start.toml` | generic, opt-in | fitted R(0) for any gene without an mRNA point at t₀ |
 | `tests/` fixtures, goldens | regression | reference-fit numbers kept as regression fixtures, not as defaults |
 
-Recommended for the reference dataset (from round 4; not a default): fitted R(0)
-(`mechanism = "models/examples/fitted_mrna_start.toml"`), because its mRNA is first measured at 4 min. The numbers
-are in [decisions/round4](../decisions/round4/README.md).
+R(0) comes from the steady state for every dataset, the reference dataset included (owner decision 2026-12-22,
+KNOWN_ISSUES N18 closed). Fitted R(0) (`models/examples/fitted_mrna_start.toml`) is opt-in. The round-4 numbers
+that compared the two are in [decisions/round4](../decisions/round4/README.md).
 
 ## Initial state (`initial_condition_policy`)
 
 `[networkmodel] initial_condition_policy` (`--initial-condition-policy`) selects how a solve starts:
 
-- `"per_layer"` (default since v0.7.2; owner decision 2026-12-21, KNOWN_ISSUES N18): per protein and layer, data
-  agnostic. A layer with a measurement at the first time t₀ starts there; a layer without one starts at its steady
+- `"per_layer"` (default since v0.7.2; owner decisions 2026-12-21 and 2026-12-22, KNOWN_ISSUES N18 closed): per
+  protein and layer, data agnostic. **R(0) comes from the steady state**: every layer without a measurement at t₀,
+  mRNA included, starts at its pre-stimulus steady state. A layer with a measurement at the first time t₀ starts there; a layer without one starts at its steady
   state under the current parameters at t₀, the other states held at their initial values. No later measurement is
   copied back to t₀.
   - mRNA: the measurement at t₀, else R(0) = R\* with dR/dt = 0 (for the shipped files R\* = synth(t₀)/B).
@@ -306,16 +307,13 @@ are in [decisions/round4](../decisions/round4/README.md).
     (on the command line, or in its config with a value other than `per_layer`) keeps its own. A species no reaction changes keeps its initial amount (1.0 for an mRNA without a t₀ point).
   - A layer without a t₀ point is compared as a fold change against its own first measured time (`scaling_method
     = "fc_start"`, the RNA baseline time), as before.
-  - Opt-in: fitted R(0). A mechanism file with the per-protein group of SBML name `Rstart` fits R(0) of each gene
-    without an mRNA point at t₀ (`models/examples/fitted_mrna_start.toml`: bounds `R_lo`..`R_hi`, a lognormal prior
-    around 1). A gene measured at t₀ keeps its measurement; its `Rstart` is then unused.
-  - **When to try fitted R(0).** If a layer's first measurement is well after t₀ (for example mRNA first measured
-    at 4 min when the stimulus is at 0) and its fits are poor, try fitted R(0). This is guidance, not a default:
-    `per_layer` stays the default for any data. Compare the two fits with `phoskintime compare` (AIC/BIC), and look
-    at the profiles of the `Rstart` parameters: a flat profile means the data do not determine that gene's start.
-    For the reference dataset (TNBC, mRNA from 4 min) the round-4 comparison is in
-    [decisions/round4](../decisions/round4/README.md), and its recommended setting is recorded in the reference
-    configuration, not in the engine (see [Reference-dataset settings](#reference-dataset-and-generic-settings)).
+  - **Opt-in: fitted R(0).** It is never a default and never chosen for you: you select it by naming a
+    mechanism file with the per-protein group of SBML name `Rstart`, which fits R(0) of each gene without an mRNA
+    point at t₀ (`models/examples/fitted_mrna_start.toml`: bounds `R_lo`..`R_hi`, a lognormal prior around 1). A
+    gene measured at t₀ keeps its measurement; its `Rstart` is then unused. If you try it, compare the two fits with
+    `phoskintime compare` (AIC/BIC) and look at the profiles of the `Rstart` parameters: a flat profile means the
+    data do not determine that gene's start. The round-4 comparison on the reference dataset is in
+    [decisions/round4](../decisions/round4/README.md).
 - `"data"` (v0.7.1's default): the state built from the data: mRNA at its first observed
   value (also when that is later than t₀), protein and phosphosites from the t = 0 data. It does not depend on the
   parameters and is generally not a rest point of the model.
@@ -437,6 +435,20 @@ relative paths are resolved against the config file's folder). The objective add
       summary; final μ, τ and each member's shift in ln θ against `"none"`) and as `<group>_pool[...]` rows in
       `priors_resolved.csv`. The variances assume one residual scale for all modalities, so they are approximate when
       λ_m · noise_var_m / N_m differs between modalities.
+    - **The truncation of a pooled prior** (owner decision 2026-12-22, KNOWN_ISSUES V73). Every prior is truncated
+      to its bounds. A member's pooled prior N(μ, τ²) on ln θ, truncated to its bounds [a_k, b_k], has the
+      normaliser Z_k(μ, τ) = Φ((b_k − μ)/τ) − Φ((a_k − μ)/τ), and Z_k depends on the hyperparameters that are
+      fitted, so it is part of the objective. A fixed constant would bias μ towards a bound.
+      - `"fixed_tau"`: the pooled term adds Σ_k log Z_k(μ) (with τ the term's effective sd), and the fitted
+        exp(μ) minimises it, found numerically within the hyperparameter's bounds.
+      - `"empirical_bayes"`: the M-step minimises Σ_k [(ln θ̂_k − μ)²/(2τ²) + log Z_k] over μ, and the same with
+        the V_k and the ln τ hyperprior over τ, alternated to a fixed point.
+      - Where every member is more than 8.3 sd from both bounds, Z_k = 1 in floating point, and the term and the
+        updates are exactly the untruncated ones.
+      - Tested against numerical integrals of the truncated density (`tests/test_pooled_truncation.py`).
+      - **Limit:** sbmlsim's own search under `"fixed_tau"` uses the PEtab form, with μ integrated out of the
+        untruncated Gaussian. Each repeat is then scored with PhosKinTime's objective, which has the normalisers,
+        and μ is set by that minimisation.
 - Why τ is not simply fitted: estimating τ jointly with the group members under point estimation (MAP) was removed.
   The objective then drives τ to its lower bound and pools every member to one value (observed on B5; KNOWN_ISSUES
   the identifiability labels). Empirical Bayes is the point-estimate approximation of the hierarchical model; full posterior sampling of

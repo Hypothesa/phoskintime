@@ -176,9 +176,26 @@ kinases takes the basal rate of an unknown kinase (`k_basal`, `sites_without_kin
 `kinase_data_fallback = "error"` stops the run instead.
 
 **Noise weights.** `noise = "data"` (opt-in) weighs each observation by 1/sd², using an xlsx `sd` column or ptmcurve's
-`noise_sd`. The sd is carried to the fitted scale with the first-order delta method, recorded in the conversion
-record. The weights are normalised to mean 1 per layer, and a row without an sd is an error. The default
+`noise_sd`. The weights are normalised to mean 1 per layer, and a row without an sd is an error. The default
 `noise = "uniform"` is unchanged.
+
+The sd is carried to the fitted scale (linear fold changes) with the first-order delta method, recorded in the
+conversion record (owner decision 2026-12-22):
+
+| source value type | sd on the fold-change scale |
+|---|---|
+| `log2_fc`, `log2_intensity` | ln 2 · fc · sd (sd on the log2 scale) |
+| `intensity` | sd / the series' reference value |
+| `linear_fc` | sd |
+
+- **The approximation.** It is the first term of a Taylor series of 2^x about the value. It is good while sd is small
+  on the log2 scale. For larger sd the fold change is skewed and the symmetric sd misstates it.
+- The reference value's own sd is not propagated (intensities).
+- **The warning.** A row with an sd above 0.5 on the log2 scale gives a warning, in the run log and the study's
+  warnings, with the number of rows and the largest sd (`sd.rows_log2_sd_above_limit`, `sd.log2_sd_max` in the
+  conversion record). The rows are still converted.
+- **The alternative** is to fit in log space, where no conversion is needed: `observation_model = "likelihood"`
+  with the layer's `[[observables]] transformation = "log"` (Mechanism files, observation noise).
 
 ## A study without a network
 

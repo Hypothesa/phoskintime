@@ -62,6 +62,13 @@ def test_fixed_tau_term():
               for r, v in zip(pr.rows, x) if r["family"] == "lognormal" and r["pooling"] == "none")
     mu, (h,) = math.log(m), pr.hyper_rows
     pooled = float(np.sum(((np.log(x[:3]) - mu) / 0.7) ** 2)) + ((mu - h["center"]) / h["width"]) ** 2
+    # each member's prior is truncated to its bounds; its normaliser depends on mu (owner decision 2026-12-22)
+    from scipy.stats import norm
+
+    sd = pr._sigma_eff(0.7)
+    log_z = sum(math.log(norm.cdf((math.log(HI[k]) - mu) / sd) - norm.cdf((math.log(LO[k]) - mu) / sd))
+                for k in range(3))
+    pooled += log_z / pr._kappa()
     assert math.isclose(float(pr.term(x, np.asarray([m]))), ind + pooled, rel_tol=1e-12)
 
 

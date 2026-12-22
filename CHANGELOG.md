@@ -8,6 +8,25 @@ All notable changes to this project are documented here.
 
 Release notes: `release-notes/v0.7.2.md` (breaking changes and the migration from v0.7.1 are there).
 
+### Owner decisions before the release (2026-12-22, second review)
+
+- **N18 closed: R(0) comes from the steady state.** `per_layer` stays the default: a layer measured at t₀ starts
+  there, and every other layer, mRNA included, starts at its pre-stimulus steady state. Fitted R(0)
+  (`models/examples/fitted_mrna_start.toml`) stays opt-in and is documented as such; it is never a default and never
+  chosen silently. The reference configuration's comment no longer recommends it.
+- **Pooled priors whose hyperparameters are fitted: the truncation's normaliser is in the objective** (V73).
+  - `fixed_tau`: the pooled term adds Σ_k log Z_k(μ), and `conditional_mu` minimises it numerically.
+  - `empirical_bayes`: the M-step includes log Z_k(μ, τ).
+  - Far from the bounds (8.3 sd), the results are exactly the earlier ones.
+  - Tested against numerical integrals (`tests/test_pooled_truncation.py`).
+  - Golden re-recorded: `tests/golden/prior_groups/distributive.json`, its `fixed_tau` variant only. Its 22 terms
+    changed; its residuals and every other variant are unchanged. Two tests that computed the `fixed_tau` term by
+    hand now include the normaliser.
+- **`noise = "data"`: the delta method is kept and documented.** A row whose sd exceeds 0.5 on the log2 scale
+  warns, in the log and the study's warnings, and points to fitting in log space (`observation_model =
+  "likelihood"`, `transformation = "log"`). The conversion record has `log2_sd_max` and
+  `rows_log2_sd_above_limit`.
+
 ### Ecosystem contracts before the release (2026-12-22)
 
 - **ptmcurve bundles, formats 2 and 3.** The study reader takes a row's canonical id from `ptm_id` (format 3,

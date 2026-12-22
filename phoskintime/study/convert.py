@@ -18,10 +18,14 @@ without a finite, non-zero value at its baseline is dropped, and the record list
 """
 from __future__ import annotations
 
+import logging
+
 import numpy as np
 import pandas as pd
 
 from phoskintime.networkmodel.data.time_columns import unit_factor
+
+logger = logging.getLogger(__name__)
 
 VALUE_TYPES = ("linear_fc", "log2_fc", "intensity", "log2_intensity")
 #: spellings of the value types (lower-cased), e.g. ptmcurve's ``log2_intensity``
@@ -115,6 +119,7 @@ def apply(df: pd.DataFrame, decl: dict, where: str) -> tuple[pd.DataFrame, dict]
             baseline, rows_in, rows_out, series_without_baseline}``).
     """
     out = df.copy()
+    log2_sd = None
     factor = float(unit_factor(decl["time_unit"]))
     out["time"] = pd.to_numeric(out["time"], errors="coerce") * factor
     v = pd.to_numeric(out["value"], errors="coerce").to_numpy(float)
@@ -125,7 +130,8 @@ def apply(df: pd.DataFrame, decl: dict, where: str) -> tuple[pd.DataFrame, dict]
     if vt in ("log2_fc", "log2_intensity"):
         v = np.power(2.0, v)
         steps.append("2 ** value")
-        if has_sd:  # first-order delta method: sd(2**x) = ln 2 * 2**x * sd(x)
+        if has_sd:  # first-order delta method: sd(2**x) = ln 2 * 2**x * sd(x) (owner decision 2026-12-22: kept)
+            log2_sd = sd.copy()
             sd = np.log(2.0) * v * sd
     out["value"] = v
     if has_sd:
@@ -165,4 +171,24 @@ def apply(df: pd.DataFrame, decl: dict, where: str) -> tuple[pd.DataFrame, dict]
                                                 "value's own sd not propagated)",
                               }.get(vt, "none"),
                "scale": "linear fold change"}}
+    if log2_sd is not None:
+        big = np.isfinite(log2_sd) & (log2_sd > DELTA_SD_LIMIT)
+        rec["sd"]["log2_sd_max"] = float(np.nanmax(log2_sd)) if np.isfinite(log2_sd).any() else None
+        rec["sd"]["rows_log2_sd_above_limit"] = int(big.sum())
+        if big.any():
+            rec["sd"]["warning"] = delta_warning(where, int(big.sum()), float(np.nanmax(log2_sd)))
+            logger.warning(rec["sd"]["warning"])
     return out.reset_index(drop=True), rec
+
+
+#: Above this sd on the log2 scale the first-order delta method (sd(2**x) = ln 2 * 2**x * sd(x)) is a poor
+#: approximation (owner decision 2026-12-22: kept, documented, warned above 0.5).
+DELTA_SD_LIMIT = 0.5
+
+
+def delta_warning(where: str, n: int, worst: float) -> str:
+    """The warning for rows whose log2 sd exceeds ``DELTA_SD_LIMIT``."""
+    return (f"{where}: {n} row(s) have an sd above {DELTA_SD_LIMIT} on the log2 scale (largest {worst:.3g}); the "
+            "first-order delta method that carries it to the fold-change scale (ln 2 * fc * sd) is a poor "
+            "approximation there. Consider fitting in log space instead: observation_model = \"likelihood\" with "
+            "the layer's [[observables]] transformation = \"log\" (docs: Mechanism files, observation noise)")

@@ -237,6 +237,8 @@ def load(path, *, rebuild_network: bool = False) -> Study:
             except (sources.SourceError, convert.ConvertError) as err:
                 raise StudyError(str(err)) from None
             layers[layer] = Layer(layer, "ptmcurve", str(e["bundle"]), rows, crec, brec)
+            if (crec.get("sd") or {}).get("warning"):
+                warnings.append(crec["sd"]["warning"])
             continue
         sheet = e.get("sheet", layer)
         if sheet not in sheets:
@@ -256,6 +258,8 @@ def load(path, *, rebuild_network: bool = False) -> Study:
         except (sources.SourceError, convert.ConvertError) as err:
             raise StudyError(str(err)) from None
         layers[layer] = Layer(layer, "xlsx", sheet, rows, crec)
+        if (crec.get("sd") or {}).get("warning"):
+            warnings.append(crec["sd"]["warning"])
     stray = sorted(set(sheets) - used_sheets - {sources.META_SHEET, sources.CONDITIONS_SHEET})
     if stray:
         raise StudyError(f"{data.name}: sheet(s) {stray} feed no layer (name them in [[observables]] sheet, or "

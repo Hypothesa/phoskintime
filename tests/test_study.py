@@ -434,6 +434,20 @@ def test_sd_of_log2_intensity_by_the_delta_method():
     out, rec = convert.apply(df, decl, "t")
     assert np.allclose(out["value"], [1.0, 2.0]) and np.allclose(out["sd"], np.log(2) * np.array([1.0, 2.0]) * 0.1)
     assert "delta method" in rec["sd"]["conversion"] and list(out["time"]) == [0.0, 60.0]
+    assert rec["sd"]["rows_log2_sd_above_limit"] == 0 and "warning" not in rec["sd"]
+
+
+def test_a_log2_sd_above_one_half_warns_and_points_to_log_space(caplog):
+    """Owner decision 2026-12-22: the delta method is kept; above sd 0.5 on the log2 scale it warns."""
+    df = pd.DataFrame({"id": "P10001", "condition": "default", "replicate": "r1", "time": [0.0, 1.0, 2.0],
+                       "value": [10.0, 11.0, 12.0], "sd": [0.1, 0.5, 0.8]})
+    decl = convert.resolve("t", metadata={"time_unit": "h", "value_type": "log2_intensity", "baseline": 0.0})
+    with caplog.at_level("WARNING"):
+        out, rec = convert.apply(df, decl, "t")
+    assert rec["sd"]["rows_log2_sd_above_limit"] == 1 and rec["sd"]["log2_sd_max"] == 0.8
+    assert "poor approximation" in rec["sd"]["warning"] and 'transformation = "log"' in rec["sd"]["warning"]
+    assert any("above 0.5 on the log2 scale" in r.message for r in caplog.records)
+    assert np.allclose(out["sd"], np.log(2) * out["value"] * df["sd"])  # the values are converted as before
 
 
 def _without_kinase_data(root):

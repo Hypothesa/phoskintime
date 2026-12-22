@@ -31,6 +31,10 @@ This is why 0.99–1.00 and "the steady-state start fits worse" agree. Fitted R(
 and the data then put it where the first measurement is. The TFs' rows (R(0) = 1, steady state about 20) are unused:
 a TF's mRNA is an input.
 
+**Decision (owner, 2026-12-22; KNOWN_ISSUES N18 closed):** R(0) comes from the steady state (`per_layer`, the
+default). Fitted R(0) stays opt-in and is never a default, for this dataset too. The numbers above are the record
+the decision was made on.
+
 ## Reading the N33 table
 
 At tolerance 1e-3 plain EM (25 iterations) and SQUAREM (12) stop at different μ (−2.27 against −1.48) with the same

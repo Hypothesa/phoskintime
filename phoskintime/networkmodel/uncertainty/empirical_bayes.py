@@ -107,8 +107,14 @@ def hyper_change(old, new) -> float:
     return max(abs(new[0] - old[0]) / max(abs(old[0]), 1.0), abs(new[1] - old[1]) / old[1])
 
 
-def pool_update(m, V, tau0: float = TAU0, s_tau: float = S_TAU, indefinite=None):
+def pool_update(m, V, tau0: float = TAU0, s_tau: float = S_TAU, indefinite=None, bounds=None):
     """Return (mu, tau, number of members used for tau) of one pool.
+
+    ``bounds``: (a, b), the members' bounds on ln θ. Each member's prior N(mu, tau²) is truncated to them, and the
+    normaliser log Z_k(mu, tau) depends on both hyperparameters, so the M-step includes it (owner decision 2026-12-22,
+    KNOWN_ISSUES V73): mu minimises Σ_k [(m_k − mu)²/(2 tau²) + log Z_k] and tau the same with the variances and the
+    hyperprior, alternated to a fixed point (``_truncated_update``). Far from every bound (Z = 1 in floating point)
+    this is the closed form below, unchanged.
 
     Members in an indefinite Hessian direction (mask ``indefinite``) are left out of the whole update (DECISIONS_S5 2d);
     with none left mu is None. Other members without a variance (V = NaN: at a bound) count for mu only; with no
@@ -120,14 +126,20 @@ def pool_update(m, V, tau0: float = TAU0, s_tau: float = S_TAU, indefinite=None)
         tau0 (float): Centre of the tau hyperprior.
         s_tau (float): Sd of the ln tau hyperprior.
         indefinite (array-like | None): Bool mask of members in an indefinite direction.
+        bounds (tuple | None): (lower, upper) arrays of the members' bounds on ln θ; None: untruncated.
 
     Returns:
         tuple: (mu, tau, n_used); mu and tau may be None as described above.
     """
     m, V = np.asarray(m, float), np.asarray(V, float)
+    a = b = None
+    if bounds is not None:
+        a, b = (np.asarray(x, float) for x in bounds)
     if indefinite is not None:
         keep = ~np.asarray(indefinite, bool)
         m, V = m[keep], V[keep]
+        if a is not None:
+            a, b = a[keep], b[keep]
         if m.size == 0:
             return None, None, 0
     mu = float(np.mean(m))
@@ -135,7 +147,47 @@ def pool_update(m, V, tau0: float = TAU0, s_tau: float = S_TAU, indefinite=None)
     if not ok.any():
         return mu, None, 0
     S = float(np.sum((m[ok] - mu) ** 2 + V[ok]))
-    return mu, tau_update(S, int(ok.sum()), tau0, s_tau), int(ok.sum())
+    tau = tau_update(S, int(ok.sum()), tau0, s_tau)
+    if a is not None:
+        from phoskintime.networkmodel.fit.priors import _far_from_bounds
+
+        if not _far_from_bounds(mu, tau, a, b):
+            mu, tau = _truncated_update(m, V, a, b, mu, tau, tau0, s_tau)
+    return mu, tau, int(ok.sum())
+
+
+def _truncated_update(m, V, a, b, mu, tau, tau0, s_tau, *, max_cycles: int = 200, tol: float = 1e-12):
+    """(mu, tau) of the truncated M-step, alternated from the closed form (``pool_update``) to a fixed point.
+
+    mu-step: minimise Σ_all [(m_k − mu)²/(2 tau²) + log Z_k(mu, tau)] (every member counts for mu, as untruncated);
+    tau-step over u = ln tau: Σ_ok [u + ((m_k − mu)² + V_k)/(2 e^{2u}) + log Z_k(mu, e^u)] + (u − ln tau0)²/(2 s_tau²)
+    (the members with a variance, as ``tau_update``). Each step is a bounded 1-D minimisation."""
+    from scipy.optimize import minimize_scalar
+
+    from phoskintime.networkmodel.fit.priors import truncation_log_z
+
+    ok = np.isfinite(V)
+    span = (float(np.min(a)) - 10.0, float(np.max(b)) + 10.0)
+    for _ in range(max_cycles):
+        def f_mu(x, t=tau):
+            return float(np.sum((m - x) ** 2) / (2.0 * t * t) + np.sum(truncation_log_z(x, t, a, b)))
+
+        mu_new = float(minimize_scalar(f_mu, bounds=span, method="bounded", options={"xatol": 1e-13}).x)
+
+        def f_u(u, x=mu_new):
+            t = math.exp(u)
+            return float(np.sum(u + ((m[ok] - x) ** 2 + V[ok]) / (2.0 * t * t)
+                                + truncation_log_z(x, t, a[ok], b[ok]))
+                         + (u - math.log(tau0)) ** 2 / (2.0 * s_tau ** 2))
+
+        u0 = math.log(tau)
+        tau_new = math.exp(float(minimize_scalar(f_u, bounds=(u0 - 12.0, u0 + 12.0), method="bounded",
+                                                 options={"xatol": 1e-13}).x))
+        done = abs(mu_new - mu) <= tol * max(abs(mu), 1.0) and abs(tau_new - tau) <= tol * tau
+        mu, tau = mu_new, tau_new
+        if done:
+            break
+    return mu, tau
 
 
 def _vector(values, pools):
@@ -204,7 +256,8 @@ def run_empirical_bayes(initial, inner, *, theta0, max_iter: int = MAX_ITER, tol
         new, records, empty = {}, {}, []
         for g in values:
             mu, tau, n_used = pool_update(res["ln_members"][g], res["V"][g],
-                                          indefinite=res.get("indefinite_mask", {}).get(g))
+                                          indefinite=res.get("indefinite_mask", {}).get(g),
+                                          bounds=(res.get("ln_bounds") or {}).get(g))
             if mu is None:  # every member is in an indefinite direction: mu is not updated either
                 mu = values[g][0]
             if tau is None:  # no member has a variance: tau is not updated

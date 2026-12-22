@@ -179,9 +179,13 @@ def fit_pools_sbmlsim(problem_def, *, theta0, output_dir, eff: dict, cores: int 
         at_bound = ((theta - lower <= AT_BOUND_RTOL * (1.0 + np.abs(lower)))
                     | (upper - theta <= AT_BOUND_RTOL * (1.0 + np.abs(upper))))
         ln = ln_theta(theta)
-        out = {"theta": theta, "objective": objective, "ln_members": {}, "V": {}}
+        out = {"theta": theta, "objective": objective, "ln_members": {}, "V": {}, "ln_bounds": {}}
         for g, ks in pools.items():
             out["ln_members"][g] = ln[np.asarray(ks)]
+            # the members' bounds on ln θ: their pooled prior is truncated there (pool_update)
+            if all("lower" in prior.rows[k] and "upper" in prior.rows[k] for k in ks):
+                out["ln_bounds"][g] = (np.log([float(prior.rows[k]["lower"]) for k in ks]),
+                                       np.log([float(prior.rows[k]["upper"]) for k in ks]))
             V = []
             for k in ks:
                 j = index.get(f"ln_{nm[names[k]]}")

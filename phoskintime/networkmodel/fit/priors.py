@@ -75,6 +75,42 @@ from pathlib import Path
 
 import numpy as np
 
+#: Beyond this many sds from both bounds the truncation's normaliser is 1 to machine precision (Φ(−8.3) < 1e-16):
+#: the closed forms of the untruncated pool are used unchanged there.
+TRUNCATION_FAR = 8.3
+
+
+def truncation_log_z(mu, sd, a, b):
+    """log Z of N(mu, sd²) truncated to [a, b], Z = Φ((b − mu)/sd) − Φ((a − mu)/sd), elementwise and stable in the
+    tails (``scipy.special.log_ndtr``). The normaliser of a truncated prior whose centre or width is fitted depends on
+    them, so it belongs in the objective (owner decision 2026-12-22, KNOWN_ISSUES V73).
+
+    Args:
+        mu (float | array): Centre(s) on the truncated scale (ln θ for a pooled member).
+        sd (float | array): Sd(s) on that scale.
+        a (float | array): Lower bound(s) on that scale (−inf allowed).
+        b (float | array): Upper bound(s) on that scale (+inf allowed).
+
+    Returns:
+        np.ndarray: log Z (≤ 0).
+    """
+    from scipy.special import log_ndtr
+
+    al = (np.asarray(a, float) - np.asarray(mu, float)) / np.asarray(sd, float)
+    be = (np.asarray(b, float) - np.asarray(mu, float)) / np.asarray(sd, float)
+    al, be = np.broadcast_arrays(al, be)
+    flip = al > 0.0  # both in the upper tail: Z = Φ(−α) − Φ(−β), computed on the mirrored side
+    lo, hi = np.where(flip, -be, al), np.where(flip, -al, be)
+    lhi, llo = log_ndtr(hi), log_ndtr(lo)
+    with np.errstate(divide="ignore"):
+        return lhi + np.log1p(-np.exp(llo - lhi))
+
+
+def _far_from_bounds(mu, sd, a, b) -> bool:
+    """Every member's interval is more than ``TRUNCATION_FAR`` sds away on both sides (Z = 1 in floating point)."""
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    return bool(np.all((np.asarray(mu) - a) / sd > TRUNCATION_FAR) and np.all((b - np.asarray(mu)) / sd > TRUNCATION_FAR))
+
 #: the groups of the presets and the fitted λ (named parameters: a priors file may also name a mechanism file's own
 #: groups, any identifier; an entry for a group the model does not have covers no parameter and is ignored)
 GROUPS = ("c_k", "A_i", "B_i", "C_i", "D_i", "Dp_i", "E_i", "tf_scale", "lambda_kin", "lambda_tf")
@@ -1005,17 +1041,37 @@ class Prior:
             total += _dir(self.dirichlet, lambda name: th[pos[name]])
         return total + const
 
+    def _kappa(self) -> float:
+        """The penalty's multiplier per squared residual (strength, or strength / n under aggregation "mean")."""
+        return self.strength / self.n if self.aggregation == "mean" else self.strength
+
+    def _pool_log_z(self, ks, mu, tau) -> float:
+        """Σ_k log Z_k(mu) of a fixed_tau pool: each member's N(mu, τ_eff²) on ln θ truncated to its bounds, τ_eff
+        the effective sd of the penalty term (``_sigma_eff``)."""
+        sd = self._sigma_eff(tau)
+        a = np.log([self.rows[k]["lower"] for k in ks])
+        b = np.log([self.rows[k]["upper"] for k in ks])
+        if _far_from_bounds(mu, sd, a, b):  # Z = 1 in floating point: the term is exactly the untruncated one
+            return 0.0
+        return float(np.sum(truncation_log_z(mu, sd, a, b)))
+
     def _pooled(self, theta_physical, hyper_physical):
-        """pooling fixed_tau, in penalty units (2 × −log density, constants dropped), summed over the pools:
-        Σ_k ((ln θ_k − mu)/tau)² + ((mu − mu0)/s_mu)²,  mu = ln(hyper), tau fixed (convex: no collapse)."""
+        """pooling fixed_tau, in penalty units (the term is multiplied by κ = ``_kappa``), summed over the pools:
+        Σ_k ((ln θ_k − mu)/tau)² + ((mu − mu0)/s_mu)² + Σ_k log Z_k(mu) / κ,  mu = ln(hyper), tau fixed.
+
+        Z_k(mu) is the normaliser of member k's prior truncated to its bounds (owner decision 2026-12-22): it depends
+        on the fitted mu, so it is part of the objective (a fixed constant would bias mu towards the bounds). The
+        hyperprior on mu has a fixed centre and width, so its own normaliser is a constant and left out."""
         pools = _pool_members(self.rows, "fixed_tau")
         th, hyper = np.asarray(theta_physical), np.asarray(hyper_physical)
         total = 0.0
+        kappa = self._kappa()
         for j, h in enumerate(self.hyper_rows):
             ks = pools[h.get("pool") or h["group"][: -len("_hyper")]]
             mu, tau = np.log(hyper[j]), float(h["hyper_width"])
             total = total + (np.sum(((np.log(th[np.asarray(ks)]) - mu) / tau) ** 2)
                              + ((mu - h["center"]) / h["width"]) ** 2)
+            total = total + self._pool_log_z(ks, float(mu), tau) / kappa
         return total
 
     def term(self, theta_physical, hyper_physical=None):
@@ -1244,13 +1300,30 @@ class Prior:
         return pairs
 
     def conditional_mu(self, theta_physical) -> np.ndarray:
-        """The fitted hyperparameters exp(mu) that minimise ``_pooled`` for the members' values: per pool
-        mu = (Σ_k ln θ_k / τ² + mu0 / s_mu²) / (K / τ² + 1 / s_mu²), clipped to the hyperparameter's bounds."""
+        """The fitted hyperparameters exp(mu) that minimise ``_pooled`` for the members' values, within the
+        hyperparameter's bounds. Without truncation the minimiser is mu = (Σ_k ln θ_k / τ² + mu0 / s_mu²) /
+        (K / τ² + 1 / s_mu²); with the members' truncation normalisers (``_pooled``) it is found numerically from
+        there (a bounded 1-D minimisation; the closed form when every member is far from its bounds)."""
+        from scipy.optimize import minimize_scalar
+
         th = np.asarray(theta_physical, dtype=float)
+        kappa = self._kappa()
         out = []
         for h, ks in self._fixed_tau_pools():
-            tau2, s2 = float(h["hyper_width"]) ** 2, float(h["width"]) ** 2
-            mu = (np.sum(np.log(th[np.asarray(ks)])) / tau2 + float(h["center"]) / s2) / (len(ks) / tau2 + 1.0 / s2)
+            tau, s = float(h["hyper_width"]), float(h["width"])
+            tau2, s2 = tau ** 2, s ** 2
+            x = np.log(th[np.asarray(ks)])
+            mu = (np.sum(x) / tau2 + float(h["center"]) / s2) / (len(ks) / tau2 + 1.0 / s2)
+            lo, hi = math.log(h["lower"]), math.log(h["upper"])
+            a = np.log([self.rows[k]["lower"] for k in ks])
+            b = np.log([self.rows[k]["upper"] for k in ks])
+            if not _far_from_bounds(mu, self._sigma_eff(tau), a, b):
+                def f(m):
+                    return (float(np.sum(((x - m) / tau) ** 2)) + ((m - float(h["center"])) / s) ** 2
+                            + self._pool_log_z(ks, m, tau) / kappa)
+
+                mu = float(minimize_scalar(f, bounds=(lo, hi), method="bounded",
+                                           options={"xatol": 1e-12}).x)
             out.append(min(max(math.exp(mu), h["lower"]), h["upper"]))
         return np.asarray(out, dtype=float)
 
