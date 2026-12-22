@@ -80,8 +80,11 @@ A study folder may list `weights = ["kinopt/bundle", "tfopt/bundle"]` in `config
   interface). It changes only together with the External tools page.
 - Edges match by canonical id. A weight row without a canonical id (an old bundle) matches nothing and is counted in
   `study check`, not matched by gene symbol.
-- If the study also has `network/`, `study check` compares `edges_sha256` in each bundle with the study's own
-  `network/edges.parquet`. A difference is a warning ("weights come from another network"), not an error.
+- If the study also has `network/`, `study check` and `study run` compare `edges_sha256` in each bundle (or
+  workbook) with the study's own edge table. **Superseded (owner decision 2026-12-22): a difference is an error**, not
+  a warning: a result fitted on another network is refused unless `[study] allow_network_mismatch = true`
+  (`--allow-network-mismatch`), which is recorded in the run. The definition is in `docs/ecosystem/CONTRACTS.md`
+  section 8. The first version of this note said "a warning".
 - A weight enters the mechanism as the edge's initial value or prior, as the mechanism file already allows for the
   `weight` column. No bound or prior is changed without the owner's decision.
 - The licence summary of every bundle used is merged into the run bundle's `network_provenance`.

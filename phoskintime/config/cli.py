@@ -550,12 +550,16 @@ def study_map(folder: Path = typer.Argument(..., exists=True, help="The study fo
 
 @study_app.command("check")
 def study_check(folder: Path = typer.Argument(..., exists=True, help="The study folder."),
-                json_out: bool = typer.Option(False, "--json", help="Print the full report as JSON.")):
+                json_out: bool = typer.Option(False, "--json", help="Print the full report as JSON."),
+                allow_network_mismatch: bool = typer.Option(
+                    False, "--allow-network-mismatch",
+                    help="Accept a KinOpt/TFOpt result fitted on another network than the study's (as study run).")):
     """Read a study folder, write the engine's inputs to a temporary folder and validate them as the run will.\f
 
     Args:
         folder (Path): The study folder.
         json_out (bool): Print the report as JSON.
+        allow_network_mismatch (bool): Accept a KinOpt/TFOpt result fitted on another network.
 
     Raises:
         typer.Exit: With code 1 if the study cannot be read or its inputs do not validate.
@@ -565,7 +569,7 @@ def study_check(folder: Path = typer.Argument(..., exists=True, help="The study 
     from phoskintime.study import StudyError, check
 
     try:
-        rep = check(folder)
+        rep = check(folder, allow_network_mismatch=allow_network_mismatch)
     except StudyError as err:
         typer.echo(f"error: {err}", err=True)
         raise typer.Exit(code=1) from None
@@ -592,13 +596,18 @@ def study_run(folder: Path = typer.Argument(..., exists=True, help="The study fo
               output_dir: Path = typer.Option(None, help="The run folder (default: <study>/results)."),
               rebuild_network: bool = typer.Option(False, "--rebuild-network",
                                                    help="Build a network stored by reference with its recorded "
-                                                        "command (network_reference.json) when its tables are absent.")):
+                                                        "command (network_reference.json) when its tables are absent."),
+              allow_network_mismatch: bool = typer.Option(
+                  False, "--allow-network-mismatch",
+                  help="Use a KinOpt/TFOpt result fitted on another network than the study's (recorded in the run; "
+                       "refused by default).")):
     """Run a study folder; the run's bundle carries the folder with the sha256 of each file.\f
 
     Args:
         folder (Path): The study folder.
         output_dir (Path | None): The run folder.
         rebuild_network (bool): Run the network's recorded build command.
+        allow_network_mismatch (bool): Use a KinOpt/TFOpt result fitted on another network.
 
     Raises:
         typer.Exit: With code 1 if the study cannot be read.
@@ -606,7 +615,8 @@ def study_run(folder: Path = typer.Argument(..., exists=True, help="The study fo
     from phoskintime.study import StudyError, run
 
     try:
-        out = run(folder, output_dir=output_dir, rebuild_network=rebuild_network)
+        out = run(folder, output_dir=output_dir, rebuild_network=rebuild_network,
+                  allow_network_mismatch=allow_network_mismatch)
     except StudyError as err:
         typer.echo(f"error: {err}", err=True)
         raise typer.Exit(code=1) from None

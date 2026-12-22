@@ -43,6 +43,7 @@ Paths are relative to the study folder.
 | `network_build` | — | the command that builds the network folder (for example `ptmweave build entities.csv -o network ...`); required with `network_storage = "reference"` |
 | `kinopt`, `tfopt` | — | KinOpt / TFOpt result workbook or run bundle in the folder (optional; External tools page) |
 | `kinopt_run_dir` | — | KinOpt's run folder, for the per-start options (needs `kinopt`) |
+| `allow_network_mismatch` | `false` | use a KinOpt/TFOpt result fitted on another network than the study's (refused by default; recorded in the run; `docs/ecosystem/CONTRACTS.md` section 8) |
 | `ptmweave` | `$PTMWEAVE` or `ptmweave` | the ptmweave command that `study map` runs |
 
 The study decides the input keys of `[networkmodel]` (`kinase_net`, `tf_net`, `ms`, `rna`, `kinopt`, `tfopt`,
@@ -168,6 +169,16 @@ file against the reference's sha256. A folder that has the tables is checked too
 because it comes with the folder. The engine's own copies of the edges (`study/inputs/kinase_net.csv`, `tf_net.csv`,
 `tf_signs.csv`) stay out of the bundle; their sha256 are in `study.json`. Other run outputs are still derived from the
 network and stay in the bundle: the SBML model, `network_*.csv` and the parameter tables.
+
+**KinOpt and TFOpt results fitted on another network are refused.** `study check` and `study run` compare the
+`edges_sha256` that a KinOpt or TFOpt result records (bundle manifest `network_provenance`, or the workbook's
+"Metadata" sheet `network_edges_sha256`) with the sha256 of the study's own edge table (`edges.parquet`, else
+`edges.csv`; for a network by reference, the sha256 in `network_reference.json`). A difference stops the study with
+both sha256s. `allow_network_mismatch = true` in `[study]`, or `--allow-network-mismatch`
+(`study.run(path, allow_network_mismatch=True)`), uses the result anyway and records it: `study.json` `tool_networks`,
+the run log and the bundle warning `network_mismatch_allowed`. A result that records no `edges_sha256` (an older
+bundle or workbook) is used with the warning `network_not_compared`. The definition is section 8 of
+`docs/ecosystem/CONTRACTS.md`.
 
 **A kinase without data.** A kinase of the network with neither protein data nor a declared
 `[[inputs]] kinase_drive` loses its edges by default (`kinase_data_fallback = "drop"`). They are listed in

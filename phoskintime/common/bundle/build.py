@@ -1175,6 +1175,10 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
     study_dir, study_rec, edge_sha = run / "study", None, set()
     if (study_dir / "study.json").is_file():
         study_rec = json.loads((study_dir / "study.json").read_text(encoding="utf-8"))
+        # a KinOpt/TFOpt result fitted on another network (allowed) or not comparable (study.tool_network)
+        from phoskintime.study.tool_network import bundle_warnings
+
+        warnings.extend(bundle_warnings(study_rec))
         # network by reference (owner decision 2026-12-22): the engine's own copies of its edges stay out too; their
         # sha256 are in study.json (inputs_sha256), the folder copy holds network_reference.json
         by_ref = ((study_rec.get("network_record") or {}).get("storage") == "reference")

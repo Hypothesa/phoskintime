@@ -206,3 +206,22 @@ The interface is the result-workbook file contract in `phoskintime/common/extern
 page). A study names the workbooks or run bundles in `[study] kinopt`, `tfopt` and `kinopt_run_dir`; they are
 optional and must lie in the folder. The run config receives them as `[networkmodel] kinopt` / `tfopt` /
 `kinopt_run_dir`.
+
+**A result fitted on another network is refused** (owner decision 2026-12-22, `phoskintime/study/tool_network.py`).
+A study with a network compares each KinOpt/TFOpt result with it, in `study check` and `study run`:
+
+- **The tools' record** (KinOpt a80b965, TFOpt 00ef0ae; their bundle contract 1.1): `network_provenance.edges_sha256`
+  is the sha256 of the bytes of the edge table the tool read, and `network_provenance.edges_file` its name:
+  `edges.parquet` if the network folder has it, else `edges.csv`. A result workbook carries the same as
+  `network_edges_sha256` (and `network_edges_file`) in its "Metadata" sheet.
+- **The study's side** is the sha256 of the same file of its network folder. For a network stored by reference it is
+  the sha256 recorded in `network_reference.json` `files_sha256` (the folder's files must match it, section 7).
+  Without `edges_file`, the tools' rule picks the file: `edges.parquet` if the study's network has it, else
+  `edges.csv`.
+- `input.sha256` is not compared: it covers only the entity list the network was built from.
+- **A mismatch is an error** that names the tool, the file and both sha256s. `[study] allow_network_mismatch = true`
+  (or `study run --allow-network-mismatch`) uses the result anyway; it is recorded in `study.json` `tool_networks`
+  (status `mismatch_allowed`, the run's `metadata.json` `study`), the run log, and the bundle's warnings
+  (`network_mismatch_allowed`).
+- A result that records no `edges_sha256` (bundle contract 1.0, an older workbook) cannot be compared. It is used, with
+  the warning `network_not_compared`. A study without a network has nothing to compare.

@@ -799,6 +799,14 @@ def _record_study(output_dir) -> None:
         rec = json.loads(path.read_text(encoding="utf-8"))
         update_metadata(output_dir, {"study": rec, "run_label": rec.get("label")})
         logger.info("[Study] %s (%s): the run of a study folder", rec.get("name"), rec.get("label"))
+        for tool, t in (rec.get("tool_networks") or {}).items():  # study.tool_network (owner decision 2026-12-22)
+            if t.get("status") == "match":
+                logger.info("[Study] %s result: fitted on the study's network (edges_sha256 of %s)", tool,
+                            t.get("study_edges_file"))
+            elif t.get("status") in ("mismatch_allowed", "not_compared"):
+                logger.warning("[Study] %s result: %s (study.json tool_networks)", tool,
+                               "fitted on ANOTHER network, used because allow_network_mismatch is set"
+                               if t["status"] == "mismatch_allowed" else "no network edges_sha256 recorded, not compared")
 
 
 def initialize_run_contract(args: argparse.Namespace) -> argparse.Namespace:

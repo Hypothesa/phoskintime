@@ -16,6 +16,12 @@ Release notes: `release-notes/v0.7.2.md` (breaking changes and the migration fro
     every series before.
   - A site on a numbered isoform, `ACC-1` included, is unresolved (status `isoform`) also when `ptmweave map` 0.2.1
     answers `ok`, as in ptmcurve 0.5.0. Format 2 with `ids.csv` now reads the same rows as format 3.
+- **A KinOpt or TFOpt result fitted on another network is refused** (owner decision 2026-12-22,
+  `phoskintime/study/tool_network.py`): `edges_sha256` (bundle `network_provenance`, workbook Metadata
+  `network_edges_sha256`) against the study's `edges.parquet` / `edges.csv` (by reference: `network_reference.json`).
+  `[study] allow_network_mismatch` / `study run --allow-network-mismatch` overrides it, recorded in `study.json`
+  `tool_networks`, the run log and the bundle warning `network_mismatch_allowed`. A result without the record:
+  warning `network_not_compared`. CONTRACTS.md section 8 states the definition.
 - **V71: a time course for TFs without data** (opt-in, `data_drive_fallback = "latent"`; the default stays `"drop"`).
   - The model: a PCHIP curve through knots at the TF's targets' measured times (at most `latent_tf_max_knots`, 6).
     Its value at t₀ is fixed at 1, and the others are fitted on the log scale (`tf_latent[...]`).

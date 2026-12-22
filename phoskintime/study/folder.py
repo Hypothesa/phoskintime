@@ -37,7 +37,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from phoskintime.study import convert, ptmweave, sources
+from phoskintime.study import convert, ptmweave, sources, tool_network
 
 CONFIG = "config.toml"
 DEFAULT_MECHANISM, DEFAULT_DATA, DEFAULT_NETWORK = "mechanism.toml", "data.xlsx", "network"
@@ -45,7 +45,7 @@ NO_NETWORK = "none"
 #: the data layers and whether a layer's rows are sites
 LAYERS = {"mrna": False, "protein": False, "phospho": True}
 _STUDY_KEYS = {"name", "mechanism", "data", "network", "sources", "doc", "ptmweave", "network_storage",
-               "network_build", "kinopt", "tfopt", "kinopt_run_dir"}
+               "network_build", "kinopt", "tfopt", "kinopt_run_dir", "allow_network_mismatch"}
 _OBS_STUDY_KEYS = {"sheet", "bundle", "where"}
 
 
@@ -103,6 +103,8 @@ class Study:
     unmapped: list[dict] = field(default_factory=list)
     id_table: bool = False
     tools: dict = field(default_factory=dict)  # kinopt / tfopt / kinopt_run_dir: paths in the folder ([study])
+    #: per KinOpt/TFOpt result: was it fitted on the study's network (study.tool_network; owner decision 2026-12-22)
+    tool_networks: dict = field(default_factory=dict)
 
     @property
     def no_network(self) -> bool:
@@ -122,6 +124,7 @@ class Study:
                            for k, v in self.layers.items()},
                 "network_record": self.network_record, "files_sha256": self.files, "warnings": self.warnings,
                 "tools": {k: Path(v).relative_to(self.root).as_posix() for k, v in self.tools.items()},
+                "tool_networks": self.tool_networks,
                 "ids": {"table": "ids.csv (ptmweave map)" if self.id_table else None,
                         "unmapped": _unmapped_summary(self.unmapped)}}
 
@@ -171,11 +174,14 @@ def _observables(mechanism: Path) -> list[dict]:
     return entries
 
 
-def load(path, *, rebuild_network: bool = False) -> Study:
+def load(path, *, rebuild_network: bool = False, allow_network_mismatch: bool = False) -> Study:
     """Read a study folder.
 
     Args:
         path (str | Path): The study folder (or its config.toml).
+        rebuild_network (bool): Build a network stored by reference with its recorded command (``_network``).
+        allow_network_mismatch (bool): Use a KinOpt/TFOpt result fitted on another network (as ``[study]
+            allow_network_mismatch = true``; recorded, ``tool_network``).
 
     Returns:
         Study: The study, its data converted and its network adapted.
@@ -295,6 +301,14 @@ def load(path, *, rebuild_network: bool = False) -> Study:
         if n_un:
             warnings.append(f"{n_un} data entities are not in the network (listed in the study record, "
                             "network_record.unmatched.data_only)")
+    allow = st.get("allow_network_mismatch", False)
+    if not isinstance(allow, bool):
+        raise StudyError(f"{conf} [study] allow_network_mismatch = {allow!r}: true or false")
+    try:
+        tool_networks, tool_warnings = tool_network.check(tools, net_rec, allow_mismatch=allow or allow_network_mismatch)
+    except ValueError as err:  # NetworkMismatch, or a result whose record is not readable
+        raise StudyError(f"{conf}: {err}") from None
+    warnings.extend(tool_warnings)
     conditions = sources.read_conditions(data) if data else None
     _check_conditions(conditions, layers)
     ent = pd.concat([v.rows[["id", "protein", "psite", "gene", "ptm"]] for v in layers.values()], ignore_index=True)
@@ -302,7 +316,7 @@ def load(path, *, rebuild_network: bool = False) -> Study:
     return Study(root=root, name=str(st.get("name") or root.name), config_path=conf, config=cfg, mechanism=mech,
                  data=data, network=network, layers=layers, conditions=conditions, kinase_edges=kin, tf_edges=tf,
                  network_record=net_rec, entities=ent, files=folder_files(root), warnings=warnings,
-                 unmapped=unmapped, id_table=id_map is not None, tools=tools)
+                 unmapped=unmapped, id_table=id_map is not None, tools=tools, tool_networks=tool_networks)
 
 
 REFERENCE = "network_reference.json"
