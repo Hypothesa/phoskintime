@@ -129,7 +129,7 @@ def apply_orphan_policy(df_tf, df_kin, df_prot, df_pho, df_rna, *, policy: str =
             dropped.append((str(tf), str(target), reason))
             log.warning("[TF] edge %s -> %s dropped: %s", tf, target, reason)
 
-    _drop(df_tf[~df_tf["target"].isin(universe)], "target not in the model")
+    _drop(df_tf[~df_tf["target"].isin(universe)], TARGET_NOT_IN_MODEL)
     model = df_tf[df_tf["target"].isin(universe)].copy()
     orphans = sorted(set(model["tf"].unique()) - proteins_with_sites)
     proxy_map, driven, grid, values, fell_back = {}, {}, np.zeros(0), {}, {}
@@ -918,6 +918,57 @@ def compare_kinopt_fallback(kinopt_record, own: dict, kinopt_sites, *, allow: bo
         raise ValueError(f"{what}. Refit KinOpt with the same rule, or set allow_network_mismatch = true ([study] "
                          "allow_network_mismatch, study run --allow-network-mismatch) to use it anyway (recorded)")
     log.warning("[Kinase] %s; used because allow_network_mismatch is set", what)
+    return {"status": "mismatch_allowed", **out}
+
+
+#: the reason of an edge whose target this run does not model: not a TF edge left out, so not compared with TFOpt
+TARGET_NOT_IN_MODEL = "target not in the model"
+
+
+def compare_tfopt_edges(network_edges, tfopt_fitted, own_dropped, *, allow: bool = False, log=None) -> dict:
+    """Does TFOpt fit the same TF edges as this run? (issue #107, owner decision 2026-12-22).
+
+    TFOpt's run bundle (contract 1.1) lists in edge_weights the TF -> target edges it fitted. On those targets, the
+    network's TF edges that TFOpt did not fit are the ones TFOpt left out; they must be the edges this run dropped
+    on the same targets (``own_dropped``, from prepare_regulators). An edge whose target this run does not model
+    (TARGET_NOT_IN_MODEL) is not compared, nor is a target TFOpt did not fit, nor an edge both leave out.
+
+    Args:
+        network_edges (iterable): (tf, target) of the run's TF network.
+        tfopt_fitted (iterable): (target, tf) of the edges in TFOpt's edge_weights (io.TFOPT_FITTED_EDGES).
+        own_dropped (iterable): (tf, target, reason) of the TF edges this run dropped.
+        allow (bool): ``allow_network_mismatch``: use a bundle with other edges, recorded.
+        log (logging.Logger | None): Logger.
+
+    Returns:
+        dict: ``status`` (``match`` or ``mismatch_allowed``), the number of targets compared (``targets``), and the
+        edges left out only by TFOpt (``only_tfopt``) or only by this run (``only_phoskintime``), as [tf, target].
+
+    Raises:
+        ValueError: The edges differ and ``allow`` is false.
+    """
+    log = log or logger
+
+    def norm(tf, target):
+        return str(tf).strip().upper(), str(target).strip().upper()
+
+    fitted = {norm(tf, target) for target, tf in tfopt_fitted}
+    targets = {target for _, target in fitted}
+    theirs = {e for e in (norm(tf, t) for tf, t in network_edges) if e[1] in targets} - fitted
+    ours = {e for e in (norm(tf, t) for tf, t, reason in own_dropped if str(reason) != TARGET_NOT_IN_MODEL)
+            if e[1] in targets}
+    out = {"targets": len(targets), "only_tfopt": [list(e) for e in sorted(theirs - ours)],
+           "only_phoskintime": [list(e) for e in sorted(ours - theirs)]}
+    if not out["only_tfopt"] and not out["only_phoskintime"]:
+        return {"status": "match", **out}
+    what = (f"TFOpt and this run fit different TF edges: left out only by TFOpt {out['only_tfopt'][:10]}, only by "
+            f"PhosKinTime {out['only_phoskintime'][:10]} ([tf, target]; on the {len(targets)} target(s) TFOpt fitted)")
+    if not allow:
+        raise ValueError(f"{what}. Refit TFOpt with the same TFs, change this run's TF settings (tf_orphan_policy, "
+                         "tf_data_drive_measurement, data_drive_fallback), or set allow_network_mismatch = true "
+                         "([study] allow_network_mismatch, study run --allow-network-mismatch) to use it anyway "
+                         "(recorded)")
+    log.warning("[TF] %s; used because allow_network_mismatch is set", what)
     return {"status": "mismatch_allowed", **out}
 
 

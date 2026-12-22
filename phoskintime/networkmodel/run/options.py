@@ -228,9 +228,10 @@ OPTIONS: tuple[Option, ...] = (
          "tagged basal_inflow and sites_without_kinase = \"basal\"; nothing is added silently).",
          choices=("network", "data"), run_default="network"),
     _opt("allow_network_mismatch", "bool", False,
-         "Use a KinOpt run bundle whose recorded kinase_data_fallback dropped another set of kinases than this run "
-         "(owner decision 2026-12-22: refused by default; recorded in metadata.json inputs_report.kinopt_kinase_fallback "
-         "and the bundle warnings). A study folder sets it from [study] allow_network_mismatch, which also covers a "
+         "Use a KinOpt run bundle whose recorded kinase_data_fallback dropped another set of kinases than this run, or "
+         "a TFOpt run bundle that fitted other TF edges than this run keeps (owner decisions 2026-12-22, issue #107: "
+         "refused by default; recorded in metadata.json inputs_report.kinopt_kinase_fallback and tfopt_tf_edges, and "
+         "the bundle warnings). A study folder sets it from [study] allow_network_mismatch, which also covers a "
          "result fitted on another network (phoskintime.study.tool_network)."),
     _opt("use_kinopt_weights_with_declared_drives", "bool", False,
          "A site with a kinase that the mechanism's [[inputs]] kinase_drive declares and that KinOpt did not fit "

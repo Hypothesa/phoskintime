@@ -4,6 +4,13 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **A TFOpt run bundle must fit the same TF edges as the run** (issue #107, owner decision 2026-12-22). On the
+  targets in its `edge_weights`, the network's TF edges TFOpt left out must be the ones the run drops; a difference
+  is refused unless `allow_network_mismatch = true` (recorded in `inputs_report.tfopt_tf_edges`, bundle warning
+  `tf_edges_mismatch_allowed`), as for KinOpt's kinase edges. Typical case: a TF with protein or site data only,
+  which TFOpt fits and the run drops by default. `tf_orphans.compare_tfopt_edges`; CONTRACTS §5. The bundle's
+  metadata warnings are built by one function, `bundle.build.metadata_warnings` (same warnings, same order).
+  Reported for the owner: KNOWN_ISSUES V77 (a TF without a TF-level β takes β = 1.0).
 - **CI runs the tests in parallel and no longer hangs.** Coverage's SIGTERM handler (`sigterm = true`) deadlocked in
   process-pool workers ended while saving their data, so CI hung for hours in a different test each time; it is off
   now (a child ended by SIGTERM loses its coverage data). `tests.yml` and `publish.yml` run pytest-xdist
