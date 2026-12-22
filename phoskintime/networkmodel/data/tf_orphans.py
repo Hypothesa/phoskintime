@@ -713,7 +713,6 @@ def kinases_without_data(df_kin, df_prot, mode: str = "error", *, kinase_input=N
     Raises:
         ValueError: ``mode`` "error" and a kinase without data, or an unknown mode.
     """
-    import pandas as pd
 
     log = log or logger
     if mode not in ("drop", "error"):

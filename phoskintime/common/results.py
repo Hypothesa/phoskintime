@@ -103,7 +103,7 @@ def package_version() -> str | None:
     try:
         import importlib.metadata as metadata
         return metadata.version("phoskintime")
-    except Exception:
+    except metadata.PackageNotFoundError:  # not installed: the checkout's pixi.toml below
         pass
     try:
         import tomllib

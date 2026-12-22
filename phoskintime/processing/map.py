@@ -10,7 +10,6 @@ Functions: ``map_optimization_results``, ``create_cytoscape_table``, ``add_kinet
 ``generate_nodes``.
 """
 import os
-from os.path import exists
 
 import pandas as pd
 from pathlib import Path
@@ -254,7 +253,7 @@ if __name__ == "__main__":
                 suffix=mod
             )
 
-    logger.info(f"Mapping files for merging with ODE results & further use in Cytoscape")
+    logger.info("Mapping files for merging with ODE results & further use in Cytoscape")
 
     for suffix in ["Distributive", "Successive", "Random"]:
         for fname in [f"mapping_{suffix}.csv", f"mapping_{suffix}_.csv"]:

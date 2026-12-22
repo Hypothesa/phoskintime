@@ -5,7 +5,6 @@ Entry points: `Index` (proteins, sites, kinases and state-vector offsets), `Kina
 `phoskintime.networkmodel.run.config` and `phoskintime.networkmodel.model.initial_conditions`.
 """
 
-import logging
 
 import numpy as np
 import pandas as pd

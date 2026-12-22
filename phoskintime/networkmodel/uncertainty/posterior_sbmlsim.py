@@ -179,7 +179,7 @@ def run_posterior(run_dir, out_dir, *, draws: int = 1000, seed: int = 0, cores: 
         groups = {r["parameter"]: r.get("group", "") for r in problem_def.prior.rows}
     mean, sd = np.asarray(post.mean, float), np.asarray(post.standard_deviations, float)
     z = 1.959963984540054
-    rows, names, logs = [], [], []
+    rows, names = [], []
     for j, pid in enumerate(post.pids):
         base = pid[3:] if pid.startswith("ln_") else pid
         name = nm.get(base, base)
