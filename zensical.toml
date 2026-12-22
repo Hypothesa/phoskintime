@@ -54,6 +54,8 @@ nav = [
     { "10. End-to-end reproducible pipeline" = "tutorials/10_end_to_end_reproducible_pipeline.md" },
     { "11. Library API and run bundle" = "tutorials/11_library_api_and_run_bundle.md" },
     { "12. Build your own model" = "tutorials/12_build_your_own_model.md" },
+    { "13. Model structure in the mechanism file" = "tutorials/13_model_structure.md" },
+    { "14. Observation, parameters and conditions" = "tutorials/14_observation_parameters_conditions.md" },
   ] },
   { "API Reference" = [
     { "Python" = "reference.md" },
@@ -63,9 +65,11 @@ nav = [
   { "Roadmap" = "repository/roadmap.md" },
   { "License" = "license.md" },
   { "Documentation" = [
+    { "A–Z index" = "Documentation/a_to_z.md" },
     { "Architecture & Data Flow" = "Documentation/architecture.md" },
     { "Configuration Reference" = "Documentation/configuration.md" },
     { "Mechanism files" = "Documentation/mechanisms.md" },
+    { "Study folders" = "Documentation/study.md" },
     { "Model equations" = [
       { "Overview" = "Documentation/equations/index.md" },
       { "Distributive (model 0)" = "Documentation/equations/distributive.md" },
@@ -76,10 +80,18 @@ nav = [
     { "In-silico experiments" = "Documentation/experiments.md" },
     { "Standards and tools" = "Documentation/standards.md" },
     { "Cite" = "Documentation/cite.md" },
+    { "References in the code" = "Documentation/references.md" },
     { "External tools (KinOpt, TFOpt)" = "Documentation/external_tools.md" },
+    { "Ecosystem contracts" = "ecosystem/CONTRACTS.md" },
+    { "phoskintime-vis proposal" = "ecosystem/VIS_PROPOSAL.md" },
     { "Global Network Model" = "Documentation/global/README.md" },
     { "Network model options (v0.7.0)" = "Documentation/global/options_v0_7.md" },
     { "Decision report N31 (orphan TFs)" = "Documentation/decisions/N31_orphan_tf.md" },
+    { "N37 proposals (time columns in other tools)" = "Documentation/decisions/N37_proposals.md" },
+    { "No-hardcoding run: progress log" = "Documentation/decisions/no-hardcoding-log.md" },
+    { "Study proposals: ptmcurve ids" = "Documentation/decisions/study/ptmcurve_ids.md" },
+    { "Study proposals: phoskintime-models" = "Documentation/decisions/study/phoskintime_models.md" },
+    { "Study proposals: KinOpt and TFOpt" = "Documentation/decisions/study/kinopt_tfopt.md" },
     { "Processing & Mapping" = "Documentation/processing/README.md" },
     { "Network Pruning" = "Documentation/pruning/README.md" },
     { "Sensitivity Analysis" = "Documentation/sensitivity/README.md" },
@@ -102,6 +114,8 @@ extra_javascript = [
   "js/katex-setup.js",
   "https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js",
   "js/mermaid-setup.js",
+  # every link to a tutorial page opens it in a new browser tab (target="_blank", rel="noopener")
+  "js/tutorial-links.js",
 ]
 watch = ["docs", "phoskintime", "configs", "models"]
 

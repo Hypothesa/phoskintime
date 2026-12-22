@@ -21,7 +21,7 @@ Writes to ``out_dir`` (the files the bundle and the reports read):
 Entry point: ``run_posterior``.
 
 See Also:
-    - [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.24731998)):
+    - [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.25401963)):
       [docs](https://matthiaskoenig.github.io/sbmlsim/), [tutorial](https://matthiaskoenig.github.io/sbmlsim/uncertainty/)
     - [SciPy](https://github.com/scipy/scipy) ([Virtanen et al. 2020](https://doi.org/10.1038/s41592-019-0686-2)):
       [docs](https://docs.scipy.org/doc/scipy/), [tutorial](https://docs.scipy.org/doc/scipy/tutorial/index.html)
@@ -120,7 +120,7 @@ def run_posterior(run_dir, out_dir, *, draws: int = 1000, seed: int = 0, cores: 
         FileNotFoundError: If the run was not fitted in sbmlsim.
 
     See Also:
-        - [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.24731998)):
+        - [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.25401963)):
           [docs](https://matthiaskoenig.github.io/sbmlsim/), [tutorial](https://matthiaskoenig.github.io/sbmlsim/uncertainty/)
     """
     from importlib.metadata import version
@@ -133,7 +133,7 @@ def run_posterior(run_dir, out_dir, *, draws: int = 1000, seed: int = 0, cores: 
     from sbmlsim.fit.result import OptimizationResult
 
     from phoskintime.networkmodel.fit import fit_sbmlsim as fs
-    from phoskintime.networkmodel.exchange.petab import name_map
+    from phoskintime.networkmodel.exchange.petab import name_map_of
     from phoskintime.networkmodel.fit.problem import load_problem
 
     run, out = Path(run_dir), Path(out_dir)
@@ -170,7 +170,7 @@ def run_posterior(run_dir, out_dir, *, draws: int = 1000, seed: int = 0, cores: 
         logger.warning("[Posterior] Laplace: %s", msg)
 
     # names: PhosKinTime's parameter names of the sbmlsim ids (ln_<id> = ln θ)
-    nm = {v: k for k, v in name_map(problem_def.idx).items()}
+    nm = {v: k for k, v in name_map_of(problem_def).items()}
     for name in problem_def.parameter_names:
         if name.startswith("sigma["):
             nm[f"sigma_{name[6:-1]}"] = name

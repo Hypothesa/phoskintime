@@ -43,6 +43,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/linux-64/azure-storage-files-datalake-cpp-12.16.0-h1f05bef_1.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/babel-2.19.0-pyh5ded981_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/beautifulsoup4-4.15.0-pyha770c72_0.conda
+      - conda: https://conda.anaconda.org/conda-forge/linux-64/binutils-2.46.1-default_h4852527_103.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/binutils_impl_linux-64-2.46.1-default_hfdba357_103.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/biothings_client-0.5.1-pyhcf101f3_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/bleach-6.4.0-pyhcf101f3_0.conda
@@ -419,7 +420,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/linux-64/zlib-1.3.2-h25fd6f3_3.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/zlib-ng-2.3.3-hce19668_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/zstd-1.5.7-hb78ec9c_7.conda
-      - pypi: https://files.pythonhosted.org/packages/bc/43/2a2c38624c605a067d15aa6116bb9c0b89b4cffae519ea295ed66220635f/amici-1.2.0.tar.gz
+      - pypi: https://files.pythonhosted.org/packages/41/e3/fe98f85f856b278b8bf1e04c14f77cbc4f6efdd86fef9831e3253153dcb3/amici-1.3.0.tar.gz
       - pypi: https://files.pythonhosted.org/packages/ba/08/ebdbb1e15e5d2f308167d5be0bf251a21fedff79dd6d846a81bf393b5988/antimony-3.3.0-py3-none-manylinux_2_28_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/57/09/0c2874e3e8c53250b40afa7399c70acf7d23cac80138f1792ea3797f7452/antlr4_python3_runtime-4.13.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/5c/ca/22ec0453672516eea31f2fc245505b7aef435e5b4b9d76a08b846fafc0c9/cmake-4.5.1-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
@@ -435,8 +436,8 @@ environments:
       - pypi: https://files.pythonhosted.org/packages/ec/bc/be583006efe6a5bd50d64d3bbbea90d2bd42a5541868eda4d13359e17d18/httpx2-2.18.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/07/30/b8bcfb01a2514cb7554a048ed52883de276e66d757c3cc535a3c29eb9e98/latex2mathml-3.81.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/f2/26/9665e3f6760455b75df16f7c60981dc448afc76fa6446c802fda0cb206e5/libcellml-0.7.2-cp310-abi3-manylinux_2_28_x86_64.whl
-      - pypi: https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.dev757/libroadrunner-2.12.0.dev757-cp310-abi3-manylinux_2_28_x86_64.whl
-      - pypi: https://files.pythonhosted.org/packages/59/ff/a9d4f11139f402fa48f1545fdcbb993008f901174d484ccbf463c0bb9653/libsbgnpy-0.7.3-py3-none-any.whl
+      - pypi: https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.post0.dev793/libroadrunner-2.12.0.post0.dev793-cp310-abi3-manylinux_2_28_x86_64.whl
+      - pypi: https://files.pythonhosted.org/packages/68/e6/41920a445f159f2d006b8156eb409a5c591f2d7359a2971be7a599484eec/libsbgnpy-0.8.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/5d/57/3c4b1c6f2e0cc29ba023802458ea3d2a996f87085559e4a5f2192d549532/more_itertools-11.2.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/43/e3/7d92a15f894aa0c9c4b49b8ee9ac9850d6e63b03c9c32c0367a13ae62209/mpmath-1.3.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/6e/53/ebfed7b689c338dd8ebeec9c0730c8d56821292f14e2536e5f3ef1a05744/ninja-1.13.2-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
@@ -451,17 +452,19 @@ environments:
       - pypi: https://files.pythonhosted.org/packages/06/5c/0b4760fe4cb900faf1f770335ceb61225bcf2f1f2011707e74c382a54a7d/python_libsbml-5.22.0-cp314-cp314-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/8b/b2/8fa66a9a0ae43dc697858cff3b31909fbcfd0879279450b1288659947b53/python_libsedml-2.0.34-cp314-cp314-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/7e/65/57b1583708f7a6ce7b4bce5cec15a7a7b06676dfc69c744c35471b8b33ea/python_utils-5.0.0-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/7c/af/2c2412f145b44fbe8d983cbf43c7065efc122225bfcfce4e52dd3c97fda5/sbml2cellml-0.6.0-cp314-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+      - pypi: https://files.pythonhosted.org/packages/58/ed/cca3536099adb213c4701eed41cfc833f365fa4a1284e09fb8b3cfeb73d6/sbml2cellml-0.7.2-cp312-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+      - pypi: https://files.pythonhosted.org/packages/f1/9c/1f913fdd6d0a8059592e6a08badbb86697b224d6e4a1d3bf7dd8ab8eac1e/sbml4humans-0.20.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/e4/42/d34577a0352e6715952e9870f76963adc4e56aefb3774842a33851795c87/sbmlmath-0.6.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/ef/54/f6676ef5c5c2630a78a3d8f1f87e4af2a313dc97bd2c2abc0e2d3860e1a6/sbmlode-0.3.4-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/39/ac/c4107d3d8d7d16aced0b5ac16eb7b586188df52448d1aa9fa918b2a8cbc4/sbmlsim-0.81.0-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/5e/05/cbdbf6d7bb7183dc8b8d94071fcaba03c228cfa258a0f82266c13af23cc3/sbmlsim_core-0.93.0-cp312-abi3-manylinux_2_28_x86_64.whl
-      - pypi: https://files.pythonhosted.org/packages/b7/77/8d8c141e868190b41d1b144f2cd0512cd85ea06220a2e8d813b16a67b2d6/sbmlutils-0.24.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/5f/7a/3f224035ddce246f1e71ebe87a375099491bc1c45d4aac21188059e0959a/sbmlsim-0.84.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/2a/b1/32bb167bdc55d42cbf9a9867c77dcde683f2fc933707e3a2e3abdd6d113c/sbmlsim_core-0.99.0-cp312-abi3-manylinux_2_28_x86_64.whl
+      - pypi: https://files.pythonhosted.org/packages/cc/c5/e9a0157fb5f1a38df9b06b951692c56d7a14c29d4c8af2da1f30466ad5ca/sbmlutils-0.28.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/da/f5/54538a1f17ea753c42b0928dc2e62986d463f8c393340b9a1e602f2d4dd9/setuptools_scm-10.3.4-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/c1/d4/59e74daffcb57a07668852eeeb6035af9f32cbfd7a1d2511f17d2fe6a738/smmap-5.0.3-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/a1/86/fc59190f8ca5e049c1cf18c5587d4351aa208c0463de53de875c8392b044/speedups-2.3.3-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/e3/0b/cea4ec8414faf951ec2702416f4dea63f9b5a092472e19cff83a0d1b137f/swig-4.5.1-py3-none-manylinux_2_12_x86_64.manylinux2010_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/a2/09/77d55d46fd61b4a135c444fc97158ef34a095e5681d0a6c10b75bf356191/sympy-1.14.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/c3/49/6b0a22e69c844c0b18cb66c206bdd791693d0cf845badc5f84e6448f2192/tomlkit-0.15.3-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/f6/17/57b444fd314d5e1593350b9a31d000e7411ba8e17ce12dc7ad54ca76b810/toposort-1.10-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/51/e9/3a7820be2bb0fe53b6bc9c3be26d3d1158004e4c3ab953aa6840b955b1e9/truststore-0.10.5-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/0a/e1/699c7ed6c3719c7c302ba4fcd164cfadbbff8eccd0708830dc115f12dd7b/typst-0.15.2-cp39-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
@@ -836,7 +839,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-64/zlib-1.3.2-hbb4bfdb_3.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-64/zlib-ng-2.3.3-h646e873_1.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-64/zstd-1.5.7-hbc1a06c_7.conda
-      - pypi: https://files.pythonhosted.org/packages/bc/43/2a2c38624c605a067d15aa6116bb9c0b89b4cffae519ea295ed66220635f/amici-1.2.0.tar.gz
+      - pypi: https://files.pythonhosted.org/packages/41/e3/fe98f85f856b278b8bf1e04c14f77cbc4f6efdd86fef9831e3253153dcb3/amici-1.3.0.tar.gz
       - pypi: https://files.pythonhosted.org/packages/11/b7/d41c445f7c6e0d7c584e555b11adc116afe39bfbe670241ac241f79d4677/antimony-3.3.0-py3-none-macosx_15_0_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/57/09/0c2874e3e8c53250b40afa7399c70acf7d23cac80138f1792ea3797f7452/antlr4_python3_runtime-4.13.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/f2/d5/aff5921cd3d6aaedac40498690de967c324445c031084f4f0f3bd7acfc77/cmake-4.5.1-py3-none-macosx_10_10_universal2.whl
@@ -852,8 +855,8 @@ environments:
       - pypi: https://files.pythonhosted.org/packages/ec/bc/be583006efe6a5bd50d64d3bbbea90d2bd42a5541868eda4d13359e17d18/httpx2-2.18.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/07/30/b8bcfb01a2514cb7554a048ed52883de276e66d757c3cc535a3c29eb9e98/latex2mathml-3.81.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/1f/b7/2b03be82f480fdcff31859d6070b3e44112fc0d35ec743a60ddf793f37db/libcellml-0.7.2-cp310-abi3-macosx_10_9_x86_64.whl
-      - pypi: https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.dev757/libroadrunner-2.12.0.dev757-cp310-abi3-macosx_15_0_x86_64.whl
-      - pypi: https://files.pythonhosted.org/packages/59/ff/a9d4f11139f402fa48f1545fdcbb993008f901174d484ccbf463c0bb9653/libsbgnpy-0.7.3-py3-none-any.whl
+      - pypi: https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.post0.dev793/libroadrunner-2.12.0.post0.dev793-cp310-abi3-macosx_15_0_x86_64.whl
+      - pypi: https://files.pythonhosted.org/packages/68/e6/41920a445f159f2d006b8156eb409a5c591f2d7359a2971be7a599484eec/libsbgnpy-0.8.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/5d/57/3c4b1c6f2e0cc29ba023802458ea3d2a996f87085559e4a5f2192d549532/more_itertools-11.2.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/43/e3/7d92a15f894aa0c9c4b49b8ee9ac9850d6e63b03c9c32c0367a13ae62209/mpmath-1.3.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/b5/b8/90a9518f2264637084d6199bc20c2f3fb97fefc4c474d277720150c3bd6d/ninja-1.13.2-py3-none-macosx_10_9_universal2.whl
@@ -868,17 +871,19 @@ environments:
       - pypi: https://files.pythonhosted.org/packages/e8/d8/fbb2a8127228782f22b186dd5832329ffe35fd8e4717f48536c88a14a57c/python_libsbml-5.22.0-cp314-cp314-macosx_10_15_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/75/45/f17bbb4a4b6adbbbc6d2ea82f9a330968d4e4b0652b995d23b9f2d29d5a9/python_libsedml-2.0.34-cp314-cp314-macosx_10_15_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/7e/65/57b1583708f7a6ce7b4bce5cec15a7a7b06676dfc69c744c35471b8b33ea/python_utils-5.0.0-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/35/de/ec716fa48ac3b24f9aca07c3b7ed857ec04fae1a0fa9915aa7032274a550/sbml2cellml-0.6.0-cp314-abi3-macosx_10_12_universal2.macosx_10_12_x86_64.macosx_11_0_arm64.whl
+      - pypi: https://files.pythonhosted.org/packages/17/51/3d5a7248a3b4ba53af5fbc5b46cc4585dfe7893c001cae7ef1064c7043f9/sbml2cellml-0.7.2-cp312-abi3-macosx_10_12_universal2.macosx_10_12_x86_64.macosx_11_0_arm64.whl
+      - pypi: https://files.pythonhosted.org/packages/f1/9c/1f913fdd6d0a8059592e6a08badbb86697b224d6e4a1d3bf7dd8ab8eac1e/sbml4humans-0.20.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/e4/42/d34577a0352e6715952e9870f76963adc4e56aefb3774842a33851795c87/sbmlmath-0.6.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/ef/54/f6676ef5c5c2630a78a3d8f1f87e4af2a313dc97bd2c2abc0e2d3860e1a6/sbmlode-0.3.4-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/39/ac/c4107d3d8d7d16aced0b5ac16eb7b586188df52448d1aa9fa918b2a8cbc4/sbmlsim-0.81.0-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/1b/7f/8c6d49ad44dfdd3eb41c97356cb550c82cd4c63a83d815950ad38ce962a2/sbmlsim_core-0.93.0-cp312-abi3-macosx_10_12_x86_64.whl
-      - pypi: https://files.pythonhosted.org/packages/b7/77/8d8c141e868190b41d1b144f2cd0512cd85ea06220a2e8d813b16a67b2d6/sbmlutils-0.24.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/5f/7a/3f224035ddce246f1e71ebe87a375099491bc1c45d4aac21188059e0959a/sbmlsim-0.84.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/fd/57/1845f1f43da4bafcda8e4343891378925c873e130b307e533f2137e6880c/sbmlsim_core-0.99.0-cp312-abi3-macosx_10_12_x86_64.whl
+      - pypi: https://files.pythonhosted.org/packages/cc/c5/e9a0157fb5f1a38df9b06b951692c56d7a14c29d4c8af2da1f30466ad5ca/sbmlutils-0.28.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/da/f5/54538a1f17ea753c42b0928dc2e62986d463f8c393340b9a1e602f2d4dd9/setuptools_scm-10.3.4-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/c1/d4/59e74daffcb57a07668852eeeb6035af9f32cbfd7a1d2511f17d2fe6a738/smmap-5.0.3-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/87/84/154360cb6fd347dcee33ed43adc20be24592155c0215d88d1b3417eab9bd/speedups-2.3.3-cp314-cp314-macosx_10_15_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/7d/11/d3c62d2fd989b2e5c2e0eb24e4debf90de0783f6841f2233b49d8ffa3227/swig-4.5.1-py3-none-macosx_10_9_universal2.whl
       - pypi: https://files.pythonhosted.org/packages/a2/09/77d55d46fd61b4a135c444fc97158ef34a095e5681d0a6c10b75bf356191/sympy-1.14.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/c3/49/6b0a22e69c844c0b18cb66c206bdd791693d0cf845badc5f84e6448f2192/tomlkit-0.15.3-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/f6/17/57b444fd314d5e1593350b9a31d000e7411ba8e17ce12dc7ad54ca76b810/toposort-1.10-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/51/e9/3a7820be2bb0fe53b6bc9c3be26d3d1158004e4c3ab953aa6840b955b1e9/truststore-0.10.5-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/ee/f9/fd7670f5a802ea314a11479be32409cae473230a5fce5ad54b5141bb4cc8/typst-0.15.2-cp39-abi3-macosx_10_12_x86_64.whl
@@ -1253,7 +1258,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zlib-1.3.2-h8088a28_3.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zlib-ng-2.3.3-h31dac16_1.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zstd-1.5.7-hf451053_7.conda
-      - pypi: https://files.pythonhosted.org/packages/bc/43/2a2c38624c605a067d15aa6116bb9c0b89b4cffae519ea295ed66220635f/amici-1.2.0.tar.gz
+      - pypi: https://files.pythonhosted.org/packages/41/e3/fe98f85f856b278b8bf1e04c14f77cbc4f6efdd86fef9831e3253153dcb3/amici-1.3.0.tar.gz
       - pypi: https://files.pythonhosted.org/packages/c9/d8/06fef4b2cd53580cd0b79407e10e48c2bd7c1ef64e4925a7258cfeacbda1/antimony-3.3.0-py3-none-macosx_14_0_arm64.whl
       - pypi: https://files.pythonhosted.org/packages/57/09/0c2874e3e8c53250b40afa7399c70acf7d23cac80138f1792ea3797f7452/antlr4_python3_runtime-4.13.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/f2/d5/aff5921cd3d6aaedac40498690de967c324445c031084f4f0f3bd7acfc77/cmake-4.5.1-py3-none-macosx_10_10_universal2.whl
@@ -1269,8 +1274,8 @@ environments:
       - pypi: https://files.pythonhosted.org/packages/ec/bc/be583006efe6a5bd50d64d3bbbea90d2bd42a5541868eda4d13359e17d18/httpx2-2.18.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/07/30/b8bcfb01a2514cb7554a048ed52883de276e66d757c3cc535a3c29eb9e98/latex2mathml-3.81.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/73/2d/63e30c971717fba5f4cc497a2e181bf39135d38efc6cf31eee09a845333a/libcellml-0.7.2-cp310-abi3-macosx_11_0_arm64.whl
-      - pypi: https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.dev757/libroadrunner-2.12.0.dev757-cp310-abi3-macosx_15_0_arm64.whl
-      - pypi: https://files.pythonhosted.org/packages/59/ff/a9d4f11139f402fa48f1545fdcbb993008f901174d484ccbf463c0bb9653/libsbgnpy-0.7.3-py3-none-any.whl
+      - pypi: https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.post0.dev793/libroadrunner-2.12.0.post0.dev793-cp310-abi3-macosx_15_0_arm64.whl
+      - pypi: https://files.pythonhosted.org/packages/68/e6/41920a445f159f2d006b8156eb409a5c591f2d7359a2971be7a599484eec/libsbgnpy-0.8.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/5d/57/3c4b1c6f2e0cc29ba023802458ea3d2a996f87085559e4a5f2192d549532/more_itertools-11.2.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/43/e3/7d92a15f894aa0c9c4b49b8ee9ac9850d6e63b03c9c32c0367a13ae62209/mpmath-1.3.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/b5/b8/90a9518f2264637084d6199bc20c2f3fb97fefc4c474d277720150c3bd6d/ninja-1.13.2-py3-none-macosx_10_9_universal2.whl
@@ -1285,17 +1290,19 @@ environments:
       - pypi: https://files.pythonhosted.org/packages/ce/7e/adb097395cd5d578d6d2999e7c483636b6004a423f1014377d6486aaa3be/python_libsbml-5.22.0-cp314-cp314-macosx_11_0_arm64.whl
       - pypi: https://files.pythonhosted.org/packages/01/c2/a9ce8513247b7b9a2d975b998b161a852210197e774ba8eeb5e77613f1a7/python_libsedml-2.0.34-cp314-cp314-macosx_11_0_arm64.whl
       - pypi: https://files.pythonhosted.org/packages/7e/65/57b1583708f7a6ce7b4bce5cec15a7a7b06676dfc69c744c35471b8b33ea/python_utils-5.0.0-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/35/de/ec716fa48ac3b24f9aca07c3b7ed857ec04fae1a0fa9915aa7032274a550/sbml2cellml-0.6.0-cp314-abi3-macosx_10_12_universal2.macosx_10_12_x86_64.macosx_11_0_arm64.whl
+      - pypi: https://files.pythonhosted.org/packages/17/51/3d5a7248a3b4ba53af5fbc5b46cc4585dfe7893c001cae7ef1064c7043f9/sbml2cellml-0.7.2-cp312-abi3-macosx_10_12_universal2.macosx_10_12_x86_64.macosx_11_0_arm64.whl
+      - pypi: https://files.pythonhosted.org/packages/f1/9c/1f913fdd6d0a8059592e6a08badbb86697b224d6e4a1d3bf7dd8ab8eac1e/sbml4humans-0.20.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/e4/42/d34577a0352e6715952e9870f76963adc4e56aefb3774842a33851795c87/sbmlmath-0.6.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/ef/54/f6676ef5c5c2630a78a3d8f1f87e4af2a313dc97bd2c2abc0e2d3860e1a6/sbmlode-0.3.4-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/39/ac/c4107d3d8d7d16aced0b5ac16eb7b586188df52448d1aa9fa918b2a8cbc4/sbmlsim-0.81.0-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/17/b4/4eda72a96fd02043c0f4ad37ca1f0ee7b8d9136afd8c4869b7bbf8848a7a/sbmlsim_core-0.93.0-cp312-abi3-macosx_11_0_arm64.whl
-      - pypi: https://files.pythonhosted.org/packages/b7/77/8d8c141e868190b41d1b144f2cd0512cd85ea06220a2e8d813b16a67b2d6/sbmlutils-0.24.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/5f/7a/3f224035ddce246f1e71ebe87a375099491bc1c45d4aac21188059e0959a/sbmlsim-0.84.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/af/ad/592f46d7df415d43a606e6de679e6e247dd2c7f54e28c2ff9e787a770933/sbmlsim_core-0.99.0-cp312-abi3-macosx_11_0_arm64.whl
+      - pypi: https://files.pythonhosted.org/packages/cc/c5/e9a0157fb5f1a38df9b06b951692c56d7a14c29d4c8af2da1f30466ad5ca/sbmlutils-0.28.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/da/f5/54538a1f17ea753c42b0928dc2e62986d463f8c393340b9a1e602f2d4dd9/setuptools_scm-10.3.4-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/c1/d4/59e74daffcb57a07668852eeeb6035af9f32cbfd7a1d2511f17d2fe6a738/smmap-5.0.3-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/27/ea/3b3b00261199fb3561e156ad3abbff5d74c511e7006b8f98c49e74812de4/speedups-2.3.3-cp314-cp314-macosx_11_0_arm64.whl
       - pypi: https://files.pythonhosted.org/packages/7d/11/d3c62d2fd989b2e5c2e0eb24e4debf90de0783f6841f2233b49d8ffa3227/swig-4.5.1-py3-none-macosx_10_9_universal2.whl
       - pypi: https://files.pythonhosted.org/packages/a2/09/77d55d46fd61b4a135c444fc97158ef34a095e5681d0a6c10b75bf356191/sympy-1.14.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/c3/49/6b0a22e69c844c0b18cb66c206bdd791693d0cf845badc5f84e6448f2192/tomlkit-0.15.3-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/f6/17/57b444fd314d5e1593350b9a31d000e7411ba8e17ce12dc7ad54ca76b810/toposort-1.10-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/51/e9/3a7820be2bb0fe53b6bc9c3be26d3d1158004e4c3ab953aa6840b955b1e9/truststore-0.10.5-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/34/22/36e0a357dd4cd984edd5c5dfa99cf01753a59839012b3e20edddae8e95b4/typst-0.15.2-cp39-abi3-macosx_11_0_arm64.whl
@@ -1361,6 +1368,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/linux-64/cyrus-sasl-2.1.28-hac629b4_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/dbus-1.16.2-he8c428d_2.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/debugpy-1.8.22-py314hf3b331d_1.conda
+      - conda: https://conda.anaconda.org/conda-forge/noarch/defusedxml-0.7.1-pyhd8ed1ab_0.tar.bz2
       - conda: https://conda.anaconda.org/conda-forge/noarch/dill-0.4.1-pyhcf101f3_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/double-conversion-3.4.0-hecca717_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/et_xmlfile-2.0.0-pyhd8ed1ab_1.conda
@@ -1651,8 +1659,8 @@ environments:
       - pypi: https://files.pythonhosted.org/packages/ec/bc/be583006efe6a5bd50d64d3bbbea90d2bd42a5541868eda4d13359e17d18/httpx2-2.18.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/07/30/b8bcfb01a2514cb7554a048ed52883de276e66d757c3cc535a3c29eb9e98/latex2mathml-3.81.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/f2/26/9665e3f6760455b75df16f7c60981dc448afc76fa6446c802fda0cb206e5/libcellml-0.7.2-cp310-abi3-manylinux_2_28_x86_64.whl
-      - pypi: https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.dev757/libroadrunner-2.12.0.dev757-cp310-abi3-manylinux_2_28_x86_64.whl
-      - pypi: https://files.pythonhosted.org/packages/59/ff/a9d4f11139f402fa48f1545fdcbb993008f901174d484ccbf463c0bb9653/libsbgnpy-0.7.3-py3-none-any.whl
+      - pypi: https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.post0.dev793/libroadrunner-2.12.0.post0.dev793-cp310-abi3-manylinux_2_28_x86_64.whl
+      - pypi: https://files.pythonhosted.org/packages/68/e6/41920a445f159f2d006b8156eb409a5c591f2d7359a2971be7a599484eec/libsbgnpy-0.8.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/43/e3/7d92a15f894aa0c9c4b49b8ee9ac9850d6e63b03c9c32c0367a13ae62209/mpmath-1.3.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/05/bb/b22e661b6ec3fa8e8d2c15bef73c14772f9bf4518f9e1a3a5edb1753d727/petab-0.11.0.tar.gz
       - pypi: https://files.pythonhosted.org/packages/b7/d5/01ea71591a29e88926582e3ca7ed32f8b933e9ebc99187a7ab100587242d/pint-0.26.2-py3-none-any.whl
@@ -1664,14 +1672,16 @@ environments:
       - pypi: https://files.pythonhosted.org/packages/06/5c/0b4760fe4cb900faf1f770335ceb61225bcf2f1f2011707e74c382a54a7d/python_libsbml-5.22.0-cp314-cp314-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/8b/b2/8fa66a9a0ae43dc697858cff3b31909fbcfd0879279450b1288659947b53/python_libsedml-2.0.34-cp314-cp314-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/7e/65/57b1583708f7a6ce7b4bce5cec15a7a7b06676dfc69c744c35471b8b33ea/python_utils-5.0.0-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/7c/af/2c2412f145b44fbe8d983cbf43c7065efc122225bfcfce4e52dd3c97fda5/sbml2cellml-0.6.0-cp314-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+      - pypi: https://files.pythonhosted.org/packages/58/ed/cca3536099adb213c4701eed41cfc833f365fa4a1284e09fb8b3cfeb73d6/sbml2cellml-0.7.2-cp312-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+      - pypi: https://files.pythonhosted.org/packages/f1/9c/1f913fdd6d0a8059592e6a08badbb86697b224d6e4a1d3bf7dd8ab8eac1e/sbml4humans-0.20.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/e4/42/d34577a0352e6715952e9870f76963adc4e56aefb3774842a33851795c87/sbmlmath-0.6.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/ef/54/f6676ef5c5c2630a78a3d8f1f87e4af2a313dc97bd2c2abc0e2d3860e1a6/sbmlode-0.3.4-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/39/ac/c4107d3d8d7d16aced0b5ac16eb7b586188df52448d1aa9fa918b2a8cbc4/sbmlsim-0.81.0-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/5e/05/cbdbf6d7bb7183dc8b8d94071fcaba03c228cfa258a0f82266c13af23cc3/sbmlsim_core-0.93.0-cp312-abi3-manylinux_2_28_x86_64.whl
-      - pypi: https://files.pythonhosted.org/packages/b7/77/8d8c141e868190b41d1b144f2cd0512cd85ea06220a2e8d813b16a67b2d6/sbmlutils-0.24.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/5f/7a/3f224035ddce246f1e71ebe87a375099491bc1c45d4aac21188059e0959a/sbmlsim-0.84.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/2a/b1/32bb167bdc55d42cbf9a9867c77dcde683f2fc933707e3a2e3abdd6d113c/sbmlsim_core-0.99.0-cp312-abi3-manylinux_2_28_x86_64.whl
+      - pypi: https://files.pythonhosted.org/packages/cc/c5/e9a0157fb5f1a38df9b06b951692c56d7a14c29d4c8af2da1f30466ad5ca/sbmlutils-0.28.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/a1/86/fc59190f8ca5e049c1cf18c5587d4351aa208c0463de53de875c8392b044/speedups-2.3.3-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/a2/09/77d55d46fd61b4a135c444fc97158ef34a095e5681d0a6c10b75bf356191/sympy-1.14.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/c3/49/6b0a22e69c844c0b18cb66c206bdd791693d0cf845badc5f84e6448f2192/tomlkit-0.15.3-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/51/e9/3a7820be2bb0fe53b6bc9c3be26d3d1158004e4c3ab953aa6840b955b1e9/truststore-0.10.5-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/0a/e1/699c7ed6c3719c7c302ba4fcd164cfadbbff8eccd0708830dc115f12dd7b/typst-0.15.2-cp39-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/c9/86/7b319474e87a4bfc5446363b6195b9177404d18c60e8cec036c99339f3d6/xarray-2026.12.0-py3-none-any.whl
@@ -1723,6 +1733,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/cpython-3.14.10-py314hd8ed1ab_101.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/cycler-0.12.1-pyhcf101f3_2.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-64/debugpy-1.8.22-py314hb0342c8_1.conda
+      - conda: https://conda.anaconda.org/conda-forge/noarch/defusedxml-0.7.1-pyhd8ed1ab_0.tar.bz2
       - conda: https://conda.anaconda.org/conda-forge/noarch/dill-0.4.1-pyhcf101f3_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/et_xmlfile-2.0.0-pyhd8ed1ab_1.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/exceptiongroup-1.3.2-pyh5ded981_0.conda
@@ -1957,8 +1968,8 @@ environments:
       - pypi: https://files.pythonhosted.org/packages/ec/bc/be583006efe6a5bd50d64d3bbbea90d2bd42a5541868eda4d13359e17d18/httpx2-2.18.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/07/30/b8bcfb01a2514cb7554a048ed52883de276e66d757c3cc535a3c29eb9e98/latex2mathml-3.81.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/1f/b7/2b03be82f480fdcff31859d6070b3e44112fc0d35ec743a60ddf793f37db/libcellml-0.7.2-cp310-abi3-macosx_10_9_x86_64.whl
-      - pypi: https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.dev757/libroadrunner-2.12.0.dev757-cp310-abi3-macosx_15_0_x86_64.whl
-      - pypi: https://files.pythonhosted.org/packages/59/ff/a9d4f11139f402fa48f1545fdcbb993008f901174d484ccbf463c0bb9653/libsbgnpy-0.7.3-py3-none-any.whl
+      - pypi: https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.post0.dev793/libroadrunner-2.12.0.post0.dev793-cp310-abi3-macosx_15_0_x86_64.whl
+      - pypi: https://files.pythonhosted.org/packages/68/e6/41920a445f159f2d006b8156eb409a5c591f2d7359a2971be7a599484eec/libsbgnpy-0.8.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/43/e3/7d92a15f894aa0c9c4b49b8ee9ac9850d6e63b03c9c32c0367a13ae62209/mpmath-1.3.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/05/bb/b22e661b6ec3fa8e8d2c15bef73c14772f9bf4518f9e1a3a5edb1753d727/petab-0.11.0.tar.gz
       - pypi: https://files.pythonhosted.org/packages/b7/d5/01ea71591a29e88926582e3ca7ed32f8b933e9ebc99187a7ab100587242d/pint-0.26.2-py3-none-any.whl
@@ -1970,14 +1981,16 @@ environments:
       - pypi: https://files.pythonhosted.org/packages/e8/d8/fbb2a8127228782f22b186dd5832329ffe35fd8e4717f48536c88a14a57c/python_libsbml-5.22.0-cp314-cp314-macosx_10_15_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/75/45/f17bbb4a4b6adbbbc6d2ea82f9a330968d4e4b0652b995d23b9f2d29d5a9/python_libsedml-2.0.34-cp314-cp314-macosx_10_15_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/7e/65/57b1583708f7a6ce7b4bce5cec15a7a7b06676dfc69c744c35471b8b33ea/python_utils-5.0.0-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/35/de/ec716fa48ac3b24f9aca07c3b7ed857ec04fae1a0fa9915aa7032274a550/sbml2cellml-0.6.0-cp314-abi3-macosx_10_12_universal2.macosx_10_12_x86_64.macosx_11_0_arm64.whl
+      - pypi: https://files.pythonhosted.org/packages/17/51/3d5a7248a3b4ba53af5fbc5b46cc4585dfe7893c001cae7ef1064c7043f9/sbml2cellml-0.7.2-cp312-abi3-macosx_10_12_universal2.macosx_10_12_x86_64.macosx_11_0_arm64.whl
+      - pypi: https://files.pythonhosted.org/packages/f1/9c/1f913fdd6d0a8059592e6a08badbb86697b224d6e4a1d3bf7dd8ab8eac1e/sbml4humans-0.20.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/e4/42/d34577a0352e6715952e9870f76963adc4e56aefb3774842a33851795c87/sbmlmath-0.6.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/ef/54/f6676ef5c5c2630a78a3d8f1f87e4af2a313dc97bd2c2abc0e2d3860e1a6/sbmlode-0.3.4-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/39/ac/c4107d3d8d7d16aced0b5ac16eb7b586188df52448d1aa9fa918b2a8cbc4/sbmlsim-0.81.0-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/1b/7f/8c6d49ad44dfdd3eb41c97356cb550c82cd4c63a83d815950ad38ce962a2/sbmlsim_core-0.93.0-cp312-abi3-macosx_10_12_x86_64.whl
-      - pypi: https://files.pythonhosted.org/packages/b7/77/8d8c141e868190b41d1b144f2cd0512cd85ea06220a2e8d813b16a67b2d6/sbmlutils-0.24.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/5f/7a/3f224035ddce246f1e71ebe87a375099491bc1c45d4aac21188059e0959a/sbmlsim-0.84.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/fd/57/1845f1f43da4bafcda8e4343891378925c873e130b307e533f2137e6880c/sbmlsim_core-0.99.0-cp312-abi3-macosx_10_12_x86_64.whl
+      - pypi: https://files.pythonhosted.org/packages/cc/c5/e9a0157fb5f1a38df9b06b951692c56d7a14c29d4c8af2da1f30466ad5ca/sbmlutils-0.28.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/87/84/154360cb6fd347dcee33ed43adc20be24592155c0215d88d1b3417eab9bd/speedups-2.3.3-cp314-cp314-macosx_10_15_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/a2/09/77d55d46fd61b4a135c444fc97158ef34a095e5681d0a6c10b75bf356191/sympy-1.14.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/c3/49/6b0a22e69c844c0b18cb66c206bdd791693d0cf845badc5f84e6448f2192/tomlkit-0.15.3-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/51/e9/3a7820be2bb0fe53b6bc9c3be26d3d1158004e4c3ab953aa6840b955b1e9/truststore-0.10.5-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/ee/f9/fd7670f5a802ea314a11479be32409cae473230a5fce5ad54b5141bb4cc8/typst-0.15.2-cp39-abi3-macosx_10_12_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/c9/86/7b319474e87a4bfc5446363b6195b9177404d18c60e8cec036c99339f3d6/xarray-2026.12.0-py3-none-any.whl
@@ -2029,6 +2042,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/cpython-3.14.10-py314hd8ed1ab_101.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/cycler-0.12.1-pyhcf101f3_2.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/debugpy-1.8.22-py314hb1fb86d_1.conda
+      - conda: https://conda.anaconda.org/conda-forge/noarch/defusedxml-0.7.1-pyhd8ed1ab_0.tar.bz2
       - conda: https://conda.anaconda.org/conda-forge/noarch/dill-0.4.1-pyhcf101f3_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/et_xmlfile-2.0.0-pyhd8ed1ab_1.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/exceptiongroup-1.3.2-pyh5ded981_0.conda
@@ -2263,8 +2277,8 @@ environments:
       - pypi: https://files.pythonhosted.org/packages/ec/bc/be583006efe6a5bd50d64d3bbbea90d2bd42a5541868eda4d13359e17d18/httpx2-2.18.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/07/30/b8bcfb01a2514cb7554a048ed52883de276e66d757c3cc535a3c29eb9e98/latex2mathml-3.81.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/73/2d/63e30c971717fba5f4cc497a2e181bf39135d38efc6cf31eee09a845333a/libcellml-0.7.2-cp310-abi3-macosx_11_0_arm64.whl
-      - pypi: https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.dev757/libroadrunner-2.12.0.dev757-cp310-abi3-macosx_15_0_arm64.whl
-      - pypi: https://files.pythonhosted.org/packages/59/ff/a9d4f11139f402fa48f1545fdcbb993008f901174d484ccbf463c0bb9653/libsbgnpy-0.7.3-py3-none-any.whl
+      - pypi: https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.post0.dev793/libroadrunner-2.12.0.post0.dev793-cp310-abi3-macosx_15_0_arm64.whl
+      - pypi: https://files.pythonhosted.org/packages/68/e6/41920a445f159f2d006b8156eb409a5c591f2d7359a2971be7a599484eec/libsbgnpy-0.8.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/43/e3/7d92a15f894aa0c9c4b49b8ee9ac9850d6e63b03c9c32c0367a13ae62209/mpmath-1.3.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/05/bb/b22e661b6ec3fa8e8d2c15bef73c14772f9bf4518f9e1a3a5edb1753d727/petab-0.11.0.tar.gz
       - pypi: https://files.pythonhosted.org/packages/b7/d5/01ea71591a29e88926582e3ca7ed32f8b933e9ebc99187a7ab100587242d/pint-0.26.2-py3-none-any.whl
@@ -2276,14 +2290,16 @@ environments:
       - pypi: https://files.pythonhosted.org/packages/ce/7e/adb097395cd5d578d6d2999e7c483636b6004a423f1014377d6486aaa3be/python_libsbml-5.22.0-cp314-cp314-macosx_11_0_arm64.whl
       - pypi: https://files.pythonhosted.org/packages/01/c2/a9ce8513247b7b9a2d975b998b161a852210197e774ba8eeb5e77613f1a7/python_libsedml-2.0.34-cp314-cp314-macosx_11_0_arm64.whl
       - pypi: https://files.pythonhosted.org/packages/7e/65/57b1583708f7a6ce7b4bce5cec15a7a7b06676dfc69c744c35471b8b33ea/python_utils-5.0.0-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/35/de/ec716fa48ac3b24f9aca07c3b7ed857ec04fae1a0fa9915aa7032274a550/sbml2cellml-0.6.0-cp314-abi3-macosx_10_12_universal2.macosx_10_12_x86_64.macosx_11_0_arm64.whl
+      - pypi: https://files.pythonhosted.org/packages/17/51/3d5a7248a3b4ba53af5fbc5b46cc4585dfe7893c001cae7ef1064c7043f9/sbml2cellml-0.7.2-cp312-abi3-macosx_10_12_universal2.macosx_10_12_x86_64.macosx_11_0_arm64.whl
+      - pypi: https://files.pythonhosted.org/packages/f1/9c/1f913fdd6d0a8059592e6a08badbb86697b224d6e4a1d3bf7dd8ab8eac1e/sbml4humans-0.20.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/e4/42/d34577a0352e6715952e9870f76963adc4e56aefb3774842a33851795c87/sbmlmath-0.6.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/ef/54/f6676ef5c5c2630a78a3d8f1f87e4af2a313dc97bd2c2abc0e2d3860e1a6/sbmlode-0.3.4-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/39/ac/c4107d3d8d7d16aced0b5ac16eb7b586188df52448d1aa9fa918b2a8cbc4/sbmlsim-0.81.0-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/17/b4/4eda72a96fd02043c0f4ad37ca1f0ee7b8d9136afd8c4869b7bbf8848a7a/sbmlsim_core-0.93.0-cp312-abi3-macosx_11_0_arm64.whl
-      - pypi: https://files.pythonhosted.org/packages/b7/77/8d8c141e868190b41d1b144f2cd0512cd85ea06220a2e8d813b16a67b2d6/sbmlutils-0.24.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/5f/7a/3f224035ddce246f1e71ebe87a375099491bc1c45d4aac21188059e0959a/sbmlsim-0.84.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/af/ad/592f46d7df415d43a606e6de679e6e247dd2c7f54e28c2ff9e787a770933/sbmlsim_core-0.99.0-cp312-abi3-macosx_11_0_arm64.whl
+      - pypi: https://files.pythonhosted.org/packages/cc/c5/e9a0157fb5f1a38df9b06b951692c56d7a14c29d4c8af2da1f30466ad5ca/sbmlutils-0.28.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/27/ea/3b3b00261199fb3561e156ad3abbff5d74c511e7006b8f98c49e74812de4/speedups-2.3.3-cp314-cp314-macosx_11_0_arm64.whl
       - pypi: https://files.pythonhosted.org/packages/a2/09/77d55d46fd61b4a135c444fc97158ef34a095e5681d0a6c10b75bf356191/sympy-1.14.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/c3/49/6b0a22e69c844c0b18cb66c206bdd791693d0cf845badc5f84e6448f2192/tomlkit-0.15.3-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/51/e9/3a7820be2bb0fe53b6bc9c3be26d3d1158004e4c3ab953aa6840b955b1e9/truststore-0.10.5-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/34/22/36e0a357dd4cd984edd5c5dfa99cf01753a59839012b3e20edddae8e95b4/typst-0.15.2-cp39-abi3-macosx_11_0_arm64.whl
       - pypi: https://files.pythonhosted.org/packages/c9/86/7b319474e87a4bfc5446363b6195b9177404d18c60e8cec036c99339f3d6/xarray-2026.12.0-py3-none-any.whl
@@ -2699,8 +2715,8 @@ environments:
       - pypi: https://files.pythonhosted.org/packages/ec/bc/be583006efe6a5bd50d64d3bbbea90d2bd42a5541868eda4d13359e17d18/httpx2-2.18.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/07/30/b8bcfb01a2514cb7554a048ed52883de276e66d757c3cc535a3c29eb9e98/latex2mathml-3.81.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/f2/26/9665e3f6760455b75df16f7c60981dc448afc76fa6446c802fda0cb206e5/libcellml-0.7.2-cp310-abi3-manylinux_2_28_x86_64.whl
-      - pypi: https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.dev757/libroadrunner-2.12.0.dev757-cp310-abi3-manylinux_2_28_x86_64.whl
-      - pypi: https://files.pythonhosted.org/packages/59/ff/a9d4f11139f402fa48f1545fdcbb993008f901174d484ccbf463c0bb9653/libsbgnpy-0.7.3-py3-none-any.whl
+      - pypi: https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.post0.dev793/libroadrunner-2.12.0.post0.dev793-cp310-abi3-manylinux_2_28_x86_64.whl
+      - pypi: https://files.pythonhosted.org/packages/68/e6/41920a445f159f2d006b8156eb409a5c591f2d7359a2971be7a599484eec/libsbgnpy-0.8.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/43/e3/7d92a15f894aa0c9c4b49b8ee9ac9850d6e63b03c9c32c0367a13ae62209/mpmath-1.3.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/05/bb/b22e661b6ec3fa8e8d2c15bef73c14772f9bf4518f9e1a3a5edb1753d727/petab-0.11.0.tar.gz
       - pypi: https://files.pythonhosted.org/packages/b7/d5/01ea71591a29e88926582e3ca7ed32f8b933e9ebc99187a7ab100587242d/pint-0.26.2-py3-none-any.whl
@@ -2712,14 +2728,16 @@ environments:
       - pypi: https://files.pythonhosted.org/packages/06/5c/0b4760fe4cb900faf1f770335ceb61225bcf2f1f2011707e74c382a54a7d/python_libsbml-5.22.0-cp314-cp314-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/8b/b2/8fa66a9a0ae43dc697858cff3b31909fbcfd0879279450b1288659947b53/python_libsedml-2.0.34-cp314-cp314-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/7e/65/57b1583708f7a6ce7b4bce5cec15a7a7b06676dfc69c744c35471b8b33ea/python_utils-5.0.0-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/7c/af/2c2412f145b44fbe8d983cbf43c7065efc122225bfcfce4e52dd3c97fda5/sbml2cellml-0.6.0-cp314-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+      - pypi: https://files.pythonhosted.org/packages/58/ed/cca3536099adb213c4701eed41cfc833f365fa4a1284e09fb8b3cfeb73d6/sbml2cellml-0.7.2-cp312-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+      - pypi: https://files.pythonhosted.org/packages/f1/9c/1f913fdd6d0a8059592e6a08badbb86697b224d6e4a1d3bf7dd8ab8eac1e/sbml4humans-0.20.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/e4/42/d34577a0352e6715952e9870f76963adc4e56aefb3774842a33851795c87/sbmlmath-0.6.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/ef/54/f6676ef5c5c2630a78a3d8f1f87e4af2a313dc97bd2c2abc0e2d3860e1a6/sbmlode-0.3.4-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/39/ac/c4107d3d8d7d16aced0b5ac16eb7b586188df52448d1aa9fa918b2a8cbc4/sbmlsim-0.81.0-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/5e/05/cbdbf6d7bb7183dc8b8d94071fcaba03c228cfa258a0f82266c13af23cc3/sbmlsim_core-0.93.0-cp312-abi3-manylinux_2_28_x86_64.whl
-      - pypi: https://files.pythonhosted.org/packages/b7/77/8d8c141e868190b41d1b144f2cd0512cd85ea06220a2e8d813b16a67b2d6/sbmlutils-0.24.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/5f/7a/3f224035ddce246f1e71ebe87a375099491bc1c45d4aac21188059e0959a/sbmlsim-0.84.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/2a/b1/32bb167bdc55d42cbf9a9867c77dcde683f2fc933707e3a2e3abdd6d113c/sbmlsim_core-0.99.0-cp312-abi3-manylinux_2_28_x86_64.whl
+      - pypi: https://files.pythonhosted.org/packages/cc/c5/e9a0157fb5f1a38df9b06b951692c56d7a14c29d4c8af2da1f30466ad5ca/sbmlutils-0.28.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/a1/86/fc59190f8ca5e049c1cf18c5587d4351aa208c0463de53de875c8392b044/speedups-2.3.3-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/a2/09/77d55d46fd61b4a135c444fc97158ef34a095e5681d0a6c10b75bf356191/sympy-1.14.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/c3/49/6b0a22e69c844c0b18cb66c206bdd791693d0cf845badc5f84e6448f2192/tomlkit-0.15.3-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/51/e9/3a7820be2bb0fe53b6bc9c3be26d3d1158004e4c3ab953aa6840b955b1e9/truststore-0.10.5-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/0a/e1/699c7ed6c3719c7c302ba4fcd164cfadbbff8eccd0708830dc115f12dd7b/typst-0.15.2-cp39-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/c9/86/7b319474e87a4bfc5446363b6195b9177404d18c60e8cec036c99339f3d6/xarray-2026.12.0-py3-none-any.whl
@@ -3069,8 +3087,8 @@ environments:
       - pypi: https://files.pythonhosted.org/packages/ec/bc/be583006efe6a5bd50d64d3bbbea90d2bd42a5541868eda4d13359e17d18/httpx2-2.18.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/07/30/b8bcfb01a2514cb7554a048ed52883de276e66d757c3cc535a3c29eb9e98/latex2mathml-3.81.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/1f/b7/2b03be82f480fdcff31859d6070b3e44112fc0d35ec743a60ddf793f37db/libcellml-0.7.2-cp310-abi3-macosx_10_9_x86_64.whl
-      - pypi: https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.dev757/libroadrunner-2.12.0.dev757-cp310-abi3-macosx_15_0_x86_64.whl
-      - pypi: https://files.pythonhosted.org/packages/59/ff/a9d4f11139f402fa48f1545fdcbb993008f901174d484ccbf463c0bb9653/libsbgnpy-0.7.3-py3-none-any.whl
+      - pypi: https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.post0.dev793/libroadrunner-2.12.0.post0.dev793-cp310-abi3-macosx_15_0_x86_64.whl
+      - pypi: https://files.pythonhosted.org/packages/68/e6/41920a445f159f2d006b8156eb409a5c591f2d7359a2971be7a599484eec/libsbgnpy-0.8.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/43/e3/7d92a15f894aa0c9c4b49b8ee9ac9850d6e63b03c9c32c0367a13ae62209/mpmath-1.3.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/05/bb/b22e661b6ec3fa8e8d2c15bef73c14772f9bf4518f9e1a3a5edb1753d727/petab-0.11.0.tar.gz
       - pypi: https://files.pythonhosted.org/packages/b7/d5/01ea71591a29e88926582e3ca7ed32f8b933e9ebc99187a7ab100587242d/pint-0.26.2-py3-none-any.whl
@@ -3082,14 +3100,16 @@ environments:
       - pypi: https://files.pythonhosted.org/packages/e8/d8/fbb2a8127228782f22b186dd5832329ffe35fd8e4717f48536c88a14a57c/python_libsbml-5.22.0-cp314-cp314-macosx_10_15_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/75/45/f17bbb4a4b6adbbbc6d2ea82f9a330968d4e4b0652b995d23b9f2d29d5a9/python_libsedml-2.0.34-cp314-cp314-macosx_10_15_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/7e/65/57b1583708f7a6ce7b4bce5cec15a7a7b06676dfc69c744c35471b8b33ea/python_utils-5.0.0-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/35/de/ec716fa48ac3b24f9aca07c3b7ed857ec04fae1a0fa9915aa7032274a550/sbml2cellml-0.6.0-cp314-abi3-macosx_10_12_universal2.macosx_10_12_x86_64.macosx_11_0_arm64.whl
+      - pypi: https://files.pythonhosted.org/packages/17/51/3d5a7248a3b4ba53af5fbc5b46cc4585dfe7893c001cae7ef1064c7043f9/sbml2cellml-0.7.2-cp312-abi3-macosx_10_12_universal2.macosx_10_12_x86_64.macosx_11_0_arm64.whl
+      - pypi: https://files.pythonhosted.org/packages/f1/9c/1f913fdd6d0a8059592e6a08badbb86697b224d6e4a1d3bf7dd8ab8eac1e/sbml4humans-0.20.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/e4/42/d34577a0352e6715952e9870f76963adc4e56aefb3774842a33851795c87/sbmlmath-0.6.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/ef/54/f6676ef5c5c2630a78a3d8f1f87e4af2a313dc97bd2c2abc0e2d3860e1a6/sbmlode-0.3.4-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/39/ac/c4107d3d8d7d16aced0b5ac16eb7b586188df52448d1aa9fa918b2a8cbc4/sbmlsim-0.81.0-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/1b/7f/8c6d49ad44dfdd3eb41c97356cb550c82cd4c63a83d815950ad38ce962a2/sbmlsim_core-0.93.0-cp312-abi3-macosx_10_12_x86_64.whl
-      - pypi: https://files.pythonhosted.org/packages/b7/77/8d8c141e868190b41d1b144f2cd0512cd85ea06220a2e8d813b16a67b2d6/sbmlutils-0.24.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/5f/7a/3f224035ddce246f1e71ebe87a375099491bc1c45d4aac21188059e0959a/sbmlsim-0.84.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/fd/57/1845f1f43da4bafcda8e4343891378925c873e130b307e533f2137e6880c/sbmlsim_core-0.99.0-cp312-abi3-macosx_10_12_x86_64.whl
+      - pypi: https://files.pythonhosted.org/packages/cc/c5/e9a0157fb5f1a38df9b06b951692c56d7a14c29d4c8af2da1f30466ad5ca/sbmlutils-0.28.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/87/84/154360cb6fd347dcee33ed43adc20be24592155c0215d88d1b3417eab9bd/speedups-2.3.3-cp314-cp314-macosx_10_15_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/a2/09/77d55d46fd61b4a135c444fc97158ef34a095e5681d0a6c10b75bf356191/sympy-1.14.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/c3/49/6b0a22e69c844c0b18cb66c206bdd791693d0cf845badc5f84e6448f2192/tomlkit-0.15.3-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/51/e9/3a7820be2bb0fe53b6bc9c3be26d3d1158004e4c3ab953aa6840b955b1e9/truststore-0.10.5-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/ee/f9/fd7670f5a802ea314a11479be32409cae473230a5fce5ad54b5141bb4cc8/typst-0.15.2-cp39-abi3-macosx_10_12_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/c9/86/7b319474e87a4bfc5446363b6195b9177404d18c60e8cec036c99339f3d6/xarray-2026.12.0-py3-none-any.whl
@@ -3439,8 +3459,8 @@ environments:
       - pypi: https://files.pythonhosted.org/packages/ec/bc/be583006efe6a5bd50d64d3bbbea90d2bd42a5541868eda4d13359e17d18/httpx2-2.18.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/07/30/b8bcfb01a2514cb7554a048ed52883de276e66d757c3cc535a3c29eb9e98/latex2mathml-3.81.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/73/2d/63e30c971717fba5f4cc497a2e181bf39135d38efc6cf31eee09a845333a/libcellml-0.7.2-cp310-abi3-macosx_11_0_arm64.whl
-      - pypi: https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.dev757/libroadrunner-2.12.0.dev757-cp310-abi3-macosx_15_0_arm64.whl
-      - pypi: https://files.pythonhosted.org/packages/59/ff/a9d4f11139f402fa48f1545fdcbb993008f901174d484ccbf463c0bb9653/libsbgnpy-0.7.3-py3-none-any.whl
+      - pypi: https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.post0.dev793/libroadrunner-2.12.0.post0.dev793-cp310-abi3-macosx_15_0_arm64.whl
+      - pypi: https://files.pythonhosted.org/packages/68/e6/41920a445f159f2d006b8156eb409a5c591f2d7359a2971be7a599484eec/libsbgnpy-0.8.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/43/e3/7d92a15f894aa0c9c4b49b8ee9ac9850d6e63b03c9c32c0367a13ae62209/mpmath-1.3.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/05/bb/b22e661b6ec3fa8e8d2c15bef73c14772f9bf4518f9e1a3a5edb1753d727/petab-0.11.0.tar.gz
       - pypi: https://files.pythonhosted.org/packages/b7/d5/01ea71591a29e88926582e3ca7ed32f8b933e9ebc99187a7ab100587242d/pint-0.26.2-py3-none-any.whl
@@ -3452,14 +3472,16 @@ environments:
       - pypi: https://files.pythonhosted.org/packages/ce/7e/adb097395cd5d578d6d2999e7c483636b6004a423f1014377d6486aaa3be/python_libsbml-5.22.0-cp314-cp314-macosx_11_0_arm64.whl
       - pypi: https://files.pythonhosted.org/packages/01/c2/a9ce8513247b7b9a2d975b998b161a852210197e774ba8eeb5e77613f1a7/python_libsedml-2.0.34-cp314-cp314-macosx_11_0_arm64.whl
       - pypi: https://files.pythonhosted.org/packages/7e/65/57b1583708f7a6ce7b4bce5cec15a7a7b06676dfc69c744c35471b8b33ea/python_utils-5.0.0-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/35/de/ec716fa48ac3b24f9aca07c3b7ed857ec04fae1a0fa9915aa7032274a550/sbml2cellml-0.6.0-cp314-abi3-macosx_10_12_universal2.macosx_10_12_x86_64.macosx_11_0_arm64.whl
+      - pypi: https://files.pythonhosted.org/packages/17/51/3d5a7248a3b4ba53af5fbc5b46cc4585dfe7893c001cae7ef1064c7043f9/sbml2cellml-0.7.2-cp312-abi3-macosx_10_12_universal2.macosx_10_12_x86_64.macosx_11_0_arm64.whl
+      - pypi: https://files.pythonhosted.org/packages/f1/9c/1f913fdd6d0a8059592e6a08badbb86697b224d6e4a1d3bf7dd8ab8eac1e/sbml4humans-0.20.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/e4/42/d34577a0352e6715952e9870f76963adc4e56aefb3774842a33851795c87/sbmlmath-0.6.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/ef/54/f6676ef5c5c2630a78a3d8f1f87e4af2a313dc97bd2c2abc0e2d3860e1a6/sbmlode-0.3.4-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/39/ac/c4107d3d8d7d16aced0b5ac16eb7b586188df52448d1aa9fa918b2a8cbc4/sbmlsim-0.81.0-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/17/b4/4eda72a96fd02043c0f4ad37ca1f0ee7b8d9136afd8c4869b7bbf8848a7a/sbmlsim_core-0.93.0-cp312-abi3-macosx_11_0_arm64.whl
-      - pypi: https://files.pythonhosted.org/packages/b7/77/8d8c141e868190b41d1b144f2cd0512cd85ea06220a2e8d813b16a67b2d6/sbmlutils-0.24.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/5f/7a/3f224035ddce246f1e71ebe87a375099491bc1c45d4aac21188059e0959a/sbmlsim-0.84.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/af/ad/592f46d7df415d43a606e6de679e6e247dd2c7f54e28c2ff9e787a770933/sbmlsim_core-0.99.0-cp312-abi3-macosx_11_0_arm64.whl
+      - pypi: https://files.pythonhosted.org/packages/cc/c5/e9a0157fb5f1a38df9b06b951692c56d7a14c29d4c8af2da1f30466ad5ca/sbmlutils-0.28.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/27/ea/3b3b00261199fb3561e156ad3abbff5d74c511e7006b8f98c49e74812de4/speedups-2.3.3-cp314-cp314-macosx_11_0_arm64.whl
       - pypi: https://files.pythonhosted.org/packages/a2/09/77d55d46fd61b4a135c444fc97158ef34a095e5681d0a6c10b75bf356191/sympy-1.14.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/c3/49/6b0a22e69c844c0b18cb66c206bdd791693d0cf845badc5f84e6448f2192/tomlkit-0.15.3-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/51/e9/3a7820be2bb0fe53b6bc9c3be26d3d1158004e4c3ab953aa6840b955b1e9/truststore-0.10.5-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/34/22/36e0a357dd4cd984edd5c5dfa99cf01753a59839012b3e20edddae8e95b4/typst-0.15.2-cp39-abi3-macosx_11_0_arm64.whl
       - pypi: https://files.pythonhosted.org/packages/c9/86/7b319474e87a4bfc5446363b6195b9177404d18c60e8cec036c99339f3d6/xarray-2026.12.0-py3-none-any.whl
@@ -3844,8 +3866,8 @@ environments:
       - pypi: https://files.pythonhosted.org/packages/ec/bc/be583006efe6a5bd50d64d3bbbea90d2bd42a5541868eda4d13359e17d18/httpx2-2.18.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/07/30/b8bcfb01a2514cb7554a048ed52883de276e66d757c3cc535a3c29eb9e98/latex2mathml-3.81.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/f2/26/9665e3f6760455b75df16f7c60981dc448afc76fa6446c802fda0cb206e5/libcellml-0.7.2-cp310-abi3-manylinux_2_28_x86_64.whl
-      - pypi: https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.dev757/libroadrunner-2.12.0.dev757-cp310-abi3-manylinux_2_28_x86_64.whl
-      - pypi: https://files.pythonhosted.org/packages/59/ff/a9d4f11139f402fa48f1545fdcbb993008f901174d484ccbf463c0bb9653/libsbgnpy-0.7.3-py3-none-any.whl
+      - pypi: https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.post0.dev793/libroadrunner-2.12.0.post0.dev793-cp310-abi3-manylinux_2_28_x86_64.whl
+      - pypi: https://files.pythonhosted.org/packages/68/e6/41920a445f159f2d006b8156eb409a5c591f2d7359a2971be7a599484eec/libsbgnpy-0.8.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/43/e3/7d92a15f894aa0c9c4b49b8ee9ac9850d6e63b03c9c32c0367a13ae62209/mpmath-1.3.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/05/bb/b22e661b6ec3fa8e8d2c15bef73c14772f9bf4518f9e1a3a5edb1753d727/petab-0.11.0.tar.gz
       - pypi: https://files.pythonhosted.org/packages/b7/d5/01ea71591a29e88926582e3ca7ed32f8b933e9ebc99187a7ab100587242d/pint-0.26.2-py3-none-any.whl
@@ -3857,14 +3879,16 @@ environments:
       - pypi: https://files.pythonhosted.org/packages/06/5c/0b4760fe4cb900faf1f770335ceb61225bcf2f1f2011707e74c382a54a7d/python_libsbml-5.22.0-cp314-cp314-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/8b/b2/8fa66a9a0ae43dc697858cff3b31909fbcfd0879279450b1288659947b53/python_libsedml-2.0.34-cp314-cp314-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/7e/65/57b1583708f7a6ce7b4bce5cec15a7a7b06676dfc69c744c35471b8b33ea/python_utils-5.0.0-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/7c/af/2c2412f145b44fbe8d983cbf43c7065efc122225bfcfce4e52dd3c97fda5/sbml2cellml-0.6.0-cp314-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+      - pypi: https://files.pythonhosted.org/packages/58/ed/cca3536099adb213c4701eed41cfc833f365fa4a1284e09fb8b3cfeb73d6/sbml2cellml-0.7.2-cp312-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+      - pypi: https://files.pythonhosted.org/packages/f1/9c/1f913fdd6d0a8059592e6a08badbb86697b224d6e4a1d3bf7dd8ab8eac1e/sbml4humans-0.20.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/e4/42/d34577a0352e6715952e9870f76963adc4e56aefb3774842a33851795c87/sbmlmath-0.6.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/ef/54/f6676ef5c5c2630a78a3d8f1f87e4af2a313dc97bd2c2abc0e2d3860e1a6/sbmlode-0.3.4-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/39/ac/c4107d3d8d7d16aced0b5ac16eb7b586188df52448d1aa9fa918b2a8cbc4/sbmlsim-0.81.0-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/5e/05/cbdbf6d7bb7183dc8b8d94071fcaba03c228cfa258a0f82266c13af23cc3/sbmlsim_core-0.93.0-cp312-abi3-manylinux_2_28_x86_64.whl
-      - pypi: https://files.pythonhosted.org/packages/b7/77/8d8c141e868190b41d1b144f2cd0512cd85ea06220a2e8d813b16a67b2d6/sbmlutils-0.24.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/5f/7a/3f224035ddce246f1e71ebe87a375099491bc1c45d4aac21188059e0959a/sbmlsim-0.84.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/2a/b1/32bb167bdc55d42cbf9a9867c77dcde683f2fc933707e3a2e3abdd6d113c/sbmlsim_core-0.99.0-cp312-abi3-manylinux_2_28_x86_64.whl
+      - pypi: https://files.pythonhosted.org/packages/cc/c5/e9a0157fb5f1a38df9b06b951692c56d7a14c29d4c8af2da1f30466ad5ca/sbmlutils-0.28.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/a1/86/fc59190f8ca5e049c1cf18c5587d4351aa208c0463de53de875c8392b044/speedups-2.3.3-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/a2/09/77d55d46fd61b4a135c444fc97158ef34a095e5681d0a6c10b75bf356191/sympy-1.14.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/c3/49/6b0a22e69c844c0b18cb66c206bdd791693d0cf845badc5f84e6448f2192/tomlkit-0.15.3-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/51/e9/3a7820be2bb0fe53b6bc9c3be26d3d1158004e4c3ab953aa6840b955b1e9/truststore-0.10.5-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/0a/e1/699c7ed6c3719c7c302ba4fcd164cfadbbff8eccd0708830dc115f12dd7b/typst-0.15.2-cp39-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/c9/86/7b319474e87a4bfc5446363b6195b9177404d18c60e8cec036c99339f3d6/xarray-2026.12.0-py3-none-any.whl
@@ -4183,8 +4207,8 @@ environments:
       - pypi: https://files.pythonhosted.org/packages/ec/bc/be583006efe6a5bd50d64d3bbbea90d2bd42a5541868eda4d13359e17d18/httpx2-2.18.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/07/30/b8bcfb01a2514cb7554a048ed52883de276e66d757c3cc535a3c29eb9e98/latex2mathml-3.81.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/1f/b7/2b03be82f480fdcff31859d6070b3e44112fc0d35ec743a60ddf793f37db/libcellml-0.7.2-cp310-abi3-macosx_10_9_x86_64.whl
-      - pypi: https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.dev757/libroadrunner-2.12.0.dev757-cp310-abi3-macosx_15_0_x86_64.whl
-      - pypi: https://files.pythonhosted.org/packages/59/ff/a9d4f11139f402fa48f1545fdcbb993008f901174d484ccbf463c0bb9653/libsbgnpy-0.7.3-py3-none-any.whl
+      - pypi: https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.post0.dev793/libroadrunner-2.12.0.post0.dev793-cp310-abi3-macosx_15_0_x86_64.whl
+      - pypi: https://files.pythonhosted.org/packages/68/e6/41920a445f159f2d006b8156eb409a5c591f2d7359a2971be7a599484eec/libsbgnpy-0.8.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/43/e3/7d92a15f894aa0c9c4b49b8ee9ac9850d6e63b03c9c32c0367a13ae62209/mpmath-1.3.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/05/bb/b22e661b6ec3fa8e8d2c15bef73c14772f9bf4518f9e1a3a5edb1753d727/petab-0.11.0.tar.gz
       - pypi: https://files.pythonhosted.org/packages/b7/d5/01ea71591a29e88926582e3ca7ed32f8b933e9ebc99187a7ab100587242d/pint-0.26.2-py3-none-any.whl
@@ -4196,14 +4220,16 @@ environments:
       - pypi: https://files.pythonhosted.org/packages/e8/d8/fbb2a8127228782f22b186dd5832329ffe35fd8e4717f48536c88a14a57c/python_libsbml-5.22.0-cp314-cp314-macosx_10_15_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/75/45/f17bbb4a4b6adbbbc6d2ea82f9a330968d4e4b0652b995d23b9f2d29d5a9/python_libsedml-2.0.34-cp314-cp314-macosx_10_15_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/7e/65/57b1583708f7a6ce7b4bce5cec15a7a7b06676dfc69c744c35471b8b33ea/python_utils-5.0.0-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/35/de/ec716fa48ac3b24f9aca07c3b7ed857ec04fae1a0fa9915aa7032274a550/sbml2cellml-0.6.0-cp314-abi3-macosx_10_12_universal2.macosx_10_12_x86_64.macosx_11_0_arm64.whl
+      - pypi: https://files.pythonhosted.org/packages/17/51/3d5a7248a3b4ba53af5fbc5b46cc4585dfe7893c001cae7ef1064c7043f9/sbml2cellml-0.7.2-cp312-abi3-macosx_10_12_universal2.macosx_10_12_x86_64.macosx_11_0_arm64.whl
+      - pypi: https://files.pythonhosted.org/packages/f1/9c/1f913fdd6d0a8059592e6a08badbb86697b224d6e4a1d3bf7dd8ab8eac1e/sbml4humans-0.20.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/e4/42/d34577a0352e6715952e9870f76963adc4e56aefb3774842a33851795c87/sbmlmath-0.6.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/ef/54/f6676ef5c5c2630a78a3d8f1f87e4af2a313dc97bd2c2abc0e2d3860e1a6/sbmlode-0.3.4-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/39/ac/c4107d3d8d7d16aced0b5ac16eb7b586188df52448d1aa9fa918b2a8cbc4/sbmlsim-0.81.0-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/1b/7f/8c6d49ad44dfdd3eb41c97356cb550c82cd4c63a83d815950ad38ce962a2/sbmlsim_core-0.93.0-cp312-abi3-macosx_10_12_x86_64.whl
-      - pypi: https://files.pythonhosted.org/packages/b7/77/8d8c141e868190b41d1b144f2cd0512cd85ea06220a2e8d813b16a67b2d6/sbmlutils-0.24.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/5f/7a/3f224035ddce246f1e71ebe87a375099491bc1c45d4aac21188059e0959a/sbmlsim-0.84.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/fd/57/1845f1f43da4bafcda8e4343891378925c873e130b307e533f2137e6880c/sbmlsim_core-0.99.0-cp312-abi3-macosx_10_12_x86_64.whl
+      - pypi: https://files.pythonhosted.org/packages/cc/c5/e9a0157fb5f1a38df9b06b951692c56d7a14c29d4c8af2da1f30466ad5ca/sbmlutils-0.28.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/87/84/154360cb6fd347dcee33ed43adc20be24592155c0215d88d1b3417eab9bd/speedups-2.3.3-cp314-cp314-macosx_10_15_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/a2/09/77d55d46fd61b4a135c444fc97158ef34a095e5681d0a6c10b75bf356191/sympy-1.14.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/c3/49/6b0a22e69c844c0b18cb66c206bdd791693d0cf845badc5f84e6448f2192/tomlkit-0.15.3-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/51/e9/3a7820be2bb0fe53b6bc9c3be26d3d1158004e4c3ab953aa6840b955b1e9/truststore-0.10.5-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/ee/f9/fd7670f5a802ea314a11479be32409cae473230a5fce5ad54b5141bb4cc8/typst-0.15.2-cp39-abi3-macosx_10_12_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/c9/86/7b319474e87a4bfc5446363b6195b9177404d18c60e8cec036c99339f3d6/xarray-2026.12.0-py3-none-any.whl
@@ -4522,8 +4548,8 @@ environments:
       - pypi: https://files.pythonhosted.org/packages/ec/bc/be583006efe6a5bd50d64d3bbbea90d2bd42a5541868eda4d13359e17d18/httpx2-2.18.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/07/30/b8bcfb01a2514cb7554a048ed52883de276e66d757c3cc535a3c29eb9e98/latex2mathml-3.81.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/73/2d/63e30c971717fba5f4cc497a2e181bf39135d38efc6cf31eee09a845333a/libcellml-0.7.2-cp310-abi3-macosx_11_0_arm64.whl
-      - pypi: https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.dev757/libroadrunner-2.12.0.dev757-cp310-abi3-macosx_15_0_arm64.whl
-      - pypi: https://files.pythonhosted.org/packages/59/ff/a9d4f11139f402fa48f1545fdcbb993008f901174d484ccbf463c0bb9653/libsbgnpy-0.7.3-py3-none-any.whl
+      - pypi: https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.post0.dev793/libroadrunner-2.12.0.post0.dev793-cp310-abi3-macosx_15_0_arm64.whl
+      - pypi: https://files.pythonhosted.org/packages/68/e6/41920a445f159f2d006b8156eb409a5c591f2d7359a2971be7a599484eec/libsbgnpy-0.8.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/43/e3/7d92a15f894aa0c9c4b49b8ee9ac9850d6e63b03c9c32c0367a13ae62209/mpmath-1.3.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/05/bb/b22e661b6ec3fa8e8d2c15bef73c14772f9bf4518f9e1a3a5edb1753d727/petab-0.11.0.tar.gz
       - pypi: https://files.pythonhosted.org/packages/b7/d5/01ea71591a29e88926582e3ca7ed32f8b933e9ebc99187a7ab100587242d/pint-0.26.2-py3-none-any.whl
@@ -4535,14 +4561,16 @@ environments:
       - pypi: https://files.pythonhosted.org/packages/ce/7e/adb097395cd5d578d6d2999e7c483636b6004a423f1014377d6486aaa3be/python_libsbml-5.22.0-cp314-cp314-macosx_11_0_arm64.whl
       - pypi: https://files.pythonhosted.org/packages/01/c2/a9ce8513247b7b9a2d975b998b161a852210197e774ba8eeb5e77613f1a7/python_libsedml-2.0.34-cp314-cp314-macosx_11_0_arm64.whl
       - pypi: https://files.pythonhosted.org/packages/7e/65/57b1583708f7a6ce7b4bce5cec15a7a7b06676dfc69c744c35471b8b33ea/python_utils-5.0.0-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/35/de/ec716fa48ac3b24f9aca07c3b7ed857ec04fae1a0fa9915aa7032274a550/sbml2cellml-0.6.0-cp314-abi3-macosx_10_12_universal2.macosx_10_12_x86_64.macosx_11_0_arm64.whl
+      - pypi: https://files.pythonhosted.org/packages/17/51/3d5a7248a3b4ba53af5fbc5b46cc4585dfe7893c001cae7ef1064c7043f9/sbml2cellml-0.7.2-cp312-abi3-macosx_10_12_universal2.macosx_10_12_x86_64.macosx_11_0_arm64.whl
+      - pypi: https://files.pythonhosted.org/packages/f1/9c/1f913fdd6d0a8059592e6a08badbb86697b224d6e4a1d3bf7dd8ab8eac1e/sbml4humans-0.20.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/e4/42/d34577a0352e6715952e9870f76963adc4e56aefb3774842a33851795c87/sbmlmath-0.6.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/ef/54/f6676ef5c5c2630a78a3d8f1f87e4af2a313dc97bd2c2abc0e2d3860e1a6/sbmlode-0.3.4-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/39/ac/c4107d3d8d7d16aced0b5ac16eb7b586188df52448d1aa9fa918b2a8cbc4/sbmlsim-0.81.0-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/17/b4/4eda72a96fd02043c0f4ad37ca1f0ee7b8d9136afd8c4869b7bbf8848a7a/sbmlsim_core-0.93.0-cp312-abi3-macosx_11_0_arm64.whl
-      - pypi: https://files.pythonhosted.org/packages/b7/77/8d8c141e868190b41d1b144f2cd0512cd85ea06220a2e8d813b16a67b2d6/sbmlutils-0.24.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/5f/7a/3f224035ddce246f1e71ebe87a375099491bc1c45d4aac21188059e0959a/sbmlsim-0.84.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/af/ad/592f46d7df415d43a606e6de679e6e247dd2c7f54e28c2ff9e787a770933/sbmlsim_core-0.99.0-cp312-abi3-macosx_11_0_arm64.whl
+      - pypi: https://files.pythonhosted.org/packages/cc/c5/e9a0157fb5f1a38df9b06b951692c56d7a14c29d4c8af2da1f30466ad5ca/sbmlutils-0.28.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/27/ea/3b3b00261199fb3561e156ad3abbff5d74c511e7006b8f98c49e74812de4/speedups-2.3.3-cp314-cp314-macosx_11_0_arm64.whl
       - pypi: https://files.pythonhosted.org/packages/a2/09/77d55d46fd61b4a135c444fc97158ef34a095e5681d0a6c10b75bf356191/sympy-1.14.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/c3/49/6b0a22e69c844c0b18cb66c206bdd791693d0cf845badc5f84e6448f2192/tomlkit-0.15.3-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/51/e9/3a7820be2bb0fe53b6bc9c3be26d3d1158004e4c3ab953aa6840b955b1e9/truststore-0.10.5-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/34/22/36e0a357dd4cd984edd5c5dfa99cf01753a59839012b3e20edddae8e95b4/typst-0.15.2-cp39-abi3-macosx_11_0_arm64.whl
       - pypi: https://files.pythonhosted.org/packages/c9/86/7b319474e87a4bfc5446363b6195b9177404d18c60e8cec036c99339f3d6/xarray-2026.12.0-py3-none-any.whl
@@ -4974,8 +5002,8 @@ environments:
       - pypi: https://files.pythonhosted.org/packages/ec/bc/be583006efe6a5bd50d64d3bbbea90d2bd42a5541868eda4d13359e17d18/httpx2-2.18.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/07/30/b8bcfb01a2514cb7554a048ed52883de276e66d757c3cc535a3c29eb9e98/latex2mathml-3.81.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/f2/26/9665e3f6760455b75df16f7c60981dc448afc76fa6446c802fda0cb206e5/libcellml-0.7.2-cp310-abi3-manylinux_2_28_x86_64.whl
-      - pypi: https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.dev757/libroadrunner-2.12.0.dev757-cp310-abi3-manylinux_2_28_x86_64.whl
-      - pypi: https://files.pythonhosted.org/packages/59/ff/a9d4f11139f402fa48f1545fdcbb993008f901174d484ccbf463c0bb9653/libsbgnpy-0.7.3-py3-none-any.whl
+      - pypi: https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.post0.dev793/libroadrunner-2.12.0.post0.dev793-cp310-abi3-manylinux_2_28_x86_64.whl
+      - pypi: https://files.pythonhosted.org/packages/68/e6/41920a445f159f2d006b8156eb409a5c591f2d7359a2971be7a599484eec/libsbgnpy-0.8.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/43/e3/7d92a15f894aa0c9c4b49b8ee9ac9850d6e63b03c9c32c0367a13ae62209/mpmath-1.3.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/05/bb/b22e661b6ec3fa8e8d2c15bef73c14772f9bf4518f9e1a3a5edb1753d727/petab-0.11.0.tar.gz
       - pypi: https://files.pythonhosted.org/packages/b7/d5/01ea71591a29e88926582e3ca7ed32f8b933e9ebc99187a7ab100587242d/pint-0.26.2-py3-none-any.whl
@@ -4987,14 +5015,16 @@ environments:
       - pypi: https://files.pythonhosted.org/packages/06/5c/0b4760fe4cb900faf1f770335ceb61225bcf2f1f2011707e74c382a54a7d/python_libsbml-5.22.0-cp314-cp314-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/8b/b2/8fa66a9a0ae43dc697858cff3b31909fbcfd0879279450b1288659947b53/python_libsedml-2.0.34-cp314-cp314-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/7e/65/57b1583708f7a6ce7b4bce5cec15a7a7b06676dfc69c744c35471b8b33ea/python_utils-5.0.0-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/7c/af/2c2412f145b44fbe8d983cbf43c7065efc122225bfcfce4e52dd3c97fda5/sbml2cellml-0.6.0-cp314-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+      - pypi: https://files.pythonhosted.org/packages/58/ed/cca3536099adb213c4701eed41cfc833f365fa4a1284e09fb8b3cfeb73d6/sbml2cellml-0.7.2-cp312-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+      - pypi: https://files.pythonhosted.org/packages/f1/9c/1f913fdd6d0a8059592e6a08badbb86697b224d6e4a1d3bf7dd8ab8eac1e/sbml4humans-0.20.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/e4/42/d34577a0352e6715952e9870f76963adc4e56aefb3774842a33851795c87/sbmlmath-0.6.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/ef/54/f6676ef5c5c2630a78a3d8f1f87e4af2a313dc97bd2c2abc0e2d3860e1a6/sbmlode-0.3.4-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/39/ac/c4107d3d8d7d16aced0b5ac16eb7b586188df52448d1aa9fa918b2a8cbc4/sbmlsim-0.81.0-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/5e/05/cbdbf6d7bb7183dc8b8d94071fcaba03c228cfa258a0f82266c13af23cc3/sbmlsim_core-0.93.0-cp312-abi3-manylinux_2_28_x86_64.whl
-      - pypi: https://files.pythonhosted.org/packages/b7/77/8d8c141e868190b41d1b144f2cd0512cd85ea06220a2e8d813b16a67b2d6/sbmlutils-0.24.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/5f/7a/3f224035ddce246f1e71ebe87a375099491bc1c45d4aac21188059e0959a/sbmlsim-0.84.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/2a/b1/32bb167bdc55d42cbf9a9867c77dcde683f2fc933707e3a2e3abdd6d113c/sbmlsim_core-0.99.0-cp312-abi3-manylinux_2_28_x86_64.whl
+      - pypi: https://files.pythonhosted.org/packages/cc/c5/e9a0157fb5f1a38df9b06b951692c56d7a14c29d4c8af2da1f30466ad5ca/sbmlutils-0.28.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/a1/86/fc59190f8ca5e049c1cf18c5587d4351aa208c0463de53de875c8392b044/speedups-2.3.3-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/a2/09/77d55d46fd61b4a135c444fc97158ef34a095e5681d0a6c10b75bf356191/sympy-1.14.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/c3/49/6b0a22e69c844c0b18cb66c206bdd791693d0cf845badc5f84e6448f2192/tomlkit-0.15.3-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/51/e9/3a7820be2bb0fe53b6bc9c3be26d3d1158004e4c3ab953aa6840b955b1e9/truststore-0.10.5-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/0a/e1/699c7ed6c3719c7c302ba4fcd164cfadbbff8eccd0708830dc115f12dd7b/typst-0.15.2-cp39-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/c9/86/7b319474e87a4bfc5446363b6195b9177404d18c60e8cec036c99339f3d6/xarray-2026.12.0-py3-none-any.whl
@@ -5360,8 +5390,8 @@ environments:
       - pypi: https://files.pythonhosted.org/packages/ec/bc/be583006efe6a5bd50d64d3bbbea90d2bd42a5541868eda4d13359e17d18/httpx2-2.18.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/07/30/b8bcfb01a2514cb7554a048ed52883de276e66d757c3cc535a3c29eb9e98/latex2mathml-3.81.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/1f/b7/2b03be82f480fdcff31859d6070b3e44112fc0d35ec743a60ddf793f37db/libcellml-0.7.2-cp310-abi3-macosx_10_9_x86_64.whl
-      - pypi: https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.dev757/libroadrunner-2.12.0.dev757-cp310-abi3-macosx_15_0_x86_64.whl
-      - pypi: https://files.pythonhosted.org/packages/59/ff/a9d4f11139f402fa48f1545fdcbb993008f901174d484ccbf463c0bb9653/libsbgnpy-0.7.3-py3-none-any.whl
+      - pypi: https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.post0.dev793/libroadrunner-2.12.0.post0.dev793-cp310-abi3-macosx_15_0_x86_64.whl
+      - pypi: https://files.pythonhosted.org/packages/68/e6/41920a445f159f2d006b8156eb409a5c591f2d7359a2971be7a599484eec/libsbgnpy-0.8.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/43/e3/7d92a15f894aa0c9c4b49b8ee9ac9850d6e63b03c9c32c0367a13ae62209/mpmath-1.3.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/05/bb/b22e661b6ec3fa8e8d2c15bef73c14772f9bf4518f9e1a3a5edb1753d727/petab-0.11.0.tar.gz
       - pypi: https://files.pythonhosted.org/packages/b7/d5/01ea71591a29e88926582e3ca7ed32f8b933e9ebc99187a7ab100587242d/pint-0.26.2-py3-none-any.whl
@@ -5373,14 +5403,16 @@ environments:
       - pypi: https://files.pythonhosted.org/packages/e8/d8/fbb2a8127228782f22b186dd5832329ffe35fd8e4717f48536c88a14a57c/python_libsbml-5.22.0-cp314-cp314-macosx_10_15_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/75/45/f17bbb4a4b6adbbbc6d2ea82f9a330968d4e4b0652b995d23b9f2d29d5a9/python_libsedml-2.0.34-cp314-cp314-macosx_10_15_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/7e/65/57b1583708f7a6ce7b4bce5cec15a7a7b06676dfc69c744c35471b8b33ea/python_utils-5.0.0-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/35/de/ec716fa48ac3b24f9aca07c3b7ed857ec04fae1a0fa9915aa7032274a550/sbml2cellml-0.6.0-cp314-abi3-macosx_10_12_universal2.macosx_10_12_x86_64.macosx_11_0_arm64.whl
+      - pypi: https://files.pythonhosted.org/packages/17/51/3d5a7248a3b4ba53af5fbc5b46cc4585dfe7893c001cae7ef1064c7043f9/sbml2cellml-0.7.2-cp312-abi3-macosx_10_12_universal2.macosx_10_12_x86_64.macosx_11_0_arm64.whl
+      - pypi: https://files.pythonhosted.org/packages/f1/9c/1f913fdd6d0a8059592e6a08badbb86697b224d6e4a1d3bf7dd8ab8eac1e/sbml4humans-0.20.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/e4/42/d34577a0352e6715952e9870f76963adc4e56aefb3774842a33851795c87/sbmlmath-0.6.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/ef/54/f6676ef5c5c2630a78a3d8f1f87e4af2a313dc97bd2c2abc0e2d3860e1a6/sbmlode-0.3.4-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/39/ac/c4107d3d8d7d16aced0b5ac16eb7b586188df52448d1aa9fa918b2a8cbc4/sbmlsim-0.81.0-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/1b/7f/8c6d49ad44dfdd3eb41c97356cb550c82cd4c63a83d815950ad38ce962a2/sbmlsim_core-0.93.0-cp312-abi3-macosx_10_12_x86_64.whl
-      - pypi: https://files.pythonhosted.org/packages/b7/77/8d8c141e868190b41d1b144f2cd0512cd85ea06220a2e8d813b16a67b2d6/sbmlutils-0.24.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/5f/7a/3f224035ddce246f1e71ebe87a375099491bc1c45d4aac21188059e0959a/sbmlsim-0.84.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/fd/57/1845f1f43da4bafcda8e4343891378925c873e130b307e533f2137e6880c/sbmlsim_core-0.99.0-cp312-abi3-macosx_10_12_x86_64.whl
+      - pypi: https://files.pythonhosted.org/packages/cc/c5/e9a0157fb5f1a38df9b06b951692c56d7a14c29d4c8af2da1f30466ad5ca/sbmlutils-0.28.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/87/84/154360cb6fd347dcee33ed43adc20be24592155c0215d88d1b3417eab9bd/speedups-2.3.3-cp314-cp314-macosx_10_15_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/a2/09/77d55d46fd61b4a135c444fc97158ef34a095e5681d0a6c10b75bf356191/sympy-1.14.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/c3/49/6b0a22e69c844c0b18cb66c206bdd791693d0cf845badc5f84e6448f2192/tomlkit-0.15.3-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/51/e9/3a7820be2bb0fe53b6bc9c3be26d3d1158004e4c3ab953aa6840b955b1e9/truststore-0.10.5-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/ee/f9/fd7670f5a802ea314a11479be32409cae473230a5fce5ad54b5141bb4cc8/typst-0.15.2-cp39-abi3-macosx_10_12_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/c9/86/7b319474e87a4bfc5446363b6195b9177404d18c60e8cec036c99339f3d6/xarray-2026.12.0-py3-none-any.whl
@@ -5746,8 +5778,8 @@ environments:
       - pypi: https://files.pythonhosted.org/packages/ec/bc/be583006efe6a5bd50d64d3bbbea90d2bd42a5541868eda4d13359e17d18/httpx2-2.18.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/07/30/b8bcfb01a2514cb7554a048ed52883de276e66d757c3cc535a3c29eb9e98/latex2mathml-3.81.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/73/2d/63e30c971717fba5f4cc497a2e181bf39135d38efc6cf31eee09a845333a/libcellml-0.7.2-cp310-abi3-macosx_11_0_arm64.whl
-      - pypi: https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.dev757/libroadrunner-2.12.0.dev757-cp310-abi3-macosx_15_0_arm64.whl
-      - pypi: https://files.pythonhosted.org/packages/59/ff/a9d4f11139f402fa48f1545fdcbb993008f901174d484ccbf463c0bb9653/libsbgnpy-0.7.3-py3-none-any.whl
+      - pypi: https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.post0.dev793/libroadrunner-2.12.0.post0.dev793-cp310-abi3-macosx_15_0_arm64.whl
+      - pypi: https://files.pythonhosted.org/packages/68/e6/41920a445f159f2d006b8156eb409a5c591f2d7359a2971be7a599484eec/libsbgnpy-0.8.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/43/e3/7d92a15f894aa0c9c4b49b8ee9ac9850d6e63b03c9c32c0367a13ae62209/mpmath-1.3.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/05/bb/b22e661b6ec3fa8e8d2c15bef73c14772f9bf4518f9e1a3a5edb1753d727/petab-0.11.0.tar.gz
       - pypi: https://files.pythonhosted.org/packages/b7/d5/01ea71591a29e88926582e3ca7ed32f8b933e9ebc99187a7ab100587242d/pint-0.26.2-py3-none-any.whl
@@ -5759,14 +5791,16 @@ environments:
       - pypi: https://files.pythonhosted.org/packages/ce/7e/adb097395cd5d578d6d2999e7c483636b6004a423f1014377d6486aaa3be/python_libsbml-5.22.0-cp314-cp314-macosx_11_0_arm64.whl
       - pypi: https://files.pythonhosted.org/packages/01/c2/a9ce8513247b7b9a2d975b998b161a852210197e774ba8eeb5e77613f1a7/python_libsedml-2.0.34-cp314-cp314-macosx_11_0_arm64.whl
       - pypi: https://files.pythonhosted.org/packages/7e/65/57b1583708f7a6ce7b4bce5cec15a7a7b06676dfc69c744c35471b8b33ea/python_utils-5.0.0-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/35/de/ec716fa48ac3b24f9aca07c3b7ed857ec04fae1a0fa9915aa7032274a550/sbml2cellml-0.6.0-cp314-abi3-macosx_10_12_universal2.macosx_10_12_x86_64.macosx_11_0_arm64.whl
+      - pypi: https://files.pythonhosted.org/packages/17/51/3d5a7248a3b4ba53af5fbc5b46cc4585dfe7893c001cae7ef1064c7043f9/sbml2cellml-0.7.2-cp312-abi3-macosx_10_12_universal2.macosx_10_12_x86_64.macosx_11_0_arm64.whl
+      - pypi: https://files.pythonhosted.org/packages/f1/9c/1f913fdd6d0a8059592e6a08badbb86697b224d6e4a1d3bf7dd8ab8eac1e/sbml4humans-0.20.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/e4/42/d34577a0352e6715952e9870f76963adc4e56aefb3774842a33851795c87/sbmlmath-0.6.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/ef/54/f6676ef5c5c2630a78a3d8f1f87e4af2a313dc97bd2c2abc0e2d3860e1a6/sbmlode-0.3.4-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/39/ac/c4107d3d8d7d16aced0b5ac16eb7b586188df52448d1aa9fa918b2a8cbc4/sbmlsim-0.81.0-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/17/b4/4eda72a96fd02043c0f4ad37ca1f0ee7b8d9136afd8c4869b7bbf8848a7a/sbmlsim_core-0.93.0-cp312-abi3-macosx_11_0_arm64.whl
-      - pypi: https://files.pythonhosted.org/packages/b7/77/8d8c141e868190b41d1b144f2cd0512cd85ea06220a2e8d813b16a67b2d6/sbmlutils-0.24.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/5f/7a/3f224035ddce246f1e71ebe87a375099491bc1c45d4aac21188059e0959a/sbmlsim-0.84.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/af/ad/592f46d7df415d43a606e6de679e6e247dd2c7f54e28c2ff9e787a770933/sbmlsim_core-0.99.0-cp312-abi3-macosx_11_0_arm64.whl
+      - pypi: https://files.pythonhosted.org/packages/cc/c5/e9a0157fb5f1a38df9b06b951692c56d7a14c29d4c8af2da1f30466ad5ca/sbmlutils-0.28.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/27/ea/3b3b00261199fb3561e156ad3abbff5d74c511e7006b8f98c49e74812de4/speedups-2.3.3-cp314-cp314-macosx_11_0_arm64.whl
       - pypi: https://files.pythonhosted.org/packages/a2/09/77d55d46fd61b4a135c444fc97158ef34a095e5681d0a6c10b75bf356191/sympy-1.14.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/c3/49/6b0a22e69c844c0b18cb66c206bdd791693d0cf845badc5f84e6448f2192/tomlkit-0.15.3-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/51/e9/3a7820be2bb0fe53b6bc9c3be26d3d1158004e4c3ab953aa6840b955b1e9/truststore-0.10.5-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/34/22/36e0a357dd4cd984edd5c5dfa99cf01753a59839012b3e20edddae8e95b4/typst-0.15.2-cp39-abi3-macosx_11_0_arm64.whl
       - pypi: https://files.pythonhosted.org/packages/c9/86/7b319474e87a4bfc5446363b6195b9177404d18c60e8cec036c99339f3d6/xarray-2026.12.0-py3-none-any.whl
@@ -5832,29 +5866,28 @@ packages:
   purls: []
   size: 594986
   timestamp: 1787763412911
-- pypi: https://files.pythonhosted.org/packages/bc/43/2a2c38624c605a067d15aa6116bb9c0b89b4cffae519ea295ed66220635f/amici-1.2.0.tar.gz
+- pypi: https://files.pythonhosted.org/packages/41/e3/fe98f85f856b278b8bf1e04c14f77cbc4f6efdd86fef9831e3253153dcb3/amici-1.3.0.tar.gz
   name: amici
-  version: 1.2.0
-  sha256: 43058cbfcc48df3d3b7b67b3a689e604ceceed2c1f6e6bc2374ce98b8e9a0910
+  version: 1.3.0
+  sha256: 0184794321b15dd49bbbee7dc72485d5276ecc7e5125f195e2fb2ad32494daa1
   requires_dist:
   - cmake-build-extension==0.6.0
   - sympy>=1.12.1
-  - numpy>=1.26.2 ; python_full_version == '3.12.*'
-  - numpy ; python_full_version >= '3.13'
+  - numpy>=2.2
   - python-libsbml
-  - pandas>=2.0.2
-  - sbmlmath>=0.4.0
+  - pandas>=2.3
+  - sbmlmath>=0.5.0
   - toposort
   - setuptools>=48
   - mpmath
   - swig
   - xarray>=2025.1.0
-  - petab>=0.10.0 ; extra == 'petab'
+  - petab>=0.11.0 ; extra == 'petab'
   - pysb>=1.17.0 ; extra == 'pysb'
-  - matplotlib ; extra == 'vis'
+  - matplotlib>=3.10 ; extra == 'vis'
   - seaborn ; extra == 'vis'
   - jupyter ; extra == 'examples'
-  - scipy ; extra == 'examples'
+  - scipy>=1.15 ; extra == 'examples'
   - jax>=0.7.2 ; extra == 'jax'
   - diffrax>=0.7.0 ; extra == 'jax'
   - jaxtyping>=0.2.34 ; extra == 'jax'
@@ -6819,6 +6852,16 @@ packages:
   - pkg:pypi/beautifulsoup4?source=hash-mapping
   size: 92704
   timestamp: 1780853175566
+- conda: https://conda.anaconda.org/conda-forge/linux-64/binutils-2.46.1-default_h4852527_103.conda
+  sha256: 1198587b78b20fa00ee397d4ea1bdb5098b08100c08ad7b3e6d10912cd487466
+  md5: 3624cc8224aec1c58079dad844d354a2
+  depends:
+  - binutils_impl_linux-64 >=2.46.1,<2.46.2.0a0
+  license: GPL-3.0-only
+  license_family: GPL
+  purls: []
+  size: 35373
+  timestamp: 1791565504227
 - conda: https://conda.anaconda.org/conda-forge/linux-64/binutils_impl_linux-64-2.46.1-default_hfdba357_103.conda
   sha256: 98f9ddc6dc5d56a824b7eaea5bab6ad4bb47642288fc70d6b1b4024ac39d5595
   md5: e86f9dc615d7533c5be8b15b3a1dee8d
@@ -13262,24 +13305,24 @@ packages:
   purls: []
   size: 165572
   timestamp: 1794259644247
-- pypi: https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.dev757/libroadrunner-2.12.0.dev757-cp310-abi3-macosx_15_0_arm64.whl
+- pypi: https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.post0.dev793/libroadrunner-2.12.0.post0.dev793-cp310-abi3-macosx_15_0_arm64.whl
   name: libroadrunner
-  version: 2.12.0.dev757
-  sha256: 08db9a8878d27e9027c6f94c24805019f2611bc1f481580c80b90d7023cd2723
+  version: 2.12.0.post0.dev793
+  sha256: b4cd1c7629ce69a7e64a033431f4ddd5c6c5be7a1fbcdc71f8f3a7959f207f33
   requires_dist:
   - numpy>=1.21.3
   requires_python: '>=3.10'
-- pypi: https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.dev757/libroadrunner-2.12.0.dev757-cp310-abi3-macosx_15_0_x86_64.whl
+- pypi: https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.post0.dev793/libroadrunner-2.12.0.post0.dev793-cp310-abi3-macosx_15_0_x86_64.whl
   name: libroadrunner
-  version: 2.12.0.dev757
-  sha256: 3570075c695c0b9d1341e3221fd234438a1b40034e72be92b349425c18e24671
+  version: 2.12.0.post0.dev793
+  sha256: f0a9162da0dae5dae62831375f19d5229f60a66ed97fd690e12ed32c5a8f42e6
   requires_dist:
   - numpy>=1.21.3
   requires_python: '>=3.10'
-- pypi: https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.dev757/libroadrunner-2.12.0.dev757-cp310-abi3-manylinux_2_28_x86_64.whl
+- pypi: https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.post0.dev793/libroadrunner-2.12.0.post0.dev793-cp310-abi3-manylinux_2_28_x86_64.whl
   name: libroadrunner
-  version: 2.12.0.dev757
-  sha256: 37853281860219e1fb2910a203c9fc7e0bf7f6c5d9e49074bc5bc6ed72cca574
+  version: 2.12.0.post0.dev793
+  sha256: c2527fd9d1f89b87b6fa9123b3e20194d733ce7536620f081413c2e0fb14918e
   requires_dist:
   - numpy>=1.21.3
   requires_python: '>=3.10'
@@ -13295,14 +13338,13 @@ packages:
   purls: []
   size: 8073659
   timestamp: 1790302682129
-- pypi: https://files.pythonhosted.org/packages/59/ff/a9d4f11139f402fa48f1545fdcbb993008f901174d484ccbf463c0bb9653/libsbgnpy-0.7.3-py3-none-any.whl
+- pypi: https://files.pythonhosted.org/packages/68/e6/41920a445f159f2d006b8156eb409a5c591f2d7359a2971be7a599484eec/libsbgnpy-0.8.0-py3-none-any.whl
   name: libsbgnpy
-  version: 0.7.3
-  sha256: 1220d15aa7e682ae3c9798ae3e5cf6d0f1429a209ecb6f33e38dfc6cb62f7731
+  version: 0.8.0
+  sha256: d04bf7723bfcf9b3c9647f493dc13814e940aad7f70444581288b582187165b9
   requires_dist:
-  - certifi>=2026.11.20
+  - httpx2>=2.18.1
   - lxml>=6.1.3
-  - requests>=2.34.2
   - rich>=15.0.0
   - xsdata>=26.11
   - bump-my-version>=1.8.1 ; extra == 'dev'
@@ -17464,58 +17506,63 @@ packages:
   - pkg:pypi/salib?source=compressed-mapping
   size: 675533
   timestamp: 1789919059354
-- pypi: https://files.pythonhosted.org/packages/35/de/ec716fa48ac3b24f9aca07c3b7ed857ec04fae1a0fa9915aa7032274a550/sbml2cellml-0.6.0-cp314-abi3-macosx_10_12_universal2.macosx_10_12_x86_64.macosx_11_0_arm64.whl
+- pypi: https://files.pythonhosted.org/packages/17/51/3d5a7248a3b4ba53af5fbc5b46cc4585dfe7893c001cae7ef1064c7043f9/sbml2cellml-0.7.2-cp312-abi3-macosx_10_12_universal2.macosx_10_12_x86_64.macosx_11_0_arm64.whl
   name: sbml2cellml
-  version: 0.6.0
-  sha256: 0486d2045cb9b7e23cdc89dec0bf899ac415a7c06bd30f2db621f506757a9580
+  version: 0.7.2
+  sha256: 2718ac0a37409a694ea0a6c03c560680ee07c0cebdbf38a742c913ea41f69124
   requires_dist:
-  - python-libsbml>=5.21.2
+  - python-libsbml>=5.22.0
   - libcellml>=0.7.2
   - rich>=15.0.0
   - sbml2cellml[testsuite] ; extra == 'dev'
-  - bump-my-version>=1.5.1 ; extra == 'dev'
-  - ruff>=0.16.6 ; extra == 'dev'
-  - pre-commit>=4.6.2 ; extra == 'dev'
-  - ty>=0.0.108 ; extra == 'dev'
-  - tox>=4.61.2 ; extra == 'dev'
-  - tox-uv>=1.20 ; extra == 'dev'
-  - pytest>=9.1.1 ; extra == 'dev'
-  - pytest-xdist>=3.8 ; extra == 'dev'
-  - zensical>=0.0.60 ; extra == 'dev'
-  - mkdocstrings-python>=2.0.8 ; extra == 'dev'
-  - libopencor>=1.20261113.0 ; extra == 'simulate'
-  - sbmlsim-core>=0.23.0 ; extra == 'simulate'
-  - pandas>=3.0.5 ; extra == 'simulate'
-  - matplotlib>=3.11.1 ; extra == 'simulate'
+  - bump-my-version>=1.8.8 ; extra == 'dev'
+  - ruff>=0.17.7 ; extra == 'dev'
+  - pre-commit>=4.7.0 ; extra == 'dev'
+  - ty>=1.4.0 ; extra == 'dev'
+  - tox>=4.69.1 ; extra == 'dev'
+  - tox-uv>=1.39.3 ; extra == 'dev'
+  - pytest>=9.2.0 ; extra == 'dev'
+  - pytest-xdist>=3.9.0 ; extra == 'dev'
+  - zensical>=0.1.6 ; extra == 'dev'
+  - mkdocstrings-python>=2.0.11 ; extra == 'dev'
+  - libopencor>=2.20261211.0 ; extra == 'simulate'
+  - sbmlsim-core>=0.93.0 ; extra == 'simulate'
+  - pandas>=3.1.2 ; extra == 'simulate'
+  - matplotlib>=3.11.2 ; extra == 'simulate'
   - sbml2cellml[simulate] ; extra == 'testsuite'
-  - requests>=2.32 ; extra == 'testsuite'
-  requires_python: '>=3.14'
-- pypi: https://files.pythonhosted.org/packages/7c/af/2c2412f145b44fbe8d983cbf43c7065efc122225bfcfce4e52dd3c97fda5/sbml2cellml-0.6.0-cp314-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+  - requests>=2.34.2 ; extra == 'testsuite'
+  requires_python: '>=3.12'
+- pypi: https://files.pythonhosted.org/packages/58/ed/cca3536099adb213c4701eed41cfc833f365fa4a1284e09fb8b3cfeb73d6/sbml2cellml-0.7.2-cp312-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
   name: sbml2cellml
-  version: 0.6.0
-  sha256: d587d7e043c4fbb5b29ca1062f8375a66d061393484b9576767deb837aa16af0
+  version: 0.7.2
+  sha256: 6e4e1a8cca92eb210326b9c9016d3fab2d5c19f16be9ab440e651b55aece9b8f
   requires_dist:
-  - python-libsbml>=5.21.2
+  - python-libsbml>=5.22.0
   - libcellml>=0.7.2
   - rich>=15.0.0
   - sbml2cellml[testsuite] ; extra == 'dev'
-  - bump-my-version>=1.5.1 ; extra == 'dev'
-  - ruff>=0.16.6 ; extra == 'dev'
-  - pre-commit>=4.6.2 ; extra == 'dev'
-  - ty>=0.0.108 ; extra == 'dev'
-  - tox>=4.61.2 ; extra == 'dev'
-  - tox-uv>=1.20 ; extra == 'dev'
-  - pytest>=9.1.1 ; extra == 'dev'
-  - pytest-xdist>=3.8 ; extra == 'dev'
-  - zensical>=0.0.60 ; extra == 'dev'
-  - mkdocstrings-python>=2.0.8 ; extra == 'dev'
-  - libopencor>=1.20261113.0 ; extra == 'simulate'
-  - sbmlsim-core>=0.23.0 ; extra == 'simulate'
-  - pandas>=3.0.5 ; extra == 'simulate'
-  - matplotlib>=3.11.1 ; extra == 'simulate'
+  - bump-my-version>=1.8.8 ; extra == 'dev'
+  - ruff>=0.17.7 ; extra == 'dev'
+  - pre-commit>=4.7.0 ; extra == 'dev'
+  - ty>=1.4.0 ; extra == 'dev'
+  - tox>=4.69.1 ; extra == 'dev'
+  - tox-uv>=1.39.3 ; extra == 'dev'
+  - pytest>=9.2.0 ; extra == 'dev'
+  - pytest-xdist>=3.9.0 ; extra == 'dev'
+  - zensical>=0.1.6 ; extra == 'dev'
+  - mkdocstrings-python>=2.0.11 ; extra == 'dev'
+  - libopencor>=2.20261211.0 ; extra == 'simulate'
+  - sbmlsim-core>=0.93.0 ; extra == 'simulate'
+  - pandas>=3.1.2 ; extra == 'simulate'
+  - matplotlib>=3.11.2 ; extra == 'simulate'
   - sbml2cellml[simulate] ; extra == 'testsuite'
-  - requests>=2.32 ; extra == 'testsuite'
-  requires_python: '>=3.14'
+  - requests>=2.34.2 ; extra == 'testsuite'
+  requires_python: '>=3.12'
+- pypi: https://files.pythonhosted.org/packages/f1/9c/1f913fdd6d0a8059592e6a08badbb86697b224d6e4a1d3bf7dd8ab8eac1e/sbml4humans-0.20.0-py3-none-any.whl
+  name: sbml4humans
+  version: 0.20.0
+  sha256: 5291f1454cdc8712e17247c87af86af9e0f83462f1c008e6d07740126deaf6b7
+  requires_python: '>=3.12'
 - pypi: https://files.pythonhosted.org/packages/e4/42/d34577a0352e6715952e9870f76963adc4e56aefb3774842a33851795c87/sbmlmath-0.6.0-py3-none-any.whl
   name: sbmlmath
   version: 0.6.0
@@ -17580,10 +17627,10 @@ packages:
   - scipy>=1.15.0 ; extra == 'test'
   - typst>=0.15.0 ; extra == 'test'
   requires_python: '>=3.12'
-- pypi: https://files.pythonhosted.org/packages/39/ac/c4107d3d8d7d16aced0b5ac16eb7b586188df52448d1aa9fa918b2a8cbc4/sbmlsim-0.81.0-py3-none-any.whl
+- pypi: https://files.pythonhosted.org/packages/5f/7a/3f224035ddce246f1e71ebe87a375099491bc1c45d4aac21188059e0959a/sbmlsim-0.84.0-py3-none-any.whl
   name: sbmlsim
-  version: 0.81.0
-  sha256: 67c4c96d7cde7ca230615f6d66c879d5960199054949562c0da6703f455ccc24
+  version: 0.84.0
+  sha256: 9535a232f480654267dc70b52f426d898291dec93e65ee2d50ccaa14b53f1da1
   requires_dist:
   - h5netcdf>=1.8.3
   - h5py>=3.16.0
@@ -17603,8 +17650,8 @@ packages:
   - pyyaml>=6.0.4
   - rich>=15.0.0
   - sbmlmath>=0.6.0
-  - sbmlsim-core>=0.93.0
-  - sbmlutils>=0.23.0
+  - sbmlsim-core>=0.95.0
+  - sbmlutils>=0.25.0
   - scipy>=1.18.1
   - sympy>=1.14.0
   - typst>=0.15.2
@@ -17631,7 +17678,7 @@ packages:
   - ty>=1.3.0 ; extra == 'dev'
   - uvicorn>=0.56.0 ; extra == 'dev'
   - zensical>=0.1.6 ; extra == 'dev'
-  - petab-sciml>=0.0.3 ; extra == 'sciml'
+  - petab-sciml>=0.0.3 ; extra == 'sciml-authoring'
   - simrun>=0.7.0 ; sys_platform != 'win32' and extra == 'simrun'
   - anyio>=4.16.0 ; extra == 'web'
   - fastapi>=0.166.0 ; extra == 'web'
@@ -17639,60 +17686,62 @@ packages:
   - starlette>=1.10.0 ; extra == 'web'
   - uvicorn>=0.56.0 ; extra == 'web'
   requires_python: '>=3.14'
-- pypi: https://files.pythonhosted.org/packages/17/b4/4eda72a96fd02043c0f4ad37ca1f0ee7b8d9136afd8c4869b7bbf8848a7a/sbmlsim_core-0.93.0-cp312-abi3-macosx_11_0_arm64.whl
+- pypi: https://files.pythonhosted.org/packages/2a/b1/32bb167bdc55d42cbf9a9867c77dcde683f2fc933707e3a2e3abdd6d113c/sbmlsim_core-0.99.0-cp312-abi3-manylinux_2_28_x86_64.whl
   name: sbmlsim-core
-  version: 0.93.0
-  sha256: 8d96df1c9ce50048e92dc0c7ceb56f0405ab134a3c4d09db60d67eda5febd132
+  version: 0.99.0
+  sha256: b4a098e7cd98a3894ecc1107ae9ad13f2943cba89ad2f7833777724ce00dd11f
   requires_dist:
   - numpy>=1.16.0
   requires_python: '>=3.12'
-- pypi: https://files.pythonhosted.org/packages/1b/7f/8c6d49ad44dfdd3eb41c97356cb550c82cd4c63a83d815950ad38ce962a2/sbmlsim_core-0.93.0-cp312-abi3-macosx_10_12_x86_64.whl
+- pypi: https://files.pythonhosted.org/packages/af/ad/592f46d7df415d43a606e6de679e6e247dd2c7f54e28c2ff9e787a770933/sbmlsim_core-0.99.0-cp312-abi3-macosx_11_0_arm64.whl
   name: sbmlsim-core
-  version: 0.93.0
-  sha256: 0b282885d8e1eaf40f72265f66ada3aab16b081d0c17d1c00f1ced689d9403d5
+  version: 0.99.0
+  sha256: 041c43e669a0973e76bc1f8734de414d34697c01ea182cc1f6da7751059a6e2c
   requires_dist:
   - numpy>=1.16.0
   requires_python: '>=3.12'
-- pypi: https://files.pythonhosted.org/packages/5e/05/cbdbf6d7bb7183dc8b8d94071fcaba03c228cfa258a0f82266c13af23cc3/sbmlsim_core-0.93.0-cp312-abi3-manylinux_2_28_x86_64.whl
+- pypi: https://files.pythonhosted.org/packages/fd/57/1845f1f43da4bafcda8e4343891378925c873e130b307e533f2137e6880c/sbmlsim_core-0.99.0-cp312-abi3-macosx_10_12_x86_64.whl
   name: sbmlsim-core
-  version: 0.93.0
-  sha256: 5a1fac6ff0466938f9becd680b008ae3294f534a4509a39da9b6efcaf578004d
+  version: 0.99.0
+  sha256: 67fd20de111d5a361394f61a7c6fdfd11ba4595300859f13edf68b8f7e615990
   requires_dist:
   - numpy>=1.16.0
   requires_python: '>=3.12'
-- pypi: https://files.pythonhosted.org/packages/b7/77/8d8c141e868190b41d1b144f2cd0512cd85ea06220a2e8d813b16a67b2d6/sbmlutils-0.24.0-py3-none-any.whl
+- pypi: https://files.pythonhosted.org/packages/cc/c5/e9a0157fb5f1a38df9b06b951692c56d7a14c29d4c8af2da1f30466ad5ca/sbmlutils-0.28.0-py3-none-any.whl
   name: sbmlutils
-  version: 0.24.0
-  sha256: 6bb2c1e068f9682e152b9a8f8c65803439eb42d950ea02dc2be6171888f29e79
+  version: 0.28.0
+  sha256: 48449e2d5785f22d25797e62960261139289cdaec8a00fd7b7d28270695e5eaa
   requires_dist:
   - antimony>=3.3.0
-  - lxml>=6.1.0
+  - defusedxml>=0.7.1
   - markdown-it-py>=3.0.0
-  - numpy>=2.3.2
   - openpyxl>=3.1.5
   - pandas>=2.3.3
   - pint>=0.25.3
   - pymetadata>=0.10.0
   - python-libsbml>=5.22.0
-  - rich>=13.0.0
-  - sbmlsim-core>=0.93.0
-  - bump-my-version>=1.8.7 ; extra == 'dev'
+  - rich>=15.0.0
+  - sbml4humans>=0.20.0
+  - sbmlsim-core>=0.99.0
+  - bump-my-version>=1.8.8 ; extra == 'dev'
   - libroadrunner>=2.12.0 ; extra == 'dev'
   - matplotlib>=3.11.1 ; extra == 'dev'
   - mkdocstrings-python>=2.0.11 ; extra == 'dev'
+  - numpy>=2.3.2 ; extra == 'dev'
   - pillow>=13.0.0 ; extra == 'dev'
   - pre-commit>=4.7.0 ; extra == 'dev'
-  - pytest-cov>=7.1.0 ; extra == 'dev'
-  - pytest-xdist>=3.8.0 ; extra == 'dev'
+  - pytest-xdist>=3.9.0 ; extra == 'dev'
   - pytest>=9.2.0 ; extra == 'dev'
-  - ruff>=0.17.6 ; extra == 'dev'
-  - tox>=4.67.21 ; extra == 'dev'
-  - ty>=1.3.0 ; extra == 'dev'
-  - zensical>=0.1.5 ; extra == 'dev'
+  - ruff>=0.17.7 ; extra == 'dev'
+  - tox-uv>=1.39.3 ; extra == 'dev'
+  - tox>=4.69.1 ; extra == 'dev'
+  - ty>=1.5.0 ; extra == 'dev'
+  - zensical>=0.1.6 ; extra == 'dev'
   - libroadrunner>=2.12.0 ; extra == 'examples'
   - matplotlib>=3.11.1 ; extra == 'examples'
+  - numpy>=2.3.2 ; extra == 'examples'
   - pillow>=13.0.0 ; extra == 'examples'
-  requires_python: '>=3.14'
+  requires_python: '>=3.12'
 - conda: https://conda.anaconda.org/conda-forge/linux-64/scikit-learn-1.9.1-np2py314h9e1d7c2_1.conda
   sha256: 1389e3220e7befa6206e649d07d0f6287e533fdb6907cd856bdbec665916c272
   md5: b0dd28a54d731a0ea172b28d9bc36e35
@@ -18386,6 +18435,11 @@ packages:
   - pkg:pypi/tomli?source=compressed-mapping
   size: 21687
   timestamp: 1791394576814
+- pypi: https://files.pythonhosted.org/packages/c3/49/6b0a22e69c844c0b18cb66c206bdd791693d0cf845badc5f84e6448f2192/tomlkit-0.15.3-py3-none-any.whl
+  name: tomlkit
+  version: 0.15.3
+  sha256: a83ce6de3b648e68dd9b50aabadad749ba823eb58b1d026f3c0a283c4767a9c1
+  requires_python: '>=3.9'
 - pypi: https://files.pythonhosted.org/packages/f6/17/57b444fd314d5e1593350b9a31d000e7411ba8e17ce12dc7ad54ca76b810/toposort-1.10-py3-none-any.whl
   name: toposort
   version: '1.10'

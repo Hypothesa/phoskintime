@@ -1,5 +1,6 @@
 """N4: uniform weighting is the only weighting. The weighting_method_* config keys were removed in v0.7.0 (owner
-decision 2026-12-02): an old config that still sets one loads, and the key is ignored."""
+decision 2026-12-02): an old config that still sets one is refused under strict (round 4) and loads with a warning under lenient, the key
+ignored."""
 from pathlib import Path
 
 import pytest
@@ -26,5 +27,10 @@ def test_an_old_weighting_key_is_ignored(tmp_path):
 
     src = (ROOT / "configs" / "config.toml").read_text()
     p = tmp_path / "c.toml"
-    p.write_text(src.replace("[networkmodel]\n", '[networkmodel]\nweighting_method_rna = "inverse"\n', 1))
-    assert not hasattr(load_config_toml(p), "weighting_method_rna")
+    old = src.replace("[networkmodel]\n", '[networkmodel]\nweighting_method_rna = "inverse"\n', 1)
+    p.write_text(old)
+    with pytest.raises(ValueError, match="weighting_method_rna: unknown key"):  # round 4: strict refuses it
+        load_config_toml(p)
+    p.write_text(old.replace("[networkmodel]\n", '[networkmodel]\ninput_strictness = "lenient"\n', 1))
+    with pytest.warns(UserWarning, match="weighting_method_rna: unknown key"):
+        assert not hasattr(load_config_toml(p), "weighting_method_rna")

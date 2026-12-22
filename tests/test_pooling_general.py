@@ -165,13 +165,15 @@ def test_e_group_with_one_member_raises():
 def test_tf_scale_pooling_is_refused_and_pooling_needs_lognormal():
     from phoskintime.networkmodel.fit.priors import PriorSpecError
 
-    with pytest.raises(PriorSpecError, match="single parameter"):
+    with pytest.raises(PriorSpecError, match=r"single \(global\) parameter"):
         _small({"tf_scale": {"family": "lognormal", "center": 1.0, "width": 1.0, "pooling": "fixed_tau"}})
     with pytest.raises(PriorSpecError, match="lognormal"):
         _small({"D_i": {"family": "normal", "pooling": "empirical_bayes"}})
 
 
 def test_fixed_tau_for_another_group_has_its_own_hyperparameter(tmp_path):
+    from scipy.stats import norm
+
     from phoskintime.networkmodel.fit.priors import Prior
 
     pr = _small({"D_i": {"pooling": "fixed_tau"}, "c_k": {"pooling": "fixed_tau", "tau": 0.5}})
@@ -182,6 +184,10 @@ def test_fixed_tau_for_another_group_has_its_own_hyperparameter(tmp_path):
     for (ks, tau, hm, h) in ((range(0, 3), 0.5, m[0], pr.hyper_rows[0]), (range(3, 6), 1.0, m[1], pr.hyper_rows[1])):
         mu = math.log(hm)
         expected += sum(((math.log(x[k]) - mu) / tau) ** 2 for k in ks) + ((mu - h["center"]) / h["width"]) ** 2
+        # each member truncated to its bounds; the normaliser depends on mu (owner decision 2026-12-22)
+        sd = pr._sigma_eff(tau)
+        expected += sum(math.log(norm.cdf((math.log(pr.rows[k]["upper"]) - mu) / sd)
+                                 - norm.cdf((math.log(pr.rows[k]["lower"]) - mu) / sd)) for k in ks) / KAPPA
     assert math.isclose(float(pr.term(x, m)), KAPPA * expected, rel_tol=1e-12)
     pr.to_csv(tmp_path / "p.csv")
     back = Prior.from_csv(tmp_path / "p.csv")

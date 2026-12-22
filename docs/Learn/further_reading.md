@@ -36,7 +36,7 @@ Which versions PhosKinTime pins and how to cite them: [Standards and tools](../D
 
 | next step | page |
 |---|---|
-| the model step by step, in notebooks | [Tutorials 00 to 12](../tutorials/index.md) |
+| the model step by step, in notebooks | [Tutorials 00 to 14](../tutorials/index.md) |
 | all settings | [Configuration reference](../Documentation/configuration.md) |
 | the scientific choices | [Global network model](../Documentation/global/README.md), [Network model options](../Documentation/global/options_v0_7.md) |
 | the code | [API reference](../reference.md) |

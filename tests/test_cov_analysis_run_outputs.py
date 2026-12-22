@@ -63,13 +63,13 @@ def test_exported_tables_hold_the_system_parameters(tmp_path, fitted, frames):
     assert np.allclose(genes["Synthesis_A"], sys_.A_i) and np.allclose(genes["De-Phosphorylation_E"], sys_.E_i)
     s0 = int(idx.offset_s[0])
     assert genes.loc["A", "Phospho_Degradation_Dp_mean"] == pytest.approx(np.mean(sys_.Dp_i[s0:s0 + 2]))
-    assert np.isnan(genes.loc["T2", "Phospho_Degradation_Dp_max"])
+    assert np.isnan(genes.loc["T1", "Phospho_Degradation_Dp_max"])
     assert genes.loc["A", "Not_point_estimates"] == "Synthesis_A: flat; Global_TF_Scale: upper; Dp_i[A_S_2]: lower"
     sites = pd.read_csv(tmp_path / "model_parameters_genes_psites.csv")
     a2 = sites[(sites.Protein_Gene == "A") & (sites.psite == "S_2")].iloc[0]
     assert a2.Phospho_Degradation_Dp == pytest.approx(sys_.Dp_i[s0 + list(idx.sites[0]).index("S_2")])
     assert a2.Dp_status == "lower"
-    assert sites[sites.Protein_Gene == "T2"]["psite"].isna().all()
+    assert sites[sites.Protein_Gene == "T1"]["psite"].isna().all()
     kin = pd.read_csv(tmp_path / "model_parameters_kinases.csv").set_index("Kinase")
     assert np.allclose(kin["Activity_Scale_ck"], sys_.c_k) and kin.loc["K2", "Status"] == "fixed"
 
@@ -167,23 +167,23 @@ def test_rate_report_of_single_time_rows_and_missing_columns(tmp_path):
         plot_s_rates_report(tmp_path / "bad.csv", tmp_path / "x.pdf")
 
 
-def test_combinatorial_rate_export_builds_the_same_matrix(tmp_path, fitted, monkeypatch):
+def test_rate_export_reads_the_models_site_drives(tmp_path, fitted):
+    """S_rates_picked.csv: the SBML model's site-drive rules at the knots equal W · (c_k · K) (every family; the
+    combinatorial family had its own numba path before mechanism v2, step 2)."""
     from phoskintime.networkmodel.run import export as E
 
     sys_, idx, _ = fitted
-    monkeypatch.setattr(E, "MODEL", 2)
-    monkeypatch.setattr(sys_, "kin_grid", sys_.kin.grid, raising=False)
     out = E.export_S_rates(sys_, idx, str(tmp_path))
-    assert np.allclose(out["S"], expected_S(sys_, idx).ravel())
+    assert np.allclose(out["S"], expected_S(sys_, idx).ravel(), rtol=1e-12, atol=1e-14)
 
 
-def test_rate_export_refuses_a_wrong_site_map(tmp_path, fitted):
+def test_rate_export_refuses_an_index_of_another_system(tmp_path, fitted):
     from phoskintime.networkmodel.run.export import export_S_rates
 
     sys_, idx, _ = fitted
-    short = type("I", (), {"proteins": idx.proteins[:1], "sites": idx.sites[:1]})()
-    with pytest.raises(RuntimeError, match="Row mapping mismatch"):
-        export_S_rates(sys_, short, str(tmp_path))
+    other = type("I", (), {"proteins": ["NOT_A_GENE"], "sites": [["S_1"]]})()
+    with pytest.raises(RuntimeError, match="no site drive"):
+        export_S_rates(sys_, other, str(tmp_path))
 
 
 def test_dense_diagnostics_and_kinase_activities(tmp_path, fitted):
@@ -243,7 +243,16 @@ def test_steady_state_simulation_and_reports(tmp_path, fitted):
     d = tmp_path / "steady_state_summary"
     summary = pd.read_csv(d / "steady_state_protein_summary.csv").set_index("protein")
     assert summary.loc["A", "P_total_ss"] == pytest.approx(rep[0]["final_total_protein"])
-    assert summary.loc["T2", "phos_fraction"] == 0 and (summary["time"] == t[-1]).all()
+    assert summary.loc["T1", "phos_fraction"] == 0 and (summary["time"] == t[-1]).all()
+    # the method of this steady state (KNOWN_ISSUES V57): a column and the record beside the summary
+    assert (summary["method"] == "simulation").all()
+    import json
+
+    rec = json.loads((d / "steady_state_method.json").read_text())
+    assert rec["method_label"] == "simulation, fixed horizon of 500 min (the fitted drive)"
+    assert rec["time_reached"] == pytest.approx(500) and rec["wall_time_s"] > 0 and rec["tolerance"] == 1e-8
+    assert rec["max_abs_rate"] == pytest.approx(float(np.max(np.abs(rhs_value(sys_, float(t[-1]), Y[-1])))))
+    assert rec["converged"] == (rec["max_abs_rate"] <= 1e-8)
     dy = pd.read_csv(d / "steady_state_top_dy.csv")
     assert len(dy) == idx.state_dim and np.all(np.diff(dy["abs_dy"]) <= 0)
     assert np.allclose(dy.sort_values("state_index")["dy"], rhs_value(sys_, float(t[-1]), Y[-1]))

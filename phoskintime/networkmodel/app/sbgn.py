@@ -22,7 +22,6 @@ import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
-FAMILIES = {"distributive": 0, "sequential": 1, "combinatorial": 2, "saturation": 4}
 KINDS = {"pd": "Process Description", "af": "Activity Flow"}
 _TERMINAL = ("K_", "TFD_", "Ptotal_")  # drivers the writer knows as nodes; not expanded further
 
@@ -131,6 +130,8 @@ def plan_from_sbml(sbml: str, family: str | None = None) -> SimpleNamespace:
     if not genes:
         raise ValueError("not a PhosKinTime network model (no mRNA species R_<gene>): no SBGN map")
     rules = {r.getVariable(): r.getMath() for r in model.getListOfRules() if r.isAssignment()}
+    from phoskintime.networkmodel.model.mechanism import MODEL_CODES
+
     fam = family or model.getId().removeprefix("phoskintime_")
     sites: dict[str, list[str]] = {g: [] for g in genes}
     for var in rules:  # site inflows, in model order
@@ -152,11 +153,21 @@ def plan_from_sbml(sbml: str, family: str | None = None) -> SimpleNamespace:
                                          reactants=tuple(x.getSpecies() for x in r.getListOfReactants()),
                                          products=tuple(x.getSpecies() for x in r.getListOfProducts()),
                                          modifiers=tuple(m for m in mods if m in ids)))
+    # generated forms (F_<gene>_<code>, model.form_table): their modified sites from the species' names
+    # ("K_4:me1 K_9:me2", "unmodified"), as exchange.sbml names them
+    form_states = {}
+    for sp in species:
+        key = sp.getId()
+        if key.startswith("F_") and _split(key[2:], genes) and _split(key[2:], genes)[1].isdigit():
+            name = sp.getName() or ""
+            form_states[key] = dict(t.split(":", 1) for t in name.split() if ":" in t)
     return SimpleNamespace(
+        form_states=form_states,
         genes=genes, sites=sites, kinases=[i[2:] for i in ids if i.startswith("K_")],
         tf_drives={i: None for i in ids if i.startswith("TFD_")},
         species={s.getId(): (None if s.getId() in rules else s.getInitialAmount()) for s in species},
-        assignments=assignments, reactions=reactions, model_code=FAMILIES.get(fam, 0))
+        assignments=assignments, reactions=reactions, model_code=MODEL_CODES.get(fam, 0),
+        mechanism={"family": fam})  # its forms: model.forms.forms_of_plan
 
 
 #: libsbgnpy's copyright notice (MIT), written into every map and shown with the download and the view

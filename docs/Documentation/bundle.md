@@ -1,4 +1,36 @@
-# Run bundle (schema 1.2)
+# Run bundle (schema 1.3 and 1.4)
+
+Schema 1.4 (mechanism format 2, generated forms) describes models whose forms are generated (`[[site_groups]]`,
+species `F_<gene>_<code>`) and State series (rows of the MS input with a `State`, fitted against the forms of a
+pattern). It adds the optional table `forms` (one row per form and site: `form` the species id, `code` the
+mixed-radix code, `position` in the protein's block after its mRNA, `name` the SBML name, `site`, `ptm`, `state`,
+`digit`), the nullable column `state_pattern` of `trajectories`, `trajectories_dense` and `state_index` (a State
+series has the state `<protein>_<psite>|<state_pattern>`, so it never collides with the site marginal
+`<protein>_<psite>`), and the manifest fields `forms` (`sets`, `count`, `id_scheme`; generated forms only) and
+`state_patterns` (the number of State series). PhosKinTime writes 1.4 **only** for a model with generated forms or
+State series; every other run is written as 1.3, byte for byte as before. A bundle of a shipped form set with State
+series lists `forms` in `missing` (its ids `P_`, `X_`, `M_` name its forms). A 1.4 bundle passes the 1.3 contract
+with `bundle_schema` set to `"1.3"` (the table `forms` is then an unknown table: a warning, not an error).
+`bundle verify` checks 1.0 to 1.7 bundles. The `layer` column may, from 1.4 on, name a layer id of the mechanism
+file; PhosKinTime still writes `rna`, `protein` and `phospho` (declared formula layers are not written yet).
+
+Schema 1.5 adds the nullable column `condition` of `kinase_activity` and `steady_state`, written for a run over several
+experimental conditions. Schema 1.6 (KNOWN_ISSUES N18) adds the value `per_layer` of `initial_state.policy`, the default
+initial state since v0.7.2; PhosKinTime writes 1.6 only for a run with that policy (it has 1.5's tables), and every
+other run in its earlier schema, unchanged. Schema 1.7 (v0.7.2) has 1.6's tables and describes the manifest fields
+`study` (with `study.network_storage`), `removed_parameters` and `latent_tfs` (KNOWN_ISSUES V71). PhosKinTime writes
+1.7 for a run whose manifest has one of them, and 1.6 or older otherwise.
+
+Schema 1.3 (PhosKinTime 0.7.2, mechanism format 2) adds the required manifest fields `fitted` and `observations`,
+the optional fields `model_inputs` (the mechanism file's prescribed inputs, role `input`, never observed) and
+`value_provenance` (the counts per provenance label of the new table `parameter_provenance`, one row per parameter
+with the label's fields), and the file kind `petab`
+(the run's PEtab problem under `petab/v1/` and `petab/v2/`). A model built without data (`phoskintime build`) makes a
+bundle with `fitted: false` and `observations: 0`: its `trajectories` and `parameters` are scenario `prediction`,
+sample `given`, every `value_obs` null and every role `unobserved`, and the fit's tables (`metrics`, `multistart`,
+`profile_likelihood`, `convergence`, `pareto`, `sensitivity`) are listed in `missing` as needing observations. A 1.3
+bundle of a fitted run without PEtab files passes the 1.2 contract with `bundle_schema` set to `"1.2"`.
+`bundle verify` checks 1.0 to 1.3 bundles; the published earlier contracts are unchanged.
 
 Schema 1.2 (PhosKinTime 0.7.1) is additive: a 1.2 bundle passes the 1.1 contract with `bundle_schema` set to
 `"1.1"` (1.1 readers ignore what it adds). The reverse does not hold: every 1.2 bundle has the `trajectories`
@@ -32,11 +64,11 @@ KinOpt and TFOpt. This page is the reference for developers of readers.
   conditions (control, EGF, EGF with K1 inhibited) (invented numbers; warning `synthetic`). phoskintime-vis's upstream
   contract check runs this command.
 - **The contract** is published as
-  [`contracts/phoskintime/1.2/manifest.schema.json`](https://github.com/bibymaths/phoskintime/blob/develop/contracts/phoskintime/1.2/manifest.schema.json)
+  [`contracts/phoskintime/1.3/manifest.schema.json`](https://github.com/bibymaths/phoskintime/blob/develop/contracts/phoskintime/1.3/manifest.schema.json)
   (JSON Schema 2020-12) and
-  [`contracts/phoskintime/1.2/tables.json`](https://github.com/bibymaths/phoskintime/blob/develop/contracts/phoskintime/1.2/tables.json);
-  the schema is also at `phoskintime/common/bundle/schema/manifest-1.2.schema.json`, where phoskintime-vis's
-  `npm run sync-contracts` reads it. The packaged copy (`phoskintime/common/bundle/contract/1.2/`) is the source;
+  [`contracts/phoskintime/1.3/tables.json`](https://github.com/bibymaths/phoskintime/blob/develop/contracts/phoskintime/1.3/tables.json);
+  the schema is also at `phoskintime/common/bundle/schema/manifest-1.3.schema.json`, where phoskintime-vis's
+  `npm run sync-contracts` reads it. The packaged copy (`phoskintime/common/bundle/contract/1.3/`) is the source;
   `pixi run build-contract` writes the published copies and the table section of this page.
 
 !!! warning "Inputs travel with the bundle"
@@ -63,7 +95,7 @@ KinOpt and TFOpt. This page is the reference for developers of readers.
 
 | field | meaning |
 |---|---|
-| `bundle_schema` | `"1.2"` |
+| `bundle_schema` | `"1.3"` |
 | `bundle_id` | `pkt-` + the first 16 hex digits of the sha256 over the files' sha256s |
 | `created_utc` / `run_created_utc` | when the bundle was written (`YYYY-MM-DDTHH:MM:SSZ`) / the run's timestamp |
 | `producer` | `phoskintime_version`, `git_commit` (the commit of the code that produced the run, from `metadata.json`; null since 1.2 when the code did not run from a PhosKinTime git checkout, e.g. an installed package -- `code_fingerprint` then identifies it; a run with neither is refused), `git_dirty`, `code_fingerprint`, `repository`, `doi`, `bundle_writer_version` |
@@ -75,14 +107,21 @@ KinOpt and TFOpt. This page is the reference for developers of readers.
 | `layers` | `rna`, `protein`, `phospho`: label, unit `fold change`, `fold_change_baseline` (time and method from the run's settings) |
 | `parameters`, `parameter_groups` | every best-fit parameter with its group; `label` and `unit` are null (no display labels or units are defined yet) |
 | `inputs` | name, sha256, bytes, `source_path`, `copied`, `path` of the copy; 1.2 allows a `role` (`observed` \| `prescribed`), which PhosKinTime does not write: it marks the rows of `trajectories` instead |
-| `files` | every file except `manifest.json`: path, sha256, bytes, kind (`provenance`, `table`, `array`); tables with rows and columns (name, dtype, unit, nullable), arrays with dtype, shape, axes |
+| `files` | every file except `manifest.json`: path, sha256, bytes, kind (`provenance`, `table`, `array`, since 1.3 `petab`); tables with rows and columns (name, dtype, unit, nullable), arrays with dtype, shape, axes |
 | `missing`, `skipped` | `{artifact, reason, workflow}` for every contract table or array not in the bundle |
-| `warnings` | `{code, message}`, e.g. `input_not_copied`, `posterior_fixed_parameters`, `synthetic`, `input_without_state` |
+| `warnings` | `{code, message}`, e.g. `input_not_copied`, `input_by_reference`, `posterior_fixed_parameters`, `synthetic`, `input_without_state` |
 | `provenance` | since 1.2: the top-level `[provenance]` table of the run's config.toml, copied unchanged; absent without one |
 | `portable_paths` | since 1.2: `true` when the provenance copies and `inputs[].source_path` had their absolute paths replaced (`.` project folder, `phoskintime==<version>` code root, `~` home); absent otherwise |
-| `initial_state` | since 1.2: `{policy, max_pho_frac}`, the run's `initial_condition_policy` (`data`, `steady_state_all`, `model_defaults`) and phosphorylated-fraction cap |
-| `input_strictness` | since 1.2: `strict` or `lenient` when the run checked its inputs so; absent for the default `legacy` |
+| `initial_state` | since 1.2: `{policy, max_pho_frac}`, the run's `initial_condition_policy` (`data`, `steady_state_all`, `model_defaults`; since 1.6 also `per_layer`) and phosphorylated-fraction cap |
+| `input_strictness` | since 1.2: `strict` or `lenient` when the run checked its inputs so; absent for a run made with v0.7.1 or earlier under its default `legacy` (removed for new runs, N37) |
 | `conditions` | since 1.2: the run's conditions table, `[{id, stimulus, perturbation, dose, description, ...}]` in its order; the `condition` columns name these ids. Absent for one implicit condition (the columns are then null) |
+| `fitted` | since 1.3: `false` for a model without data (its values are given, not estimated) |
+| `observations` | since 1.3: the number of observed `trajectories` rows (`value_obs` not null, role not `prescribed`); 0 without data |
+| `model_inputs` | since 1.3: `[{id, per, kind, role: "input", observed: false, value, grid, knots, values, extrapolate, source, doc}]`, the mechanism file's `[[inputs]]`; absent when the kinase drive is the data's |
+| `value_provenance` | since 1.3: the number of parameters per provenance label of the table `parameter_provenance` (`fitted`, `from_tool`, `from_run`, `literature`, `estimate`, `placeholder`, `prior_draw`, `derived`; [labels](mechanisms.md#where-a-value-comes-from-provenance-labels)); absent without the table (a run before the per-parameter record, which lists the table in `missing`) |
+| `study` | since 1.7: a run of a study folder: `name`, `label` (`network` \| `no network`), `mechanism`, `data`, `network`, `files_sha256`, and `network_storage = "reference"` when the network is stored by reference |
+| `removed_parameters` | since 1.7: parameter groups with no structural effect in this network (V73), group → `{reason, estimated: false, value}`; absent when none |
+| `latent_tfs` | since 1.7: the latent TFs (`data_drive_fallback = "latent"`, V71): `label` "unobserved (latent)", `max_knots`, `smoothness`, `knot_bounds`, `shared_across_conditions`, `conditions`, per TF its `targets` and `knots`, the output `files`, the `bands` and each knot's `identifiability` |
 | `known_issues_open`, `known_issues_source` | the open entries of `KNOWN_ISSUES.md` at bundling time, and that file's commit and sha256 |
 
 ## Rules and versioning
@@ -98,8 +137,9 @@ KinOpt and TFOpt. This page is the reference for developers of readers.
 
 | table / array | from the run folder | notes |
 |---|---|---|
-| `trajectories` | `model_trajectories.csv` | `scenario = "fit"`, `sample_id = "best"`; `state` names the observable (`<protein>_R`, `<protein>_P`, `<protein>_<psite>`), not an internal ODE state (those depend on the model family) |
+| `trajectories` | `model_trajectories.csv` | `scenario = "fit"`, `sample_id = "best"`; `state` names the observable (`<protein>_R`, `<protein>_P`, `<protein>_<psite>`, a State series (1.4) `<protein>_<psite>\|<state_pattern>`), not an internal ODE state (those depend on the model family) |
 | `state_index` | the observables of `trajectories`, in order | |
+| `forms` (1.4) | `model/forms.tsv` (beside the run's `model.xml`), else the SBML species' names | generated forms only; listed in `missing` for a shipped form set |
 | `parameters` | `parameter_status.csv` (best fit) and `optimization/multistart_parameters.csv` (`scenario = "multistart"`, `sample_id = "start<N>"`) | extra columns `identifiability_label`, `status`, `value_data_only`, `profile_lower`, `profile_upper` |
 | `metrics` | computed from `trajectories` (rmse, mae, n_obs overall, per layer and per protein); `scalar_objective.csv`; `profiles/profile_reference.json` | |
 | `multistart` | `optimization/multistart_summary.csv` | `converged` = convergence status "converged"; extra columns `convergence_status`, `accepted`, `kkt_residual`, … |
@@ -132,6 +172,7 @@ Observed and predicted values per state over time. value_obs and value_pred are 
 | `protein` | string | no |  |
 | `psite` | string | yes |  |
 | `state` | string | no |  |
+| `state_pattern` | string | yes |  |
 | `time` | float64 | no | from manifest |
 | `value_obs` | float64 | yes |  |
 | `value_pred` | float64 | yes |  |
@@ -151,6 +192,7 @@ Since 1.2. The fitted model's predicted values on a dense time grid (config key 
 | `protein` | string | no |  |
 | `psite` | string | yes |  |
 | `state` | string | no |  |
+| `state_pattern` | string | yes |  |
 | `time` | float64 | no | from manifest |
 | `value_pred` | float64 | yes |  |
 | `condition` | string | yes |  |
@@ -183,7 +225,7 @@ Fitted parameter values. name is the key; label/group/unit are copied from the m
 
 ### `state_index` (core)
 
-State order of the ODE system; state_order_sha256 is computed over the state column in index order.
+State order of the ODE system; state_order_sha256 is computed over the state column in index order. Since 1.4 a State series (trajectories.state_pattern) has its own row.
 
 | column | dtype | nullable | unit |
 |---|---|---|---|
@@ -192,6 +234,7 @@ State order of the ODE system; state_order_sha256 is computed over the state col
 | `layer` | string | no |  |
 | `protein` | string | no |  |
 | `psite` | string | yes |  |
+| `state_pattern` | string | yes |  |
 
 ### `metrics` (core)
 
@@ -295,6 +338,7 @@ Kinase activity. representation says how it is defined between knots: 'rhs_pchip
 |---|---|---|---|
 | `workflow` | string | no |  |
 | `kinase` | string | no |  |
+| `condition` | string | yes |  |
 | `time` | float64 | no |  |
 | `value` | float64 | yes |  |
 | `representation` | string | no |  |
@@ -328,6 +372,7 @@ Kinase activity. representation says how it is defined between knots: 'rhs_pchip
 |---|---|---|---|
 | `workflow` | string | no |  |
 | `protein` | string | no |  |
+| `condition` | string | yes |  |
 | `state` | string | no |  |
 | `time` | float64 | no |  |
 | `value` | float64 | yes |  |
@@ -358,6 +403,30 @@ Row/column labels for arrays/*.npy matrices.
 | `position` | int64 | no |  |
 | `label` | string | no |  |
 
+### `parameter_provenance`
+
+Since 1.3. Where each parameter's value comes from (owner decision Q7), one row per parameter of the model (θ's model parameters, then the mechanism file's held groups): the label and its fields. Labels and required fields: fitted; from_tool (tool, sha256, sheet); from_run (source_run, source_bundle_sha256, source_parameter); literature (reference: a DOI or PMID; note when converted); estimate (reason optional); placeholder; prior_draw (seed, prior, draw_index); derived (rule). There is no default label. Listed in missing for a run before the per-parameter record.
+
+| column | dtype | nullable | unit |
+|---|---|---|---|
+| `workflow` | string | no |  |
+| `parameter` | string | no |  |
+| `group` | string | yes |  |
+| `provenance` | string | no |  |
+| `reference` | string | yes |  |
+| `note` | string | yes |  |
+| `reason` | string | yes |  |
+| `rule` | string | yes |  |
+| `tool` | string | yes |  |
+| `sha256` | string | yes |  |
+| `sheet` | string | yes |  |
+| `source_run` | string | yes |  |
+| `source_bundle_sha256` | string | yes |  |
+| `source_parameter` | string | yes |  |
+| `seed` | int64 | yes |  |
+| `prior` | string | yes |  |
+| `draw_index` | int64 | yes |  |
+
 ### `perturbation_samples`
 
 Parameter values of each sensitivity/perturbation sample and its RMSE (protwise `*_perturbations` sheets carry the same information).
@@ -370,6 +439,23 @@ Parameter values of each sensitivity/perturbation sample and its RMSE (protwise 
 | `parameter` | string | no |  |
 | `value` | float64 | no |  |
 | `rmse` | float64 | yes |  |
+
+### `forms`
+
+Since 1.4. The forms of a model whose forms are generated (a mechanism file with [[site_groups]]; SBML species F_<gene>_<code>): one row per form and site, with the site's state in that form. code is the form's mixed-radix code (the first site the least significant digit; for two-state sites the bit mask of the modified sites); position is the form's place in the protein's block of the state vector after its mRNA (0 = the unmodified form). A protein without sites has one row with site, ptm, state and digit null. Listed in missing for the shipped form sets, whose ids (P_, X_, M_) name their forms.
+
+| column | dtype | nullable | unit |
+|---|---|---|---|
+| `workflow` | string | no |  |
+| `protein` | string | no |  |
+| `form` | string | no |  |
+| `code` | int64 | no |  |
+| `position` | int64 | no |  |
+| `name` | string | no |  |
+| `site` | string | yes |  |
+| `ptm` | string | yes |  |
+| `state` | string | yes |  |
+| `digit` | int64 | yes |  |
 
 ### Arrays
 

@@ -44,10 +44,20 @@
 ::: phoskintime.networkmodel.model.initial_conditions
 ::: phoskintime.networkmodel.data.baselines
 
-### Numba kernels
+### Mechanism files
 
-::: phoskintime.networkmodel.model.models
-::: phoskintime.networkmodel.model.time_bucket
+::: phoskintime.networkmodel.model.forms
+::: phoskintime.networkmodel.model.parameter_table
+::: phoskintime.networkmodel.model.bound_rules
+::: phoskintime.networkmodel.model.expressions
+::: phoskintime.networkmodel.model.inputs
+::: phoskintime.networkmodel.model.observables
+::: phoskintime.networkmodel.model.assignments
+::: phoskintime.networkmodel.model.unfitted
+::: phoskintime.networkmodel.model.form_table
+::: phoskintime.networkmodel.model.templates
+::: phoskintime.networkmodel.model.edges
+::: phoskintime.networkmodel.model.conservation
 
 ### Problem, objective and fit
 
@@ -55,6 +65,7 @@
 ::: phoskintime.networkmodel.fit.objective_np
 ::: phoskintime.networkmodel.model.backend
 ::: phoskintime.networkmodel.fit.noise
+::: phoskintime.networkmodel.fit.dirichlet
 ::: phoskintime.networkmodel.model.parameterisation
 ::: phoskintime.networkmodel.fit.posterior_objective
 ::: phoskintime.networkmodel.fit.fit_sbmlsim
@@ -74,7 +85,13 @@
 
 ## Library, bundle, analyses and exports
 
+The library interface (`run.api`, the [Library](Documentation/library.md) page) first, then the modules its
+functions wrap.
+
 ::: phoskintime.networkmodel.run.api
+::: phoskintime.networkmodel.model.explain
+::: phoskintime.networkmodel.model.provenance
+::: phoskintime.networkmodel.model.theta_v07
 ::: phoskintime.networkmodel.run.example
 ::: phoskintime.common.bundle.build
 ::: phoskintime.common.bundle.contract
@@ -83,6 +100,7 @@
 ::: phoskintime.networkmodel.exchange
 ::: phoskintime.networkmodel.exchange.sbml
 ::: phoskintime.networkmodel.exchange.petab
+::: phoskintime.networkmodel.exchange.petab_conditions
 
 ## External tools: exchange standards, experiments and analyses
 

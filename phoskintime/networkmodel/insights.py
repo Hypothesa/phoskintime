@@ -334,15 +334,48 @@ def run_network_diagnostics(
 # -----------------------------------------------------------------------------
 
 
-def build_parameter_names(idx, slices: Mapping[str, slice]) -> list[str]:
-    """Return raw-theta parameter names matching the existing slice layout.
+#: what a group's entries belong to, for a layout without its parameter table (v0.7.x's groups; others: per protein)
+_PER_BY_NAME = {"c_k": "kinase", "Dp_i": "site", "tf_scale": "global", "lambda_kin": "global", "lambda_tf": "global"}
 
-    Names are ``c_k[<kinase>]``, ``Dp_i[<protein>_<site>]``, ``tf_scale`` and ``<group>[<protein>]``; a group whose
-    size does not match its labels gets ``<group>[<i>]``.
+
+def _per_of(group: str, layout=None) -> str:
+    """protein, kinase, site or global: from the layout's parameter table (``params.Layout.groups``), else by name."""
+    g = (getattr(layout, "groups", None) or {}).get(group)
+    return g.per if g is not None else _PER_BY_NAME.get(group, "protein")
+
+
+def _labels(per: str, idx, group=None) -> tuple[list[str], list[str]]:
+    """(name entities, report labels) of a group's entries: kinases, ``P_S`` / ``P:S`` sites, one global, proteins;
+    the entities of a per-edge group (``row|source``) and of the latent TFs' knots (V71, ``<tf>|[<condition>|]k<i>``)
+    are the parameter table's (``ParameterTable.entities``), which needs the layout's ``group``."""
+    if per in ("knot", "edge"):
+        from phoskintime.networkmodel.model.parameter_table import ParameterTable
+
+        ents = ParameterTable.entities(group, idx) if group is not None else []
+        ents = [f"{e[0]}|{e[1]}" if isinstance(e, tuple) else str(e) for e in ents]
+        return ents, ents
+    if per == "kinase":
+        ks = list(getattr(idx, "kinases", []))
+        return ks, ks
+    if per == "site":
+        pairs = [(p, s) for p, sites in zip(idx.proteins, idx.sites) for s in sites]
+        return [f"{p}_{s}" for p, s in pairs], [f"{p}:{s}" for p, s in pairs]
+    if per == "global":
+        return [], ["global"]
+    ps = list(getattr(idx, "proteins", []))
+    return ps, ps
+
+
+def build_parameter_names(idx, slices: Mapping[str, slice]) -> list[str]:
+    """Return raw-theta parameter names matching the slice layout.
+
+    Names are ``<group>[<kinase>]``, ``<group>[<protein>_<site>]``, ``<group>`` (global) and ``<group>[<protein>]``,
+    by what the group is per (the layout's parameter table, else v0.7.x's groups by name); a group whose size does not
+    match its labels gets ``<group>[<i>]``.
 
     Args:
         idx (Index): Network index (``kinases``, ``proteins``, ``sites``).
-        slices (Mapping[str, slice]): Group -> slice of the raw vector.
+        slices (Mapping[str, slice]): Group -> slice of the raw vector (``params.Layout``: with its groups).
 
     Returns:
         list[str]: One name per raw coordinate.
@@ -351,41 +384,38 @@ def build_parameter_names(idx, slices: Mapping[str, slice]) -> list[str]:
     names = np.empty(total, dtype=object)
     for group, sl in slices.items():
         size = int(sl.stop - sl.start)
-        if group == "c_k":
-            labels = [f"c_k[{k}]" for k in idx.kinases]
-        elif group == "Dp_i":
-            labels = [f"Dp_i[{p}_{s}]" for p, sites in zip(idx.proteins, idx.sites) for s in sites]
-        elif group == "tf_scale":
-            labels = ["tf_scale"]
-        else:
-            labels = [f"{group}[{p}]" for p in idx.proteins]
+        per = _per_of(group, slices)
+        g = (getattr(slices, "groups", None) or {}).get(group)
+        labels = [group] if per == "global" else [f"{group}[{e}]" for e in _labels(per, idx, g)[0]]
         names[sl] = labels if len(labels) == size else [f"{group}[{i}]" for i in range(size)]
     return [str(x) for x in names]
 
 
-def _parameter_labels(group: str, values, idx) -> tuple[np.ndarray, list[str], str]:
+_ENTITY_TYPE = {"kinase": "kinase", "site": "phosphosite", "global": "global", "protein": "protein", "edge": "edge",
+                "knot": "latent_tf_knot"}
+
+
+def _parameter_labels(group: str, values, idx, layout=None) -> tuple[np.ndarray, list[str], str]:
     """Return ``(values, labels, entity_type)`` of one parameter group.
 
     Labels fall back to indices on a size mismatch."""
     arr = np.ravel(np.asarray(values, dtype=float))
-    if group == "c_k":
-        labels, entity_type = list(getattr(idx, "kinases", [])), "kinase"
-    elif group == "Dp_i":
-        labels, entity_type = [f"{p}:{s}" for p, sites in zip(idx.proteins, idx.sites) for s in sites], "phosphosite"
-    elif group == "tf_scale":
-        labels, entity_type = ["global"], "global"
-    else:
-        labels, entity_type = list(getattr(idx, "proteins", [])), "protein"
+    per = _per_of(group, layout)
+    if per not in _ENTITY_TYPE:
+        raise ValueError(f"parameter group {group!r}: per = {per!r} has no entity type in the diagnostics "
+                         f"(known: {sorted(_ENTITY_TYPE)})")
+    g = (getattr(layout, "groups", None) or {}).get(group)
+    labels, entity_type = _labels(per, idx, g)[1], _ENTITY_TYPE[per]
     if len(labels) != arr.size:
         labels, entity_type = [str(i) for i in range(arr.size)], "index"
     return arr, labels, entity_type
 
 
-def _physical_parameter_table(params: Mapping[str, object], idx) -> pd.DataFrame:
+def _physical_parameter_table(params: Mapping[str, object], idx, layout=None) -> pd.DataFrame:
     """Return the tidy table of physical parameters (parameter_group, entity_type, entity, local_index, value)."""
     rows = []
     for group, values in params.items():
-        arr, labels, entity_type = _parameter_labels(group, values, idx)
+        arr, labels, entity_type = _parameter_labels(group, values, idx, layout)
         rows.extend(
             {
                 "parameter_group": group,
@@ -479,7 +509,7 @@ def run_parameter_diagnostics(
     """
     out_dir = _report_dir(output_dir, report_subdir, "parameters")
 
-    physical = _physical_parameter_table(params, idx)
+    physical = _physical_parameter_table(params, idx, slices)
     physical_path = out_dir / "physical_parameters_tidy.csv"
     physical.to_csv(physical_path, index=False)
 

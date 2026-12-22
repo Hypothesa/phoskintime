@@ -27,7 +27,7 @@ The library is the package `phoskintime/` at the repository root (no `src/`).
     - `run/` – the run (`runner.py`), its settings (`config.py`, `options.py`), the library interface (`api.py`),
       the example project (`example.py`) and the result files it writes.
   Beside them: post-run analyses (`analysis/`, `phoskintime analyze`), SBML/PEtab exports (`exchange/`,
-  `phoskintime export`) and the guided app (`app/`, `phoskintime app`).
+  `phoskintime export`) and the app (`app/`, `phoskintime app`: the Experiment Explorer and the web app of a finished run).
 - `phoskintime/networkpruning/` – network pruning.
 - `phoskintime/common/bundle/` – the run bundle (`phoskintime bundle`); its contract is published to
   `contracts/phoskintime/` by `pixi run build-contract` (never edit the published copies by hand).
@@ -35,7 +35,7 @@ The library is the package `phoskintime/` at the repository root (no `src/`).
   `install_sbml2latex.sh` builds SBML2LaTeX (GPL-3.0, external, never vendored) into the user cache for the app's formulas.
 - `rust/cpdust/` – the Explorer's changepoint detector; its WebAssembly build is `phoskintime/networkmodel/app/static/cpdust.wasm`
   (rebuild with the commands in its `Cargo.toml`).
-- `notebooks/` – the tutorial notebooks `NN_*.ipynb` (00–12), rendered into the docs by `tools/build_tutorials.py`.
+- `notebooks/` – the tutorial notebooks `NN_*.ipynb` (00–14), rendered into the docs by `tools/build_tutorials.py`.
 - `tests/` – pytest suite.
 - `docs/` – documentation sources (zensical, configured by `zensical.toml`).
 

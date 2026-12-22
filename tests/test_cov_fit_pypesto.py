@@ -118,8 +118,13 @@ def _stand_in(monkeypatch, problem_def, fvals):
     guesses, runs = {}, []
 
     class Problem:
-        x_names, x_free_indices, dim = names, list(range(3)), 3
+        x_names, x_free_indices, dim, dim_full = names, list(range(3)), 3, 3
+        x_fixed_indices, x_fixed_vals = [], []
         lb, ub = np.log([0.05] * 3), np.log([0.5] * 3)
+
+        def get_full_vector(self, x, x_fixed_vals=None):  # pyPESTO's, for a problem without fixed parameters
+            assert len(x) == self.dim_full
+            return np.asarray(x)
 
         def set_x_guesses(self, x):
             guesses["x"] = np.asarray(x)

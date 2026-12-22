@@ -1,0 +1,358 @@
+{
+ "at": [
+  {
+   "breakdown": {
+    "mrna": "0x1.79b132366412dp+2",
+    "phospho": "0x1.e383272fd4662p-1",
+    "prior": "0x1.effc2684970e1p-9",
+    "protein": "0x1.28be7d74c067fp+13"
+   },
+   "data_term": "0x1.28f541a7a3f3cp+13",
+   "objective": "0x1.28f54967948ddp+13",
+   "pred_sha256": {
+    "mrna": "bbfc29b8522a8ab5a1cfc284f7bfbb7220314c552c1061963dc5bdcde926c30d",
+    "phospho": "35a56a07d3d9fadd524f16d518e8efed6af2f55bddeac3c71402867d59e94b02",
+    "protein": "33dfc56f2f713a95772063c1ebdd2fd2a3a4f843b75dbb27b7fb38323cc2773d"
+   },
+   "prior_term": "0x1.effc2684970e1p-9"
+  },
+  {
+   "breakdown": {
+    "mrna": "0x1.f66485f66b30cp+1",
+    "phospho": "0x1.2a6e4bc4cfb8dp+2",
+    "prior": "0x1.6facb34fe999fp-7",
+    "protein": "0x1.fb2f2adb9f349p+17"
+   },
+   "data_term": "0x1.fb33761cbcb4ap+17",
+   "objective": "0x1.fb33778c6967fp+17",
+   "pred_sha256": {
+    "mrna": "a89a733b836fded0e7bd79824d9d76fcac45eff7d5de181bc26b3f4b1d40ce80",
+    "phospho": "5e6a63b201c9d0231f4e8c2555f676162e27a366b350d9ae2e56343f6633b129",
+    "protein": "9a473106309ebcb5de2094dcbea603007c8d1d928f9444d471906adf16183768"
+   },
+   "prior_term": "0x1.6facb34fe999fp-7"
+  },
+  {
+   "breakdown": {
+    "mrna": "0x1.82f1791439442p+1",
+    "phospho": "0x1.bc9cc4d5f68c0p+9",
+    "prior": "0x1.1f6e2b078061fp-5",
+    "protein": "0x1.4dfceb2494cefp+19"
+   },
+   "data_term": "0x1.4e6c73122891ap+19",
+   "objective": "0x1.4e6c743196bcap+19",
+   "pred_sha256": {
+    "mrna": "dd0df3d8a869ccfa95d3503913b505c0c10b763dc6cfd21ab4bc751998bb35cb",
+    "phospho": "74eb0d2d34bbd9778cda0143bfcd336c9efdd10ca28db13e7a7dfc12f31b2077",
+    "protein": "52faa69db364c4b1edb96ca6b818f9d3447c4549af57e01d3d1f1a4a1dbed78a"
+   },
+   "prior_term": "0x1.1f6e2b078061fp-5"
+  },
+  {
+   "breakdown": {
+    "mrna": "0x1.9a3c27461da9ep+10",
+    "phospho": "0x1.69f9f07026281p+6",
+    "prior": "0x1.9bad78380dc1ap-7",
+    "protein": "0x1.766f2932840afp+30"
+   },
+   "data_term": "0x1.766f4440406fcp+30",
+   "objective": "0x1.766f44404d4d3p+30",
+   "pred_sha256": {
+    "mrna": "8179f57242d7872441335ecb114ffe34015381c1961d2bf41b7474f4f72e868e",
+    "phospho": "a2815c35d2a496d3eacfcde1ade7009dbc05f0fa23010eaa89f0251c28357a6a",
+    "protein": "56ca2fc261320efa271c42a04048c935135bbce6675505c7d9be0c257feb2f26"
+   },
+   "prior_term": "0x1.9bad78380dc1ap-7"
+  },
+  {
+   "breakdown": {
+    "mrna": "0x1.4f1ea515bba66p+6",
+    "phospho": "0x1.0374bc18205fep+10",
+    "prior": "0x1.b9116488bbab3p-6",
+    "protein": "0x1.e613ce5f2d0c0p+20"
+   },
+   "data_term": "0x1.e659e808c76b0p+20",
+   "objective": "0x1.e659e8770bc42p+20",
+   "pred_sha256": {
+    "mrna": "2f2e2febedd5a12779689cc9ca2d5c4eecf32a88789146a656625bb3c42a7e5d",
+    "phospho": "23c165eef5379dba98b20fba6b4e017eb5c851b448ec440e8d874abf692abff4",
+    "protein": "6fc31267c018b2e07e7c96027288eebd2a85797e711695d0e3d82b68d987f25b"
+   },
+   "prior_term": "0x1.b9116488bbab3p-6"
+  },
+  {
+   "breakdown": {
+    "mrna": "0x1.088379a8625d1p+5",
+    "phospho": "0x1.e362c35088849p+8",
+    "prior": "0x1.30c0323b08bfcp-6",
+    "protein": "0x1.29edf9a55466ep+9"
+   },
+   "data_term": "0x1.1613c9740f678p+10",
+   "objective": "0x1.1614fa3441a29p+10",
+   "pred_sha256": {
+    "mrna": "8315a5292f3b10f1c10193a491ceebe272640a6026d58fdfced04aec7a9ebe94",
+    "phospho": "8ff17d8f287f6a9109699ae974bbbce524156eb30251a68f2ad15db4ef03e38d",
+    "protein": "4f8e650a08427f3ceff1ce57dc8635b117a20acba8a9a6b58ec98672e1b345d1"
+   },
+   "prior_term": "0x1.30c0323b08bfcp-6"
+  },
+  {
+   "breakdown": {
+    "mrna": "0x1.615861d94e6a6p-2",
+    "phospho": "0x1.0361f065334a0p+2",
+    "prior": "0x1.7e3d5739e9ecbp-5",
+    "protein": "0x1.d34e95fce48ecp+19"
+   },
+   "data_term": "0x1.d34f22b89fd03p+19",
+   "objective": "0x1.d34f2436dd277p+19",
+   "pred_sha256": {
+    "mrna": "dddb98e081242cecae05091d81a41fd00e63b1e46d5a00b87cc95173dfcd420e",
+    "phospho": "5962ddf577be46ccc028eae169e988845c8d83044c92b301a3930fa21a154c01",
+    "protein": "6d14eb5eab90d200da8a3f4e9e58fbb75393f69ffabfce471593575cb54315ad"
+   },
+   "prior_term": "0x1.7e3d5739e9ecbp-5"
+  },
+  {
+   "breakdown": {
+    "mrna": "0x1.450bcdc043489p+2",
+    "phospho": "0x1.18c2d7b00e7dcp+2",
+    "prior": "0x1.b86d34eeffeddp-7",
+    "protein": "0x1.11008a25990e5p+11"
+   },
+   "data_term": "0x1.122f717851373p+11",
+   "objective": "0x1.122fdf939e72fp+11",
+   "pred_sha256": {
+    "mrna": "6dd03915fd936e1c6957a49bb891cd6db15a4f599e2f65bfc83dcafd03ffadfc",
+    "phospho": "1d666cb457d60420f60aff96959810ac83c9a32f2597ad69ef725c646162f2f3",
+    "protein": "af42939497a67759d631bfccb68f5dc7913cf3701afacc603fcfbc027f16c803"
+   },
+   "prior_term": "0x1.b86d34eeffeddp-7"
+  },
+  {
+   "breakdown": {
+    "mrna": "0x1.1de96d3510407p+11",
+    "phospho": "0x1.cdda9da493147p+7",
+    "prior": "0x1.0a78ae08a97e1p-6",
+    "protein": "0x1.5275fb103a4a8p+35"
+   },
+   "data_term": "0x1.5275fc4b01619p+35",
+   "objective": "0x1.5275fc4b01e6dp+35",
+   "pred_sha256": {
+    "mrna": "4cb25ab6d362e06973fc4ea16c18143d16bcac608b428a2bcd6c2d3023dbd35d",
+    "phospho": "20551aad9f8df0d6216e062d7b62d66f61dd6a990d7ab1cc80a207aaf3c2bdb8",
+    "protein": "b4c1b8dbd8001f62aec3d391252f67921574db7369987af52337681c95923d47"
+   },
+   "prior_term": "0x1.0a78ae08a97e1p-6"
+  },
+  {
+   "breakdown": {
+    "mrna": "0x1.230fe97a3094ep+8",
+    "phospho": "0x1.706eb1e9fa257p+7",
+    "prior": "0x1.e85e9cf454249p-7",
+    "protein": "0x1.930062eb157c6p+18"
+   },
+   "data_term": "0x1.937734bbb147cp+18",
+   "objective": "0x1.937735afe0964p+18",
+   "pred_sha256": {
+    "mrna": "1a749541b46fdd4ffcaa27b7496fda135efe2333cf0c68827c0069842f8936f0",
+    "phospho": "a79f244a5331647f0a7fe33d68d18c002d2688a315a36133b7c9eecc1d74178f",
+    "protein": "fc07e002038541851f26b00b05e2af35802364c180c1b1582828ad1d8f11fd2a"
+   },
+   "prior_term": "0x1.e85e9cf454249p-7"
+  },
+  {
+   "breakdown": {
+    "mrna": "0x1.878842b000753p+5",
+    "phospho": "0x1.3e96659e36ccep+4",
+    "prior": "0x1.e5f5039f02b3ep-7",
+    "protein": "0x1.334e7fbc3014bp+12"
+   },
+   "data_term": "0x1.379c26a72e4c7p+12",
+   "objective": "0x1.379c6365cec05p+12",
+   "pred_sha256": {
+    "mrna": "4355bfc6d81a81376531c8c72a0f0e5c1c98445e0ec56133b1341eb9ac8c3ae6",
+    "phospho": "fa604abfbc9ac0982fbb80cb172468de5ce6cdda42dc669c01ac4300f86ddfb0",
+    "protein": "84a3742f07c2a5cd8f424c0ed5a241f66bf84e47f24b03e4ab66f29ba2d3310e"
+   },
+   "prior_term": "0x1.e5f5039f02b3ep-7"
+  },
+  {
+   "breakdown": {
+    "mrna": "0x1.08116ef067b52p+11",
+    "phospho": "0x1.955832c3b890bp+4",
+    "prior": "0x1.457fbf4a3f1b8p-5",
+    "protein": "0x1.9831157c52ebep+36"
+   },
+   "data_term": "0x1.98311601f0fb9p+36",
+   "objective": "0x1.98311601f19e5p+36",
+   "pred_sha256": {
+    "mrna": "dead84e044cdf405dfe8fa2aa9964cec17cbdb00630cd3a764c15b3d672b5723",
+    "phospho": "f672347438556ac4d190b81f6cc576d50040ee34eb60797f83e30077d096a493",
+    "protein": "378fd817721fb295537d448aa176b8a1f4d49157f51eb16438006df1cea5e412"
+   },
+   "prior_term": "0x1.457fbf4a3f1b8p-5"
+  },
+  {
+   "breakdown": {
+    "mrna": "0x1.563035ba188ffp+11",
+    "phospho": "0x1.583764f57c6dfp+4",
+    "prior": "0x1.a9d623cb21425p-7",
+    "protein": "0x1.831342e50d52ep+46"
+   },
+   "data_term": "0x1.831342e5386efp+46",
+   "objective": "0x1.831342e5386f0p+46",
+   "pred_sha256": {
+    "mrna": "8b94faa03dd2f19f36108a39c203e2b224797f1ef8d7f9579b72d2af83815d20",
+    "phospho": "b82ee568fcf67b10606cda49a9760d66d9e5efb12114959bc35316ad8b7b44bd",
+    "protein": "1ba6d4a6fb59ec695b28fa3785d7287c004edde88ad575ac4289fb9d24b9d78b"
+   },
+   "prior_term": "0x1.a9d623cb21425p-7"
+  },
+  {
+   "breakdown": {
+    "mrna": "0x1.83f733d5086bfp+5",
+    "phospho": "0x1.ab05859792409p+7",
+    "prior": "0x1.221d6dabc4c22p-5",
+    "protein": "0x1.4bcd7cda9b3d5p+18"
+   },
+   "data_term": "0x1.4c0efd44ecd7ep+18",
+   "objective": "0x1.4c0eff8927b33p+18",
+   "pred_sha256": {
+    "mrna": "d5d155b9a6e93ae304d7ca43c6a6ecef925f6adb757052aeef8ff40b31fb9754",
+    "phospho": "d143f40d42528345d62c5a39d1c41ec1ffa90d6b2f0e3fcf492c0919199ced80",
+    "protein": "faf31f3abf81213eaf4413284a02756a51096bc8436514ca64dcd8090d9b2138"
+   },
+   "prior_term": "0x1.221d6dabc4c22p-5"
+  },
+  {
+   "breakdown": {
+    "mrna": "0x1.da760679393f8p+9",
+    "phospho": "0x1.2d200a0259940p+4",
+    "prior": "0x1.17d8e81cd26cdp-6",
+    "protein": "0x1.97b3ae57b3522p+23"
+   },
+   "data_term": "0x1.97bb3dd3ce775p+23",
+   "objective": "0x1.97bb3ddc8d3e9p+23",
+   "pred_sha256": {
+    "mrna": "073b2345da41bc0cc6a74ee80a558005f549389f01a4155c7b43c92ccecbab91",
+    "phospho": "35289b6ce9d983874f6aa5a314e1d16d10359ded7e4502a1ce0caad74e44ed0b",
+    "protein": "dadf2591990457a735f9060291ec1dc6472720d62d49b2fe6eaef26cf990227c"
+   },
+   "prior_term": "0x1.17d8e81cd26cdp-6"
+  },
+  {
+   "breakdown": {
+    "mrna": "0x1.0a501faaa2839p-1",
+    "phospho": "0x1.30d03518b017ap+2",
+    "prior": "0x1.6616e75a65e48p-6",
+    "protein": "0x1.138caa6b736c3p+17"
+   },
+   "data_term": "0x1.138f4e9fe5884p+17",
+   "objective": "0x1.138f516c1356fp+17",
+   "pred_sha256": {
+    "mrna": "37a01ec349c65d11f7960380be4c7023ac000df0e73b4958397944c81be6096d",
+    "phospho": "b50f37240af581e9effb524d191c243df9b795663e0d4651f7f5b3866288171d",
+    "protein": "e488d2b38873c5e34871db3f69e6ce101c6e4068ec046aa752944238eff2baca"
+   },
+   "prior_term": "0x1.6616e75a65e48p-6"
+  },
+  {
+   "breakdown": {
+    "mrna": "0x1.05746567816fep+9",
+    "phospho": "0x1.2e63752151056p+4",
+    "prior": "0x1.4a5eda9d99647p-5",
+    "protein": "0x1.ead52fcbc2302p+21"
+   },
+   "data_term": "0x1.eae61e43d338ep+21",
+   "objective": "0x1.eae61e966aef8p+21",
+   "pred_sha256": {
+    "mrna": "2ae7885e0f05d52d2923ec78b47945d7f43111fd9be60c240bf0e4c1cdcb27cc",
+    "phospho": "c3d0cad7b262fb14af06cacd145d3feb1c3283bf8547a96bbae7a6a4dd746dc7",
+    "protein": "40504f36bd0e76a6b11060c5bab964ddad49e154974841f5b608baff31cf04d9"
+   },
+   "prior_term": "0x1.4a5eda9d99647p-5"
+  },
+  {
+   "breakdown": {
+    "mrna": "0x1.d03b209d8ee1cp+3",
+    "phospho": "0x1.4fcfa9eaafef3p+3",
+    "prior": "0x1.385a7cded4b70p-6",
+    "protein": "0x1.664c6a4e0904ap+27"
+   },
+   "data_term": "0x1.664c6d6e13cf3p+27",
+   "objective": "0x1.664c6d6eaffc7p+27",
+   "pred_sha256": {
+    "mrna": "acff4531e3e63e7611a28e53921bae7fb4513dd65499484875f951ab186eaeab",
+    "phospho": "da3bd036d64ade8db4cd2211b17efbc12a2399980acf0b579f2361e32435a1d8",
+    "protein": "050d60b6ed0b46868d5b552f131afb0f4b25a5cdfa77dd7d8aa490dafb0e0ff3"
+   },
+   "prior_term": "0x1.385a7cded4b70p-6"
+  },
+  {
+   "breakdown": {
+    "mrna": "0x1.be784a645e17cp+10",
+    "phospho": "0x1.77a6780e551d0p+7",
+    "prior": "0x1.9fc0ffd8fe70cp-7",
+    "protein": "0x1.80363287a3956p+18"
+   },
+   "data_term": "0x1.82239fa109be1p+18",
+   "objective": "0x1.8223a070ea3e0p+18",
+   "pred_sha256": {
+    "mrna": "7b51b54b06f3372005509c3041405dbad3ae4d1d081bbedbbf17adaa49420465",
+    "phospho": "96e653651d2466a9dbad462bf48743ad37a23a78313b6c782c1ed88c14c06ebb",
+    "protein": "b75778f36d28311414a73ae12a07fd91a977bd1cfa6c17889e8fbae20b0adbb4"
+   },
+   "prior_term": "0x1.9fc0ffd8fe70cp-7"
+  },
+  {
+   "breakdown": {
+    "mrna": "0x1.a3f34c444ba1bp+4",
+    "phospho": "0x1.8f3acfc3db4eep+4",
+    "prior": "0x1.35934dfa8632bp-5",
+    "protein": "0x1.dc2692be0ccccp+36"
+   },
+   "data_term": "0x1.dc2692c13ffaep+36",
+   "objective": "0x1.dc2692c14095bp+36",
+   "pred_sha256": {
+    "mrna": "7a5c8aabe3f6712a981b29d05674f4f3c4f05da5b47fa1f437f8114f1d923afb",
+    "phospho": "f6b1419805e63932862d2600e7cf59e9b9e5f860888814de9be060bfdb40b956",
+    "protein": "df0541fb96b9a4811abc7bd60e8083c135fd742716ea0bf3ac41f78ce1335a77"
+   },
+   "prior_term": "0x1.35934dfa8632bp-5"
+  },
+  {
+   "breakdown": {
+    "mrna": "0x1.a5a12ac6d094ep+8",
+    "phospho": "0x1.600cd29305277p+8",
+    "prior": "0x1.64119bb5d3f8dp-5",
+    "protein": "0x1.ebffd00f14c85p+27"
+   },
+   "data_term": "0x1.ec0030c4d4739p+27",
+   "objective": "0x1.ec0030c638853p+27",
+   "pred_sha256": {
+    "mrna": "ae5069342e34bf27b7c89d64aa85824a71dcf4b7a37aa7aa140f96a3bf004997",
+    "phospho": "19f9c06f01522ec5c1f278391ac3baabf7759c424f6eedce34cd3caa03e294c3",
+    "protein": "d28469faa6872a0e62434bafc9cabc957b9e802718c0b94f2c0cca8e3785be03"
+   },
+   "prior_term": "0x1.64119bb5d3f8dp-5"
+  },
+  {
+   "breakdown": {
+    "mrna": "0x1.1f3a229fa5aa9p+3",
+    "phospho": "0x1.dd73acc00e48fp+4",
+    "prior": "0x1.d5f957bd13dccp-6",
+    "protein": "0x1.d457632476460p+12"
+   },
+   "data_term": "0x1.d6c473e286272p+12",
+   "objective": "0x1.d6c4e960dc166p+12",
+   "pred_sha256": {
+    "mrna": "9e791f89fb70e62967826a3de4601e2356610f520d6212a0b0c82373392cf56d",
+    "phospho": "cfbf178f670b4fab124eeade416de7845d1a4a85b814b4fa5d670d9400a3c36c",
+    "protein": "5773498df59d3c80a6e72c330af4e547ab2839244ea058c2232b45bc9a126fb5"
+   },
+   "prior_term": "0x1.d5f957bd13dccp-6"
+  }
+ ],
+ "n_theta": 22,
+ "theta_sha256": "676d59e37f0a50caadb8cfd4bae433efaa96ca9f0c08ef3aaa5feb5c883ac2e0"
+}

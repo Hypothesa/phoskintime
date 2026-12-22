@@ -60,8 +60,16 @@ def tree(tmp_path, monkeypatch):
     return tmp_path
 
 
+#: the protein grid of the tree's config.toml: the minutes of the MS file's unit_time 0..13 (N37)
+MS_TIMES = [0.0, 0.5, 0.75, 1.0, 2.0, 4.0, 8.0, 16.0, 30.0, 60.0, 120.0, 240.0, 480.0, 960.0]
+MS_NAMES = ["0", "0.5", "0.75", "1", "2", "4", "8", "16", "30", "60", "120", "240", "480", "960"]
+
+
 def write_raw(tree: Path):
     raw = tree / "processing" / "raw"
+    (tree / "configs").mkdir(exist_ok=True)
+    (tree / "configs" / "config.toml").write_text(f"[networkmodel.timepoints]\nprotein = {MS_TIMES}\n",
+                                                  encoding="utf-8")
     pd.DataFrame({"source": ["x1", "x1", "x2", "x3", "x4", "x5"],
                   "target": ["y"] * 6,
                   "source_genesymbol": ["T1", "T1", "COMPLEX:q", "T3", " ", None],
@@ -96,15 +104,16 @@ def test_the_whole_preprocessing_pipeline(tree):
     edges = pd.read_csv(data / "input4.csv")
     assert list(zip(edges.Source, edges.Target)) == [("T1", "A")]  # no complexes, blanks, duplicates, other targets
     ms = pd.read_csv(data / "input1.csv", keep_default_na=False)
-    assert list(ms.columns) == ["GeneID", "Psite"] + [f"x{i}" for i in range(1, 15)]
+    assert list(ms.columns) == ["GeneID", "Psite"] + MS_NAMES  # named by the time in minutes (N37)
     got = set(zip(ms.GeneID.astype(str), ms.Psite))
     assert got == {("A", "S_10"), ("A", ""), ("B", "Y_4"), ("999", "T_2")}  # k_7 dropped, unknown id kept
-    assert ms["x1"].iloc[0] == 1.0 and ms["x11"].iloc[0] == pytest.approx(2.0)
+    assert ms["0"].iloc[0] == 1.0 and ms["120"].iloc[0] == pytest.approx(2.0)
     std = pd.read_csv(tree / "processing" / "input1_wstd.csv", keep_default_na=False)
-    assert std["x11_std"].iloc[0] == pytest.approx(2.0 * np.log(2) * 0.1)
+    assert std["120_std"].iloc[0] == pytest.approx(2.0 * np.log(2) * 0.1)
     rna = pd.read_csv(data / "input3.csv")
     assert list(rna.GeneID.astype(str)) == ["A", "999"]
-    assert rna.loc[0, "x4"] == 8.0 and rna.loc[1, "x9"] == 0.5 and "other" not in rna
+    assert list(rna.columns) == ["GeneID", "4", "8", "15", "30", "60", "120", "240", "480", "960"]
+    assert rna.loc[0, "30"] == 8.0 and rna.loc[1, "960"] == 0.5 and "other" not in rna
     assert (data / "input2.csv").is_file()
     for name in mod.PROCESSED_FILES:
         assert not (tree / "processing" / name).exists()  # moved, not copied

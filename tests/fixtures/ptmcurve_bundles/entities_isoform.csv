@@ -1,0 +1,7 @@
+site_id,protein,gene,residue,position,ptm
+S0,Q9ZZA1-1,,S,3,phospho
+S1,,KINA,T,4,phospho
+S2,,KINA,S,8,phospho
+S3,,SUBB,S,3,phospho
+S4,,SUBB,S,8,phospho
+S5,,KINA,S,9999,phospho

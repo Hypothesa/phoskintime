@@ -25,7 +25,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from phoskintime.common.bundle.contract import BUNDLE_SCHEMA, load_contract, order_sha256
+from phoskintime.common.bundle.contract import BUNDLE_SCHEMA, CONDITIONS_SCHEMA, DESCRIBED_FIELDS_SCHEMA, \
+    LATEST_SCHEMA, PER_LAYER_SCHEMA, \
+    load_contract, order_sha256
 
 REPOSITORY = "https://github.com/bibymaths/phoskintime"
 DOI = "10.5281/zenodo.15334702"  # all versions
@@ -35,13 +37,19 @@ LAYERS = {"RNA": "rna", "Protein": "protein", "Phosphorylation": "phospho"}
 LAYER_LABELS = {"rna": "mRNA", "protein": "Protein", "phospho": "Phosphosite"}
 #: Files of the run folder copied to provenance/ when present.
 PROVENANCE_FILES = ("metadata.json", "command.txt", "console.log", "config_resolved.yaml", "priors_resolved.csv",
+                    "priors_laplacian.json",
                     "mode_metadata.json", "fitted_params_picked.json", "parameter_status.csv",
-                    "profiles/profile_reference.json", "profiles/profile_walk.json", "model/model.xml", "posterior/posterior_diagnostics.json",
+                    "profiles/profile_reference.json", "profiles/profile_walk.json", "model/model.xml", "model/forms.tsv",
+                    "model/conditions.tsv",
+                    "posterior/posterior_diagnostics.json",
                     "posterior/posterior_summary.csv", "model_inputs.csv")
 #: Files of each MCMC job (mcmc/<job>/) copied to provenance/mcmc/<job>/ (plus its corner*.png).
 MCMC_FILES = ("posterior_summary.csv", "laplace_vs_mcmc.csv", "diagnostics.json", "state.json")
 NOT_PRODUCED = "not produced by the network model"
 #: reason for the tables of perturbations: they are experiments on the finished model, not outputs of the run
+#: schema 1.3: a model without data (phoskintime build) has no fit; its predictions are this scenario and sample
+UNFITTED_SCENARIO, UNFITTED_SAMPLE = "prediction", "given"
+NEEDS_DATA = "a model without data (fitted false): needs observations"
 EXPERIMENTS = "not part of a run: in-silico experiments are written as experiment bundles (phoskintime simulate)"
 #: Units of table columns (written to manifest.files[].columns[].unit; time is in minutes, values are fold changes).
 COLUMN_UNITS = {"trajectories": {"time": "min", "value_obs": "fold change", "value_pred": "fold change"},
@@ -52,6 +60,89 @@ COLUMN_UNITS = {"trajectories": {"time": "min", "value_obs": "fold change", "val
 
 class BundleError(RuntimeError):
     """The run folder cannot be bundled (the message says why)."""
+
+
+#: a species id of a generated form table (model.form_table: ``F_<gene>_<code>``)
+_GENERATED_SPECIES = re.compile(r"<species\b[^>]*\bid=\"F_")
+#: the file next to model.xml that lists a generated model's forms, one row per form and site (exchange.sbml)
+FORMS_FILE = "forms.tsv"
+
+
+def _model_xml(run: Path) -> Path | None:
+    """The run's SBML model: ``model/model.xml`` (a fitted run) or ``model.xml`` (a model without data)."""
+    return _first(Path(run), "model/model.xml", "model.xml")
+
+
+def has_generated_forms(run: Path) -> bool:
+    """True when the run's model has generated forms (``F_<gene>_<code>`` species; mechanism files with
+    ``[[site_groups]]``, model.form_table)."""
+    xml = _model_xml(run)
+    return bool(xml and _GENERATED_SPECIES.search(xml.read_text(encoding="utf-8", errors="replace")))
+
+
+def _state_patterns(df: pd.DataFrame | None) -> list:
+    """The ``state_pattern`` of each row of a run's trajectory file (None: a marginal; no column: all None)."""
+    if df is None or "state_pattern" not in df.columns:
+        return [None] * (0 if df is None else len(df))
+    return [_nullable_str(v) for v in df["state_pattern"]]
+
+
+def condition_folders(run: Path) -> dict:
+    """``{condition id: its folder}`` of a run over several experimental conditions (``metadata.json``
+    ``conditions_run``: ids and folders, written by ``networkmodel.run.conditions_run.record``); empty for any other
+    run."""
+    rec = _run_meta(Path(run)).get("conditions_run")
+    if not isinstance(rec, dict) or int(rec.get("n", 0) or 0) < 2:
+        return {}
+    folders = rec.get("folders") or {}
+    return {str(c): Path(run) / str(folders.get(c, f"{CONDITIONS_FOLDER}/{c}")) for c in rec.get("ids", [])}
+
+
+def _run_policy(run: Path) -> str:
+    """The run's initial_condition_policy from its metadata.json ("data" when not recorded, as ``_initial_state``)."""
+    meta = run / "metadata.json"
+    if not meta.is_file():
+        return "data"
+    try:
+        es = json.loads(meta.read_text(encoding="utf-8")).get("effective_settings") or {}
+    except (OSError, ValueError):
+        return "data"
+    return str(es.get("initial_condition_policy") or "data")
+
+
+def described_fields(run: Path) -> list:
+    """The manifest fields of schema 1.7 a run's bundle will carry: "study" (the run has study/study.json),
+    "removed_parameters" and "latent_tfs" (in its metadata.json)."""
+    run = Path(run)
+    out = ["study"] if (run / "study" / "study.json").is_file() else []
+    meta = run / "metadata.json"
+    if meta.is_file():
+        m = json.loads(meta.read_text(encoding="utf-8"))
+        out += [k for k in ("removed_parameters", "latent_tfs") if isinstance(m.get(k), dict)]
+    return out
+
+
+def schema_for(run: Path) -> str:
+    """The bundle schema a run is written in: 1.5 (``CONDITIONS_SCHEMA``) for a run over several experimental
+    conditions (``condition_folders``), 1.4 (``LATEST_SCHEMA``) for a model with generated forms or State series
+    (``model_trajectories.csv`` rows with a ``state_pattern``), else 1.3 (``BUNDLE_SCHEMA``), unchanged. A run under
+    initial_condition_policy "per_layer" (N18) is written as 1.6 (``PER_LAYER_SCHEMA``, which has 1.5's tables). A run
+    whose manifest has study, removed_parameters or latent_tfs (``described_fields``) is written as 1.7
+    (``DESCRIBED_FIELDS_SCHEMA``: 1.6's tables, those fields described)."""
+    if described_fields(Path(run)):
+        return DESCRIBED_FIELDS_SCHEMA
+    if _run_policy(Path(run)) == "per_layer":
+        return PER_LAYER_SCHEMA
+    if condition_folders(run):
+        return CONDITIONS_SCHEMA
+    if has_generated_forms(run):
+        return LATEST_SCHEMA
+    traj = _first(Path(run), "model_trajectories.csv", "tables/model_trajectories.csv")
+    if traj is not None:
+        head = pd.read_csv(traj, nrows=0)
+        if "state_pattern" in head.columns and any(_state_patterns(pd.read_csv(traj, usecols=["state_pattern"]))):
+            return LATEST_SCHEMA
+    return BUNDLE_SCHEMA
 
 
 @dataclass
@@ -97,9 +188,10 @@ def split_parameter_name(name: str) -> dict:
     """protein / psite / kinase of a network-model parameter name (``A_i[ABL2]``, ``Dp_i[ABL2_S_620]``,
     ``c_k[MAPK3]``, ``tf_scale``).
 
-    ``c_k`` names give the kinase; ``Dp_i`` names are split at the first ``_`` of the entity into protein and psite;
-    the noise parameters ``sigma[<modality>]`` (log_fc_gaussian, phoskintime.networkmodel.fit.noise) give all None; other bracketed
-    names give the protein. Names without brackets give all None.
+    The parameter table (``model.parameter_table``) says what a group's entries belong to: a kinase group's name gives
+    the kinase, a site group's is split at the first ``_`` of the entity into protein and psite, a protein group's gives
+    the protein. The noise parameters ``sigma[<modality>]`` (log_fc_gaussian, phoskintime.networkmodel.fit.noise) give
+    all None; other bracketed names give the protein. Names without brackets give all None.
 
     Args:
         name (str): Parameter name.
@@ -107,6 +199,8 @@ def split_parameter_name(name: str) -> dict:
     Returns:
         dict: ``protein``, ``psite`` and ``kinase`` (each a string or None).
     """
+    from phoskintime.networkmodel.model.parameter_table import ParameterTable
+
     out = {"protein": None, "psite": None, "kinase": None}
     m = _NAME.match(str(name))
     if not m:
@@ -114,22 +208,19 @@ def split_parameter_name(name: str) -> dict:
     prefix, entity = m.group("prefix"), m.group("entity")
     if prefix == "sigma":  # a modality's noise sd, not an entity of the network
         return out
-    if prefix.startswith("c_k"):
-        out["kinase"] = entity
-    elif prefix.startswith("Dp_i") and "_" in entity:
-        protein, psite = entity.split("_", 1)
-        out.update(protein=protein, psite=psite)
-    else:
-        out["protein"] = entity
+    e = ParameterTable.default().entity(name)  # what the group's entries belong to (model.parameter_table)
+    if e["group"] is not None:
+        return {k: e[k] for k in out}
+    out["protein"] = entity  # a bracketed name of no group of the table: the protein, as before
     return out
 
 
-def _state(layer: str, protein: str, psite) -> str:
+def _state(layer: str, protein: str, psite, pattern=None) -> str:
     if layer == "rna":
         return f"{protein}_R"
     if layer == "protein":
         return f"{protein}_P"
-    return f"{protein}_{psite}"
+    return f"{protein}_{psite}" if pattern is None else f"{protein}_{psite}|{pattern}"
 
 
 def _nullable_str(v):
@@ -169,6 +260,10 @@ def _roles(traj: pd.DataFrame, prescribed: set) -> list:
     has_obs = "value_obs" in traj.columns
     keys = list(zip(traj["layer"], traj["protein"], [s if lay == "phospho" else None
                                                        for lay, s in zip(traj["layer"], traj["psite"])]))
+    patterns = ([_nullable_str(p) for p in traj["state_pattern"]] if "state_pattern" in traj.columns
+                else [None] * len(traj))
+    if any(p is not None for p in patterns):  # schema 1.4: a State series is a series of its own
+        keys = [k if p is None else (*k, p) for k, p in zip(keys, patterns)]
     seen = set()
     if has_obs:
         cond = traj["condition"] if "condition" in traj.columns else pd.Series([None] * len(traj), index=traj.index)
@@ -214,7 +309,9 @@ def _with_inputs(run: Path, traj: pd.DataFrame, out: BuiltTables) -> pd.DataFram
         "workflow": WORKFLOW, "scenario": "fit", "sample_id": "best", "layer": layer.to_numpy(),
         "protein": inputs["protein"].astype(str).to_numpy(), "psite": psite, "state": states,
         "time": inputs["time"].astype(float).to_numpy(), "value_obs": inputs["fc_obs"].astype(float).to_numpy(),
-        "value_pred": inputs["fc_input"].astype(float).to_numpy(), "condition": None})[keep]
+        "value_pred": inputs["fc_input"].astype(float).to_numpy(),
+        # a multi-condition run's inputs are per condition (KNOWN_ISSUES V58): the column model_inputs.csv carries
+        "condition": (inputs["condition"].astype(str).to_numpy() if "condition" in inputs.columns else None)})[keep]
     if rows.empty:
         return traj
     replaced = traj["state"].isin(set(rows["state"]))
@@ -230,8 +327,11 @@ def _conditions(df: pd.DataFrame) -> list:
     return [None if pd.isna(c) else str(c) for c in df["condition"]]
 
 
-def _trajectories(run: Path, out: BuiltTables):
-    """Build ``trajectories`` and ``state_index`` from model_trajectories.csv; unknown layer types are left out."""
+def _trajectories(run: Path, out: BuiltTables, version: str = BUNDLE_SCHEMA):
+    """Build ``trajectories`` and ``state_index`` from model_trajectories.csv; unknown layer types are left out.
+
+    Schema 1.4: a row with a ``state_pattern`` (a State series, fitted against the forms of its pattern) has the
+    state ``<protein>_<psite>|<pattern>`` and its own ``state_index`` row."""
     df = _read_csv(run / "model_trajectories.csv")
     if df is None:
         df = _read_csv(run / "tables" / "model_trajectories.csv")
@@ -243,23 +343,27 @@ def _trajectories(run: Path, out: BuiltTables):
         df = df[df["type"].isin(list(LAYERS))]
     layer = df["type"].map(LAYERS)
     psite = [(_nullable_str(p) if lay == "phospho" else None) for p, lay in zip(df["psite"], layer)]
+    pattern = [(q if lay == "phospho" else None) for q, lay in zip(_state_patterns(df), layer)]
     traj = pd.DataFrame({
         "workflow": WORKFLOW, "scenario": "fit", "sample_id": "best", "layer": layer.to_numpy(),
         "protein": df["protein"].astype(str).to_numpy(), "psite": psite,
-        "state": [_state(lay, p, s) for lay, p, s in zip(layer, df["protein"].astype(str), psite)],
+        "state": [_state(lay, p, s, q) for lay, p, s, q in zip(layer, df["protein"].astype(str), psite, pattern)],
         "time": df["time"].astype(float).to_numpy(),
         "value_obs": df["fc_obs"].astype(float).to_numpy(), "value_pred": df["fc_pred"].astype(float).to_numpy()})
+    if version != BUNDLE_SCHEMA:  # schema 1.4: the State series' patterns (null: the site marginal)
+        traj.insert(traj.columns.get_loc("state") + 1, "state_pattern", pattern)
     traj["condition"] = _conditions(df)
     traj = _with_inputs(run, traj, out)
     traj["role"] = _roles(traj, _prescribed(run))
     out.tables["trajectories"] = traj
-    order = traj.drop_duplicates("state")[["state", "layer", "protein", "psite"]].reset_index(drop=True)
+    keep = ["state", "layer", "protein", "psite", *(["state_pattern"] if "state_pattern" in traj.columns else [])]
+    order = traj.drop_duplicates("state")[keep].reset_index(drop=True)
     order.insert(0, "index", np.arange(len(order), dtype=np.int64))
     out.tables["state_index"] = order
     return traj
 
 
-def _trajectories_dense(run: Path, out: BuiltTables):
+def _trajectories_dense(run: Path, out: BuiltTables, version: str = BUNDLE_SCHEMA):
     """Build ``trajectories_dense`` (schema 1.2) from model_trajectories_dense.csv, when the run wrote one."""
     df = _first(run, "model_trajectories_dense.csv", "tables/model_trajectories_dense.csv")
     if df is None:
@@ -270,11 +374,14 @@ def _trajectories_dense(run: Path, out: BuiltTables):
     df = df[df["type"].isin(list(LAYERS))]
     layer = df["type"].map(LAYERS)
     psite = [(_nullable_str(p) if lay == "phospho" else None) for p, lay in zip(df["psite"], layer)]
+    pattern = [(q if lay == "phospho" else None) for q, lay in zip(_state_patterns(df), layer)]
     dense = pd.DataFrame({
         "workflow": WORKFLOW, "scenario": "fit", "sample_id": "best", "layer": layer.to_numpy(),
         "protein": df["protein"].astype(str).to_numpy(), "psite": psite,
-        "state": [_state(lay, p, s) for lay, p, s in zip(layer, df["protein"].astype(str), psite)],
+        "state": [_state(lay, p, s, q) for lay, p, s, q in zip(layer, df["protein"].astype(str), psite, pattern)],
         "time": df["time"].astype(float).to_numpy(), "value_pred": df["fc_pred"].astype(float).to_numpy()})
+    if version != BUNDLE_SCHEMA:
+        dense.insert(dense.columns.get_loc("state") + 1, "state_pattern", pattern)
     dense["condition"] = _conditions(df)
     dense["role"] = _roles(dense, _prescribed(run))
     traj = out.tables.get("trajectories")
@@ -290,15 +397,83 @@ def _trajectories_dense(run: Path, out: BuiltTables):
     out.tables["trajectories_dense"] = dense
 
 
+#: the shipped form sets' ids (schema 1.4: their bundles list the table forms in missing)
+SHIPPED_FORMS = "the shipped form sets (P_, X_, M_ species): their ids name their forms"
+_FORM_COLUMNS = ("protein", "form", "code", "position", "name", "site", "ptm", "state", "digit")
+
+
+def _forms_from_sbml(xml: Path) -> pd.DataFrame:
+    """The forms table from the SBML species of a generated model (a run written before ``forms.tsv``): each form's
+    modified sites as its name lists them (``K_4:me1 K_9:me2``); a site's PTM type and digit are not in the SBML
+    (null), and its unmodified sites are not listed."""
+    import xml.etree.ElementTree as ET
+
+    rows = []
+    seen: dict = {}
+    for el in ET.parse(xml).getroot().iter():
+        if el.tag.rsplit("}", 1)[-1] != "species":
+            continue
+        sid_ = el.get("id") or ""
+        if not sid_.startswith("F_"):
+            continue
+        gene, code = sid_[2:].rsplit("_", 1)
+        name = el.get("name") or "unmodified"
+        pos = seen[gene] = seen.get(gene, -1) + 1
+        base = {"protein": gene, "form": sid_, "code": int(code), "position": pos, "name": name}
+        terms = [t.split(":", 1) for t in name.split() if ":" in t]
+        rows += [{**base, "site": site, "ptm": None, "state": state, "digit": None} for site, state in terms] or \
+            [{**base, "site": None, "ptm": None, "state": None, "digit": None}]
+    return pd.DataFrame(rows, columns=list(_FORM_COLUMNS))
+
+
+def _forms(run: Path, out: BuiltTables) -> None:
+    """Build ``forms`` (schema 1.4) for a model with generated forms: ``forms.tsv`` next to its model.xml (written
+    with the model, exchange.sbml ``form_rows``), else the SBML species' names (warning ``forms_from_sbml``). A
+    model of a shipped form set lists the table in missing."""
+    if not has_generated_forms(run):
+        out.missing.append({"artifact": "forms", "workflow": WORKFLOW, "reason": SHIPPED_FORMS})
+        return
+    xml = _model_xml(run)
+    tsv = xml.parent / FORMS_FILE
+    if tsv.is_file():
+        df = pd.read_csv(tsv, sep="\t", dtype={"protein": str, "form": str, "name": str, "site": str, "ptm": str,
+                                               "state": str})
+        for c in ("site", "ptm", "state"):
+            df[c] = [_nullable_str(v) for v in df[c]]
+    else:
+        df = _forms_from_sbml(xml)
+        out.warnings.append({"code": "forms_from_sbml", "message": f"{xml.name} has no {FORMS_FILE} beside it; the "
+                             "table forms lists each form's modified sites from the SBML species names only"})
+    df.insert(0, "workflow", WORKFLOW)
+    out.tables["forms"] = df[["workflow", *_FORM_COLUMNS]].reset_index(drop=True)
+
+
+def _entities_of_run(run: Path):
+    """name -> {protein, psite, kinase}: from the run's own parameter table (``model_spec/parameter_table.tsv``, which
+    knows a mechanism file's own groups) when it has one, else ``split_parameter_name`` (the shipped table; v0.7.0
+    runs have no parameter table)."""
+    tsv = Path(run) / "model_spec" / "parameter_table.tsv"
+    if not tsv.is_file():
+        return split_parameter_name
+    t = pd.read_csv(tsv, sep="\t", dtype=str, keep_default_na=False)
+    known = {r["parameter"]: {k: (r[k] or None) for k in ("protein", "psite", "kinase")} for r in t.to_dict("records")}
+
+    def split(name):
+        return dict(known[name]) if name in known else split_parameter_name(name)
+
+    return split
+
+
 def _parameters(run: Path, out: BuiltTables):
     """Build ``parameters`` (best fit from parameter_status.csv, plus multistart rows); returns names and groups."""
     st = _first(run, "parameter_status.csv", "tables/parameter_status.csv")
     if st is None:
         raise BundleError(f"{run}: parameter_status.csv not found")
     ps = pd.read_csv(st)
+    split = _entities_of_run(run)
     rows = []
     for r in ps.itertuples(index=False):
-        parts = split_parameter_name(r.parameter)
+        parts = split(r.parameter)
         rows.append({"workflow": WORKFLOW, "scenario": "fit", "sample_id": "best", "name": str(r.parameter),
                      "group": _nullable_str(getattr(r, "group", None)), "label": None, **parts,
                      "value": float(r.value), "lower": getattr(r, "lower", np.nan),
@@ -318,7 +493,7 @@ def _parameters(run: Path, out: BuiltTables):
                 if name in r and pd.notna(r[name]):
                     rows.append({"workflow": WORKFLOW, "scenario": "multistart",
                                  "sample_id": f"start{int(r['start_id'])}", "name": name, "group": groups.get(name),
-                                 "label": None, **split_parameter_name(name), "value": float(r[name]),
+                                 "label": None, **split(name), "value": float(r[name]),
                                  "lower": np.nan, "upper": np.nan, "unit": None})
     out.tables["parameters"] = pd.DataFrame(rows)
     return best_names, {r["name"]: r["group"] for r in rows if r["sample_id"] == "best"}
@@ -401,7 +576,9 @@ def _profiles(run: Path, out: BuiltTables):
         return
     r = json.loads(ref.read_text(encoding="utf-8"))
     f_ref = r.get("f_ref")
-    statistic = ("delta_neg_log_likelihood" if r.get("observation_model") == "log_fc_gaussian"
+    from phoskintime.networkmodel.fit.noise import is_likelihood
+
+    statistic = ("delta_neg_log_likelihood" if is_likelihood(r.get("observation_model"))
                  else "delta_data_objective")
     s = pd.read_csv(summary)
     usable = s["convergence_status"].astype(str).isin(["converged", "near_converged"])
@@ -415,12 +592,53 @@ def _profiles(run: Path, out: BuiltTables):
     out.tables["profile_likelihood"] = out.tables["profile_likelihood"].dropna(subset=["grid_value"])
 
 
-def _kinase_activity(run: Path, out: BuiltTables):
-    """Build ``kinase_activity`` (long form) from diagnostics/dense_kinase_drive.csv, or record it as missing."""
+#: a run over several conditions writes its per-condition outputs here (networkmodel.run.conditions_run.FOLDER)
+CONDITIONS_FOLDER = "conditions"
+
+
+def _per_condition(run: Path, rel: str) -> str | None:
+    """The reason a table without a ``condition`` column is missing from a multi-condition run's bundle (the run
+    writes it per condition, ``conditions/<id>/<rel>``), or None for any other run."""
+    folder = Path(run) / CONDITIONS_FOLDER
+    if not folder.is_dir() or not any((d / rel).is_file() for d in folder.iterdir() if d.is_dir()):
+        return None
+    return (f"the run has several experimental conditions and writes it per condition ({CONDITIONS_FOLDER}/<id>/"
+            f"{rel}); this table has no condition column")
+
+
+def _by_condition(run: Path, rel: str, version: str) -> list:
+    """Schema 1.5: ``[(condition id, path)]`` of a multi-condition run's per-condition files ``conditions/<id>/<rel>``
+    (the conditions without one left out); empty for an earlier schema or any other run."""
+    if version not in (CONDITIONS_SCHEMA, PER_LAYER_SCHEMA, DESCRIBED_FIELDS_SCHEMA):
+        return []
+    return [(c, folder / rel) for c, folder in condition_folders(run).items() if (folder / rel).is_file()]
+
+
+def _kinase_activity_rows(path: Path, condition) -> pd.DataFrame:
+    wide = pd.read_csv(path)
+    long = wide.melt(id_vars="time", var_name="kinase", value_name="value")
+    rows = {"workflow": WORKFLOW, "kinase": long["kinase"].astype(str)}
+    if condition is not None:  # schema 1.5
+        rows["condition"] = str(condition)
+    return pd.DataFrame({**rows, "time": long["time"].astype(float), "value": long["value"].astype(float),
+                         "representation": "rhs_pchip"})
+
+
+def _kinase_activity(run: Path, out: BuiltTables, version: str = BUNDLE_SCHEMA):
+    """Build ``kinase_activity`` (long form) from diagnostics/dense_kinase_drive.csv, or record it as missing.
+
+    Schema 1.5 (a run over several conditions): from each condition's ``conditions/<id>/diagnostics/
+    dense_kinase_drive.csv``, each row with its ``condition``."""
+    rel = "diagnostics/dense_kinase_drive.csv"
+    per = _by_condition(run, rel, version)
+    if per:
+        out.tables["kinase_activity"] = pd.concat([_kinase_activity_rows(p, c) for c, p in per], ignore_index=True)
+        return
     p = _first(run, "diagnostics/dense_kinase_drive.csv")
     if p is None:
-        out.missing.append({"artifact": "kinase_activity", "reason": "the run has no diagnostics/dense_kinase_drive.csv",
-                            "workflow": WORKFLOW})
+        out.missing.append({"artifact": "kinase_activity",
+                            "reason": _per_condition(run, "diagnostics/dense_kinase_drive.csv")
+                            or "the run has no diagnostics/dense_kinase_drive.csv", "workflow": WORKFLOW})
         return
     wide = pd.read_csv(p)
     long = wide.melt(id_vars="time", var_name="kinase", value_name="value")
@@ -476,11 +694,18 @@ def _posterior(run: Path, best_names: list, out: BuiltTables):
     out.arrays["posterior_draws"] = (arr, ["chain", "draw", "parameter"], None)
 
 
+def _run_meta(run: Path) -> dict:
+    """The run's metadata.json ({} without one)."""
+    path = Path(run) / "metadata.json"
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+
+
 def _sensitivity(run: Path, metadata: dict, out: BuiltTables):
     p = _first(run, "sensitivity_indices.csv", "sensitivity/sensitivity_indices.csv")
     if p is None:
-        out.missing.append({"artifact": "sensitivity", "reason": "the sensitivity analysis was not run for this run "
-                            "(sensitivity = true / --sensitivity)", "workflow": WORKFLOW})
+        out.missing.append({"artifact": "sensitivity", "reason": _per_condition(run, "sensitivity_indices.csv")
+                            or "the sensitivity analysis was not run for this run (sensitivity = true / "
+                               "--sensitivity)", "workflow": WORKFLOW})
         return
     s = pd.read_csv(p)
     metric = ((metadata.get("effective_settings") or {}).get("sensitivity_metric")) or "total_signal"
@@ -495,11 +720,53 @@ def _sensitivity(run: Path, metadata: dict, out: BuiltTables):
 STEADY_STATES = {"R_ss": "R", "P_unphos_ss": "P_unphos", "P_phos_ss": "P_phos", "P_total_ss": "P_total"}
 
 
-def _steady_state(run: Path, out: BuiltTables):
+def _parameter_provenance(run: Path, out: BuiltTables):
+    """Build ``parameter_provenance`` (schema 1.3, owner decision Q7) from the run's parameter_provenance.csv."""
+    p = _first(run, "parameter_provenance.csv", "tables/parameter_provenance.csv")
+    if p is None:
+        out.missing.append({"artifact": "parameter_provenance", "workflow": WORKFLOW,
+                            "reason": "the run has no per-parameter provenance record (written since PhosKinTime "
+                                      "0.7.2)"})
+        return
+    df = pd.read_csv(p, dtype=str, keep_default_na=False)
+    if "parameter" not in df or "provenance" not in df:
+        raise BundleError(f"{p}: needs the columns parameter and provenance")
+    cols = [c["name"] for c in load_contract()["tables"]["parameter_provenance"]["columns"] if c["name"] != "workflow"]
+    tab = pd.DataFrame({"workflow": [WORKFLOW] * len(df)})
+    for c in cols:
+        vals = [(v if v != "" else None) for v in df[c]] if c in df else [None] * len(df)
+        tab[c] = pd.array([None if v is None else int(float(v)) for v in vals], dtype="Int64") \
+            if c in ("seed", "draw_index") else vals
+    out.tables["parameter_provenance"] = tab
+
+
+def _steady_state_rows(path: Path, condition) -> list | None:
+    """The ``steady_state`` rows of one steady-state summary (None: the summary has no time column)."""
+    s = pd.read_csv(path)
+    if "time" not in s:
+        return None
+    own = {} if condition is None else {"condition": str(condition)}  # schema 1.5
+    return [{"workflow": WORKFLOW, "protein": str(r["protein"]), **own, "state": state, "time": float(r["time"]),
+             "value": float(r[col]) if pd.notna(r[col]) else None, "dydt_abs": None}
+            for _, r in s.iterrows() for col, state in STEADY_STATES.items() if col in s]
+
+
+def _steady_state(run: Path, out: BuiltTables, version: str = BUNDLE_SCHEMA):
+    """Build ``steady_state`` from steady_state_summary/steady_state_protein_summary.csv, or record it as missing.
+
+    Schema 1.5 (a run over several conditions): from each condition's own summary, each row with its
+    ``condition``."""
+    per = _by_condition(run, "steady_state_summary/steady_state_protein_summary.csv", version)
+    if per:
+        rows = [_steady_state_rows(p, c) for c, p in per]
+        if all(r is not None for r in rows):
+            out.tables["steady_state"] = pd.DataFrame([r for part in rows for r in part])
+            return
     p = _first(run, "steady_state_summary/steady_state_protein_summary.csv")
     if p is None:
-        out.missing.append({"artifact": "steady_state", "reason": "the run has no steady-state summary",
-                            "workflow": WORKFLOW})
+        out.missing.append({"artifact": "steady_state",
+                            "reason": _per_condition(run, "steady_state_summary/steady_state_protein_summary.csv")
+                            or "the run has no steady-state summary", "workflow": WORKFLOW})
         return
     s = pd.read_csv(p)
     if "time" not in s:
@@ -512,8 +779,22 @@ def _steady_state(run: Path, out: BuiltTables):
     out.tables["steady_state"] = pd.DataFrame(rows)
 
 
-def build_tables(run_dir) -> BuiltTables:
+def _fitted(run: Path) -> bool:
+    """False for the folder of a model without data (metadata.json ``fitted: false``, schema 1.3)."""
+    try:
+        return json.loads((run / "metadata.json").read_text(encoding="utf-8")).get("fitted", True) is not False
+    except (OSError, ValueError):
+        return True
+
+
+def build_tables(run_dir, version: str | None = None) -> BuiltTables:
     """Derive the contract's tables and arrays from a finished network-model run folder (read only).
+
+    The tables are those of bundle schema ``version`` (default ``schema_for(run_dir)``: 1.5 for a run over several
+    experimental conditions, 1.4 for a model with generated forms or State series, else 1.3).
+
+    The folder of a model without data (``phoskintime build``, metadata ``fitted: false``) gives its predictions as
+    scenario ``prediction``, sample ``given``, with no observed values; the fit's tables are listed in ``missing``.
 
     Args:
         run_dir (str | Path): The run's output folder.
@@ -523,20 +804,34 @@ def build_tables(run_dir) -> BuiltTables:
     """
     run = Path(run_dir)
     out = BuiltTables()
-    traj = _trajectories(run, out)
-    _trajectories_dense(run, out)
+    version = schema_for(run) if version is None else version
+    fitted = _fitted(run)
+    traj = _trajectories(run, out, version)
+    _trajectories_dense(run, out, version)
+    if version != BUNDLE_SCHEMA:
+        _forms(run, out)
     best_names, _ = _parameters(run, out)
-    _metrics(run, traj, out)
+    if fitted:
+        _metrics(run, traj, out)
     _multistart(run, out)
     _profiles(run, out)
-    _kinase_activity(run, out)
+    _kinase_activity(run, out, version)
     _matrices(run, out)
     _posterior(run, best_names, out)
     meta_path = run / "metadata.json"
     _sensitivity(run, json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.is_file() else {}, out)
-    _steady_state(run, out)
+    _steady_state(run, out, version)
+    _parameter_provenance(run, out)
     if out.matrix_labels:
         out.tables["matrix_labels"] = pd.DataFrame(out.matrix_labels)
+    if not fitted:  # schema 1.3: predictions of given values; the fit's tables need data
+        for name in ("trajectories", "parameters"):
+            t = out.tables[name]
+            t.loc[t["scenario"] == "fit", "sample_id"] = UNFITTED_SAMPLE
+            t.loc[t["scenario"] == "fit", "scenario"] = UNFITTED_SCENARIO
+        fit_tables = ("metrics", "multistart", "profile_likelihood", "convergence", "pareto", "sensitivity")
+        out.missing = [m for m in out.missing if m["artifact"] not in fit_tables]
+        out.missing += [{"artifact": name, "reason": NEEDS_DATA, "workflow": WORKFLOW} for name in fit_tables]
     reasons = {
         "embeddings": "the network model has no embeddings (PCA/t-SNE were protwise outputs, removed in v0.7.0)",
         "convergence": "the network model records no per-iteration objective history",
@@ -545,7 +840,13 @@ def build_tables(run_dir) -> BuiltTables:
         "perturbation_samples": EXPERIMENTS,
         "matrix_labels": "the run has no network matrices",
     }
-    for name in load_contract()["tables"]:
+    if version in (PER_LAYER_SCHEMA, DESCRIBED_FIELDS_SCHEMA):  # 1.5's nullable condition column; null for a run with
+        # one implicit condition
+        for name in ("kinase_activity", "steady_state"):
+            tab = out.tables.get(name)
+            if tab is not None and "condition" not in tab.columns:
+                tab.insert(2, "condition", pd.Series([None] * len(tab), index=tab.index, dtype=object))
+    for name in load_contract(version)["tables"]:
         if name not in out.tables and not any(m["artifact"] == name for m in out.missing + out.skipped):
             out.missing.append({"artifact": name, "reason": reasons.get(name, NOT_PRODUCED), "workflow": WORKFLOW})
     return out
@@ -671,7 +972,9 @@ def known_issues(root: Path) -> tuple[list, dict | None]:
         items.append({"id": cells[0], "severity": cells[1], "status": state.split(".")[0][:200],
                       "title": desc.split(". ")[0][:160], "text": desc[:2000]})
     from phoskintime.common.results import git_commit
-    return items, {"path": "KNOWN_ISSUES.md", "commit": git_commit(), "sha256": _sha256(text.encode("utf-8"))}
+    commit = git_commit()  # None outside a git checkout (a source export): the key is left out, not written as null
+    return items, {"path": "KNOWN_ISSUES.md", **({"commit": commit} if commit else {}),
+                   "sha256": _sha256(text.encode("utf-8"))}
 
 
 # ------------------------------------------------------------------------------------------- writer
@@ -784,6 +1087,17 @@ def _initial_state(es: dict) -> dict:
     return {"policy": policy, "max_pho_frac": float(from_run(es)["max_pho_frac"])}
 
 
+def _forms_field(built: BuiltTables) -> dict:
+    """The manifest fields ``forms`` and ``state_patterns`` of a 1.4 bundle."""
+    forms = built.tables.get("forms")
+    traj = built.tables["trajectories"]
+    n = 0 if "state_pattern" not in traj.columns else int(traj.loc[traj["state_pattern"].notna(), "state"].nunique())
+    if forms is None:  # a shipped form set: its ids name the forms
+        return {"state_patterns": n}
+    return {"forms": {"sets": "generated", "count": int(forms["form"].nunique()), "id_scheme": "F_<gene>_<code>"},
+            "state_patterns": n}
+
+
 def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0, *, synthetic: bool = False,
                 portable: bool | None = None) -> Path:
     """Write the bundle of a finished network-model run.
@@ -828,8 +1142,9 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
     if not name.endswith(".pkt"):
         name = f"{name}.pkt"
 
-    contract = load_contract()
-    built = build_tables(run)
+    schema = schema_for(run)  # 1.5 several conditions; 1.4 generated forms or State series; else 1.3, unchanged
+    contract = load_contract(schema)
+    built = build_tables(run, schema)
     files: dict[str, tuple[bytes, dict]] = {}
     warnings = list(built.warnings)
     if synthetic:
@@ -857,6 +1172,59 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
     for p in sorted((run / "mcmc").glob("*/*")) if (run / "mcmc").is_dir() else []:
         if p.is_file() and p.name in MCMC_FILES or (p.is_file() and p.name.startswith("corner") and p.suffix == ".png"):
             files[f"provenance/mcmc/{p.parent.name}/{p.name}"] = (p.read_bytes(), {"kind": "provenance"})
+    if metadata.get("start_clamped"):  # fit.problem.build_problem (owner decision 2026-12-22)
+        _c = metadata["start_clamped"]
+        warnings.append({"code": "start_values_clamped", "message": (
+            f"{len(_c)} start value(s) lay outside their bounds and were moved to the nearer edge (metadata.json "
+            f"start_clamped), e.g. {_c[0]['parameter']} {_c[0]['old']:g} -> {_c[0]['new']:g}")})
+    # tf_orphans.compare_kinopt_fallback: KinOpt's kinase edges against this run's (owner decision 2026-12-22)
+    _kf = (metadata.get("inputs_report") or {}).get("kinopt_kinase_fallback") or {}
+    if _kf.get("status") == "mismatch_allowed":
+        warnings.append({"code": "kinase_fallback_mismatch_allowed", "message": (
+            f"the KinOpt bundle fitted other kinase edges than this run (dropped only by KinOpt "
+            f"{_kf.get('only_kinopt')}, only by PhosKinTime {_kf.get('only_phoskintime')}); used because "
+            "allow_network_mismatch is set")})
+    elif _kf.get("status") == "not_compared":
+        warnings.append({"code": "kinase_fallback_not_compared", "message":
+                         "the KinOpt bundle records no kinase_data; its kinase edges were not compared"})
+    _dds = (metadata.get("inputs_report") or {}).get("declared_drive_sites") or {}
+    if _dds.get("not_fitted"):
+        warnings.append({"code": "declared_drive_sites_not_fitted", "message": (
+            f"{len(_dds['not_fitted'])} site(s) of kinase(s) with a declared drive were not fitted by KinOpt "
+            f"({', '.join(_dds['kinases'][:10])}): their edges have no KinOpt α")})
+    if _dds.get("sites"):
+        warnings.append({"code": "declared_drive_sites", "message": (
+            f"{len(_dds['sites'])} site(s) have a kinase with a declared drive that KinOpt did not fit "
+            f"({', '.join(_dds['kinases'][:10])}): "
+            + ("KinOpt's α used as they are (use_kinopt_weights_with_declared_drives = true)"
+               if _dds.get("weights") == "kinopt" else "their edges take the default weight α = 1.0"))})
+    if _kf.get("declared_drive"):
+        warnings.append({"code": "kinase_edges_declared_drive", "message": (
+            f"KinOpt dropped the kinase(s) {_kf['declared_drive'][:10]}, which the mechanism drives (declared drive; "
+            "not in KinOpt): not compared")})
+    if _kf.get("expected"):
+        warnings.append({"code": "kinase_edges_sites_only", "message": (
+            f"{len(_kf['expected'])} kinase edge(s) KinOpt fitted are dropped here: their kinase has phosphosite "
+            "data only and no KinOpt site β to drive it (an expected difference)")})
+    # a run of a study folder (phoskintime.study): the folder as the run read it, every file with its sha256
+    # (provenance/study/; study/study.json is the study's record, with the sha256 of each file of the folder)
+    study_dir, study_rec, edge_sha = run / "study", None, set()
+    if (study_dir / "study.json").is_file():
+        study_rec = json.loads((study_dir / "study.json").read_text(encoding="utf-8"))
+        # a KinOpt/TFOpt result fitted on another network (allowed) or not comparable (study.tool_network)
+        from phoskintime.study.tool_network import bundle_warnings
+
+        warnings.extend(bundle_warnings(study_rec))
+        # network by reference (owner decision 2026-12-22): the engine's own copies of its edges stay out too; their
+        # sha256 are in study.json (inputs_sha256), the folder copy holds network_reference.json
+        by_ref = ((study_rec.get("network_record") or {}).get("storage") == "reference")
+        edge_inputs = {"inputs/kinase_net.csv", "inputs/tf_net.csv", "inputs/tf_signs.csv"}
+        if by_ref:
+            edge_sha = {v for k, v in (study_rec.get("inputs_sha256") or {}).items() if f"inputs/{k}" in edge_inputs}
+        for p in sorted(study_dir.rglob("*")):
+            if p.is_file() and not (by_ref and p.relative_to(study_dir).as_posix() in edge_inputs):
+                files[f"provenance/study/{p.relative_to(study_dir).as_posix()}"] = (p.read_bytes(),
+                                                                                    {"kind": "provenance"})
     cfg = run / "config_resolved.yaml"
     if not cfg.is_file():
         raise BundleError(f"{run}: config_resolved.yaml not found")
@@ -869,7 +1237,11 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
                  "bytes": int(item.get("size_bytes") or 0),
                  "source_path": portable_text(str(item.get("path") or src), roots),
                  "copied": False}
-        if src.is_file() and src.stat().st_size <= max_input_mb * 2 ** 20:
+        if item["sha256"] in edge_sha:
+            # network by reference (CONTRACTS.md §7): the run's edge inputs are listed by sha256, never copied
+            warnings.append({"code": "input_by_reference", "message": f"input {entry['name']} is the study's network, "
+                             "stored by reference; referenced by sha256, not copied"})
+        elif src.is_file() and src.stat().st_size <= max_input_mb * 2 ** 20:
             data = src.read_bytes()
             if _sha256(data) == item["sha256"]:
                 rel = f"provenance/inputs/{i:02d}_{src.name}"
@@ -883,6 +1255,13 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
                              f"{'is larger than ' + str(max_input_mb) + ' MB' if src.is_file() else 'is not found'}; "
                              "referenced by sha256"})
         inputs.append(entry)
+
+    # schema 1.3: the model's PEtab problem (problem/petab_v1, problem/petab_v2 of the run folder)
+    for version in ("v1", "v2"):
+        folder = run / "problem" / f"petab_{version}"
+        for p in sorted(folder.rglob("*")) if folder.is_dir() else []:
+            if p.is_file():
+                files[f"petab/{version}/{p.relative_to(folder).as_posix()}"] = (_copy(p), {"kind": "petab"})
 
     for tname, df in built.tables.items():
         spec = contract["tables"][tname]
@@ -902,8 +1281,14 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
                     sorted(files.items())]
     es = metadata.get("effective_settings", {}) or {}
     _v = _writer_version()
+    fitted = metadata.get("fitted", True) is not False
+    traj = built.tables["trajectories"]
+    n_obs = int((traj["value_obs"].notna() & (traj["role"] != "prescribed")).sum())
+    # the counts per label of the table parameter_provenance (owner decision Q7); absent without the table
+    pp = built.tables.get("parameter_provenance")
+    provenance_of = None if pp is None else {k: int(v) for k, v in pp["provenance"].value_counts().items()}
     manifest = {
-        "bundle_schema": BUNDLE_SCHEMA,
+        "bundle_schema": schema,
         "bundle_id": "pkt-" + _sha256("".join(f["sha256"] for f in file_entries).encode())[:16],
         "created_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "run_created_utc": metadata.get("timestamp"),
@@ -914,7 +1299,9 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
         "workflows": [WORKFLOW],
         "model": {"model_id": str(es.get("model") or "networkmodel"),
                   **({"variant": f"model_code {es['model_code']}"} if es.get("model_code") is not None else {}),
-                  "description": "PhosKinTime global network model (signalling and gene-regulatory ODE system)"},
+                  "description": "PhosKinTime global network model (signalling and gene-regulatory ODE system)",
+                  **{k: v for k, v in (_run_meta(run).get("model") or {}).items()
+                     if k in ("conservation_laws", "steady_state_method")}},
         # of the copy in the bundle (provenance/config_resolved.yaml): the run's own file unless the paths are portable
         "config_sha256": _sha256(_copy(cfg)),
         "parameter_order_sha256": order_sha256(best["name"]),
@@ -925,6 +1312,10 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
                        for n, g in builtins.zip(best["name"], best["group"])],
         "parameter_groups": [{"id": g, "label": None, "unit": None, "description": None} for g in groups],
         "inputs": inputs,
+        "fitted": fitted,
+        "observations": n_obs,
+        **({"value_provenance": provenance_of} if provenance_of is not None else {}),
+        **({"model_inputs": metadata["model_inputs"]} if metadata.get("model_inputs") else {}),
         "files": file_entries,
         "missing": built.missing,
         "skipped": built.skipped,
@@ -939,6 +1330,20 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
         **({"conditions": metadata["conditions"]} if isinstance(metadata.get("conditions"), list) else {}),
         # the config's [provenance] table, unchanged and uninterpreted (schema 1.2); absent without one
         **({"provenance": metadata["provenance"]} if isinstance(metadata.get("provenance"), dict) else {}),
+        # schema 1.4: the model's forms and its State series
+        **(_forms_field(built) if schema != BUNDLE_SCHEMA else {}),
+        # a run of a study folder: its name, label ("network" / "no network") and the sha256 of each file of the
+        # folder (the files are in provenance/study/); absent otherwise
+        **({"study": {**{k: study_rec.get(k) for k in ("name", "label", "mechanism", "data", "network",
+                                                       "files_sha256")},
+                      **({"network_storage": "reference"}
+                         if (study_rec.get("network_record") or {}).get("storage") == "reference" else {})}}
+           if study_rec else {}),
+        # V73 (2): parameter groups with no structural effect in this network (not estimated); absent otherwise
+        **({"removed_parameters": metadata["removed_parameters"]}
+           if isinstance(metadata.get("removed_parameters"), dict) else {}),
+        # V71: the latent TFs (data_drive_fallback = "latent", model.latent_tf); absent otherwise
+        **({"latent_tfs": metadata["latent_tfs"]} if isinstance(metadata.get("latent_tfs"), dict) else {}),
     }
     manifest_bytes = (json.dumps(manifest, indent=2, ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8")
 

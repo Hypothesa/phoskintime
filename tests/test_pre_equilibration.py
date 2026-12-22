@@ -11,7 +11,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from tests.test_rhs_parity import _make_sys, _random_params
+from tests.small_systems import _make_sys, _random_params
 
 
 @pytest.mark.parametrize("model_id", [0, 1, 2, 4], ids=["distributive", "sequential", "combinatorial", "saturation"])
@@ -20,7 +20,7 @@ def test_network_steady_state_is_a_rest_point_of_the_model(model_id):
     from phoskintime.networkmodel.sim.simulate_sbml import PARAM_KEYS, SbmlModel
 
     rng = np.random.default_rng(7 + model_id)
-    sys = _make_sys(2 if model_id == 2 else 0, rng)
+    sys = _make_sys(model_id, rng)  # the family's own forms (model.forms)
     idx = sys.idx
     idx.sites = [[f"S{j}" for j in range(int(n))] for n in idx.n_sites]
     idx.proxy_map = {}
@@ -44,8 +44,8 @@ def test_config_key_and_default():
     import phoskintime.networkmodel.run.config as nm_config
 
     cfg = load_config_toml("configs/config.toml")
-    assert cfg.initial_condition_policy == "data" and cfg.steady_state_tol == 1e-8
-    assert nm_config.INITIAL_CONDITION_POLICY == "data"
+    assert cfg.initial_condition_policy == "per_layer" and cfg.steady_state_tol == 1e-8  # N18 (2026-12-21)
+    assert nm_config.INITIAL_CONDITION_POLICY == "per_layer"
 
 
 def test_config_rejects_an_unknown_policy(tmp_path):
@@ -54,7 +54,7 @@ def test_config_rejects_an_unknown_policy(tmp_path):
     from phoskintime.config_loader import load_config_toml
 
     text = Path("configs/config.toml").read_text()
-    bad = text.replace('initial_condition_policy = "data"', 'initial_condition_policy = "pre"', 1)
+    bad = text.replace('initial_condition_policy = "per_layer"', 'initial_condition_policy = "pre"', 1)
     assert bad != text
     (tmp_path / "c.toml").write_text(bad)
     with pytest.raises(ValueError, match="initial_condition_policy"):

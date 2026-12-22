@@ -48,15 +48,30 @@ def test_data_drive_uses_the_tfs_own_measurement_and_drops_tfs_without_it(caplog
 
 
 def test_data_drive_fallback_state_keeps_tfs_without_data_as_their_own_state(caplog):
-    """DECISIONS_S6 3b: data_drive_fallback = "state" (default) | "drop"; one warning per fallback."""
+    """DECISIONS_S6 3b, V29 (round 4): "drop" (default) | "state"; one warning per fallback. "state" only for a TF
+    that a TF edge regulates: NR1H3 regulated by TP53 keeps its state; without that edge the run is refused."""
+    from phoskintime.networkmodel.data.tf_orphans import apply_orphan_policy
+
+    regulated = pd.concat([TF, pd.DataFrame({"tf": ["TP53"], "target": ["NR1H3"], "alpha": [0.4]})], ignore_index=True)
+    prot = pd.DataFrame([{"protein": "NR1H3", "time": t, "fc": 1.0} for t in TIMES])  # in the model, no mRNA
+
+    def _go(tf, **kw):
+        return apply_orphan_policy(tf, KIN, prot, PHO, RNA, policy="data_drive", kin_beta_map={},
+                                   tf_beta_map={"TP53": 1.0}, measurement="mrna", **kw)
+
     with caplog.at_level(logging.WARNING):
-        df, info = _apply("data_drive", measurement="mrna")
+        df, info = _go(regulated, fallback="state")
     assert {t for t, _, _ in _edges(df)} == {"NKX3-1", "TP53", "NR1H3"}
     assert sorted(info["driven"]) == ["NKX3-1", "TP53"] and info["fallback"] == {"NR1H3": "state"}
     assert sum("NR1H3" in r.message and "fallback" in r.message for r in caplog.records) == 1
-    df, info = _apply("data_drive", measurement="protein")
-    assert info["driven"] == {} and info["fallback"] == {"NKX3-1": "state", "NR1H3": "state", "TP53": "state"}
-    assert {t for t, _, _ in _edges(df)} == {"NKX3-1", "TP53", "NR1H3"}
+    with pytest.raises(ValueError, match=r"NR1H3 has none.*data_drive_fallback = \"drop\""):
+        _go(TF, fallback="state")  # nothing regulates NR1H3: its state would be a constant
+    zero = regulated.assign(alpha=np.where(regulated["target"] == "NR1H3", 0.0, regulated["alpha"]))
+    with pytest.raises(ValueError, match="NR1H3 has none"):  # a zero-weight edge regulates nothing
+        _go(zero, fallback="state")
+    df, info = _go(TF)  # the default: drop, every edge listed with its reason
+    assert info["fallback"] == {"NR1H3": "drop"} and "NR1H3" not in {t for t, _, _ in _edges(df)}
+    assert ("NR1H3", "ABL2") in {(a, b) for a, b, _ in info["dropped_edges"]}
     with pytest.raises(ValueError, match="data_drive_fallback"):
         _apply("data_drive", fallback="guess")
 
@@ -101,7 +116,7 @@ def test_driven_tf_activity_comes_from_the_data_drive(model_id):
     from phoskintime.networkmodel.exchange.sbml import sid
     from phoskintime.networkmodel.model.kinase_drive import KinaseDrive
     from phoskintime.networkmodel.sim.simulate_sbml import PARAM_KEYS
-    from tests.test_rhs_parity import _make_sys, _random_params
+    from tests.small_systems import _make_sys, _random_params
 
     rng = np.random.default_rng(5)
     sys = _make_sys(model_id, rng)
@@ -200,5 +215,25 @@ def test_config_keys():
 
     cfg = load_config_toml("configs/config.toml")
     assert (cfg.tf_orphan_policy, cfg.tf_data_drive_measurement, cfg.weight_smoothing_kin,
-            cfg.weight_smoothing_tf, cfg.data_drive_fallback) == ("data_drive", "mrna", 0.0, 0.0, "state")
+            cfg.weight_smoothing_tf, cfg.data_drive_fallback) == ("data_drive", "mrna", 0.0, 0.0, "drop")
     assert nm_config.TF_ORPHAN_POLICY == "data_drive"  # default since v0.7.0 (owner decision 2026-12-02)
+
+
+def test_a_finished_run_rebuilds_with_state_for_an_unregulated_tf(caplog):
+    """V29's refusal is a rule for new runs (owner decision 2026-12-22): the rebuild of a run made before it
+    (finished_run, from fit.problem.load_problem / load_run_system) keeps the unregulated TF in its own state, with a
+    warning, as the run did."""
+    from phoskintime.networkmodel.data.tf_orphans import apply_orphan_policy
+
+    prot = pd.DataFrame([{"protein": "NR1H3", "time": t, "fc": 1.0} for t in TIMES])
+
+    def _go(**kw):
+        return apply_orphan_policy(TF, KIN, prot, PHO, RNA, policy="data_drive", kin_beta_map={},
+                                   tf_beta_map={"TP53": 1.0}, measurement="mrna", fallback="state", **kw)
+
+    with pytest.raises(ValueError, match="NR1H3 has none"):
+        _go()
+    with caplog.at_level(logging.WARNING):
+        df, info = _go(finished_run=True)
+    assert info["fallback"] == {"NR1H3": "state"} and "NR1H3" in {t for t, _, _ in _edges(df)}
+    assert any("rebuild of a finished run" in r.message and "NR1H3" in r.message for r in caplog.records)

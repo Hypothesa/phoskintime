@@ -4,6 +4,13 @@ clone, ``config.toml`` in a project folder of your own).
 ``load`` returns one table (with its ``modes`` overrides merged) plus the ``[paths]`` table and the project root;
 ``phoskintime.config.constants`` uses it. ``load_config_toml`` parses and validates the `[networkmodel]` table into a
 ``PhosKinConfig``; ``phoskintime.networkmodel.run.config`` uses it.
+
+Relative paths in a config.toml resolve against the folder of that config file, not the working directory (owner
+decision N37, 2026-12-21): ``load_config_toml`` makes every key of ``CONFIG_RELATIVE_KEYS`` absolute, given or
+default, so ``configs/config.toml`` names ``../data/input1.csv``. Absolute paths and the markers of an absent input
+("", "NA", "-", ...) are kept. ``mechanism``, ``bounds_table`` and ``prior_file`` keep their own lookup, which already
+starts in the config file's folder (then PhosKinTime's own files). Paths given on the command line stay relative to
+the working directory.
 """
 from __future__ import annotations
 
@@ -70,7 +77,7 @@ def _code_root() -> Path:
 
 
 #: initial state of a run: from the data, the pre-stimulus steady state, or the fixed default state
-INITIAL_CONDITION_POLICIES = ("data", "steady_state_all", "model_defaults")
+INITIAL_CONDITION_POLICIES = ("per_layer", "data", "steady_state_all", "model_defaults")
 
 #: the project's concept DOI (all versions, Zenodo); the same constant as the run bundle's (phoskintime.common.bundle.build)
 PROJECT_DOI = "10.5281/zenodo.15334702"
@@ -162,8 +169,9 @@ def load(mode: str, section: str) -> dict[str, Any]:
     Load configuration for a specific mode and section.
 
     Reads the configuration file of the project root (``_project_root``, ``find_config``; none: empty tables), takes the table ``section``, merges
-    ``<section>.modes.<mode>`` over it (recursively) and adds ``_paths`` (the ``[paths]`` table) and ``_root`` (the
-    project root as a string). Results are cached per (mode, section).
+    ``<section>.modes.<mode>`` over it (recursively) and adds ``_paths`` (the ``[paths]`` table), ``_root`` (the
+    project root as a string) and ``_config_dir`` (the config file's folder, against which its relative paths
+    resolve). Results are cached per (mode, section).
 
     Args:
         mode (str): The mode to load configuration for.
@@ -185,8 +193,29 @@ def load(mode: str, section: str) -> dict[str, Any]:
 
     merged["_paths"] = raw.get("paths", {}) or {}
     merged["_root"] = str(root)
+    merged["_config_dir"] = str(config.resolve().parent) if config else str(root)
 
     return merged
+
+
+#: Path keys of ``[networkmodel]`` that ``load_config_toml`` resolves against the config file's folder (N37): the
+#: inputs, the output folder and the path options of the run-option registry. ``mechanism``, ``bounds_table`` and
+#: ``prior_file`` are looked up by their own readers (the config file's folder first).
+CONFIG_RELATIVE_KEYS = ("kinase_net", "tf_net", "ms", "rna", "kinopt", "tfopt", "output_dir", "collectri", "conditions",
+                        "dataset_manifest", "kinopt_run_dir")
+#: Values of a path key that mean "no file" (as ``phoskintime.networkmodel.data.io`` reads them); kept as written.
+_ABSENT_PATH_VALUES = {"", "none", "null", "na", "n/a", "nan", "-"}
+
+
+def _resolve_config_relative(value, base: Path):
+    """``value`` as an absolute path: a relative path joined to ``base`` (the config file's folder) and normalised;
+    an absolute path (after ``~`` expansion) as it is; None and the absent markers unchanged."""
+    import os
+
+    if value is None or str(value).strip().lower() in _ABSENT_PATH_VALUES:
+        return value
+    p = Path(str(value).strip()).expanduser()
+    return str(p) if p.is_absolute() else os.path.normpath(str(base / p))
 
 
 # Phokintime Global Config
@@ -200,7 +229,8 @@ def load(mode: str, section: str) -> dict[str, Any]:
 class PhosKinConfig:
     """Parsed and validated `[networkmodel]` table of config.toml (built by ``load_config_toml``).
 
-    Field names mostly follow the TOML keys; the exceptions are listed here. Paths are kept as given (not resolved).
+    Field names mostly follow the TOML keys; the exceptions are listed here. The paths of ``CONFIG_RELATIVE_KEYS`` are
+    absolute: a relative one was resolved against the config file's folder (N37).
 
     Attributes:
         kinase_net (str | Path): Kinase network file (key ``kinase_net``).
@@ -278,12 +308,12 @@ class PhosKinConfig:
     drive_extrapolation: str = "hold"
     drive_baseline_tau: float = 60.0
     parameterisation: str = "softplus"  # T1.1: optimizer coordinate "softplus" | "log"
-    initial_condition_policy: str = "data"  # T1.2: "data" | "steady_state_all" | "model_defaults"
+    initial_condition_policy: str = "per_layer"  # N18 | "data" | "steady_state_all" | "model_defaults"
     use_initial_condition_from_data: bool = True  # derived: initial_condition_policy != "model_defaults"
     steady_state_tol: float = 1e-8  # max |dy/dt| accepted for "steady_state_all"
     tf_orphan_policy: str = "data_drive"  # N31: the only policy since v0.7.0
     tf_data_drive_measurement: str = "mrna"  # N31 data_drive: "mrna" | "protein" | "phospho"
-    data_drive_fallback: str = "state"  # DECISIONS_S6 3b: TFs without the chosen data: "state" | "drop"
+    data_drive_fallback: str = "drop"  # V29 round 4: TFs without the chosen data: "drop" (default) | "state"
     weight_smoothing_kin: float = 0.0  # N32: λ of the kinase-site weights
     weight_smoothing_tf: float = 0.0  # N32: λ of the TF-target weights
     # Registered run options (phoskintime.networkmodel.run.options.OPTIONS), validated; the five fields above are copies kept for
@@ -460,10 +490,71 @@ def _warn_misplaced_networkmodel_keys(cfg: dict) -> None:
             )
 
 
+# Every key and sub-table the [networkmodel] table may hold (round 4: an unknown or misplaced key is an error under
+# input_strictness = "strict"). [networkmodel.posterior] is checked by phoskintime.networkmodel.run.sections.
+_NETWORKMODEL_SUBTABLES = {
+    "timepoints": frozenset({"protein", "rna", "phospho_protein"}),
+    "solver": frozenset({"absolute_tolerance", "relative_tolerance", "max_timesteps"}),
+    "regularization": frozenset({"lambda", "protein", "rna", "phospho"}),
+    "models": frozenset({"default_model"}),
+    "hyperedge_preprocessing": frozenset({"enable_hyperedge_preprocessing", "hyperedge_discovery_threshold",
+                                          "hyperedge_pruning_threshold", "identifiability_preprocessing",
+                                          "max_triplets", "motif_detection", "sparse_tensor_export"}),
+    "posterior": None,
+}
+_NETWORKMODEL_KNOWN_KEYS = _NETWORKMODEL_TOP_LEVEL_KEYS | {"model", "phospho", "lambda", "solver", "bounds",
+                                                          "drive_extrapolation", "drive_baseline_tau", "fit_engine",
+                                                          "regularization"} | frozenset(_NETWORKMODEL_SUBTABLES)
+
+
+def check_config_keys(cfg: dict, strictness: str | None = None) -> list[str]:
+    """Unknown and misplaced keys of the ``[networkmodel]`` table (round 4).
+
+    Args:
+        cfg (dict): The ``[networkmodel]`` table.
+        strictness (str | None): The run's ``input_strictness``; None: the table's own (default "strict").
+
+    Returns:
+        list[str]: One line per problem (with ``strictness`` "lenient": also issued as a ``UserWarning``).
+
+    Raises:
+        ValueError: Under "strict", naming every unknown or misplaced key.
+    """
+    import difflib
+    import warnings
+
+    strictness = str(strictness or cfg.get("input_strictness", "strict") or "strict").strip().lower()
+    problems = []
+    for key, value in cfg.items():
+        if key.startswith("_"):
+            continue
+        if key in _NETWORKMODEL_SUBTABLES and isinstance(value, dict):
+            allowed = _NETWORKMODEL_SUBTABLES[key]
+            if allowed is None:
+                continue
+            for sub in value:
+                if sub in allowed:
+                    continue
+                where = ("it is read from [networkmodel]" if sub in _NETWORKMODEL_TOP_LEVEL_KEYS
+                         else f"allowed: {sorted(allowed)}")
+                problems.append(f"[networkmodel.{key}] {sub}: not a key of this table ({where})")
+        elif key not in _NETWORKMODEL_KNOWN_KEYS:
+            near = difflib.get_close_matches(key, sorted(_NETWORKMODEL_KNOWN_KEYS), n=1)
+            hint = f"; did you mean {near[0]!r}?" if near else ""
+            problems.append(f"[networkmodel] {key}: unknown key{hint}")
+    if problems and strictness == "strict":
+        raise ValueError("config: unknown or misplaced keys (input_strictness = \"strict\"; each would be ignored):\n"
+                         + "\n".join(f"  - {p}" for p in problems))
+    for line in problems:
+        warnings.warn(f"config: {line}; ignored", UserWarning, stacklevel=3)
+    return problems
+
+
 def load_config_toml(path: str | Path) -> PhosKinConfig:
     """Parse and validate the `[networkmodel]` table of a config.toml.
 
-    Missing keys take the defaults of the code (e.g. inputs ``data/input1.csv`` to ``data/input4.csv``). The deprecated
+    Missing keys take the defaults of the code (e.g. inputs ``data/input1.csv`` to ``data/input4.csv``). Relative paths
+    of ``CONFIG_RELATIVE_KEYS``, given or default, resolve against the config file's folder (N37). The deprecated
     key ``phospho`` gives a ``FutureWarning``; known keys in a sub-table give a ``UserWarning``; keys removed in v0.7.0
     (``RETIRED_KEYS``) are refused.
 
@@ -482,10 +573,18 @@ def load_config_toml(path: str | Path) -> PhosKinConfig:
 
     with path.open("rb") as f:
         full_cfg = tomllib.load(f)
+    base = path.expanduser().resolve().parent  # N37: relative paths resolve against the config file's folder
+
+    def _here(value):
+        return _resolve_config_relative(value, base)
 
     cfg = (full_cfg or {}).get("networkmodel", {}) or {}
     check_retired_keys(cfg)
-    _warn_misplaced_networkmodel_keys(cfg)
+    if str(cfg.get("input_strictness", "strict") or "strict").strip().lower() == "strict":
+        check_config_keys(cfg, "strict")  # round 4: an unknown or misplaced key is an error
+    else:
+        _warn_misplaced_networkmodel_keys(cfg)
+        check_config_keys(cfg)
 
     # -------------------------
     # 0) Metadata
@@ -494,10 +593,10 @@ def load_config_toml(path: str | Path) -> PhosKinConfig:
     # -------------------------
     # 1) Inputs
     # -------------------------
-    kinase_net = cfg.get("kinase_net", "data/input2.csv")
-    tf_net = cfg.get("tf_net", "data/input4.csv")
-    ms_data = cfg.get("ms", "data/input1.csv")
-    rna_data = cfg.get("rna", "data/input3.csv")
+    kinase_net = _here(cfg.get("kinase_net", "data/input2.csv"))
+    tf_net = _here(cfg.get("tf_net", "data/input4.csv"))
+    ms_data = _here(cfg.get("ms", "data/input1.csv"))
+    rna_data = _here(cfg.get("rna", "data/input3.csv"))
 
     if "phospho" in cfg:
         import warnings
@@ -506,13 +605,13 @@ def load_config_toml(path: str | Path) -> PhosKinConfig:
         warnings.warn("[networkmodel] phospho is not an input any more and is ignored: phosphosite rows are read from "
                       "the MS file (ms); remove the key.", FutureWarning, stacklevel=2)
 
-    kinopt_res = cfg.get("kinopt", "data/kinopt_results.xlsx")
-    tfopt_res = cfg.get("tfopt", "data/tfopt_results.xlsx")
+    kinopt_res = _here(cfg.get("kinopt", "data/kinopt_results.xlsx"))
+    tfopt_res = _here(cfg.get("tfopt", "data/tfopt_results.xlsx"))
 
     # -------------------------
     # 2) Output & Run Settings
     # -------------------------
-    res_dir = cfg.get("output_dir", cfg.get("output_directory", "results_global"))
+    res_dir = _here(cfg.get("output_dir", cfg.get("output_directory", "results_global")))
     cores = int(cfg.get("cores", 0))
     seed = int(cfg.get("seed", 42))
 
@@ -596,7 +695,7 @@ def load_config_toml(path: str | Path) -> PhosKinConfig:
     parameterisation = str(cfg.get("parameterisation", "softplus"))
     if parameterisation not in ("softplus", "log"):
         raise ValueError(f"[networkmodel] parameterisation must be 'softplus' or 'log', got {parameterisation!r}.")
-    initial_condition_policy = str(cfg.get("initial_condition_policy", "data"))
+    initial_condition_policy = str(cfg.get("initial_condition_policy", "per_layer"))
     if initial_condition_policy not in INITIAL_CONDITION_POLICIES:
         raise ValueError(f"[networkmodel] initial_condition_policy must be one of {INITIAL_CONDITION_POLICIES}, got "
                          f"{initial_condition_policy!r}.")
@@ -610,6 +709,7 @@ def load_config_toml(path: str | Path) -> PhosKinConfig:
         check_combinations(options, scaling_method=scaling_method, initial_condition_policy=initial_condition_policy)
     except OptionError as exc:
         raise ValueError(str(exc)) from exc
+    options.update({k: _here(options[k]) for k in CONFIG_RELATIVE_KEYS if k in options})
     tf_orphan_policy = options["tf_orphan_policy"]
     tf_data_drive_measurement = options["tf_data_drive_measurement"]
     data_drive_fallback = options["data_drive_fallback"]

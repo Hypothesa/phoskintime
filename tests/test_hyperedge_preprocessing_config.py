@@ -59,23 +59,19 @@ def test_hyperedge_preprocessing_explicit_enablement_flows_to_runner_defaults(tm
         '''
 [networkmodel.hyperedge_preprocessing]
 enable_hyperedge_preprocessing = true
-output_subdir = "hyperedge_outputs"
 hyperedge_discovery_threshold = 0.2
 hyperedge_pruning_threshold = 0.7
 motif_detection = false
 sparse_tensor_export = false
 identifiability_preprocessing = false
 max_triplets = 25
-batch_size = 128
-plot_generation = false
-csv_export = false
 ''',
     )
 
     cfg = load_config_toml(conf)
     assert cfg.enable_hyperedge_preprocessing is True
-    # output_subdir, batch_size, plot_generation and csv_export are code constants since v0.7.0: an old config's
-    # values are ignored
+    # output_subdir, batch_size, plot_generation and csv_export are code constants since v0.7.0 (a config that sets
+    # them is refused under strict inputs: test_constant_hyperedge_keys_are_refused_under_strict)
     assert cfg.hyperedge_preprocessing_output_subdir == "network_preprocessing"
     assert cfg.hyperedge_discovery_threshold == pytest.approx(0.2)
     assert cfg.hyperedge_pruning_threshold == pytest.approx(0.7)
@@ -122,3 +118,19 @@ def test_hyperedge_preprocessing_invalid_values_raise_clear_errors(tmp_path, fie
 
     with pytest.raises(ValueError, match=message):
         load_config_toml(conf)
+
+
+def test_constant_hyperedge_keys_are_refused_under_strict(tmp_path):
+    """Round 4: a key the loader never reads is an error under strict inputs, a warning under lenient ones."""
+    from phoskintime.config_loader import load_config_toml
+
+    table = '\n[networkmodel.hyperedge_preprocessing]\nenable_hyperedge_preprocessing = true\nbatch_size = 128\n'
+    conf = tmp_path / "strict.toml"
+    _base_network_config(conf, table)
+    with pytest.raises(ValueError, match=r"hyperedge_preprocessing\] batch_size: not a key of this table"):
+        load_config_toml(conf)
+    lenient = tmp_path / "lenient.toml"
+    _base_network_config(lenient, table)
+    lenient.write_text(lenient.read_text().replace("[networkmodel]\n", '[networkmodel]\ninput_strictness = "lenient"\n', 1))
+    with pytest.warns(UserWarning, match="batch_size"):
+        assert load_config_toml(lenient).hyperedge_batch_size == 65536

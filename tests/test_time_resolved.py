@@ -13,7 +13,7 @@ import pandas as pd
 import pytest
 
 
-from tests.test_rhs_parity import KIN_GRID, _make_sys, _random_params
+from tests.small_systems import KIN_GRID, _make_sys, _random_params
 
 MODELS = [0, 1, 2, 4]
 
@@ -42,10 +42,11 @@ def _solve(model, t):
 
 def _model(model_id, seed=11, extrapolation="hold", tau=60.0):
     from phoskintime.networkmodel.model.kinase_drive import KinaseDrive
-    from phoskintime.networkmodel.sim.time_resolved import PARAM_ORDER, RunModel, state_names_of
+    from phoskintime.networkmodel.sim.simulate_sbml import PARAM_KEYS as PARAM_ORDER
+    from phoskintime.networkmodel.sim.time_resolved import RunModel, state_names_of
 
     rng = np.random.default_rng(seed + model_id)
-    sys = _make_sys(2 if model_id == 2 else 0, rng)
+    sys = _make_sys(model_id, rng)  # the family's own forms (model.forms)
     idx = sys.idx
     idx.sites = [[f"S{j}" for j in range(int(n))] for n in idx.n_sites]
     idx.proxy_map = {}
@@ -85,11 +86,10 @@ def test_time_sets_labels_and_union():
 
 
 @pytest.mark.parametrize("model_id", MODELS, ids=IDS)
-def test_S_at_knots_equals_S_rates_picked(model_id, tmp_path, monkeypatch):
-    """§5b: S at the knot times equals export_S_rates (S_rates_picked.csv); model 2 via build_S_cache_into."""
+def test_S_at_knots_equals_S_rates_picked(model_id, tmp_path):
+    """§5b: S at the knot times equals W · (c_k · K) at the knots (the definition). S_rates_picked.csv reads the same
+    SBML site-drive rules through roadrunner; tests/test_golden_mechanism.py holds it to v0.7.1's file."""
     import scipy.sparse as sp
-
-    import phoskintime.networkmodel.run.export as nm_export
 
     model = _model(model_id)
     out = _export(model, tmp_path)
@@ -97,14 +97,11 @@ def test_S_at_knots_equals_S_rates_picked(model_id, tmp_path, monkeypatch):
     s_tr = s_tr[s_tr["time_label"].str.contains("knot")]
     sys, idx = model.sys, model.idx
     W = sp.csr_matrix(sys.W_global)
-    shim = type("S", (), {})()
-    shim.kin_Kmat, shim.kin_grid, shim.c_k, shim.W_global = sys.kin.Kmat, sys.kin.grid, model.params["c_k"], W
-    shim.n_W_rows, shim.W_indptr, shim.W_indices, shim.W_data = W.shape[0], W.indptr, W.indices, W.data
-    monkeypatch.setattr(nm_export, "MODEL", model_id)
-    ref = nm_export.export_S_rates(shim, idx, str(tmp_path / "s"), long=True)
-    for (p, s), g in ref.groupby(["protein", "psite"], sort=False):
-        got = s_tr[f"{p}_{s}"].to_numpy()
-        np.testing.assert_allclose(got, g["S"].to_numpy(), rtol=0, atol=1e-12 * max(1.0, g["S"].abs().max()))
+    ref = np.asarray(W.dot(np.asarray(sys.kin.Kmat, float) * np.asarray(model.params["c_k"], float)[:, None]))
+    sites = [(p, s) for i, p in enumerate(idx.proteins) for s in idx.sites[i]]
+    for r, (p, s) in enumerate(sites):
+        tol = 1e-12 * max(1.0, float(np.abs(ref[r]).max()))
+        np.testing.assert_allclose(s_tr[f"{p}_{s}"].to_numpy(), ref[r], rtol=0, atol=tol)
 
 
 @pytest.mark.parametrize("model_id", MODELS, ids=IDS)

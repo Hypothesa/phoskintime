@@ -21,15 +21,19 @@ with one reader per file in `phoskintime/networkmodel/data/io.py` and the KinOpt
 |---|---|---|---|
 | `kinase_net` | input2 | `net_input2` | `GeneID`, `Psite`, `Kinase` (`"{K1, K2}"` lists one edge per kinase) |
 | `tf_net` | input4 | `net_input4` | `Source`, `Target` |
-| `ms` | input1 | `wide_input1` | `GeneID`, `Psite` (empty = a protein row), `x1..xn` |
-| `rna` | input3 | `wide_input3` | `GeneID`, `x1..xm` (optional input) |
+| `ms` | input1 | `wide_input1` | `GeneID`, `Psite` (empty = a protein row), one column per time named by the time (`0`, `0.5`, ...) |
+| `rna` | input3 | `wide_input3` | `GeneID`, one column per time named by the time (optional input) |
 | `kinopt` | `kinopt_results.xlsx` or `*.kinopt.zip` | `kinopt_workbook` / `kinopt_bundle` | see the [External tools](docs/Documentation/external_tools.md) page |
 | `tfopt` | `tfopt_results.xlsx` or `*.tfopt.zip` | `tfopt_workbook` / `tfopt_bundle` | same |
 | `collectri` | CollecTRI CSV | `collectri_csv` | `source_genesymbol`, `target_genesymbol`, `is_stimulation`, `is_inhibition` (only for `tf_sign_source = "network"`) |
 | `conditions` | conditions CSV/TSV | `conditions_csv` | `condition`, `stimulus`, `perturbation`, `dose`, `description`, and any further column (v1.1, optional) |
 
-Column names are matched case-insensitively with the alternatives the readers document. The `x` columns of a wide
-file are mapped **in order** to the file's time grid; more `x` columns than grid points is an error. Identifiers are
+Column names are matched case-insensitively with the alternatives the readers document. The time columns of a wide
+file are **named by their time** in the unit of `time_unit` (`min` by default, `h`, `s`; KNOWN_ISSUES N37,
+`phoskintime.networkmodel.data.time_columns`): a header that reads as a number is a time column, converted to minutes
+and matched numerically to a point of the file's time grid (`[networkmodel.timepoints]`); a column off the grid, two
+columns of one time, or columns named `x1`, `x2`, ... (by position, up to v0.7.2; convert them with
+`phoskintime convert-times`) are errors. Paths in `config.toml` are relative to its folder. Identifiers are
 stripped; genes, kinases and TFs are upper-cased; sites keep their case. Values are IEEE-754 float64. MS and mRNA
 values are fold changes against an unstimulated control (DECISIONS_IO 3.1); the `fc_start` rescaling to the first
 sample is a model-side step, not a property of the file.
@@ -48,6 +52,13 @@ sample is a model-side step, not a property of the file.
 
 A site is written `<S|T|Y>_<position>`. Site-level β rows are kept in the schema and counted, and are not used by
 the model (DECISIONS_IO 3.4).
+
+### Replicates (study folders, 2026-12-21)
+
+An MS or RNA file may have a `Replicate` column: then each row is one replicate's series, and every observation table
+gains a `replicate` column (after `condition` and `state`). `(entity, site, time, condition, replicate)` is the key of
+an observation. Each replicate is an observation of the loss. The initial state, the drives and the bounds take the
+replicate means (`phoskintime.networkmodel.data.replicates`). Without the column nothing changes.
 
 ### The conditions (v1.1, issue #82)
 
@@ -84,8 +95,8 @@ condition**, `default`, no column is added, and nothing changes.
 | Rule | Level | What it checks |
 |---|---|---|
 | `required_column_missing` | error | a required column is missing (the reader raises) |
-| `time_columns_exceed_grid` | error | more `x` columns than the time grid has points (the reader raises) |
-| `time_columns_below_grid` | warning | fewer `x` columns than grid points: the later times have no data |
+| `time_columns_exceed_grid` | error | a time column whose time is not on the time grid, or positional `x1..` columns (the reader raises) |
+| `time_columns_below_grid` | warning | a grid time without a column: that time has no data |
 | `empty_identifier_cell` | error | a network row with an empty identifier cell (the reader drops and counts it) |
 | `duplicate_observation_key` | error | two observations of the same entity, site and time |
 | `site_format` | error | a site that is not `<S|T|Y>_<position>` |
@@ -111,16 +122,16 @@ condition**, `default`, no column is added, and nothing changes.
 
 | Value | Behaviour |
 |---|---|
-| `legacy` (default) | every rule is counted and reported; nothing is raised and no row is dropped -- the behaviour of v0.7.0. |
-| `strict` | a finding of level `error` stops the run (DECISIONS_IO 3.9). |
+| `strict` (default) | a finding of level `error` stops the run (DECISIONS_IO 3.9; owner decision N37, 2026-12-21). |
 | `lenient` | the rows an error-level rule names are dropped and counted (`dropped` per finding). |
 
 Warnings and infos never stop a run. The readers' own errors (a missing column, surplus time columns, an unreadable
 workbook) stop it whatever the strictness, as they did before.
 
-On the example project (`phoskintime example`) and on the reference inputs no error-level rule fires, so `strict`
-changes nothing for them; the default is `legacy` because `strict` could stop a run on other data that v0.7.0 would
-have finished, and that is the owner's decision to make (CLAUDE.md hard rule 1).
+`legacy` (every rule counted, nothing raised or dropped), the default up to v0.7.2, is refused for a new run (config
+key and command-line flag). It remains the value of a run made with v0.7.1 or earlier, so that its rebuild reads the
+inputs as the run did, positional `x` columns included. On the example project (`phoskintime example`) and on the
+reference inputs no error-level rule fires, so `strict` changes nothing for them.
 
 ## 4. The dataset manifest
 
@@ -175,5 +186,5 @@ dropped, edges without α) stay where they are; the report adds the rules, their
   project, on synthetic inputs and -- by digest -- on the reference inputs). v1.1 adds nothing to them, and nothing
   to the counts, for an input set that declares no condition: the `conditions` reader records nothing when it has no
   file to read.
-- Still open from KNOWN_ISSUES N37: the `x`-columns are still mapped by position (now with a length check), and
-  input paths given in `config.toml` still resolve against the working directory (a manifest's do not).
+- KNOWN_ISSUES N37 is closed: time columns are named by their time, `input_strictness` defaults to `strict`, and
+  input paths given in `config.toml` resolve against the config file's folder (a manifest's against the manifest's).

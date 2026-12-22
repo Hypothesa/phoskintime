@@ -114,7 +114,9 @@ columns. After transformation:
 - `predict_mean` values are exponentiated: `2^predict_mean`
 - `predict_std` is propagated: `σ_y = 2^predict_mean * ln(2) * predict_std`
 - Only rows with `Psite` starting with `Y_`, `S_`, `T_`, or empty are retained
-- Time columns are renamed `x1`–`x14`
+- Time columns are named by their time in minutes, from `[networkmodel.timepoints] protein` of `configs/config.toml`
+  (`0`, `0.5`, ... `960`; the standard deviations `0_std`, ...). The number of `unit_time` columns must equal the
+  grid's length (KNOWN_ISSUES N37; up to v0.7.2 they were `x1`–`x14`)
 
 **Minimal example row:**
 ```
@@ -144,7 +146,8 @@ RNA time-series derived from Rout Limma differential expression analysis.
 | `Hr16vsCtrl` | float | Log2 fold-change at 16 hr vs control |
 
 All 9 time-point columns are required. Values are exponentiated (`2^x`) to convert from log2 to
-linear fold-change. Renamed to `x1`–`x9` in `input3.csv`.
+linear fold-change. In `input3.csv` each column is named by its time in minutes (`Min4vsCtrl` → `4`, `Hr8vsCtrl` →
+`480`; up to v0.7.2 `x1`–`x9`).
 
 **Common validation failures:**
 - Missing time-point columns — script will raise `KeyError`

@@ -111,7 +111,7 @@ def multistart_draws(run_dir, *, converged_only: bool = True, n: int | None = No
     """The multistart ensemble as a draws frame `sim.simulate` accepts: columns are SBML parameter ids.
 
     This is the same column mapping `sim.load_draws` applies to a posterior sample
-    (``group[target]`` -> ``<prefix>_<sbml id>``, `phoskintime.networkmodel.sim.run._GROUPS`), reused rather
+    (``group[target]`` -> ``<prefix>_<sbml id>``, `phoskintime.networkmodel.sim.run.column_sbml_id`), reused rather
     than rewritten, so an ensemble from the multistart reaches `sim.simulate` by exactly the route a posterior
     would. Method A is then the project's own band code, not a second implementation of it.
 
@@ -137,27 +137,24 @@ def multistart_draws(run_dir, *, converged_only: bool = True, n: int | None = No
     Raises:
         BandError: The run carries no usable multistart, or none of its columns is a known parameter group.
     """
-    import re
-
     import pandas as pd
 
     from phoskintime.networkmodel.model import parameterisation as coordinate
-    from phoskintime.networkmodel.sim.model import sbml_id
-    from phoskintime.networkmodel.sim.run import _GROUPS
+    from phoskintime.networkmodel.sim.run import column_sbml_id
 
     _hat, thetas, names, _free = read_ensemble(run_dir, converged_only=converged_only)
     coordinate.set_mode_from_run(run_dir)          # softplus or log, as the run itself recorded it
     physical = coordinate.to_physical_np(thetas)   # the optimiser's coordinate is not the model's value
     out = {}
     for col, values in zip(names, physical.T):
-        m = re.fullmatch(r"(\w+)\[(.+)\]", col)
-        if m and m.group(1) in _GROUPS:
-            out[f"{_GROUPS[m.group(1)]}_{sbml_id(m.group(2))}"] = values
-        elif col == "tf_scale":
-            out[col] = values
+        key = column_sbml_id(col)
+        if key is not None:
+            out[key] = values
     if not out:
+        from phoskintime.networkmodel.model.parameter_table import ParameterTable
+
         raise BandError(f"no column of the multistart of {Path(run_dir).name} is a known parameter group "
-                        f"({', '.join(sorted(_GROUPS))})")
+                        f"({', '.join(sorted(ParameterTable.default().ids))})")
     frame = pd.DataFrame(out)
     if n is not None and n < len(frame):
         pick = np.sort(np.random.default_rng(seed).choice(len(frame), int(n), replace=False))
@@ -440,7 +437,7 @@ def delta_band(y, jac, cov, *, level: float = LEVEL, log_state: bool = True) -> 
     return low, v, high
 
 
-def forward_sensitivities(sbml, curves, parameters, *, start: float = 0.0, end: float = 960.0,
+def forward_sensitivities(sbml, curves, parameters, *, end: float, start: float = 0.0,
                           steps: int = 96, workers: int = 1, backend: str | None = None, **integrator):
     """``{curve: (nt, k)}``: dx/dp integrated along with the states, exactly.
 

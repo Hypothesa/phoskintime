@@ -14,7 +14,8 @@ See Also:
 
 from __future__ import annotations
 
-import re
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 from numba import njit
@@ -98,7 +99,8 @@ def normalize_fc_to_t0(df):
             .replace({"nan": "", "NaN": ""})
         )
 
-    keys = ["protein"] + (["psite"] if has_psite else [])
+    # a replicate is a series of its own (study inputs): divided by its own t = 0 value
+    keys = ["protein"] + (["psite"] if has_psite else []) + (["replicate"] if "replicate" in df.columns else [])
 
     t0 = (
         df.loc[df["time"].eq(0.0), keys + ["fc"]]
@@ -118,44 +120,50 @@ def normalize_fc_to_t0(df):
     return df.dropna(subset=["fc"])
 
 
-def process_and_scale_raw_data(df, time_points, id_cols, scale_method='fc_start', epsilon=1e-3, report=None):
+def process_and_scale_raw_data(df, time_points, id_cols, scale_method='fc_start', epsilon=1e-3, report=None, *,
+                                time_unit='min', positional_ok=False, what='input', path=None, header=None):
     """Convert wide raw data into scaled tidy time-series data.
 
-    The columns x1, x2, ... are mapped in order to ``time_points`` (surplus columns are ignored), scaled per row, and
-    melted to one row per value. Scale methods: "raw"/"none" (unchanged); "fc_start" (divided by the value at the first
+    The time columns are named by their time (KNOWN_ISSUES N37; ``phoskintime.networkmodel.data.time_columns``): each
+    header, in ``time_unit``, is matched to its point of ``time_points`` (minutes), and the value's time is that grid
+    point. Columns x1, x2, ... (by position) raise ``InputError`` naming the conversion command, unless
+    ``positional_ok`` (the rebuild of a run made with v0.7.1 or earlier). The values are scaled per row and melted to one row
+    per value, in the order of the grid. Scale methods: "raw"/"none" (unchanged); "fc_start" (divided by the value at the first
     time; series with a zero, near-zero or non-finite first value are skipped and counted, N7); "robust_fc" (divided by
     the first value + ``epsilon``); "max_scale", "mean_scale", "l2_norm" (divided by the row's maximum, mean or L2 norm,
     ``epsilon`` where that is 0). Rows with a missing value or time are dropped; protein identifiers are upper-cased
     and stripped, psite stripped.
 
     Args:
-        df (pd.DataFrame): Wide table with ``id_cols`` and x1..xn.
-        time_points (array-like): Time of each x column, in order.
+        df (pd.DataFrame): Wide table with ``id_cols`` and one column per time, named by the time.
+        time_points (array-like): The time grid, minutes.
         id_cols (list[str]): Identifier columns kept (those present in ``df``).
         scale_method (str): One of the methods above.
         epsilon (float): Offset or replacement for a zero denominator (see above).
         report (dict | None): For "fc_start", filled with the scale method, baseline time and series counts.
+        time_unit (str): Unit of the headers: "min" (default), "h" or "s".
+        positional_ok (bool): Accept x1, x2, ... mapped by position.
+        what (str): The file's name in messages.
+        path: The file, for messages.
+        header (Sequence[str] | None): The file's header line as written (repeated time headers are an error).
 
     Returns:
         pd.DataFrame: Columns ``id_cols`` (present ones), time, fc. An empty frame with these columns for an empty
-        input, and an empty frame without columns when there are no x columns.
+        input, and an empty frame without columns when there are no time columns.
     """
     if df is None or df.empty:
         return pd.DataFrame(columns=id_cols + ['time', 'fc'])
 
-    # --- A. Identify and Sort X-Columns ---
-    x_cols = [c for c in df.columns if re.fullmatch(r"x\d+", str(c))]
+    # --- A. The time columns, matched to the grid (N37) ---
+    from phoskintime.networkmodel.data.time_columns import time_columns
+
+    t_map = time_columns(list(df.columns), time_points, time_unit=time_unit, what=what, path=path,
+                         scale_method=scale_method, positional_ok=positional_ok, header=header)
+    x_cols = list(t_map)
 
     if not x_cols:
-        logger.warning(f"No 'x' columns found. Returning empty.")
+        logger.warning("No time columns found. Returning empty.")
         return pd.DataFrame()
-
-    x_cols.sort(key=lambda c: int(c[1:]))
-
-    if len(x_cols) > len(time_points):
-        x_cols = x_cols[:len(time_points)]
-
-    t_map = {xc: tp for xc, tp in zip(x_cols, time_points)}
 
     # --- B. Scale Data (Non-Negative Matrix Operations) ---
     df_work = df.copy()
@@ -468,6 +476,84 @@ def calculate_bio_bounds(idx, df_prot, df_rna, tf_mat, kin_in, *, time_points=No
     return bounds_dict
 
 
+
+def mechanism_bounds(mech, idx, df_prot, df_rna, tf_mat, kin_in, *, time_points=None, delta=None, log=None,
+                     check: bool = True):
+    """The physical bounds of every parameter group from the mechanism file's ``[[parameters]]`` rules (mechanism v2,
+    step 3; ``phoskintime.networkmodel.model.bound_rules``).
+
+    With ``check`` (the default), the result is compared with v0.7.1's `calculate_bio_bounds` on the same inputs and
+    every difference is logged as a warning and recorded (``record["check"]``): the built-in rules reproduce it exactly
+    (``tests/test_bound_rules.py``), so a difference means a file with other rules -- or a case the parity tests did
+    not cover, which the owner checks on the real inputs (B4–B7) before `calculate_bio_bounds` is removed.
+
+    Args:
+        mech: The run's Mechanism (``model.mechanism``).
+        idx, df_prot, df_rna, tf_mat, kin_in, time_points, delta: As `calculate_bio_bounds`.
+        log: Logger (default: this module's).
+        check (bool): Compare with `calculate_bio_bounds`.
+
+    Returns:
+        (dict, dict): group -> (lower, upper), and the record (``groups``: per group the rule texts and values;
+        ``mechanism``: the file; ``check``: ``{"reference": "calculate_bio_bounds", "differences": {...}}``).
+    """
+    from phoskintime.networkmodel.model import bound_rules as br
+    from phoskintime.networkmodel.model.mechanism import bound_rules_of
+
+    log = log or logger
+    rules = bound_rules_of(mech, log=log)
+    q = br.quantities(idx, tf_mat=tf_mat, kin_in=kin_in, df_prot=df_prot, df_rna=df_rna, time_points=time_points,
+                      delta=delta)
+    from phoskintime.networkmodel.model.parameter_table import ParameterTable
+
+    # V73 (1), owner decision 2026-12-22: a group without a parameter in this network (no kinase: no c_k; no TF edge:
+    # no tf_scale; no flagged site: no k_basal, N32) is removed before the rules are evaluated, and has no bounds
+    empty = {g.id for g in ParameterTable.of(mech).groups if not ParameterTable.entities(g, idx)} & set(rules)
+    if empty:
+        log.info("[Bounds] groups without a parameter in this network, no bounds: %s", sorted(empty))
+    bounds, groups = br.evaluate({k: v for k, v in rules.items() if k not in empty}, q, absent=frozenset(empty))
+    from phoskintime.networkmodel.model import edges as _edges
+
+    for es in _edges.estimated(mech):  # λ option 4: the boxes the [[edges]] entry declares (fit.dirichlet)
+        d = es.dirichlet
+        bounds[es.weight_group] = (float(d.weight_bounds[0]), float(d.weight_bounds[1]))
+        bounds[es.kappa_group] = (float(d.kappa_lower), float(d.kappa_upper))
+        for gid in (es.weight_group, es.kappa_group):
+            groups[gid] = {"lower": bounds[gid][0], "upper": bounds[gid][1], "data": "no data",
+                           "lower_rule": f"[[edges]] {es.id}", "upper_rule": f"[[edges]] {es.id}",
+                           "doc": f"λ option 4 on {es.id}"}
+    lat = getattr(idx, "latent_entities", None)
+    if getattr(mech, "latent_tf", False) and lat:  # V71: the latent TFs' knots (latent_tf_knot_lower/upper)
+        from phoskintime.networkmodel.model.latent_tf import GROUP
+
+        bounds[GROUP] = tuple(float(b) for b in idx.latent_bounds)
+        groups[GROUP] = {"lower": bounds[GROUP][0], "upper": bounds[GROUP][1], "data": "no data",
+                         "lower_rule": "latent_tf_knot_lower", "upper_rule": "latent_tf_knot_upper",
+                         "doc": "V71: a latent TF's knot value (fold change; t0 fixed at 1)"}
+    from phoskintime.networkmodel.model.mechanism import MODELS_DIR
+
+    def shown(path):  # a built-in file relative to the code root: no absolute path of this machine in a run
+        try:
+            return Path(path).resolve().relative_to(MODELS_DIR.resolve().parent).as_posix()
+        except ValueError:
+            return str(path)
+
+    record = {"mechanism": {"path": shown(mech.path), "sha256": mech.sha256,
+                            "rules_from": shown(mech.path) if mech.bounds else f"built-in {mech.family} file",
+                            **({"skeleton": dict(mech.skeleton)} if getattr(mech, "skeleton", None) else {})},
+              "groups": groups}
+    if check:
+        ref = calculate_bio_bounds(idx, df_prot, df_rna, tf_mat, kin_in, time_points=time_points, delta=delta)
+        diff = {g: {"file": list(bounds[g]), "calculate_bio_bounds": [float(ref[g][0]), float(ref[g][1])]}
+                for g in bounds if g in ref and (bounds[g][0] != float(ref[g][0]) or bounds[g][1] != float(ref[g][1]))}
+        record["check"] = {"reference": "utils.calculate_bio_bounds", "differences": diff}
+        for g, d in diff.items():
+            log.warning("[Bounds] %s: the mechanism file's rule gives %s, v0.7.1's calculate_bio_bounds %s.",
+                        g, d["file"], d["calculate_bio_bounds"])
+        if not diff:
+            log.info("[Bounds] The mechanism file's bound rules equal calculate_bio_bounds for every group.")
+    return bounds, record
+
 # N24 (P3 decision 4): an edge weight counts as absent if |W| <= ZERO_INFLUENCE_THRESHOLD * max(1, max |W|).
 ZERO_INFLUENCE_THRESHOLD = 1e-12
 ZERO_INFLUENCE_LABEL = "not identifiable: no data influence"
@@ -543,26 +629,35 @@ def apply_zero_influence_mask(zero_influence, idx, slices, theta0, xl, xu):
     xl, xu = np.array(xl, dtype=float, copy=True), np.array(xu, dtype=float, copy=True)
     mask = np.zeros(np.asarray(theta0).shape[0], dtype=bool)
     names = []
+    # the groups by tag (model.params.Layout): a protein's own rates (A..E of the presets), the kinase gain (c_k),
+    # the dephosphorylation rate (E_i); a plain dict (an older caller) by v0.7.x's names. A group θ lacks is skipped.
+    if getattr(slices, "groups", None):
+        own_rates = [g for g in slices.tagged("rate") if slices.groups[g].per == "protein"]
+        gain, dephos = slices.one("kinase_gain"), slices.one("dephosphorylation")
+    else:
+        own_rates = [g for g in ("A_i", "B_i", "C_i", "D_i", "E_i") if g in slices]
+        gain = "c_k" if "c_k" in slices else None
+        dephos = "E_i" if "E_i" in slices else None
     for p_name in zero_influence.get("data_driven", []):  # N31: a data-driven TF's own states influence nothing
         i = list(idx.proteins).index(p_name)
-        for group in ("A_i", "B_i", "C_i", "D_i", "E_i"):
-            if group in slices:
-                j = slices[group].start + i
-                if not mask[j]:
-                    mask[j] = True
-                    names.append(f"{group}[{p_name}]")
+        for group in own_rates:
+            j = slices[group].start + i
+            if not mask[j]:
+                mask[j] = True
+                names.append(f"{group}[{p_name}]")
     zero_influence = {**zero_influence,
                       "E_i": [p for p in zero_influence.get("E_i", []) if p not in zero_influence.get("data_driven", [])]}
-    sl = slices["c_k"]
-    for k_name in zero_influence["c_k"]:
-        j = sl.start + idx.k2i[k_name]
-        mask[j] = True
-        names.append(f"c_k[{k_name}]")
-    if "E_i" in slices:
-        for p_name in zero_influence.get("E_i", []):
-            j = slices["E_i"].start + list(idx.proteins).index(p_name)
+    if gain is not None:
+        sl = slices[gain]
+        for k_name in zero_influence["c_k"]:
+            j = sl.start + idx.k2i[k_name]
             mask[j] = True
-            names.append(f"E_i[{p_name}]")
+            names.append(f"{gain}[{k_name}]")
+    if dephos is not None:
+        for p_name in zero_influence.get("E_i", []):
+            j = slices[dephos].start + list(idx.proteins).index(p_name)
+            mask[j] = True
+            names.append(f"{dephos}[{p_name}]")
     xl[mask] = np.asarray(theta0, dtype=float)[mask]
     xu[mask] = np.asarray(theta0, dtype=float)[mask]
     return xl, xu, mask, names
@@ -621,7 +716,9 @@ def profile_threshold(f_ref, n_eff, *, observation_model: str = "linear_fc_mse",
     f_ref = float(f_ref)
     if not np.isfinite(f_ref):
         return float("nan")
-    if observation_model == "log_fc_gaussian":
+    from phoskintime.networkmodel.fit.noise import is_likelihood
+
+    if is_likelihood(observation_model):  # log_fc_gaussian or likelihood: a −log likelihood in nats
         return 0.5 * PROFILE_CHI2_95 * float(inflation)
     return PROFILE_CHI2_95 * max(f_ref, 0.0) / max(float(n_eff), 1.0)
 
@@ -982,7 +1079,7 @@ def identifiability_report(summary, reference, refinement, parameter_names, thet
         out["table"] = pd.DataFrame(columns=cols)
         return out
 
-    sp = lambda x: _P.to_physical_np(x, "logaddexp")  # noqa: E731  raw -> physical (T1.1-aware)
+    sp = lambda x, j: _P.to_physical_np(x, "logaddexp", index=j)  # noqa: E731  raw θ_j -> physical (T1.1-aware)
     f_ref, thr = float(reference["f_ref"]), float(reference["threshold"])
     ref_status = str(reference.get("status", ""))
     usable = bool(reference.get("usable", reference.get("converged", False)))
@@ -990,12 +1087,12 @@ def identifiability_report(summary, reference, refinement, parameter_names, thet
     th_ref = np.asarray(reference.get("theta_ref", th_fit), dtype=float)
     ident, details, better, n_better, profile_info = {}, {}, [], {}, {}
     if usable:
-        profile_info = {n: {"value_data_only": float(sp(th_ref[k]))} for k, n in enumerate(names)}
+        profile_info = {n: {"value_data_only": float(sp(th_ref[k], k))} for k, n in enumerate(names)}
     for pname, pdf in summary.groupby("parameter_name"):
         j = names.index(pname)
         r = identifiability_from_profile(pdf, f_ref=f_ref, threshold=thr, reference_status=ref_status,
-                                         center_physical=float(sp(th_ref[j])),
-                                         bounds_physical=(float(sp(xl[j])), float(sp(xu[j]))))
+                                         center_physical=float(sp(th_ref[j], j)),
+                                         bounds_physical=(float(sp(xl[j], j)), float(sp(xu[j], j))))
         ident[pname] = r["label"]
         details[pname] = {"sides": r["sides"], "n_usable": r["n_usable"], "n_converged": r["n_converged"],
                           "approximate": r["approximate"], "interval": list(r["interval"])}
@@ -1040,7 +1137,7 @@ def identifiability_report(summary, reference, refinement, parameter_names, thet
         meta["n_obs_incl_baseline"] = int(n_obs_incl_baseline)
     meta.update({"rule": PROFILE_LABEL_RULE, "labels": ident, "sides": details, "better_than_reference": better})
     nan = float("nan")
-    rows = [{"parameter": p, "label": ident[p], "value_fit": float(sp(th_fit[names.index(p)])),
+    rows = [{"parameter": p, "label": ident[p], "value_fit": float(sp(th_fit[names.index(p)], names.index(p))),
              "value_data_only": profile_info.get(p, {}).get("value_data_only", nan),
              "lower": profile_info.get(p, {}).get("lower", nan), "upper": profile_info.get(p, {}).get("upper", nan),
              "n_usable_below": details[p]["n_usable"]["below"], "n_usable_above": details[p]["n_usable"]["above"],
@@ -1056,7 +1153,8 @@ PRIOR_SET_NOTE = "fitted value set by the prior"
 
 
 def parameter_status(parameter_names, theta_raw, xl, xu, slices, design_info, fixed_names=(),
-                     rel=BOUND_PROXIMITY_REL, identifiability=None, profile_info=None, fit_gap=None, fixed_notes=None):
+                     rel=BOUND_PROXIMITY_REL, identifiability=None, profile_info=None, fit_gap=None, fixed_notes=None,
+                     unobserved=()):
     """Status of every fitted parameter (N22, P3 decision 5).
 
     status: "interior"; "below_resolvable_rate" / "above_resolvable_rate" (within rel of a sampling-design bound:
@@ -1092,6 +1190,8 @@ def parameter_status(parameter_names, theta_raw, xl, xu, slices, design_info, fi
         profile_info (dict | None): Parameter name -> value_data_only, lower, upper (physical).
         fit_gap (dict | None): {data_fit, f_ref, threshold} for fit_inside_interval.
         fixed_notes (dict | None): Parameter name -> note appended to the label of a fixed parameter.
+        unobserved (Iterable[str]): Parameters of a TF without data in its own state (V29): "; unobserved ..."
+            is appended to their status and label, and they are not point estimates.
 
     Returns:
         DataFrame: parameter, group, value, lower, upper, status, label, identifiability, is_estimate, value_fit,
@@ -1152,6 +1252,10 @@ def parameter_status(parameter_names, theta_raw, xl, xu, slices, design_info, fi
         is_est = status == "interior" and str(ident).startswith(IDENTIFIABILITY_LABELS[0])
         if inside is False and name not in fixed:
             status, label, is_est = f"{status}; {PRIOR_SET_NOTE}", f"{label}; {PRIOR_SET_NOTE}", False
+        if name in set(unobserved):  # V29: a TF without data in its own state
+            from phoskintime.networkmodel.fit.unobserved import LABEL as _UNOBSERVED
+
+            status, label, is_est = f"{status}; unobserved", f"{label}; {_UNOBSERVED}", False
         rows.append({"parameter": name, "group": g, "value": v, "lower": a, "upper": b, "status": status,
                      "label": label, "identifiability": ident, "is_estimate": is_est,
                      "value_fit": v, "value_data_only": v_do, "profile_lower": p_lo, "profile_upper": p_hi,

@@ -68,9 +68,9 @@ def baseline_values(model) -> dict:
     own_state = site_is_its_own_state(carriers)
     for (gene, site), states in carriers.items():
         out[occupancy_id(gene, site, own_state=own_state)] = sum(amount.get(s, 0.0) for s in states)
-    for gene in model.genes:  # total protein: the unmodified form and every modified one
+    for gene in model.genes:  # total protein: the unmodified form and every modified one (F_: generated forms)
         total = sum(v for sid, v in amount.items()
-                    if sid == f"P_{gene}" or sid.startswith((f"X_{gene}_", f"M_{gene}_")))
+                    if sid == f"P_{gene}" or sid.startswith((f"X_{gene}_", f"M_{gene}_", f"F_{gene}_")))
         if total:
             out[f"Ptotal_{gene}"] = total
     return out
@@ -185,7 +185,7 @@ def gene_panels(gene: str, sites, end: float, *, start: float = 0.0, points: int
     return out
 
 
-def observed_index(run_dir) -> dict:
+def observed_index(run_dir, condition: str | None = None) -> dict:
     """Which series a run actually measured, so no panel claims data the tables have not.
 
     A gene is in a layer only when ``observations_scaled/<table>.csv`` has a row for it; the reader of the bundle
@@ -193,6 +193,8 @@ def observed_index(run_dir) -> dict:
 
     Args:
         run_dir (Path | None): The run folder.
+        condition (str | None): Only the rows of this experimental condition (the tables' ``condition`` column);
+            None reads every row.
 
     Returns:
         dict: ``{"mrna": {gene}, "protein": {gene}, "phospho": {(gene, site)}}``; empty sets without a run.
@@ -207,7 +209,7 @@ def observed_index(run_dir) -> dict:
         if not f.is_file():
             continue
         try:
-            frame = pd.read_csv(f)
+            frame = _rows_of(pd.read_csv(f), condition)
         except (OSError, ValueError):
             continue
         if layer == "phospho":
@@ -245,7 +247,7 @@ def drive_panel(kinases, tf_drives, end: float, *, start: float = 0.0, points: i
     from sbmlsim.panel import MAX_CURVES, Panel, PanelSimulation
 
     curves = ([_curve(f"K_{k}", f"{k} kinase activity", base) for k in kinases]
-              + [_curve(f"TFD_{t}", f"{t} TF drive", base) for t in tf_drives])
+              + [_curve(f"TFD_{t}", f"{t} {_drive_word(t, tf_drives)}", base) for t in tf_drives])
     return Panel(id="drives", title="Kinase and TF drives", curves=curves[:MAX_CURVES],
                  simulation=PanelSimulation(start=float(start), end=float(end), points=int(points),
                                             uncertainty=uncertainty),
@@ -293,7 +295,7 @@ def drive_panels(kinases, tf_drives, end: float, *, start: float = 0.0, points: 
                      x_label="time (min)", y_label=y)
 
     out = [one(f"K_{k}", k, "kinase activity", Y_LABELS["drive"]) for k in kinases]
-    out += [one(f"TFD_{t}", t, "TF drive", Y_LABELS["drive"]) for t in tf_drives]
+    out += [one(f"TFD_{t}", t, _drive_word(t, tf_drives), Y_LABELS["drive"]) for t in tf_drives]
     return out[:max(1, int(limit))]
 
 
@@ -525,7 +527,7 @@ def default_genes(all_genes, sites, cap: int | None = None) -> list:
 
 def build(run_dir, *, genes=None, end: float | None = None, points: int = 300, data: bool = True,
           model=None, family: str | None = None, title: str | None = None, experiments: bool = True,
-          uncertainty: bool | None = None):
+          uncertainty: bool | None = None, condition: str | None = None):
     """The app declaration of a run: ``(App, {panel id: Panel})``.
 
     Args:
@@ -533,7 +535,7 @@ def build(run_dir, *, genes=None, end: float | None = None, points: int = 300, d
             from ``model`` alone (a test, or a model without a run).
         genes (list | None): The genes to give a page, in order. ``None`` takes up to ``DEFAULT_MAX_GENES``, the
             genes with phosphosites first (only they have experiments), each group in the model's order.
-        end (float | None): The last time (minutes); the run's observed last time when it can be read, else 960.
+        end (float | None): The last time (minutes); None: the run's last observed time (required without a run).
         points (int): Points per curve.
         data (bool): Attach the observed points.
         model: A ``FittedModel``; read from ``run_dir`` when omitted.
@@ -542,6 +544,8 @@ def build(run_dir, *, genes=None, end: float | None = None, points: int = 300, d
         experiments (bool): Add the experiment page, whose knobs cost a precomputed grid.
         uncertainty (bool | None): Whether the SBML the panels run on carries distrib distributions, and so
             whether every panel declares a band. ``None`` reads it off ``model.sbml``.
+        condition (str | None): One experimental condition of a multi-condition run: the observed points and the
+            last time are that condition's rows (pass its own ``model``); None reads every row.
 
     Returns:
         tuple: ``(sbmlsim.panel.App, dict[str, sbmlsim.panel.Panel])``.
@@ -569,10 +573,10 @@ def build(run_dir, *, genes=None, end: float | None = None, points: int = 300, d
         genes = default_genes(all_genes, sites)
     chosen = [g for g in genes if g in set(all_genes)]
     if end is None:
-        end = _last_time(run_dir)
+        end = _last_time(run_dir, condition)
     if family is None and run_dir is not None:
         family = _family_of(run_dir, model)
-    have = observed_index(run_dir) if (data and run_dir is not None) else None
+    have = observed_index(run_dir, condition) if (data and run_dir is not None) else None
     base = baseline_values(model)  # the curves are delivered as fold changes, as the data and the fit are
     # the band of the fit, drawn by the panel's own figure from the distrib draws the bundle carries; None
     # leaves every panel unshaded. A panel with knobs declares none: see `experiment_panels`.
@@ -627,19 +631,38 @@ def build(run_dir, *, genes=None, end: float | None = None, points: int = 300, d
     return app, panels
 
 
+class TFDrives(list):
+    """The TF drives of a model (names), with ``latent``: those that are latent TFs (V71: the species' name says
+    "unobserved (latent)")."""
+
+    latent: frozenset = frozenset()
+
+
+def _drive_word(tf: str, tf_drives) -> str:
+    """How a TF drive is labelled: "TF drive", or "TF, unobserved (latent)" for a latent TF (V71)."""
+    return "TF, unobserved (latent)" if tf in getattr(tf_drives, "latent", ()) else "TF drive"
+
+
 def _tf_drives(model) -> list:
-    """The TF data drives ``TFD_<tf>`` of a model, from its species ids."""
+    """The TF drives ``TFD_<tf>`` of a model, from its species ids (``TFDrives``: the latent ones marked)."""
     import libsbml
 
     m = libsbml.readSBMLFromString(model.sbml).getModel()
-    ids = [s.getId() for s in m.getListOfSpecies()] if m is not None else []
-    return [i[4:] for i in ids if i.startswith("TFD_")]
+    species = list(m.getListOfSpecies()) if m is not None else []
+    out = TFDrives(s.getId()[4:] for s in species if s.getId().startswith("TFD_"))
+    out.latent = frozenset(s.getId()[4:] for s in species
+                           if s.getId().startswith("TFD_") and "unobserved (latent)" in (s.getName() or ""))
+    return out
 
 
-def _last_time(run_dir) -> float:
-    """The last observed time of a run (minutes); 960 when it cannot be read."""
+def _last_time(run_dir, condition: str | None = None) -> float:
+    """The last observed time of a run, or of one of its conditions (minutes).
+
+    Raises:
+        ValueError: Without a run folder or its observation tables (pass ``end``; no time is built into the engine).
+    """
     if run_dir is None:
-        return 960.0
+        raise ValueError("no run folder: give the panel's end time (minutes)")
     import pandas as pd
 
     best = 0.0
@@ -647,10 +670,28 @@ def _last_time(run_dir) -> float:
         f = Path(run_dir) / "observations_scaled" / f"{name}.csv"
         if f.is_file():
             try:
-                best = max(best, float(pd.read_csv(f)["time"].max()))
+                times = _rows_of(pd.read_csv(f), condition)["time"]
+                if len(times):
+                    best = max(best, float(times.max()))
             except (OSError, ValueError, KeyError):
                 continue
-    return best or 960.0
+    if not best:
+        raise ValueError(f"{run_dir}: no observed times in observations_scaled/; give the panel's end time (minutes)")
+    return best
+
+
+def _rows_of(frame, condition: str | None):
+    """The rows of an observation table that belong to ``condition`` (its ``condition`` column); all of them for
+    None.
+
+    Raises:
+        ValueError: A condition asked of a table without a ``condition`` column.
+    """
+    if condition is None:
+        return frame
+    if "condition" not in frame.columns:
+        raise ValueError(f"the observations have no condition column, so no rows of condition {condition!r}")
+    return frame[frame["condition"].astype(str) == str(condition)]
 
 
 def _family_of(run_dir, model) -> str:

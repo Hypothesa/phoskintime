@@ -47,7 +47,6 @@ FIT_AGREEMENT_REL = 5e-8
 # A disagreement beyond this, relative to the largest state, is a defect (not solver accuracy): the export stops.
 FIT_CHECK_REL = 1e-5
 MODEL_NAMES = {0: "distributive", 1: "sequential", 2: "combinatorial", 4: "saturation"}
-PARAM_ORDER = ("c_k", "A_i", "B_i", "C_i", "D_i", "Dp_i", "E_i", "tf_scale")
 RUN_FILES = ("metadata.json", "fitted_params_picked.json", "model_spec/spec.json", "model_spec/theta_hat.npy",
              "parameter_status.csv")
 
@@ -60,7 +59,7 @@ class RunModel:
         run_dir (Path): The run folder.
         sys: The System (``idx``, ``kin``, the fitted parameters; ``tf_drive`` for data-driven TFs).
         model_id (int): Model code (``MODEL_NAMES``).
-        params (dict): Fitted physical parameters per group (``PARAM_ORDER``).
+        params (dict): Fitted physical parameters per group (the groups of the parameter table).
         y0 (np.ndarray): Initial state of the fit's solve.
         state_names (list): State names (``<protein>:R``, ``<protein>:state<k>``), the run's dense-trajectory columns.
         site_labels (list): ``(protein, psite)`` in S row order.
@@ -97,11 +96,14 @@ class RunModel:
 
 def state_names_of(idx) -> list:
     """State names in PhosKinTime's state order (as ``diagnostics/dense_trajectories.csv``)."""
+    from phoskintime.networkmodel.model.templates import blocks_end, extra_names
+
     names = []
+    end = blocks_end(idx)
     for i, p in enumerate(idx.proteins):
-        width = (int(idx.offset_y[i + 1]) if i + 1 < idx.N else int(idx.state_dim)) - int(idx.offset_y[i])
+        width = (int(idx.offset_y[i + 1]) if i + 1 < idx.N else end) - int(idx.offset_y[i])
         names += [f"{p}:R"] + [f"{p}:state{k}" for k in range(width - 1)]
-    return names
+    return names + extra_names(idx)  # the species templates' states after the blocks (model.templates)
 
 
 def _tree_dirty():
@@ -133,12 +135,18 @@ def load_run(run_dir) -> RunModel:
     Raises:
         ValueError: The fit's own solve has no finite trajectory at θ̂, or the run's model code is unknown.
     """
+    from phoskintime.networkmodel.model.parameter_table import table_of
+
     from phoskintime.networkmodel.exchange.sbml import fitted_plan
     from phoskintime.networkmodel.run.run_settings import load_run_settings
     from phoskintime.networkmodel.sim.simulate_sbml import model_of
 
     run = Path(run_dir)
     _plan, _start, fitted, problem = fitted_plan(run)
+    if len(tuple(getattr(problem, "conditions", ()) or ())) > 1:
+        raise ValueError(f"{run} is a run over {len(problem.conditions)} experimental conditions "
+                         f"({', '.join(str(c.id) for c in problem.conditions)}): each has its own model; use "
+                         "load_run_conditions (export_time_resolved writes conditions/<id>/time_resolved/)")
     eff = load_run_settings(run)
     model_id = int(eff.get("model_code", 0))
     if model_id not in MODEL_NAMES:
@@ -157,7 +165,7 @@ def load_run(run_dir) -> RunModel:
     kin = sys.kin
     return RunModel(
         run_dir=run, sys=sys, model_id=model_id,
-        params={k: np.atleast_1d(np.asarray(fitted[k], dtype=np.float64)) for k in PARAM_ORDER if k in fitted},
+        params={k: np.atleast_1d(np.asarray(fitted[k], dtype=np.float64)) for k in table_of(sys).ids if k in fitted},
         y0=np.asarray(Y_fit[0], dtype=np.float64), state_names=state_names_of(idx),
         site_labels=[(str(p), str(s)) for i, p in enumerate(idx.proteins) for s in idx.sites[i]],
         solver={k: obj.tol[k] for k in ("rtol", "atol", "max_steps")},
@@ -166,6 +174,71 @@ def load_run(run_dir) -> RunModel:
         obs_times={m: [float(x) for x in v] for m, v in obs.items()},
         status=pd.read_csv(status_csv) if status_csv.is_file() else None,
         metadata=meta, sbml=model_of(sys), fit_reference=(np.asarray(t_fit, dtype=float), np.asarray(Y_fit)))
+
+
+def load_run_conditions(run_dir) -> dict:
+    """The fitted model of every experimental condition of a multi-condition run (KNOWN_ISSUES V58), each a
+    ``RunModel`` as ``load_run`` builds it, from that condition's own System at θ̂: its drive, initial state and
+    declared perturbations (``run.conditions_run.system_at``). θ̂ is shared; the parameter values are the condition's
+    (a perturbation that scales a parameter scales it here). The reference trajectory is the condition's own solve
+    (``MultiConditionObjective.parts``), and the observation times are the condition's own
+    (``run.conditions_run.condition_times``).
+
+    Args:
+        run_dir (str | Path): The run folder.
+
+    Returns:
+        dict: Condition id -> RunModel, in the conditions' order.
+
+    Raises:
+        ValueError: A run with one condition (use ``load_run``), or a condition whose solve at θ̂ is not finite.
+    """
+    from phoskintime.networkmodel.model.parameter_table import table_of
+
+    from phoskintime.networkmodel.exchange.sbml import fitted_plan
+    from phoskintime.networkmodel.run import conditions_run as C
+    from phoskintime.networkmodel.run.run_settings import load_run_settings
+    from phoskintime.networkmodel.sim.simulate_sbml import model_of
+
+    run = Path(run_dir)
+    _plan, _start, _fitted, problem = fitted_plan(run)
+    if not C.is_multi(problem):
+        raise ValueError(f"{run} has one experimental condition: use load_run")
+    eff = load_run_settings(run)
+    model_id = int(eff.get("model_code", 0))
+    if model_id not in MODEL_NAMES:
+        raise ValueError(f"Unknown model_code {model_id} of {run}.")
+    meta = json.loads((run / "metadata.json").read_text(encoding="utf-8")) if (run / "metadata.json").is_file() else {}
+    status_csv = run / "parameter_status.csv"
+    tp = eff.get("time_points") or {}
+    grids = (eff.get("time_points_protein", tp.get("protein", [])), eff.get("time_points_rna", tp.get("rna", [])),
+             eff.get("time_points_phospho", tp.get("phospho_protein", tp.get("phospho", []))))
+    theta = np.asarray(problem.theta_hat, dtype=float)
+    net = problem.net
+    out = {}
+    for cond, part, _overrides in C.parts(problem):
+        t_fit, Y_fit = part.trajectory(theta)
+        if not np.all(np.isfinite(Y_fit)):
+            raise ValueError(f"{run}: condition {cond.id!r}: the fit's own solve at θ̂ is not finite; nothing to export.")
+        sys = C.system_at(part, theta)  # the condition's parameters stay on its System
+        idx = sys.idx
+        own = C.frames(cond.id, net.df_prot, net.df_rna, net.df_pho)
+        obs = dict(zip(("protein", "rna", "phospho"),
+                       C.condition_times(grids, own, getattr(sys, "baseline_times", None))))
+        out[cond.id] = RunModel(
+            run_dir=run, sys=sys, model_id=model_id,
+            params={k: np.atleast_1d(np.asarray(getattr(sys, k), dtype=np.float64)).copy()
+                    for k in table_of(sys).ids if hasattr(sys, k)},
+            y0=np.asarray(Y_fit[0], dtype=np.float64), state_names=state_names_of(idx),
+            site_labels=[(str(p), str(s_)) for i, p in enumerate(idx.proteins) for s_ in idx.sites[i]],
+            solver={k: part.tol[k] for k in ("rtol", "atol", "max_steps")},
+            drive_extrapolation=str(eff.get("drive_extrapolation", getattr(sys.kin, "extrapolation", "hold"))),
+            drive_tau=float(eff.get("drive_baseline_tau", getattr(sys.kin, "tau", 60.0))),
+            obs_times={m: [float(x) for x in np.asarray(v, float)] for m, v in obs.items()},
+            status=pd.read_csv(status_csv) if status_csv.is_file() else None,
+            metadata={**meta, "condition": str(cond.id)}, sbml=model_of(sys),
+            fit_reference=(np.asarray(t_fit, dtype=float), np.asarray(Y_fit)))
+    return out
 
 
 def time_sets(knots, obs_times: dict, t_end=None, n_log: int = N_LOG, n_lin: int = N_LIN):
@@ -273,13 +346,10 @@ def evaluate(model: RunModel, times) -> dict:
               "TF_inputs": [sid("TFinput", g) for g in genes], "synth": [sid("synth", g) for g in genes],
               "P_vec": _driver_ids(model, plan), "TFD": tfd, "rates": [r.id for r in plan.reactions]}
     rr = sm.rr
-    rr.reset()
-    sm.set_parameters(model.sys)
+    sm.start(model.sys, float(times[0]), model.y0)
     rr.integrator.relative_tolerance = float(s["rtol"])
     rr.integrator.absolute_tolerance = float(s["atol"])
     rr.integrator.maximum_num_steps = int(s["max_steps"])
-    rr.model.setTime(float(times[0]))
-    sm._set_state(model.y0)
     extra = [x for ids in groups.values() for x in ids]
     rr.timeCourseSelections = ["time"] + sm.state_map + extra
     res = np.asarray(rr.simulate(times=[float(x) for x in times]), dtype=np.float64)
@@ -293,11 +363,13 @@ def evaluate(model: RunModel, times) -> dict:
     return out
 
 
-_STATE_SUFFIX = re.compile(r"(?:^|_)m\d+$")
+#: the state part of a reaction name: ``_m<k>`` (subsets), ``_f<k>`` / ``_f<k>_f<k>`` (a generated table's form and
+#: move scopes, model.form_table)
+_STATE_SUFFIX = re.compile(r"(?:^|_)(?:m\d+|f\d+(?:_f\d+)?)$")
 
 
 def _reaction_entities(plan, idx) -> list:
-    """Per reaction of ``plan``: (kind, protein, site), from its name ``"<kind> <gene>[_<site>][_m<k>]"``."""
+    """Per reaction of ``plan``: (kind, protein, site), from its name ``"<kind> <gene>[_<site>][_m<k> | _f<k>[_f<k>]]"``."""
     genes = sorted(map(str, idx.proteins), key=len, reverse=True)
     sites = {str(g): set(map(str, idx.sites[i])) for i, g in enumerate(idx.proteins)}
     out = []
@@ -313,8 +385,8 @@ def fluxes(model: RunModel, ev: dict) -> pd.DataFrame:
     """Return the per-reaction fluxes of the SBML model (its reaction rates).
 
     Long table: time, flux (the reaction kind of the mechanism file, e.g. ``phosphorylation``, ``phospho_decay``),
-    protein, site, from_state, to_state, value. '' as from_state = a source, '' as to_state = a sink. Model 2: only
-    proteins with <= ``MAX_FLUX_STATES`` states.
+    protein, site, from_state, to_state, value. '' as from_state = a source, '' as to_state = a sink. Subsets
+    (model 2) and generated forms: only proteins with <= ``MAX_FLUX_STATES`` states.
 
     Args:
         model (RunModel): The model.
@@ -324,9 +396,13 @@ def fluxes(model: RunModel, ev: dict) -> pd.DataFrame:
         pd.DataFrame: The flux table.
     """
     plan, idx, T = ev["plan"], model.idx, ev["time"]
+    from phoskintime.networkmodel.model.forms import forms_of_plan
+
     name_of = dict(zip(plan.state_map, model.state_names))
+    forms = forms_of_plan(plan)  # the mechanism file's [forms] (model.forms)
+    capped = forms.by_mask or forms.is_generated  # forms that grow with the sites' combinations
     big = {str(g) for i, g in enumerate(idx.proteins)
-           if model.model_id == 2 and int(idx.n_states[i]) > MAX_FLUX_STATES}
+           if capped and int(idx.n_states[i]) > MAX_FLUX_STATES}
     for g in sorted(big):
         logger.info("[TimeResolved] fluxes skipped for %s: more than %d states", g, MAX_FLUX_STATES)
     rows = []
@@ -364,10 +440,14 @@ def dydt_from_fluxes(state_names, flux_df: pd.DataFrame, times) -> np.ndarray:
     return dy
 
 
-def _raw_of(v):
-    """Return the raw coordinate of physical value(s) ``v``: ln in log mode, ``ln(expm1(v))`` in softplus mode."""
+def _raw_of(v, group=None):
+    """Return the raw coordinate of physical value(s) ``v``: ln in log mode, ``ln(expm1(v))`` in softplus mode; a
+    group with its own ``parameterisation`` takes that (``model.parameterisation.raw_in``)."""
     from phoskintime.networkmodel.model import parameterisation as P
 
+    kind = getattr(group, "parameterisation", "")
+    if kind:
+        return np.asarray(P.raw_in(kind, v, getattr(group, "interval", ()))).reshape(np.shape(v))
     return np.log(v) if P.is_log() else np.log(np.expm1(v))
 
 
@@ -376,16 +456,19 @@ def _constants(model: RunModel) -> pd.DataFrame:
 
     Columns of parameter_status.csv are joined when the run has them.
     """
+    from phoskintime.networkmodel.model.parameter_table import table_of
+
     idx = model.idx
     rows = []
-    ent = {"c_k": idx.kinases, "A_i": idx.proteins, "B_i": idx.proteins, "C_i": idx.proteins, "D_i": idx.proteins,
-           "E_i": idx.proteins, "Dp_i": [f"{p}_{s}" for p, s in model.site_labels], "tf_scale": [""]}
-    for g in PARAM_ORDER:
-        if g not in model.params:
+    table = table_of(model.sys)
+    for grp in table.groups:  # θ order (model.parameter_table)
+        if grp.id not in model.params:
             continue
-        for e, v in zip(ent[g], np.ravel(model.params[g])):
-            rows.append({"parameter": g if g == "tf_scale" else f"{g}[{e}]", "group": g, "entity": e,
-                         "value": float(v), "raw_value": float(_raw_of(v)) if v > 0 else float("nan")})
+        ents = ["" if e is None else (f"{e[0]}_{e[1]}" if isinstance(e, tuple) else e)
+                for e in table.entities(grp, idx)]
+        for name, e, v in zip(table.names_of(grp, idx), ents, np.ravel(model.params[grp.id])):
+            rows.append({"parameter": name, "group": grp.id, "entity": e,
+                         "value": float(v), "raw_value": float(_raw_of(v, grp)) if v > 0 else float("nan")})
     df = pd.DataFrame(rows)
     if model.status is not None:
         keep = [c for c in ("parameter", "lower", "upper", "status", "label", "identifiability", "is_estimate")
@@ -507,9 +590,28 @@ def export_time_resolved(run_dir, out_dir=None, t_end=None, export_fluxes: bool 
     Returns:
         Path: The output folder.
     """
+    if _is_multi_run(run_dir):
+        # several conditions (KNOWN_ISSUES V58): one export per condition, <out>/<id>/ (default
+        # <run>/conditions/<id>/time_resolved/), each from that condition's own model at θ̂
+        from phoskintime.networkmodel.run.conditions_run import condition_dir
+
+        for cid, model in load_run_conditions(run_dir).items():
+            own = condition_dir(run_dir, cid)
+            folder = Path(out_dir) / own.name if out_dir is not None else own / "time_resolved"
+            export_model(model, folder, t_end=t_end, export_fluxes=export_fluxes, n_log=n_log, n_lin=n_lin)
+        return Path(out_dir) if out_dir is not None else Path(run_dir) / "conditions"
     model = load_run(run_dir)
     out = Path(out_dir) if out_dir is not None else Path(run_dir) / "time_resolved"
     return export_model(model, out, t_end=t_end, export_fluxes=export_fluxes, n_log=n_log, n_lin=n_lin)
+
+
+def _is_multi_run(run_dir) -> bool:
+    """True when the run's metadata records several experimental conditions (``conditions_run``)."""
+    f = Path(run_dir) / "metadata.json"
+    if not f.is_file():
+        return False
+    rec = (json.loads(f.read_text(encoding="utf-8")) or {}).get("conditions_run") or {}
+    return int(rec.get("n", 1) or 1) > 1
 
 
 def export_model(model: RunModel, out, t_end=None, export_fluxes: bool = False,

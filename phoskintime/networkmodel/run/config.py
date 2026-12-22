@@ -109,9 +109,10 @@ DRIVE_EXTRAPOLATION = str(getattr(cfg, "drive_extrapolation", "hold"))
 DRIVE_BASELINE_TAU = float(getattr(cfg, "drive_baseline_tau", 60.0))
 # PARAMETERISATION: optimizer coordinate of the positive parameters, "softplus" (default) | "log" (T1.1).
 PARAMETERISATION = str(getattr(cfg, "parameterisation", "softplus"))
-# INITIAL_CONDITION_POLICY: "data" (default) | "steady_state_all" (T1.2) | "model_defaults" (the fixed default state);
+# INITIAL_CONDITION_POLICY: "per_layer" (default, N18) | "data" | "steady_state_all" (T1.2) | "model_defaults"
+# (the fixed default state);
 # STEADY_STATE_TOL: accepted max |dy/dt|.
-INITIAL_CONDITION_POLICY = str(getattr(cfg, "initial_condition_policy", "data"))
+INITIAL_CONDITION_POLICY = str(getattr(cfg, "initial_condition_policy", "per_layer"))
 STEADY_STATE_TOL = float(getattr(cfg, "steady_state_tol", 1e-8))
 # TF regulators (N31) and weight smoothing (N32).
 TF_ORPHAN_POLICY = str(getattr(cfg, "tf_orphan_policy", "data_drive"))

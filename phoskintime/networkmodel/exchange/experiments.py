@@ -22,13 +22,13 @@ tensor once with its coordinate labels; ``sensitivity_frame`` is the same values
 ``run_experiment`` is what a reader of the archive does: load the JSON, simulate it in sbmlsim.
 
 See Also:
-    - [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.24731998)):
+    - [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.25401963)):
       [docs](https://matthiaskoenig.github.io/sbmlsim/), [tutorial](https://matthiaskoenig.github.io/sbmlsim/experiments/)
     - Morris method ([Morris 1991](https://doi.org/10.1080/00401706.1991.10484804)):
       [docs](https://salib.readthedocs.io/en/latest/user_guide/basics.html)
     - Sobol indices ([Sobol 2001](https://doi.org/10.1016/S0378-4754(00)00270-6); [Saltelli et al. 2010](https://doi.org/10.1016/j.cpc.2009.09.018)):
       [docs](https://matthiaskoenig.github.io/sbmlsim/sensitivity/)
-    - [libSBML](https://github.com/sbmlteam/libsbml) ([Bornstein et al. 2008](https://doi.org/10.1093/bioinformatics/btn051); [Bergmann et al. 2026](https://doi.org/10.5281/zenodo.22812584)):
+    - [libSBML](https://github.com/sbmlteam/libsbml) ([Bornstein et al. 2008](https://doi.org/10.1093/bioinformatics/btn051); [Bergmann et al. 2026](https://doi.org/10.5281/zenodo.24744585)):
       [docs](https://sbml.org/software/libsbml/), [tutorial](https://sbml.org/software/libsbml/5.18.0/docs/formatted/python-api/)
 """
 from __future__ import annotations
@@ -115,9 +115,13 @@ def d5_simulations(sbml_path, times, *, kinases=None, genes=None, factor: float 
     """
     from sbmlsim.simulation import Simulation
 
+    from phoskintime.networkmodel.model.parameter_table import ParameterTable
+
+    table = ParameterTable.default()
+    gain, synth = table.one("kinase_gain").sbml + "_", table.one("synthesis").sbml + "_"  # ck_<kinase>, A_<gene>
     vals = parameter_values(sbml_path)
-    targets = [p for p in vals if (p.startswith("ck_") and (kinases is None or p[3:] in kinases))
-               or (p.startswith("A_") and (genes is None or p[2:] in genes))]
+    targets = [p for p in vals if (p.startswith(gain) and (kinases is None or p[len(gain):] in kinases))
+               or (p.startswith(synth) and (genes is None or p[len(synth):] in genes))]
     base = timecourse(times)
     return {f"d5_{p}": Simulation(end=base.end, start=0.0, times=list(base.times),
                                   preinit_changes={p: factor * vals[p]}) for p in sorted(targets)}

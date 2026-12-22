@@ -72,7 +72,9 @@ def test_inhibition_window_restores_the_parameter(model):
 
 def test_unknown_targets_and_specs_are_refused(model):
     with pytest.raises(SpecError, match="no ck_NOPE"):
-        sim.simulate(model, sim.preset("knockout", model, target="NOPE"))
+        sim.simulate(model, sim.preset("knockout", model, target="NOPE", times=TIMES))
+    with pytest.raises(SpecError, match="no output times"):  # round 4: a bare SBML file has no observed times
+        sim.simulate(model, sim.preset("timecourse", model))
     with pytest.raises(SpecError):
         sim.Perturbation("inhibit", "EGFR", fraction=1.5)
     with pytest.raises(SpecError):
@@ -109,7 +111,7 @@ def test_api_and_command_line(tmp_path):
     assert (tmp_path / "api" / "manifest.json").is_file() and len(res.trajectories)
     cli = [sys.executable, "-m", "phoskintime.config.cli", "simulate"]
     p = subprocess.run([*cli, "run", "--model", str(GOLDEN), "--preset", "knockout", "--target", "MAPK1",
-                        "--out", str(tmp_path / "ko.pke.zip")], cwd=ROOT, capture_output=True, text=True, timeout=600)
+                        "--times", "0,10,60", "--out", str(tmp_path / "ko.pke.zip")], cwd=ROOT, capture_output=True, text=True, timeout=600)
     assert p.returncode == 0, p.stdout + p.stderr
     p = subprocess.run([*cli, "show", str(tmp_path / "ko.pke.zip")], cwd=ROOT, capture_output=True, text=True,
                        timeout=600)
@@ -123,34 +125,8 @@ def test_browser_engine_compile_and_go_no_go(tmp_path, model):
     out = compile_web(model, tmp_path / "web")
     for f in ("model.wasm", "model.json", "engine.wasm", "mathlib.wasm", "sbmlsim-core.js", "lineage.json"):
         assert (out / f).is_file(), f
-    report = go_no_go(model, repeat=5)
+    report = go_no_go(model, [sim.Experiment("timecourse", times=TIMES)], repeat=5)
     assert report["go"], report
-
-
-def test_app_runs_an_experiment_on_a_run(tmp_path):
-    from phoskintime.networkmodel.app import backend
-
-    session = backend.Session(tmp_path)
-    run = session.workspace / "p" / "runs" / "r1"
-    (run / "model").mkdir(parents=True)
-    (session.workspace / "p" / "config.toml").write_text((ROOT / "configs" / "config.toml").read_text())
-    shutil.copy(GOLDEN, run / "model" / "model.xml")
-    (run / "scalar_objective.csv").write_text("scalar_objective\n0.1\n")
-    info = session.experiments("p", "r1")
-    assert info["available"] and "EGFR" in info["kinases"] and not info["draws"]
-    with pytest.raises(ValueError):
-        session.start_experiment("p", "r1", "knockout", target="NOPE")
-    started = session.start_experiment("p", "r1", "knockout", target="MAPK1")
-    for _ in range(600):
-        s = session.job_status("p", "r1", backend.EXPERIMENT_JOB)
-        if s["state"] != "running":
-            break
-        import time
-
-        time.sleep(0.5)
-    assert s["state"] == "finished", s["log"]
-    assert session.experiment_bundle("p", "r1", started["bundle"]).is_file()
-    assert session.experiments("p", "r1")["bundles"] == [started["bundle"]]
 
 
 @pytest.mark.skipif(os.environ.get("PHOSKINTIME_E2E") != "1", reason="end-to-end runner runs: set PHOSKINTIME_E2E=1")

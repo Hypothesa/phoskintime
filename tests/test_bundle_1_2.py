@@ -40,7 +40,9 @@ def _manifest(bundle: Path) -> dict:
 def test_a_bundle_without_the_new_options_is_a_1_1_bundle(run, tmp_path):
     out = make_bundle(run, tmp_path / "b.pkt")
     m = _manifest(out)
-    assert m["bundle_schema"] == "1.2"
+    assert m["bundle_schema"] == "1.3"  # written as 1.3 since mechanism v2 (tests/test_bundle_1_3.py)
+    m["bundle_schema"] = "1.2"
+    (out / "manifest.json").write_text(json.dumps(m))
     assert check_bundle(out).ok, check_bundle(out).errors
     for key in ("provenance", "portable_paths"):
         assert key not in m, f"{key} written although the run did not ask for it"

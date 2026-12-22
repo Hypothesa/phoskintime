@@ -30,7 +30,8 @@ def model():
     ({"kind": "inhibit", "target": "MAPK1"}, r"fraction must be in \[0, 1\]"),
     ({"kind": "knockdown", "target": "EGFR", "fraction": 1.5}, r"fraction must be in \[0, 1\]"),
     ({"kind": "set", "target": "ck_MAPK1"}, "needs value"),
-    ({"kind": "pulse", "target": "EGFR", "t_off": 0.0}, "needs t_off > 0"),
+    ({"kind": "pulse", "target": "EGFR", "t_off": 0.0, "tau": 10.0}, "needs t_off > 0"),
+    ({"kind": "pulse", "target": "EGFR", "t_off": 5.0}, "neither has a default"),
     ({"kind": "pulse", "target": "EGFR", "t_off": 5.0, "tau": 0.0}, "tau > 0"),
     ({"kind": "remove_edge", "kinase": "MAPK1"}, "needs kinase and site, or tf and gene"),
     ({"kind": "inhibit", "target": "MAPK1", "fraction": 0.5, "t_on": 10.0, "t_off": 5.0}, "0 <= t_on < t_off"),
@@ -52,7 +53,8 @@ def test_spec_files_round_trip_and_refuse_other_content(tmp_path):
                             ({"perturbations": [{"kind": "knockout", "colour": 1}]}, "unknown perturbation key")):
         with pytest.raises(SpecError, match=message):
             sim.Experiment.from_dict({**base, **change})
-    assert sim.Experiment.from_dict({"format": SPEC_FORMAT, "name": "n"}).times[-1] == 1440.0
+    # round 4: no output times are built in; an experiment without them takes the run's observed times
+    assert sim.Experiment.from_dict({"format": SPEC_FORMAT, "name": "n"}).times == ()
 
 
 def test_scans_and_presets(model):
@@ -66,7 +68,7 @@ def test_scans_and_presets(model):
     assert len(d5) == len(model.kinases) + len(model.genes)
     kd = sim.preset("knockdown", model, target="EGFR", fraction=0.25)[0]
     assert kd.name == "knockdown_EGFR_0.25" and kd.perturbations[0].fraction == 0.25
-    pulse = sim.preset("pulse", model, target="EGFR", t_off=7.0, times=(0, 10))[0]
+    pulse = sim.preset("pulse", model, target="EGFR", t_off=7.0, tau=10.0, times=(0, 10))[0]
     assert pulse.times == (0.0, 7.0, 10.0)
     with pytest.raises(SpecError, match="needs a target"):
         sim.preset("knockout", model)
@@ -101,7 +103,7 @@ def test_a_target_the_model_does_not_have_is_named(model, perturbation, message)
     (sim.Perturbation("remove_edge", kinase="MAPK1", site="EGFR_S_1"), "no S_EGFR_S_1; sites"),
     (sim.Perturbation("remove_edge", tf="EGFR", gene="NOPE"), "no TFinput_NOPE; genes"),
     (sim.Perturbation("remove_edge", kinase="NOPE", site="EGFR_T_693"), "does not enter"),
-    (sim.Perturbation("pulse", "NOPE", t_off=5.0), "no kinase drive K_NOPE"),
+    (sim.Perturbation("pulse", "NOPE", t_off=5.0, tau=10.0), "no kinase drive K_NOPE"),
 ])
 def test_a_structural_change_the_model_cannot_take_is_named(model, perturbation, message):
     with pytest.raises(SpecError, match=message):

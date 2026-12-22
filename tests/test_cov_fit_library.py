@@ -85,13 +85,13 @@ def test_run_calls_the_runner_and_returns_the_run_folder(project, tmp_path, monk
     assert out == (tmp_path / "o").resolve() and (tmp_path / "log.txt").is_file() and kw["check"]
     assert cmd[1:3] == ["-m", "phoskintime.networkmodel.run.runner"] and cmd[cmd.index("--seed") + 1] == "4"
     assert kw["env"]["PYTHONPATH"].startswith(str(ROOT))
-    configured = Path(api.load_config(project)["output_dir"])
+    configured = project.parent / api.load_config(project)["output_dir"]  # relative to the config's folder (N37)
     assert api.run(project) == configured.resolve()
     assert "--output-dir" not in calls[1][0] and calls[1][1]["stderr"] is None
     relative = tmp_path / "rel.toml"
     relative.write_text('[networkmodel]\noutput_dir = "results_rel"\n')
     stream = io.StringIO()
-    assert api.run(relative, log=stream) == (ROOT / "results_rel").resolve()
+    assert api.run(relative, log=stream) == (tmp_path / "results_rel").resolve()  # the config's folder (N37)
     assert calls[2][1]["stderr"] == subprocess.STDOUT
 
 
@@ -139,12 +139,18 @@ def test_app_analyze_and_export_commands(tmp_path, monkeypatch):
     from phoskintime.networkmodel.app import server
 
     served = []
-    monkeypatch.setattr(server, "serve", lambda **kw: served.append(kw))
+    monkeypatch.setattr(server, "serve", lambda **kw: served.append(kw) or 0)
     monkeypatch.setattr(analysis, "run_analysis", lambda name, args: 3 if (name, args) == ("summary", ["--x"]) else 9)
     monkeypatch.setattr(exchange, "run_export", lambda name, args: 4 if (name, args) == ("petab", ["--y"]) else 9)
     r = CliRunner()
     assert r.invoke(cli.app, ["app", "--port", "0", "--no-browser", "--workspace", str(tmp_path)]).exit_code == 0
-    assert served == [{"port": 0, "open_browser": False, "workspace": tmp_path}]
+    assert served == [{"port": 0, "open_browser": False, "workspace": tmp_path, "source": None}]
+    run = tmp_path / "run"
+    run.mkdir()
+    assert r.invoke(cli.app, ["app", str(run), "--no-browser"]).exit_code == 0
+    assert served[-1]["source"] == run
+    monkeypatch.setattr(server, "serve", lambda **kw: 2)  # a run the app cannot open
+    assert r.invoke(cli.app, ["app", str(run), "--no-browser"]).exit_code == 2
     assert r.invoke(cli.app, ["analyze", "summary", "--x"]).exit_code == 3
     assert r.invoke(cli.app, ["export", "petab", "--y"]).exit_code == 4
     res = r.invoke(cli.app, ["export", "nope"])

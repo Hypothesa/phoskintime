@@ -22,11 +22,11 @@ Entry points: ``build_model`` (sbmlutils ``Model``), ``write_sbml`` (create, val
 ``drive_formula`` (the unit-correct PCHIP piecewise).
 
 See Also:
-    - [sbmlutils](https://github.com/matthiaskoenig/sbmlutils) ([König 2026](https://doi.org/10.5281/zenodo.24630290)):
+    - [sbmlutils](https://github.com/matthiaskoenig/sbmlutils) ([König 2026](https://doi.org/10.5281/zenodo.25436874)):
       [docs](https://matthiaskoenig.github.io/sbmlutils/), [tutorial](https://matthiaskoenig.github.io/sbmlutils/creation/)
-    - [pymetadata](https://github.com/matthiaskoenig/pymetadata) ([König 2026](https://doi.org/10.5281/zenodo.24630578)):
+    - [pymetadata](https://github.com/matthiaskoenig/pymetadata) ([König 2026](https://doi.org/10.5281/zenodo.25068557)):
       [docs](https://matthiaskoenig.github.io/pymetadata/), [tutorial](https://matthiaskoenig.github.io/pymetadata/annotations/)
-    - [libSBML](https://github.com/sbmlteam/libsbml) ([Bornstein et al. 2008](https://doi.org/10.1093/bioinformatics/btn051); [Bergmann et al. 2026](https://doi.org/10.5281/zenodo.22812584)):
+    - [libSBML](https://github.com/sbmlteam/libsbml) ([Bornstein et al. 2008](https://doi.org/10.1093/bioinformatics/btn051); [Bergmann et al. 2026](https://doi.org/10.5281/zenodo.24744585)):
       [docs](https://sbml.org/software/libsbml/), [tutorial](https://sbml.org/software/libsbml/5.18.0/docs/formatted/python-api/)
     - [SBML](https://github.com/sbmlteam/sbml-specifications) ([Keating et al. 2020](https://doi.org/10.15252/msb.20199110)):
       [docs](https://sbml.org/documents/specifications/)
@@ -38,6 +38,8 @@ from __future__ import annotations
 import math
 from pathlib import Path
 from typing import Any
+
+import re
 
 import numpy as np
 
@@ -52,6 +54,8 @@ SBO = {
     "phosphorylation": "SBO:0000216",
     "dephosphorylation": "SBO:0000330",
     "kinetic_constant": "SBO:0000009",
+    "complex": "SBO:0000253",         # non-covalent complex (model.templates: a kinase bound to a substrate form)
+    "declared": "SBO:0000240",        # material entity ([[species]], KNOWN_ISSUES V51; an entry's own sbo replaces it)
     "framework": "SBO:0000062",       # continuous framework
 }
 
@@ -120,11 +124,15 @@ def drive_formula(times, levels, slopes, extrapolation: str = "hold", tau: float
     return f"piecewise({', '.join(terms)})"
 
 
-def _with_units(formula: str, unit: str = "dimensionless") -> str:
-    """The formula with every numeric literal carrying ``unit`` (the plan's literals are dimensionless weights)."""
+def _with_units(formula: str, unit: str = "dimensionless", *, functions=None, used: set | None = None) -> str:
+    """The formula with every numeric literal carrying ``unit`` (the plan's literals are dimensionless weights).
+    ``functions``: the named functions it may call (model.formula; None: the built-in ones); ``used`` collects them."""
     import libsbml
 
-    ast = libsbml.parseL3Formula(formula)
+    from phoskintime.networkmodel.model.formula import check
+
+    # the formula language (model.formula): parsed, and written in its order-preserving text (the same math)
+    ast = libsbml.parseL3Formula(check(formula, where="SBML formula", functions=functions, used=used))
     if ast is None:
         raise ValueError(f"cannot parse {formula!r}: {libsbml.getLastParseL3Error()}")
 
@@ -147,9 +155,17 @@ def _kinase_drives(plan, sys_obj) -> dict[str, str]:
 
     grid = np.asarray(plan.raw_kinase_grid, dtype=float)
     Kmat = np.asarray(plan.raw_kinase_matrix, dtype=float)
-    drive = KinaseDrive(grid, Kmat, extrapolation=plan.drive_extrapolation, tau=plan.drive_tau)
-    out = {sid("K", k): drive_formula(grid, Kmat[i], drive.slopes[i], drive.extrapolation, drive.tau)
-           for i, k in enumerate(plan.kinases)}
+    out = {}
+    if len(plan.kinases):  # a model without kinases (a study without a network) has no drive
+        drive = KinaseDrive(grid, Kmat, extrapolation=plan.drive_extrapolation, tau=plan.drive_tau)
+        out = {sid("K", k): drive_formula(grid, Kmat[i], drive.slopes[i], drive.extrapolation, drive.tau)
+               for i, k in enumerate(plan.kinases)}
+    for key, formula in {**(getattr(plan, "kinase_formulas", None) or {}),  # [[inputs]]: the formula itself
+                         **(getattr(plan, "input_formulas", None) or {})}.items():  # global inputs U_<id>
+        # numbers dimensionless, time in minutes as a dimensionless number (as in drive_formula)
+        out[key] = _with_units(re.sub(r"\btime\b", "__t__", formula)).replace("__t__", "(time / 1 min)")
+    for key, formula in (getattr(plan, "latent_drives", None) or {}).items():  # V71: latent TFs' curves
+        out[key] = _with_units(re.sub(r"\btime\b", "__t__", formula)).replace("__t__", "(time / 1 min)")
     for key, (g, v, extrap, tau) in getattr(plan, "tf_drives", {}).items():  # data_drive TF activities (N31)
         tdrive = KinaseDrive(np.asarray(g, float), np.atleast_2d(np.asarray(v, float)), extrapolation=extrap, tau=tau)
         out[key] = drive_formula(g, v, tdrive.slopes[0], tdrive.extrapolation, tdrive.tau)
@@ -176,10 +192,18 @@ def build_model(plan, sys_obj, *, model_id: str | None = None, notes: str | None
     Returns:
         sbmlutils.factory.Model: The model definition.
     """
-    from sbmlutils.factory import (AssignmentRule, Compartment, Event, Model, ModelUnits, Parameter, RateRule,
+    from sbmlutils.factory import (AssignmentRule, Compartment, Event, InitialAssignment, Model, ModelUnits,
+                                   Parameter, RateRule,
                                    Reaction, Species, UnitDefinition, Units)
 
     from phoskintime.networkmodel.exchange.sbml import MODEL_NAMES, sid
+    from phoskintime.networkmodel.model import formula as _formula
+
+    _fdefs = {**_formula.builtins(), **(getattr(plan, "functions", None) or {})}
+    _used: set = set()
+
+    def _wu(formula, unit="dimensionless"):
+        return _with_units(formula, unit, functions=_fdefs, used=_used)
 
     class U(Units):
         min = UnitDefinition("min", "min")
@@ -211,17 +235,33 @@ def build_model(plan, sys_obj, *, model_id: str | None = None, notes: str | None
                                                  if getattr(c, "orcid", None) else "") for c in the_creators) + ".")
     ann = _annotations(plan, uniprot or {})
 
+    # the mechanism file's [[compartments]] (model.templates): the first is the home compartment of every species
+    # but the copies; without them one compartment "cell" of unit size (the presets)
+    compartments_of = dict(getattr(plan, "compartments", None) or {})
+    home = next(iter(compartments_of), "cell")
+    in_compartment = dict(getattr(plan, "species_compartments", None) or {})
+    extra_names = dict(getattr(plan, "species_names", None) or {})
     species = []
     for key, initial in plan.species.items():
         if key in kinase_species:
-            label = f"TF data drive {key[4:]}" if key.startswith("TFD_") else f"kinase drive {key[2:]}"
-            species.append(Species(key, compartment="cell", initialAmount=None, hasOnlySubstanceUnits=True,
+            label = (f"TF {key[4:]}, unobserved (latent)" if key in (getattr(plan, "latent_drives", None) or {})
+                     else f"TF data drive {key[4:]}") if key.startswith("TFD_") else (
+                f"input {key[2:]}" if key in (getattr(plan, "input_formulas", None) or {}) else f"kinase drive {key[2:]}")
+            species.append(Species(key, compartment=home, initialAmount=None, hasOnlySubstanceUnits=True,
                                    substanceUnit=U.dimensionless, boundaryCondition=True, constant=False,
                                    sboTerm=SBO["kinase_drive"], name=label, annotations=ann.get(key)))
             continue
-        role = {"R": "mrna", "P": "protein", "X": "phospho", "M": "protein"}[key.split("_", 1)[0]]
-        species.append(Species(key, compartment="cell", initialAmount=float(initial), hasOnlySubstanceUnits=True,
-                               substanceUnit=U.dimensionless, sboTerm=SBO[role], annotations=ann.get(key)))
+        role = {"R": "mrna", "P": "protein", "X": "phospho", "M": "protein", "F": "protein", "Kfree": "protein",
+                "Cx": "complex", "sp": "declared"}[key.split("_", 1)[0]]
+        states = (getattr(plan, "form_states", None) or {}).get(key)  # a generated form (model.form_table)
+        named = {} if states is None else {
+            "name": " ".join(f"{s}:{v}" for s, v in states.items()) or "unmodified"}
+        if key in extra_names:  # a species of the extra block (model.templates)
+            named = {"name": extra_names[key]}
+        sbo = (getattr(plan, "species_sbo", None) or {}).get(key) or SBO[role]
+        species.append(Species(key, compartment=in_compartment.get(key, home), initialAmount=float(initial),
+                               hasOnlySubstanceUnits=True, substanceUnit=U.dimensionless, sboTerm=sbo,
+                               annotations=ann.get(key), **named))
 
     parameters, rules = [], []
     dimensionless_derived = ("Ptotal_", "TFinput_", "q_")
@@ -230,14 +270,29 @@ def build_model(plan, sys_obj, *, model_id: str | None = None, notes: str | None
     event_targets = {target for _eid, _trigger, assigns in plan.events for target, _formula in assigns}
     explicit = dict(getattr(plan, "parameter_units", {}) or {})
     rate_targets = set(getattr(plan, "rate_rules", {}) or {})
+    initial = dict(getattr(plan, "initial_assignments", None) or {})
+    initial_assignments = []
+    derived = dict(getattr(plan, "derived_units", None) or {})
+    # dimensionless parameters: the plan's (the parameter table's units); a plan without them: v0.7.x's names
+    dimensionless_ids = getattr(plan, "dimensionless", None)
+    dimensionless_ids = {"tf_scale", "lambda_kin", "lambda_tf"} if dimensionless_ids is None else set(dimensionless_ids)
     for key, value in plan.parameters.items():
-        if key in explicit:  # pre-equilibration quantities (preeq_flag, t_drive, ref_*, k_ref)
+        if key in derived:  # a group computed at t0 (initial = "..." in [[parameters]]; T3's A)
+            unit = getattr(U, derived[key])
+            parameters.append(Parameter(key, value=float(value), unit=unit, constant=True,
+                                        name="computed at t0 (initial assignment)"))
+            initial_assignments.append(InitialAssignment(key, _wu(initial[key]), unit=unit))
+        elif key in initial:  # an initial amount a formula reads (P0_, R0_, x0_): the species' value at t0
+            parameters.append(Parameter(key, value=float(value), unit=U.dimensionless, constant=True,
+                                        name=f"initial amount ({initial[key]})"))
+            initial_assignments.append(InitialAssignment(key, initial[key], unit=U.dimensionless))
+        elif key in explicit:  # pre-equilibration quantities (preeq_flag, t_drive, ref_*, k_ref)
             unit = getattr(U, explicit[key])
             constant = value is not None and key not in rate_targets and key not in event_targets
             parameters.append(Parameter(key, value=None if value is None else float(value), unit=unit,
                                         constant=constant))
         elif value is None:  # set by an assignment rule
-            dimensionless = key.startswith(dimensionless_derived) or key in ("tf_scale", "lambda_kin", "lambda_tf")
+            dimensionless = key.startswith(dimensionless_derived) or key in dimensionless_ids
             unit = U.dimensionless if dimensionless else U.per_min
             parameters.append(Parameter(key, value=None, unit=unit, constant=False))
         elif key.startswith("ln_"):  # ℓ = ln θ, the estimated coordinate of a log-scale parameter (PEtab for sbmlsim)
@@ -246,14 +301,19 @@ def build_model(plan, sys_obj, *, model_id: str | None = None, notes: str | None
         elif key in event_targets:
             parameters.append(Parameter(key, value=float(value), unit=U.dimensionless, constant=False))
         else:
-            unit = U.dimensionless if key in ("tf_scale", "lambda_kin", "lambda_tf") else U.per_min
+            unit = U.dimensionless if key in dimensionless_ids else U.per_min
             parameters.append(Parameter(key, value=float(value), unit=unit, constant=True,
                                         sboTerm=SBO["kinetic_constant"]))
+    for key, formula in (getattr(plan, "species_initial", None) or {}).items():  # N18: per-layer steady state
+        initial_assignments.append(InitialAssignment(key, formula, unit=U.dimensionless))
     # kinase activity Kt = c_k * K, one per kinase
     for k in plan.kinases:
         parameters.append(Parameter(sid("Kt", k), value=None, unit=U.per_min, constant=False,
                                     name=f"kinase activity {k}"))
-        rules.append(AssignmentRule(sid("Kt", k), f"{sid('ck', k)} * {sid('K', k)}", unit=U.per_min))
+        activity = (getattr(plan, "kinase_activity", None) or {}).get(sid("K", k))  # a mechanism file's own K
+        gain = getattr(plan, "gain", "ck")  # the drive's gain (ck in the presets; None: a drive without gain)
+        rules.append(AssignmentRule(sid("Kt", k), (f"{sid(gain, k)} * {sid('K', k)}" if gain else sid("K", k))
+                                    if activity is None else _wu(activity), unit=U.per_min))
     for target, expr in plan.assignments.items():
         if target in kinase_species:
             rules.append(AssignmentRule(target, drives[target], unit=U.dimensionless))
@@ -263,7 +323,9 @@ def build_model(plan, sys_obj, *, model_id: str | None = None, notes: str | None
         for k in plan.kinases:
             # a kinase-driven TF under tf_kinase_input "drive" is K / c_k in the plan: the drive itself. Writing the
             # drive (not Kt / c_k) keeps the model defined when c_k = 0, i.e. in a kinase knockout experiment
-            formula = formula.replace(f"({sid('K', k)} / {sid('ck', k)})", f"__drive__{sid('K', k)}")
+            gain = getattr(plan, "gain", "ck")
+            if gain and sid("K", k) not in (getattr(plan, "kinase_activity", None) or {}):  # a file's own K: K / c_k
+                formula = formula.replace(f"({sid('K', k)} / {sid(gain, k)})", f"__drive__{sid('K', k)}")
         for k in plan.kinases:
             formula = _replace_symbol(formula, sid("K", k), sid("Kt", k))
         formula = formula.replace("__drive__", "")
@@ -271,8 +333,8 @@ def build_model(plan, sys_obj, *, model_id: str | None = None, notes: str | None
             unit = getattr(U, explicit[target])
         else:
             unit = U.dimensionless if target.startswith(dimensionless_derived) else U.per_min
-        rules.append(AssignmentRule(target, _with_units(formula), unit=unit))
-    rate_rules = [RateRule(target, _with_units(expr), unit=U.per_min)
+        rules.append(AssignmentRule(target, _wu(formula), unit=unit))
+    rate_rules = [RateRule(target, _wu(expr), unit=U.per_min)
                   for target, expr in (getattr(plan, "rate_rules", {}) or {}).items()]
 
     reactions = []
@@ -289,9 +351,9 @@ def build_model(plan, sys_obj, *, model_id: str | None = None, notes: str | None
         # for plans without them
         go = [(_bqb().IS_VERSION_OF, f"go/{r.go}")] if getattr(r, "go", None) else _GO.get(kind)
         reactions.append(Reaction(r.id, equation=f"{lhs} {arrow} {rhs}{mods}".strip(),
-                                  formula=(_with_units(formula), U.per_min), reversible=r.reversible,
+                                  formula=(_wu(formula), U.per_min), reversible=r.reversible,
                                   sboTerm=getattr(r, "sbo", None) or _REACTION_SBO.get(kind), name=r.name,
-                                  compartment="cell", annotations=go))
+                                  compartment=home, annotations=go))
 
     events = []
     for eid, trigger, assigns in plan.events:
@@ -299,9 +361,13 @@ def build_model(plan, sys_obj, *, model_id: str | None = None, notes: str | None
         import re as _re
 
         trig = _re.sub(r"(?<=time, )([-+0-9.eE]+)(?=\))", r"\1 min", trigger)
-        events.append(Event(eid, trigger=trig, assignments={tgt: _with_units(f) for tgt, f in assigns},
+        events.append(Event(eid, trigger=trig, assignments={tgt: _wu(f) for tgt, f in assigns},
                             trigger_persistent=True, trigger_initialValue=False, useValuesFromTriggerTime=True))
 
+    from sbmlutils.factory import Function
+
+    functions = [Function(f.id, value=_formula.lambda_text(f), name=f.doc or f.id)
+                 for f in _formula.needed(_used, _fdefs)]  # only the named functions a formula calls
     return Model(
         sid=model_id or f"phoskintime_{family}",
         name=f"PhosKinTime network model ({family})",
@@ -312,10 +378,13 @@ def build_model(plan, sys_obj, *, model_id: str | None = None, notes: str | None
         units=U,
         model_units=ModelUnits(time=U.min, extent=U.dimensionless, substance=U.dimensionless,
                                length=U.dimensionless, area=U.dimensionless, volume=U.dimensionless),
-        compartments=[Compartment("cell", value=1.0, unit=U.dimensionless, spatialDimensions=3, constant=True,
-                                  name="cell (fold-change model, unit volume)")],
+        compartments=[Compartment(cid, value=float(size), unit=U.dimensionless, spatialDimensions=3, constant=True,
+                                  name=f"{cid} (size {size:g}; species are amounts)")
+                      for cid, size in compartments_of.items()] or [
+            Compartment("cell", value=1.0, unit=U.dimensionless, spatialDimensions=3, constant=True,
+                        name="cell (fold-change model, unit volume)")],
         species=species, parameters=parameters, rules=rules, rate_rules=rate_rules or None, reactions=reactions,
-        events=events,
+        events=events, assignments=initial_assignments or None, functions=functions or None,
     )
 
 
@@ -466,7 +535,7 @@ def write_sbml(plan, sys_obj, path: str | Path, **kwargs) -> dict[str, Any]:
         dict: ``{"path", "errors", "warnings", "messages"}`` from the validation.
 
     See Also:
-        - [sbmlutils](https://github.com/matthiaskoenig/sbmlutils) ([König 2026](https://doi.org/10.5281/zenodo.24630290)):
+        - [sbmlutils](https://github.com/matthiaskoenig/sbmlutils) ([König 2026](https://doi.org/10.5281/zenodo.25436874)):
           [docs](https://matthiaskoenig.github.io/sbmlutils/), [tutorial](https://matthiaskoenig.github.io/sbmlutils/creation/)
     """
     import libsbml
@@ -474,6 +543,9 @@ def write_sbml(plan, sys_obj, path: str | Path, **kwargs) -> dict[str, Any]:
 
     path = Path(path)
     model = build_model(plan, sys_obj, **kwargs)
+    # From sbmlutils 0.26 on (with sbmlsim-core >= 0.97) create_model writes through sbmlsim-core's Rust writer,
+    # which writes every number with its shortest round-trip repr (0.10000000000000002), where libSBML wrote 15
+    # significant digits (0.1); the goldens were re-recorded for it (owner decision, 2026-12-20).
     create_model(model, filepath=path, validate=False)
     return validate_sbml(path) | {"path": str(path)}
 

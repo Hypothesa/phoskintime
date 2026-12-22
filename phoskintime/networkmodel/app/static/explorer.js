@@ -1,4 +1,4 @@
-// PhosKinTime app, step 6: the Experiment Explorer. Plain JavaScript, no build step; plots with uPlot (MIT,
+// PhosKinTime app: the Experiment Explorer. Plain JavaScript, no build step; plots with uPlot (MIT,
 // Leon Sorokin). The server simulates (phoskintime.networkmodel.app.explorer); this page asks for the series it draws.
 // Variable details (definition with linked symbols, references, scoped search) follow SBML4Humans
 // (https://github.com/matthiaskoenig/sbml4humans, MIT, © 2021-2026 Matthias König).
@@ -19,7 +19,9 @@
   const PERTURBED = COLORS.filter((c) => c !== '#a34c23'); // never the red-brown next to the red prediction
   const GROUP_LABEL = { mrna: 'mRNA', protein: 'Protein (unmodified)', site: 'Phosphosites', state: 'States',
     total: 'Total protein', site_drive: 'Phosphorylation drive', kinase_drive: 'Kinase drive',
-    kinase_activity: 'Kinase activity', tf_input: 'TF input', synthesis: 'mRNA synthesis', other: 'Other' };
+    kinase_activity: 'Kinase activity', tf_input: 'TF input', synthesis: 'mRNA synthesis',
+    free_kinase: 'Free kinase', complex: 'Kinase-substrate complexes', declared: 'Declared species',
+    other: 'Other' };
   const PRESET_TARGET = { inhibit: 'kinases', knockout: 'kinases', dose_response: 'kinases', pulse: 'kinases',
     knockdown: 'genes' };
 
@@ -85,9 +87,10 @@
 
   // ------------------------------------------------------------------------------------------------- page
 
-  // the model the Explorer works on: a run of the selected project, or a run bundle dropped on the page
-  const source = () => (X.app && X.app.bundle ? { bundle: X.app.bundle.bundle } : { project: X.app.project, run: X.app.run });
-  const sourceKey = (a) => (a.bundle ? `bundle:${a.bundle.bundle}` : `${a.project}/${a.run}`);
+  // the model the Explorer works on: a run folder the app was started on, or a run bundle (given on the command
+  // line or dropped on the page)
+  const source = () => (X.app && X.app.bundle ? { bundle: X.app.bundle.bundle } : { run: X.app.run });
+  const sourceKey = (a) => (a.bundle ? `bundle:${a.bundle.bundle}` : `run:${a.run}`);
 
   async function show(appState) {
     X.app = appState;
@@ -205,7 +208,9 @@
         ['inhibit', 'knockdown'].includes(p) ? el('label', {}, 'Fraction ',
           el('input', { id: 'xp-fraction', type: 'number', min: '0', max: '1', step: '0.05', value: '0.5' })) : null,
         p === 'pulse' ? el('label', {}, 'Withdraw at (min) ',
-          el('input', { id: 'xp-toff', type: 'number', min: '1', step: 'any', value: '30' })) : null,
+          el('input', { id: 'xp-toff', type: 'number', min: '0', step: 'any', required: true, placeholder: 'required' })) : null,
+        p === 'pulse' ? el('label', {}, 'τ (min) ',
+          el('input', { id: 'xp-pulse-tau', type: 'number', min: '0', step: 'any', required: true, placeholder: 'required' })) : null,
         p === 'd5' ? el('p', { class: 'hint' }, 'Every kinase inhibited to 50 % and every gene\'s transcription halved, one scenario each.') : null,
       ].filter(Boolean));
       return;
@@ -248,7 +253,11 @@
       if (!value) return;
       const [a, b] = JSON.parse(value);
       const obj = kind === 'k' ? { kinase: a, site: b } : { tf: a, gene: b };
+      // renormalise (sim.experiments): unticked, the edge's contribution is lost; ticked, the row's other edges
+      // (the site's kinases, the gene's TFs) take over its share
       edges.append(el('li', { 'data-edge': JSON.stringify(obj) }, `${a} → ${b} `,
+        el('label', { title: 'the other edges of its row take over its share (unticked: its contribution is lost)' },
+          el('input', { type: 'checkbox', class: 'xp-renorm' }), ' others take over '),
         el('button', { type: 'button', onclick: (ev) => ev.target.parentElement.remove() }, 'remove')));
     };
     const kSel = select('xp-ks', [['', `kinase → site (${ks.length})`], ...ks.map((e) => [JSON.stringify(e), `${e[0]} → ${e[1]}`])], '');
@@ -303,7 +312,8 @@
     if (p !== 'custom') {
       if ($('#xp-target')) s.target = $('#xp-target').value;
       if ($('#xp-fraction')) s.fraction = Number($('#xp-fraction').value);
-      if ($('#xp-toff')) s.t_off = Number($('#xp-toff').value);
+      if ($('#xp-toff') && $('#xp-toff').value !== '') s.t_off = Number($('#xp-toff').value);
+      if ($('#xp-pulse-tau') && $('#xp-pulse-tau').value !== '') s.tau = Number($('#xp-pulse-tau').value);
       return s;
     }
     s.controls = [];
@@ -317,7 +327,10 @@
       const ton = $('.xp-ton', d).value, toff = $('.xp-toff', d).value;
       s.controls.push({ control: key, targets, scale, t_on: ton === '' ? null : Number(ton), t_off: toff === '' ? null : Number(toff) });
     }
-    s.edges = [...document.querySelectorAll('#xp-edges li')].map((li) => JSON.parse(li.dataset.edge));
+    s.edges = [...document.querySelectorAll('#xp-edges li')].map((li) => {
+      const e = JSON.parse(li.dataset.edge), r = $('.xp-renorm', li);
+      return r && r.checked ? { ...e, renormalise: true } : e;
+    });
     return s;
   }
 
@@ -619,7 +632,7 @@
           + 'web app with sbmlsim-web (MIT, © Matthias König).'),
         el('div', {}, el('b', {}, 'All plots (CBC 2026 style) '),
           el('button', { type: 'button', onclick: () => saveFigure('trajectories', X.selected, 'pdf') }, 'PDF'))));
-    bar.replaceChildren(
+    bar.replaceChildren(...[ // replaceChildren writes a null as the text "null": the absent ones are left out
       scen.length > 1 ? el('label', { title: 'scenarios drawn' }, scenSel) : null,
       el('label', {}, sel('xp-q', Object.entries(QLABEL), X.view.quantity, 'quantity')),
       el('label', { title: 'x axis' }, 'x ', sel('xp-xs', scales, X.view.xscale, 'xscale')),
@@ -628,7 +641,7 @@
       el('label', { title: 'changepoints: where a curve or the observed points change level (exact Gaussian mean changes, MBIC penalty; in the figures too)' },
         el('input', { type: 'checkbox', checked: X.view.changepoints, onchange: set('changepoints') }), ' changepoints'),
       el('button', { type: 'button', onclick: drawAll, title: 'drag: pan · wheel: zoom x (Shift+wheel: y) · Shift+drag: box zoom' }, 'Reset zoom'),
-      menu);
+      menu].filter(Boolean));
     status(`${X.result.meta.abbr || ''} · ${X.result.scenarios.length} scenario(s) to ${X.result.t_end} min · ${X.result.fine
       ? `plotted ${X.result.fine.n_times.toLocaleString()} points, others ${X.result.n_times.toLocaleString()}`
       : `${X.result.n_times.toLocaleString()} points`}`, 'ok');
@@ -893,7 +906,7 @@
     const changed = new Set(rows.map((r) => r.v));
     const go = (v) => { const card = [...$('#xp-plots').children].find((c) => c.v === v); if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
     const shown = rows.slice(0, 400);
-    box.replaceChildren(
+    box.replaceChildren(...[ // no null: replaceChildren would write it as text
       el('summary', {}, el('b', {}, 'Changepoints'), ` · ${rows.length} in ${changed.size} of ${X.selected.length} plotted variable(s)`
         + (rows.length ? ` · first at t = ${fmtT(rows[0].x.t)} min` : '')),
       rows.length ? el('div', { class: 'xp-cps-body' }, el('table', { class: 'data' },
@@ -915,7 +928,7 @@
         : el('p', { class: 'hint' }, 'none: no plotted curve changes its level by more than its noise (and 10 % of its range).'),
       rows.length ? el('div', { class: 'xp-cps-actions' }, el('button', { type: 'button', title: 'every changepoint of the plotted variables, as a table',
         onclick: () => cpCsv(rows) }, 'Save CSV')) : null,
-      el('p', { class: 'hint' }, 'Exact changepoints in the mean of each curve (Gaussian cost, MBIC penalty, DUST pruning; noise from the differences of the series, at least 10 % of its range); a gradual change, which this model fits as several steps the same way with no plateau between, counts as one. Found in this page by cpdust.wasm on the curves as drawn. t: the first time point after a step, or past the half-way level of a gradual change; over: the time points it lies between, or the span of the gradual change.'));
+      el('p', { class: 'hint' }, 'Exact changepoints in the mean of each curve (Gaussian cost, MBIC penalty, DUST pruning; noise from the differences of the series, at least 10 % of its range); a gradual change, which this model fits as several steps the same way with no plateau between, counts as one. Found in this page by cpdust.wasm on the curves as drawn. t: the first time point after a step, or past the half-way level of a gradual change; over: the time points it lies between, or the span of the gradual change.')].filter(Boolean));
     box.hidden = false;
   }
 

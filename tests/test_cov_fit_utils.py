@@ -39,7 +39,7 @@ def test_fold_changes_are_divided_by_the_series_value_at_time_zero(psite):
 
 def _wide():
     return pd.DataFrame({"protein": [" a ", "b", "c"], "psite": [" S_1", None, "T_2"],
-                         "x2": [4.0, 3.0, 0.0], "x1": [2.0, 0.0, 0.0], "x3": [6.0, 9.0, 0.0], "x4": [1.0, 1.0, 1.0]})
+                         "5": [4.0, 3.0, 0.0], "0": [2.0, 0.0, 0.0], "10": [6.0, 9.0, 0.0], "20": [1.0, 1.0, 1.0]})
 
 
 @pytest.mark.parametrize("method, first_row", [
@@ -53,8 +53,8 @@ def _wide():
 ])
 def test_scaling_methods_of_the_wide_tables(method, first_row):
     report = {}
-    out = U.process_and_scale_raw_data(_wide(), [0.0, 5.0, 10.0], ["protein", "psite"], scale_method=method,
-                                       epsilon=0.5, report=report)
+    out = U.process_and_scale_raw_data(_wide().drop(columns="20"), [0.0, 5.0, 10.0], ["protein", "psite"],
+                                       scale_method=method, epsilon=0.5, report=report)
     assert list(out.columns) == ["protein", "psite", "time", "fc"] and set(out["time"]) == {0.0, 5.0, 10.0}
     a = out[out["protein"] == "A"].sort_values("time")
     assert np.allclose(a["fc"], first_row) and set(a["psite"]) == {"S_1"}
@@ -216,7 +216,7 @@ def test_a_failed_simulation_has_zero_density(monkeypatch, tmp_path):
     monkeypatch.setattr(pz, "_CACHE", {str(tmp_path): SimpleNamespace(value=value)})
     monkeypatch.setattr(pz, "layout", lambda problem: _layout())
     monkeypatch.setattr(pz, "_problem", lambda run: pz._CACHE[run])
-    monkeypatch.setattr(P, "to_raw_np", np.log)
+    monkeypatch.setattr(P, "to_raw_np", lambda k, index=None: np.log(k))
     target = pz.LogPosterior(tmp_path, [0, 1])
     assert target([-1.0, -1.0]) == -2.0
     assert target([1.0, -1.0]) == -np.inf and target([-1.0, 1.0]) == -np.inf
@@ -264,3 +264,20 @@ def test_a_refit_holds_the_profiled_parameter_and_reports_a_failure(monkeypatch,
     else:
         assert res.ok and res.u[0] == 3.0 and res.u[1] == pytest.approx(3.0, abs=1e-6)
         assert res.cost == pytest.approx(2.0, abs=1e-9)
+
+
+def test_more_time_columns_than_time_points_is_an_error():
+    """KNOWN_ISSUES V14 and N37: a time column whose time is not on the grid is refused, as the readers do; a grid
+    time without a column has no values; positional x1.. columns are refused with the conversion command."""
+    from phoskintime.networkmodel.data.io import InputError
+
+    with pytest.raises(InputError, match=r"1 time column\(s\) not on the input time grid: \['20'\]"):
+        U.process_and_scale_raw_data(_wide(), [0.0, 5.0, 10.0], ["protein", "psite"])
+    out = U.process_and_scale_raw_data(_wide().drop(columns="20"), [0.0, 5.0, 10.0, 20.0], ["protein", "psite"],
+                                       scale_method="raw")
+    assert set(out["time"]) == {0.0, 5.0, 10.0}  # a grid time without a column has no values
+    positional = pd.DataFrame({"protein": ["a"], "x1": [1.0], "x2": [2.0]})
+    with pytest.raises(InputError, match="phoskintime convert-times"):
+        U.process_and_scale_raw_data(positional, [0.0, 5.0], ["protein"])
+    out = U.process_and_scale_raw_data(positional, [0.0, 5.0], ["protein"], scale_method="raw", positional_ok=True)
+    assert out["time"].tolist() == [0.0, 5.0]  # the rebuild of a run made with v0.7.1 or earlier

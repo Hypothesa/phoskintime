@@ -268,6 +268,8 @@ def main(
         tfopt_xlsx: str = "data/tfopt_results.xlsx",
         kinopt_xlsx: str = "data/kinopt_results.xlsx",
         out_dir: str = "results_scripts",
+        tfopt_times=None,
+        kinopt_times=None,
 ):
     """
     Main entry point for the Fréchet distance analysis.
@@ -278,24 +280,26 @@ def main(
     4. Saves results to CSV.
     5. Prints a summary to the console.
 
-    The time points are fixed in the code: nine TFOpt times (4 to 960) and fourteen KinOpt times (0 to 960). A
-    ``GeneID`` column of the KinOpt "Observed" sheet is renamed to ``Gene``.
+    The time points are the configured grids (``[networkmodel.timepoints]``: ``rna`` for TFOpt, ``protein`` for
+    KinOpt) unless given; none are built into the code (round-4 principle check). A ``GeneID`` column of the KinOpt
+    "Observed" sheet is renamed to ``Gene``.
 
     Args:
         tfopt_xlsx (str): TFOpt result workbook with "Observed" and "Estimated" sheets.
         kinopt_xlsx (str): KinOpt result workbook with "Observed" and "Estimated" sheets.
         out_dir (str): Output directory (created); receives ``frechet_tfopt.csv`` and ``frechet_kinopt.csv``.
+        tfopt_times (Sequence[float] | None): TFOpt times (minutes); None: the configured mRNA grid.
+        kinopt_times (Sequence[float] | None): KinOpt times (minutes); None: the configured protein grid.
     """
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    # Specific timepoints for the experimental design
-    TFOPT_TIMEPOINTS = np.array([4, 8, 15, 30, 60, 120, 240, 480, 960], dtype=np.float64)
-
-    KINOPT_TIMEPOINTS = np.array(
-        [0.0, 0.5, 0.75, 1.0, 2.0, 4.0, 8.0, 16.0, 30.0, 60.0, 120.0, 240.0, 480.0, 960.0],
-        dtype=np.float64
-    )
+    if tfopt_times is None or kinopt_times is None:
+        from phoskintime.networkmodel.run.config import TIME_POINTS_PROTEIN, TIME_POINTS_RNA
+        tfopt_times = TIME_POINTS_RNA if tfopt_times is None else tfopt_times
+        kinopt_times = TIME_POINTS_PROTEIN if kinopt_times is None else kinopt_times
+    TFOPT_TIMEPOINTS = np.asarray(tfopt_times, dtype=np.float64)
+    KINOPT_TIMEPOINTS = np.asarray(kinopt_times, dtype=np.float64)
 
     # --- TFopt ---
     # Load and process TF optimization results
@@ -343,6 +347,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--tfopt-xlsx", default="data/tfopt_results.xlsx", help="Path to TFOpt result workbook.")
     parser.add_argument("--kinopt-xlsx", default="data/kinopt_results.xlsx", help="Path to KinOpt result workbook.")
     parser.add_argument("--out-dir", default="results_scripts", help="Directory where analysis outputs are written.")
+    parser.add_argument("--tfopt-times", help="TFOpt times in minutes, comma-separated (default: the configured rna grid)")
+    parser.add_argument("--kinopt-times", help="KinOpt times in minutes, comma-separated (default: the configured "
+                        "protein grid)")
     return parser.parse_args(argv)
 
 
@@ -353,7 +360,11 @@ def cli(argv: list[str] | None = None) -> None:
         argv (list[str] | None): Arguments; ``None`` uses ``sys.argv``.
     """
     args = parse_args(argv)
-    main(tfopt_xlsx=args.tfopt_xlsx, kinopt_xlsx=args.kinopt_xlsx, out_dir=args.out_dir)
+    def _times(text):
+        return None if not text else [float(t) for t in str(text).split(",") if t.strip()]
+
+    main(tfopt_xlsx=args.tfopt_xlsx, kinopt_xlsx=args.kinopt_xlsx, out_dir=args.out_dir,
+         tfopt_times=_times(args.tfopt_times), kinopt_times=_times(args.kinopt_times))
 
 
 if __name__ == "__main__":

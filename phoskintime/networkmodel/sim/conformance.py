@@ -20,7 +20,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from phoskintime.networkmodel.sim.experiments import Experiment, apply_structure, parameter_changes, read_spec
+from phoskintime.networkmodel.sim.experiments import Experiment, apply_structure, parameter_changes, read_spec, times_for
 from phoskintime.networkmodel.sim.model import FittedModel, load
 from phoskintime.networkmodel.sim.run import TOLERANCES, outputs, simulate
 from phoskintime.networkmodel.sim.web import WebError, node, simulate_node
@@ -43,7 +43,7 @@ def simulate_roadrunner(model: FittedModel, exp: Experiment) -> dict:
         rr.integrator.absolute_tolerance = TOLERANCES["absolute_tolerance"]
         rr.integrator.maximum_num_steps = 100000
         before, timed = parameter_changes(model, perts)
-        times = sorted({float(t) for t in exp.times} | {0.0})
+        times = sorted({float(t) for t in times_for(exp, model)} | {0.0})
         for pid, v in before.items():
             rr.setValue(pid, v)
         cuts = [(t, v) for t, v in timed if t < times[-1]]
@@ -58,7 +58,7 @@ def simulate_roadrunner(model: FittedModel, exp: Experiment) -> dict:
             res = np.asarray(rr.simulate(times=grid, selections=["time", *variables]))
             for r in res:
                 rows[float(r[0])] = r[1:]
-        out[scenario] = np.asarray([rows[min(rows, key=lambda x: abs(x - t))] for t in sorted(set(exp.times))])
+        out[scenario] = np.asarray([rows[min(rows, key=lambda x: abs(x - t))] for t in times])
     return out
 
 

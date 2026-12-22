@@ -91,6 +91,31 @@ OPTIONS: tuple[Option, ...] = (
          "Seconds one repeat may run, 0 for no limit (`run_optimization(timeout=)`). A repeat out of time keeps "
          "the parameters it reached and is recorded as not converged, which bounds the long tail of a multistart "
          "instead of cutting the number of repeats.", low=0.0, run_default=0.0),
+    _opt("fit_max_evaluations", "int", 0,
+         "A fixed number of model evaluations one least-squares fit may take (`max_nfev` of sbmlsim's least squares, "
+         "in the main fit, the profiles' refits and empirical Bayes); 0 (default): the budget scales with the "
+         "parameters, fit_evaluations_per_parameter x the estimated parameters. A start that reaches it has the "
+         "status budget_exhausted (\"budget exhausted, not converged\") in multistart_summary.csv, metadata.json "
+         "and the console, and is never selected as a fit.", low=0, run_default=0),
+    _opt("fit_evaluations_per_parameter", "int", 100,
+         "The evaluation budget per estimated parameter when fit_max_evaluations is 0 (100: sbmlsim's own rule, "
+         "the budget runs had before the option).", low=1, run_default=100),
+    _opt("unobserved_rate_prior", "choice", "measured",
+         "The A-D prior of a TF without data in its own state (data_drive_fallback = \"state\"; KNOWN_ISSUES V29): "
+         "measured (default: lognormal from the measured proteins' fitted rates, via a pilot fit; recorded in "
+         "metadata unobserved) | file (the priors file's, as before v0.7.2).", choices=("measured", "file"),
+         run_default="file"),
+    _opt("empirical_bayes_acceleration", "choice", "none",
+         "Acceleration of the empirical-Bayes outer loop (pooling = \"empirical_bayes\"): none (plain EM-style "
+         "updates, the default) | squarem (Varadhan & Roland 2008, scheme S3: the same fixed point in fewer inner "
+         "fits; KNOWN_ISSUES N33).", choices=("none", "squarem"), run_default="none"),
+    _opt("empirical_bayes_max_iter", "int", 50,
+         "Inner fits the empirical-Bayes outer loop may take before it stops as not converged (flagged).", low=1,
+         run_default=50),
+    _opt("empirical_bayes_tol", "float", 1e-3,
+         "Stop rule of the empirical-Bayes outer loop: mu and tau change by less than this (relative; mu absolute "
+         "while |mu| < 1) in two consecutive iterations (KNOWN_ISSUES N33; 1e-3 as before).", low=0.0,
+         run_default=1e-3),
     _opt("fit_serial", "bool", False,
          "Run the repeats on one thread whatever `cores` says (`run_optimization(serial=)`), for a reproducible "
          "trace or a shared machine. The result of a seed does not depend on the number of threads either way.",
@@ -138,6 +163,11 @@ OPTIONS: tuple[Option, ...] = (
     _opt("mechanism", "path", "",
          "Mechanism file of the model's reactions (models/*.toml format; relative to the config file's folder, then "
          "the repository); empty = PhosKinTime's own file of default_model (models/<default_model>.toml)."),
+    _opt("bounds_table", "path", "",
+         "CSV of per-parameter bounds and fixed values over the mechanism file's (columns id, lower, upper, fix, "
+         "reason; phoskintime.networkmodel.model.bound_select): an exact id is one parameter, a glob or re:<regex> "
+         "selects by SBML id; at equal level a row wins over the file's [[bounds]]. Relative to the config file's "
+         "folder. Empty: none."),
     # --- regulators (N31, N32), moved here from config_loader / runner (same keys and defaults) -------------------
     # run_default "proxy": a finished run that did not record the option used the former default, which was removed
     # in v0.7.0; its rebuild stops with that message (phoskintime.networkmodel.data.tf_orphans) instead of silently using data_drive
@@ -147,31 +177,118 @@ OPTIONS: tuple[Option, ...] = (
          choices=("data_drive",), run_default="proxy"),
     _opt("tf_data_drive_measurement", "choice", "mrna",
          "data_drive: the TF's own measurement that drives it.", choices=("mrna", "protein", "phospho")),
-    _opt("data_drive_fallback", "choice", "state",
-         "data_drive: a TF without the chosen data becomes its own state, or loses its edges.",
-         choices=("state", "drop"), run_default="drop"),  # runs before DECISIONS_S6 3b dropped them
+    _opt("data_drive_fallback", "choice", "drop",
+         "data_drive: a TF without the chosen data loses its edges (drop, the default since round 4; every dropped "
+         "edge is listed in regulators_dropped_edges.csv) or becomes its own state (state: only for a TF with at "
+         "least one regulating edge, else the run is refused; KNOWN_ISSUES V29) or a fitted curve (latent, opt-in, "
+         "V71: PCHIP through knots at its targets' measured times, labelled unobserved (latent)).",
+         choices=("state", "drop", "latent"), run_default="drop"),  # runs before DECISIONS_S6 3b dropped them
+    # V71 (owner decision 2026-12-22): the latent curve of data_drive_fallback = "latent" (model.latent_tf). Read only
+    # with "latent"; a run before V71 never had one, so the defaults are what it assumes.
+    _opt("latent_tf_max_knots", "int", 6,
+         "latent: the most knots of a latent TF's curve (t0, fixed at 1, included); from its targets' measured times.",
+         low=2, high=50),
+    _opt("latent_tf_smoothness", "float", 10.0,
+         "latent: s, the precision of the second-order random walk on the ln knot values (RW2, truncated to the "
+         "knot bounds); recorded in the manifest.", low=1e-9),
+    _opt("latent_tf_knot_lower", "float", 0.01, "latent: lower bound of a knot value (fold change, < 1).",
+         low=1e-12, high=1.0),
+    _opt("latent_tf_knot_upper", "float", 100.0, "latent: upper bound of a knot value (fold change, > 1).",
+         low=1.0),
+    _opt("latent_shared_across_conditions", "bool", False,
+         "latent: one curve for all conditions (true) instead of one per condition (false, the default)."),
     _opt("weight_smoothing_kin", "float", 0.0,
          "λ in [0, 1]: smoothing of the kinase-site weights over each site's edges (N32).", low=0.0, high=1.0),
     _opt("weight_smoothing_tf", "float", 0.0,
          "λ in [0, 1]: smoothing of the TF weights over each target's edges (N32).", low=0.0, high=1.0),
-    _opt("weight_smoothing_signed", "choice", "exclude",
-         "Rows with a negative weight: exclude (legacy: left unsmoothed) | magnitude (smooth |w| per row, keep each "
-         "edge's sign; LK-1).", choices=("exclude", "magnitude")),
+    _opt("weight_smoothing_signed", "choice", "groups",
+         "Rows with a negative weight: groups (default since N32, owner decision 2026-12-21: activators are smoothed "
+         "toward the activators' mean |w|, repressors toward the repressors'; signs never flip) | exclude (former "
+         "default: left unsmoothed) | magnitude (smooth |w| over the row, keep each edge's sign; LK-1).",
+         choices=("groups", "exclude", "magnitude"), run_default="exclude"),
     _opt("weight_smoothing_estimate", "bool", False,
          "Estimate λ_kin and λ_tf as two fitted parameters (one per matrix; LK-1); the configured λ is the start.",),
+    _opt("weight_smoothing_kin_source", "choice", "fixed",
+         "λ of the kinase-site rows: fixed (weight_smoothing_kin, one λ) | data (opt-in, N32: λ_r per site from the "
+         "spread of KinOpt's α across its starts, λ_r = v_r / (v_r + d_r); needs kinopt_run_dir, "
+         "weight_smoothing_kin = 0 and no weight_smoothing_estimate).", choices=("fixed", "data")),
+    _opt("weight_smoothing_tf_source", "choice", "fixed",
+         "λ of the TF-target rows: fixed (weight_smoothing_tf) | data (refused: TFOpt publishes no per-start "
+         "results that PhosKinTime reads).", choices=("fixed", "data")),
+    _opt("negative_kinase_weights", "choice", "drop",
+         "A negative kinase→site weight (never a negative phosphorylation flux; N32): drop (default: the edge is "
+         "removed and listed in metadata.json regulators.negative_kinase_weights) | inhibit (kept as an inhibitor "
+         "that divides the site's drive; needs a mechanism whose S is sum(w > 0) / (1 + sum(w < 0)), as T2 "
+         "models/examples/saturating_drive.toml) | keep (the former behaviour: it subtracts from S; runs made "
+         "before the option).", choices=("drop", "inhibit", "keep"), run_default="keep"),
+    _opt("entities_from", "choice", "network",
+         "Where the model's proteins and sites come from: network (default: the kinase and TF edges; an entity "
+         "only in the data is dropped and counted) | data (also every protein and site of the observations, "
+         "e.g. a study without a network: a site without a kinase edge then needs the mechanism file's group "
+         "tagged basal_inflow and sites_without_kinase = \"basal\"; nothing is added silently).",
+         choices=("network", "data"), run_default="network"),
+    _opt("allow_network_mismatch", "bool", False,
+         "Use a KinOpt run bundle whose recorded kinase_data_fallback dropped another set of kinases than this run "
+         "(owner decision 2026-12-22: refused by default; recorded in metadata.json inputs_report.kinopt_kinase_fallback "
+         "and the bundle warnings). A study folder sets it from [study] allow_network_mismatch, which also covers a "
+         "result fitted on another network (phoskintime.study.tool_network)."),
+    _opt("use_kinopt_weights_with_declared_drives", "bool", False,
+         "A site with a kinase that the mechanism's [[inputs]] kinase_drive declares and that KinOpt did not fit "
+         "(owner decision 2026-12-22): KinOpt's α of that site leave the kinase out, so by default the site's edges "
+         "take PhosKinTime's default weights (α = 1.0, as without a KinOpt result), listed in metadata.json "
+         "inputs_report.declared_drive_sites and the bundle warnings. true uses KinOpt's α as they are (recorded; "
+         "runs made before the option rebuild with it).", run_default=True),
+    _opt("kinase_has_data", "choice", "protein_or_sites",
+         "Which kinase has data (owner decision 2026-12-22, the ecosystem definition, KinOpt's): protein_or_sites "
+         "(default: its protein or any of its phosphosites is measured; a kinase with only phosphosites measured is "
+         "driven by KinOpt's β-weighted mean of its own sites, as the kinopt_activity input does, or, without "
+         "KinOpt's site β, dropped with the reason \"phosphosite data only; no drive\") | protein (only its protein "
+         "counts; runs made before the option rebuild with it).",
+         choices=("protein_or_sites", "protein"), run_default="protein"),
+    _opt("kinase_data_fallback", "choice", "drop",
+         "A kinase of the network with neither protein data nor a declared [[inputs]] kinase_drive (owner decision "
+         "2026-12-22, the rule of V29 for kinases): drop (default: its edges leave the network, listed in "
+         "kinases_dropped_edges.csv and metadata.json regulators.kinases_without_data; a site that loses all its "
+         "kinases falls back to the basal rate of sites_without_kinase) | error (the run stops; runs made before the "
+         "option rebuild with it). A declared drive always keeps the kinase.",
+         choices=("drop", "error"), run_default="error"),
+    _opt("sites_without_kinase", "choice", "basal",
+         "A site whose kinase weights are all zero (N32): basal (default: a fitted basal rate of an unknown kinase, "
+         "the mechanism file's group tagged basal_inflow, added to its S; flagged in metadata.json) | exclude (the "
+         "site and its observations leave the model, listed in metadata.json regulators.sites_without_kinase) | "
+         "keep (the former behaviour: no inflow, uniform weights under weight_smoothing_kin > 0; runs made before "
+         "the option).", choices=("basal", "exclude", "keep"), run_default="keep"),
     # --- ingestion (A1) -------------------------------------------------------------------------------------------
     _opt("missing_alpha_policy", "choice", "row_mean",
          "Network edges without a KinOpt/TFOpt α: row_mean (default, the mean α of the row's covered edges: a "
          "site's kinase edges, a target's TF edges -- a typical share of its row) | one (the earlier default, "
          "α = 1.0, which stands above every estimated weight in the row) | drop (edge removed).",
          choices=("row_mean", "one", "drop"), run_default="one"),
-    _opt("input_strictness", "choice", "legacy",
-         "What the input rules of DATA_SCHEMA.md do when they fire (phoskintime.networkmodel.data.dataset): legacy "
-         "(default, the behaviour of v0.7.0: every rule is counted in inputs/validation_report.json, nothing is "
-         "raised and no row is dropped) | strict (a rule of level error stops the run; DECISIONS_IO 3.9, not the "
-         "default here because it can stop a run that v0.7.0 would have finished -- the default is the owner's "
-         "decision) | lenient (the rows an error-level rule names are dropped and counted).",
-         choices=("legacy", "strict", "lenient"), run_default="legacy"),
+    _opt("input_strictness", "choice", "strict",
+         "What the input rules of DATA_SCHEMA.md do when they fire (phoskintime.networkmodel.data.dataset): strict "
+         "(default, owner decision N37: a rule of level error stops the run; DECISIONS_IO 3.9) | lenient (the rows "
+         "an error-level rule names are dropped and counted). Every finding is written to "
+         "inputs/validation_report.json. legacy (count only, the default up to v0.7.2) is refused for a new run; "
+         "runs made with v0.7.1 or earlier are rebuilt with it.",
+         choices=("strict", "lenient"), run_default="legacy"),
+    _opt("time_unit", "choice", "unset",
+         "Unit of the time headers of the MS and RNA files (ms, rna): min | h | s; no unit is assumed (round 4): "
+         "under input_strictness = \"strict\" a run whose unit is unset stops with an error, under \"lenient\" it "
+         "is read as min and the assumption is written to the validation report. Each time column is "
+         "named by its time (0, 0.5, 4, 960), converted to minutes and matched to its grid in "
+         "[networkmodel.timepoints], which is always in minutes, the model's unit (N37; "
+         "phoskintime.networkmodel.data.time_columns). Columns x1, x2, ... are refused: convert such a file once "
+         "with phoskintime convert-times.",
+         choices=("unset", "min", "h", "s"), run_default="min"),
+    _opt("noise", "choice", "uniform",
+         "The weight of each observation in the loss (V73 (4), owner decision 2026-12-22): uniform (default: every "
+         "row weighs 1, as before) | data (w ∝ 1/sd² from the data's own sd -- a study's ptmcurve noise_sd or "
+         "xlsx sd column, in noise_sd_file -- on the scale of the residual: linear fold change for "
+         "linear_fc_mse, ln fold change for the likelihood; normalised to mean 1 per layer; a row without sd is an "
+         "error).", choices=("uniform", "data")),
+    _opt("noise_sd_file", "path", "",
+         "The observations' sd for noise = \"data\": a long table (layer, protein, psite, condition, replicate, "
+         "time in minutes, sd on the linear fold-change scale); written by phoskintime.study."),
     _opt("dataset_manifest", "path", "",
          "A dataset manifest (inputs/dataset_manifest.json of an earlier run, or one written by "
          "phoskintime.networkmodel.data.dataset.dataset_manifest) to read the input set from instead of the six input "
@@ -211,7 +328,16 @@ OPTIONS: tuple[Option, ...] = (
     # --- likelihood (LK-1) ----------------------------------------------------------------------------------------
     _opt("observation_model", "choice", "linear_fc_mse",
          "Data term: linear_fc_mse (legacy: Σ_m λ_m MSE_m on fold changes) | log_fc_gaussian (−log likelihood of ln "
-         "fold changes, z ~ N(ẑ, σ_m²), per-modality σ_m; LK-1).", choices=("linear_fc_mse", "log_fc_gaussian")),
+         "fold changes, z ~ N(ẑ, σ_m²), per-modality σ_m; LK-1) | likelihood (each layer's PEtab noise model: "
+         "noise_distribution on noise_transformation, or its [[observables]] entry's noise / transformation; the "
+         "defaults are log_fc_gaussian's; phoskintime.networkmodel.fit.noise).",
+         choices=("linear_fc_mse", "log_fc_gaussian", "likelihood")),
+    _opt("noise_distribution", "choice", "normal",
+         "observation_model = likelihood: the noise distribution of a layer whose [[observables]] entry sets none: "
+         "normal | laplace (σ_m is the Laplace scale b).", choices=("normal", "laplace")),
+    _opt("noise_transformation", "choice", "log",
+         "observation_model = likelihood: the transformation the noise is on, for a layer whose [[observables]] "
+         "entry sets none: log (default, log_fc_gaussian's) | log10 | lin.", choices=("log", "log10", "lin")),
     _opt("noise_sigma", "choice", "estimated",
          "log_fc_gaussian: estimated (σ_m a parameter of the problem with LK-2's prior ln σ_m ~ N(ln δ_m, "
          "sigma_prior_sd), optimised with θ in the fit and the profiles; phoskintime.networkmodel.fit.noise) | fixed at "
@@ -235,13 +361,35 @@ OPTIONS: tuple[Option, ...] = (
          "there) | control (data are FC vs the unstimulated control as given; model divided by its pre-stimulus steady "
          "state; needs initial_condition_policy steady_state_all and scaling_method none).",
          choices=("baseline_time", "control")),
+    # --- the fold change (no-hardcoding phase 2; today's values are the defaults) ---------------------------------
+    _opt("fc_floor", "float", 1e-12,
+         "Floor of every model fold change: max(x, fc_floor) / max(x_ref, fc_floor), and of the predictions under "
+         "a log transformation (phoskintime.networkmodel.data.baselines; 1e-12 since N7).", low=1e-300),
+    _opt("rna_reference_time", "str", "",
+         "Time (min) the model's mRNA fold change is taken against. Empty (default): the first RNA time (the first "
+         "protein time under observable_reference = control). A number must be a time of the observation grids; "
+         "with scaling_method = fc_start it must be the first RNA time (the data are scaled to it)."),
     # --- posterior (Laplace in sbmlsim) and the σ prior -------------------------------------------------------
     _opt("max_pho_frac", "float", 0.3,
          "initial_condition_policy = data: the largest phosphorylated fraction of a protein at the start; the "
          "sites' starting values are scaled so their sum is at most max_pho_frac of the protein "
          "(model.initial_conditions.build_y0_from_data). 0.3 (legacy) limits one site's fold change to about "
          "1/0.3 = 3.3.", low=1e-6, high=1.0),
-    # --- what a run records (bundle schema 1.2) -------------------------------------------------------------------
+    # --- how a steady state is computed (KNOWN_ISSUES V57, owner decision 2026-12-20; sim.steady) ---------------
+    _opt("steady_state_method", "choice", "simulation",
+         "How a steady state is computed (initial_condition_policy steady_state_all, a model without data that "
+         "starts at its steady state): simulation (default; the model held at t0 integrated until max |dy/dt| <= "
+         "steady_state_tol) | simulation+newton (then a Newton polish, kept only if it lowers max |dy/dt|). newton "
+         "(roadrunner's Newton solver alone, v0.7.x) is refused for a new run; runs made before the option are "
+         "rebuilt with it (V65).",
+         choices=("simulation", "simulation+newton"), run_default="newton"),
+    _opt("steady_state_max_time", "float", 1e7,
+         "Simulated-time limit of a steady-state simulation, minutes of model time after t0; past it the steady "
+         "state is refused with an error naming the time reached and the last max |dy/dt|.", low=1e-12),
+    _opt("steady_state_wall_time", "float", 60.0,
+         "Wall-time limit of one steady state, seconds (the simulation, the Newton polish and the stability "
+         "check); past it the steady state is refused with an error instead of a stall.", low=1e-12),
+    # --- what a run records (bundle schema 1.2)-------------------------------------------------------------------
     _opt("prescribed", "str", "",
          "Rows that are model inputs the user prescribes, not observations: comma-separated protein:<gene>, "
          "rna:<gene> or phospho:<gene>:<site>. They are still read as they always were (the fit is unchanged); the "
@@ -263,6 +411,17 @@ OPTIONS: tuple[Option, ...] = (
 BY_KEY = {o.key: o for o in OPTIONS}
 # options renamed in v0.7.0: new key -> the key older runs recorded
 RENAMED = {"sigma_prior_sd": "bayes_sigma_prior_sd"}
+
+
+def _removed_choices() -> dict:
+    """{option key: {value: message}}: values a finished run may hold (its rebuild uses them) but a new run cannot
+    select; the config key and the command-line flag refuse them with the message."""
+    from phoskintime.networkmodel.sim.steady import LEGACY_METHOD, LEGACY_REFUSAL
+
+    from phoskintime.networkmodel.data.dataset import LEGACY_REFUSAL as STRICTNESS_REFUSAL, REBUILD_ONLY
+
+    return {"steady_state_method": {LEGACY_METHOD: LEGACY_REFUSAL},
+            "input_strictness": {REBUILD_ONLY: STRICTNESS_REFUSAL}}
 
 
 class OptionError(ValueError):
@@ -292,6 +451,9 @@ def coerce(opt: Option, value):
         return opt.default
     if opt.kind == "choice":
         v = str(value).strip().lower()
+        removed = _removed_choices().get(opt.key, {})
+        if v in removed:
+            raise OptionError(f"[networkmodel] {removed[v]}")
         if v not in opt.choices:
             raise OptionError(f"[networkmodel] {opt.key} must be one of {opt.choices}, got {value!r}.")
         return v
@@ -369,7 +531,9 @@ def check_combinations(values: dict, *, scaling_method: str | None = None,
 
     Checks: a ``kinopt_alpha_source`` other than "workbook" needs ``kinopt_run_dir``; "ensemble_member" needs
     ``kinopt_ensemble_member >= 0``; ``observable_reference = "control"`` needs ``initial_condition_policy =
-    "steady_state_all"`` and ``scaling_method`` "none" (or "raw"), each checked only when given.
+    "steady_state_all"`` and ``scaling_method`` "none" (or "raw"), each checked only when given;
+    ``weight_smoothing_kin_source = "data"`` needs ``kinopt_run_dir``, ``weight_smoothing_kin = 0`` and no
+    ``weight_smoothing_estimate``; ``weight_smoothing_tf_source = "data"`` is refused (TFOpt has no per-start results).
 
     Args:
         values (dict): {option key: value}.
@@ -395,6 +559,22 @@ def check_combinations(values: dict, *, scaling_method: str | None = None,
     if values.get("weight_smoothing_estimate") and values.get("weight_smoothing_signed") == "exclude":
         # an estimated λ needs a defined target for every row (the excluded rows would have none)
         pass
+    if values.get("weight_smoothing_tf_source", "fixed") == "data":
+        raise OptionError("[networkmodel] weight_smoothing_tf_source = 'data' needs TFOpt's per-start weights; TFOpt "
+                          "publishes no per-start results that PhosKinTime reads (only the selected start's α and "
+                          "β, in the workbook or the run bundle). Use weight_smoothing_tf_source = 'fixed' with "
+                          "weight_smoothing_tf.")
+    if values.get("weight_smoothing_kin_source", "fixed") == "data":
+        if not values.get("kinopt_run_dir"):
+            raise OptionError("[networkmodel] weight_smoothing_kin_source = 'data' needs kinopt_run_dir (the KinOpt "
+                              "run folder with General/multistart_params.npz): λ per site comes from the spread of "
+                              "KinOpt's α across its starts.")
+        if float(values.get("weight_smoothing_kin", 0.0) or 0.0) != 0.0:
+            raise OptionError("[networkmodel] weight_smoothing_kin_source = 'data' sets λ per site from KinOpt's "
+                              "starts; leave weight_smoothing_kin at 0 (it would be ignored).")
+        if values.get("weight_smoothing_estimate"):
+            raise OptionError("[networkmodel] weight_smoothing_kin_source = 'data' and weight_smoothing_estimate "
+                              "both set λ_kin; choose one.")
 
 
 def add_arguments(parser, defaults: dict) -> None:
@@ -406,7 +586,10 @@ def add_arguments(parser, defaults: dict) -> None:
     """
     for o in OPTIONS:
         d = defaults.get(o.key, o.default)
-        if o.kind == "choice":
+        if o.kind == "choice" and o.key in _removed_choices():  # a removed value: refused with its message
+            parser.add_argument(o.flag, dest=o.key, default=d, type=lambda s, _o=o: _choice_flag(_o, s),
+                                metavar="{" + ",".join(o.choices) + "}", help=o.help)
+        elif o.kind == "choice":
             parser.add_argument(o.flag, dest=o.key, choices=list(o.choices), default=d, help=o.help)
         elif o.kind == "bool":
             parser.add_argument(o.flag, dest=o.key, default=d, type=lambda s, _o=o: coerce(_o, s), help=o.help)
@@ -418,6 +601,16 @@ def add_arguments(parser, defaults: dict) -> None:
             parser.add_argument(o.flag, dest=o.key, default=d, help=o.help)
 
 
+def _choice_flag(opt: Option, value):
+    """A choice flag's value, refused (argparse's error, with ``coerce``'s message) when not allowed."""
+    import argparse
+
+    try:
+        return coerce(opt, value)
+    except OptionError as err:
+        raise argparse.ArgumentTypeError(str(err)) from None
+
+
 def effective(args) -> dict:
     """The options as a run uses them (for metadata.json ``effective_settings["options"]``).
 
@@ -427,7 +620,11 @@ def effective(args) -> dict:
     Returns:
         dict: {option key: value}; the option's default where ``args`` lacks the key.
     """
-    return {o.key: getattr(args, o.key, o.default) for o in OPTIONS}
+    out = {o.key: getattr(args, o.key, o.default) for o in OPTIONS}
+    for key, removed in _removed_choices().items():  # a live run with a removed value (V65)
+        if str(out.get(key, "")).strip().lower() in removed:
+            raise OptionError(f"[networkmodel] {removed[str(out[key]).strip().lower()]}")
+    return out
 
 
 def from_run(eff: dict) -> dict:

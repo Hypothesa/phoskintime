@@ -6,7 +6,7 @@ Main entry points: `export_results` (model_trajectories.csv and the model_parame
 `annotate_parameter_tables`, `export_S_rates` / `plot_s_rates_report`, `export_kinase_activities`,
 `export_dense_diagnostics`, `export_residuals` and `plot_goodness_of_fit`. Depends on
 `phoskintime.networkmodel.run.config`,
-`phoskintime.networkmodel.model.params`, `phoskintime.networkmodel.sim.trajectory` and `phoskintime.networkmodel.model.time_bucket`.
+`phoskintime.networkmodel.model.params` and `phoskintime.networkmodel.sim.trajectory`.
 
 See Also:
     - [SciPy](https://github.com/scipy/scipy) ([Virtanen et al. 2020](https://doi.org/10.1038/s41592-019-0686-2)):
@@ -27,13 +27,33 @@ from matplotlib.backends.backend_pdf import PdfPages
 
 from scipy.stats import linregress
 
-from phoskintime.networkmodel.run.config import MODEL, RESULTS_DIR
+from phoskintime.networkmodel.exchange.sbml import sid
+from phoskintime.networkmodel.run.config import ODE_ABS_TOL, ODE_MAX_STEPS, ODE_REL_TOL, RESULTS_DIR
 from phoskintime.networkmodel.sim.trajectory import simulate_and_measure
-from phoskintime.networkmodel.model.time_bucket import build_S_cache_into
 from phoskintime.config.logconf import setup_logger
 
 logger = setup_logger(log_dir=RESULTS_DIR)
 
+
+
+def _kinase_gain(sys) -> np.ndarray:
+    """The fitted gain of each kinase's drive: the group tagged ``kinase_gain`` (c_k in the presets; named
+    parameters) or the one ``[[inputs]] kinase_drive gain`` names (model.inputs.gain_group), 1 for a model without
+    one."""
+    from phoskintime.networkmodel.model.inputs import InputError, gain_group
+    from phoskintime.networkmodel.model.parameter_table import table_of
+
+    mech = getattr(sys, "mechanism", None)
+    try:
+        g = gain_group(mech, table_of(sys)) if mech is not None else None
+    except InputError:
+        g = None
+    if mech is None:
+        hits = table_of(sys).tagged("kinase_gain")
+        g = hits[0] if len(hits) == 1 else None
+    if g is None or getattr(sys, g.id, None) is None:
+        return np.ones(len(sys.idx.kinases), dtype=float)
+    return np.asarray(getattr(sys, g.id), dtype=float)
 
 def _standardize_merged_fc(df, obs_suffix="_obs", pred_suffix="_pred"):
     """Rename the observed and predicted fold-change columns of a merged frame to ``fc_obs`` and ``fc_pred``.
@@ -355,6 +375,34 @@ def annotate_parameter_tables(output_dir, param_status, sites_by_protein=None):
         df.to_csv(path, index=False)
 
 
+def trajectory_table(df_prot_obs, df_rna_obs, df_phos_obs, df_pred_p, df_pred_r, df_pred_ph, state_series=None):
+    """The rows of model_trajectories.csv (``export_results``): observed and predicted fold changes, outer-joined per
+    type, sorted by type, protein, psite and time; the State series (``state_series``, when it has rows) follow with
+    their ``state_pattern``."""
+    def _merge_traj(obs_df, pred_df, on_cols, traj_type):
+        obs = obs_df.rename(columns={"fc": "fc_obs"}).copy()
+        pred = pred_df.rename(columns={"pred_fc": "fc_pred"}).copy()
+        merged = obs.merge(pred, on=on_cols, how="outer")
+        merged["type"] = traj_type
+        if "psite" not in merged.columns:
+            merged["psite"] = np.nan
+        return merged
+
+    merged_p = _merge_traj(df_prot_obs, df_pred_p, on_cols=["protein", "time"], traj_type="Protein")
+    merged_r = _merge_traj(df_rna_obs, df_pred_r, on_cols=["protein", "time"], traj_type="RNA")
+    merged_ph = _merge_traj(df_phos_obs, df_pred_ph, on_cols=["protein", "psite", "time"], traj_type="Phosphorylation")
+
+    full_traj = pd.concat([merged_p, merged_r, merged_ph], ignore_index=True)
+    full_traj = full_traj[["type", "protein", "psite", "time", "fc_obs", "fc_pred"]]
+    full_traj = full_traj.sort_values(["type", "protein", "psite", "time"])
+    if state_series is not None and len(state_series):  # bundle schema 1.4: the State series, after the marginals
+        st = state_series.assign(type="Phosphorylation").sort_values(["protein", "psite", "state_pattern", "time"])
+        full_traj = pd.concat([full_traj.assign(state_pattern=np.nan),
+                               st[["type", "protein", "psite", "time", "fc_obs", "fc_pred", "state_pattern"]]],
+                              ignore_index=True)
+    return full_traj
+
+
 def export_results(
         sys,
         idx,
@@ -366,6 +414,8 @@ def export_results(
         df_pred_ph,
         output_dir,
         param_status=None,
+        state_series=None,
+        trajectories=None,
 ):
     """Export fitted trajectories and the parameter tables.
 
@@ -384,27 +434,22 @@ def export_results(
         df_pred_ph (pd.DataFrame): Predicted phospho data.
         output_dir (str): Output folder (created).
         param_status (pd.DataFrame | None): Parameter status for the annotation.
+        state_series (pd.DataFrame | None): The State series (``sim.trajectory.measure_state_series``: rows of the
+            MS input with a State, each predicted from the forms of its pattern). When it has rows they follow the
+            marginal rows in model_trajectories.csv as type Phosphorylation with their ``state_pattern`` (a column
+            that is empty for every other row); otherwise the file is as before, without that column.
+        trajectories (pd.DataFrame | None): The rows of model_trajectories.csv, written as given instead of being
+            built from the observed and predicted tables (a run over several conditions: one block per condition
+            with its ``condition`` column, ``run.conditions_run``). None (the default) builds them as before.
     """
     os.makedirs(output_dir, exist_ok=True)
 
-    def _merge_traj(obs_df, pred_df, on_cols, traj_type):
-        obs = obs_df.rename(columns={"fc": "fc_obs"}).copy()
-        pred = pred_df.rename(columns={"pred_fc": "fc_pred"}).copy()
-        merged = obs.merge(pred, on=on_cols, how="outer")
-        merged["type"] = traj_type
-        if "psite" not in merged.columns:
-            merged["psite"] = np.nan
-        return merged
-
     logger.info("[Output] Exporting Trajectories...")
-
-    merged_p = _merge_traj(df_prot_obs, df_pred_p, on_cols=["protein", "time"], traj_type="Protein")
-    merged_r = _merge_traj(df_rna_obs, df_pred_r, on_cols=["protein", "time"], traj_type="RNA")
-    merged_ph = _merge_traj(df_phos_obs, df_pred_ph, on_cols=["protein", "psite", "time"], traj_type="Phosphorylation")
-
-    full_traj = pd.concat([merged_p, merged_r, merged_ph], ignore_index=True)
-    full_traj = full_traj[["type", "protein", "psite", "time", "fc_obs", "fc_pred"]]
-    full_traj = full_traj.sort_values(["type", "protein", "psite", "time"])
+    if trajectories is None:
+        full_traj = trajectory_table(df_prot_obs, df_rna_obs, df_phos_obs, df_pred_p, df_pred_r, df_pred_ph,
+                                     state_series=state_series)
+    else:
+        full_traj = trajectories
 
     full_traj.to_csv(os.path.join(output_dir, "model_trajectories.csv"), index=False)
 
@@ -412,6 +457,19 @@ def export_results(
 
     # --- Gene/protein-level parameters (one row per protein) ---
     N = len(idx.proteins)
+    n_sites_total = int(np.sum(np.asarray(idx.n_sites, dtype=int)))
+
+    def _group(gid, size):
+        """A group of the System as an array (named parameters: a group the model lacks is NaN in these tables)."""
+        v = getattr(sys, gid, None)
+        if v is None or gid not in getattr(sys, "parameter_groups", (gid,)):
+            return np.full(size, np.nan, dtype=float) if size else float("nan")
+        if size == 0 and np.ndim(v) > 0:  # a per-entity group without entities (no kinase: c_k is empty)
+            return np.asarray(v, dtype=float)
+        return float(v) if size == 0 else np.asarray(v, dtype=float)
+
+    A, B, C, D, E = (_group(g, N) for g in ("A_i", "B_i", "C_i", "D_i", "E_i"))
+    Dp, ck, tf_scale = _group("Dp_i", n_sites_total), _group("c_k", len(idx.kinases)), _group("tf_scale", 0)
 
     dp_mean = np.full(N, np.nan, dtype=float)
     dp_min = np.full(N, np.nan, dtype=float)
@@ -421,7 +479,7 @@ def export_results(
         ns = int(idx.n_sites[i])
         if ns > 0:
             s0 = int(idx.offset_s[i])
-            dps = np.asarray(sys.Dp_i[s0:s0 + ns], dtype=float)  # per-site Dp for this protein
+            dps = np.asarray(Dp[s0:s0 + ns], dtype=float)  # per-site Dp for this protein
             dp_mean[i] = float(np.mean(dps))
             dp_min[i] = float(np.min(dps))
             dp_max[i] = float(np.max(dps))
@@ -429,15 +487,15 @@ def export_results(
     df_params_genes = pd.DataFrame(
         {
             "Protein_Gene": idx.proteins,
-            "Synthesis_A": sys.A_i,
-            "mRNA_Degradation_B": sys.B_i,
-            "Translation_C": sys.C_i,
-            "Protein_Degradation_D": sys.D_i,
+            "Synthesis_A": A,
+            "mRNA_Degradation_B": B,
+            "Translation_C": C,
+            "Protein_Degradation_D": D,
             "Phospho_Degradation_Dp_mean": dp_mean,
             "Phospho_Degradation_Dp_min": dp_min,
             "Phospho_Degradation_Dp_max": dp_max,
-            "De-Phosphorylation_E": sys.E_i,
-            "Global_TF_Scale": np.full(N, sys.tf_scale, dtype=float),
+            "De-Phosphorylation_E": E,
+            "Global_TF_Scale": np.full(N, tf_scale, dtype=float),
         }
     )
 
@@ -465,13 +523,13 @@ def export_results(
                 {
                     "Protein_Gene": prot,
                     "psite": np.nan,
-                    "Synthesis_A": sys.A_i[i],
-                    "mRNA_Degradation_B": sys.B_i[i],
-                    "Translation_C": sys.C_i[i],
-                    "Protein_Degradation_D": sys.D_i[i],
+                    "Synthesis_A": A[i],
+                    "mRNA_Degradation_B": B[i],
+                    "Translation_C": C[i],
+                    "Protein_Degradation_D": D[i],
                     "Phospho_Degradation_Dp": np.nan,
-                    "De-Phosphorylation_E": sys.E_i[i],
-                    "Global_TF_Scale": sys.tf_scale,
+                    "De-Phosphorylation_E": E[i],
+                    "Global_TF_Scale": tf_scale,
                 }
             )
             continue
@@ -482,19 +540,19 @@ def export_results(
         psite_list = psites_by_protein.get(prot, [])
         for psite in psite_list:
             j = site_to_j.get(psite, None)
-            dp_val = float(sys.Dp_i[s0 + j]) if j is not None else np.nan
+            dp_val = float(Dp[s0 + j]) if j is not None else np.nan
 
             rows.append(
                 {
                     "Protein_Gene": prot,
                     "psite": psite,
-                    "Synthesis_A": sys.A_i[i],
-                    "mRNA_Degradation_B": sys.B_i[i],
-                    "Translation_C": sys.C_i[i],
-                    "Protein_Degradation_D": sys.D_i[i],
+                    "Synthesis_A": A[i],
+                    "mRNA_Degradation_B": B[i],
+                    "Translation_C": C[i],
+                    "Protein_Degradation_D": D[i],
                     "Phospho_Degradation_Dp": dp_val,
-                    "De-Phosphorylation_E": sys.E_i[i],
-                    "Global_TF_Scale": sys.tf_scale,
+                    "De-Phosphorylation_E": E[i],
+                    "Global_TF_Scale": tf_scale,
                 }
             )
 
@@ -508,7 +566,7 @@ def export_results(
     df_kin_params = pd.DataFrame(
         {
             "Kinase": idx.kinases,
-            "Activity_Scale_ck": sys.c_k,
+            "Activity_Scale_ck": ck,
         }
     )
     df_kin_params.to_csv(os.path.join(output_dir, "model_parameters_kinases.csv"), index=False)
@@ -520,11 +578,65 @@ def export_results(
     logger.info(f"[Output] Exports saved to {output_dir}")
 
 
+def export_assignments(sys, ids, times) -> np.ndarray:
+    """Values of assignment rules of the System's SBML model at ``times``, as roadrunner computes them.
+
+    The rules are the model's own (a kinase drive ``K_<k>``, a site drive ``S_<gene>_<site>``, a TF input, a synthesis
+    rate): one solve from the System's initial state with the System's current parameters, reporting ``ids``. Correct
+    between knots and for any formula the model has, unlike an interpolation of precomputed values.
+
+    Args:
+        sys (System): The System (its current parameters are used).
+        ids (list[str]): Assignment-rule ids of the SBML model.
+        times (array-like): Increasing times; the first is the start of the solve.
+
+    Returns:
+        np.ndarray: (len(times), len(ids)) float64.
+    """
+    from phoskintime.networkmodel.sim.simulate_sbml import model_of
+
+    times = np.asarray(times, dtype=float)
+    if not ids:
+        return np.empty((times.size, 0))
+    m = model_of(sys)
+    rr = m.rr
+    m.start(sys, float(times[0]), np.asarray(sys.y0(), dtype=float))
+    rr.integrator.relative_tolerance = float(ODE_REL_TOL)
+    rr.integrator.absolute_tolerance = float(ODE_ABS_TOL)
+    rr.integrator.maximum_num_steps = int(ODE_MAX_STEPS)
+    rr.timeCourseSelections = ["time"] + list(ids)
+    if times.size == 1:
+        return np.array([[float(rr[i]) for i in ids]])
+    res = np.asarray(rr.simulate(times=[float(x) for x in times]), dtype=np.float64)
+    return res[:, 1:]
+
+
+def assignment_ids(idx, aid: str, per: str) -> list[str]:
+    """The SBML ids of the assignment ``aid`` (model.assignments) in the index's order: per site
+    ``<aid>_<gene>_<site>`` (W's row order), per protein ``<aid>_<gene>``, per kinase ``<aid>_<kinase>`` (K: the
+    activity ``Kt_<kinase>``), global ``<aid>``."""
+    if per == "site":
+        return [sid(aid, p, str(s)) for i, p in enumerate(idx.proteins) for s in idx.sites[i]]
+    if per == "protein":
+        return [sid(aid, p) for p in idx.proteins]
+    if per == "kinase":
+        return [sid("Kt" if aid == "K" else aid, k) for k in idx.kinases]
+    return [aid]
+
+
+def exported_assignments(sys) -> list:
+    """The System's mechanism file's assignments with ``export = true`` (model.assignments; v0.7.1's: S, synth)."""
+    from phoskintime.networkmodel.model.assignments import DEFAULT
+
+    return [a for a in (getattr(getattr(sys, "mechanism", None), "assignments", None) or DEFAULT) if a.export]
+
+
 def export_S_rates(sys, idx, output_dir, filename="S_rates_picked.csv", long=True):
     """Export the phosphorylation rates S per site at the kinase knot times.
 
-    S = W · (K · c_k) at every knot (for MODEL 2 built with `phoskintime.networkmodel.model.time_bucket.build_S_cache_into`), rows in
-    the site order of W.
+    S at every knot as the run's SBML model computes it, the mechanism file's ``[[assignments]]`` S (v0.7.1's:
+    W · K with K = c_k times the drive): the rules ``S_<gene>_<site>`` read by roadrunner (`export_assignments`),
+    rows in the site order of W.
 
     Args:
         sys (System): The model System.
@@ -537,26 +649,21 @@ def export_S_rates(sys, idx, output_dir, filename="S_rates_picked.csv", long=Tru
         pd.DataFrame: The written table.
 
     Raises:
-        RuntimeError: The site mapping does not match the rows of S.
+        RuntimeError: A site of ``idx`` has no site drive in the System's SBML model.
     """
     os.makedirs(output_dir, exist_ok=True)
 
-    # ---- compute S matrix: shape (total_sites, n_bins) ----
-    if MODEL == 2:
-        # The combinatorial RHS may use a 1-D current-rate work buffer for
-        # memory safety, but S_rates_picked.csv preserves the historical dense
-        # site-by-time export shape. Build that dense matrix only for export.
-        S_mat = np.empty((int(sys.n_W_rows), int(sys.kin_Kmat.shape[1])), dtype=np.float64)
-        build_S_cache_into(S_mat, sys.W_indptr, sys.W_indices, sys.W_data, sys.kin_Kmat, sys.c_k)
-        times = np.asarray(sys.kin_grid, dtype=float)
-    else:
-        # Dense kinase signal scaled by c_k
-        K_scaled = (np.asarray(sys.kin_Kmat, dtype=np.float64) *
-                    np.asarray(sys.c_k, dtype=np.float64)[:, None])  # (n_kin, n_bins)
-        # Sparse (total_sites x n_kin) dot dense (n_kin x n_bins) -> (total_sites x n_bins)
-        S_mat = sys.W_global.dot(K_scaled)
-        S_mat = np.asarray(S_mat, dtype=np.float64)
-        times = np.asarray(sys.kin_grid, dtype=float)
+    # ---- S per site at the kinase knots: the SBML model's own assignment rules, read by roadrunner ----
+    from phoskintime.networkmodel.sim.simulate_sbml import model_of
+
+    times = np.asarray(sys.kin_grid, dtype=float)
+    ids = assignment_ids(idx, "S", "site")
+    known = set(model_of(sys).rr.model.getGlobalParameterIds()) | set(model_of(sys).rr.model.getFloatingSpeciesIds())
+    missing = [i for i in ids if i not in known]
+    if missing:
+        raise RuntimeError(f"The SBML model has no site drive for {len(missing)} sites of the index ({missing[:5]}): "
+                           "the index does not belong to this System.")
+    S_mat = export_assignments(sys, ids, times).T  # (total_sites, n_knots)
 
     # ---- build (protein, psite) mapping in the exact row order of W / S_mat ----
     proteins = []
@@ -565,12 +672,6 @@ def export_S_rates(sys, idx, output_dir, filename="S_rates_picked.csv", long=Tru
         for s in idx.sites[i]:
             proteins.append(p)
             psites.append(s)
-
-    if len(proteins) != S_mat.shape[0]:
-        raise RuntimeError(
-            f"Row mapping mismatch: mapped {len(proteins)} sites but S_mat has {S_mat.shape[0]} rows. "
-            f"Check idx.sites ordering vs W construction."
-        )
 
     if long:
         # long format: repeat each site across all time bins
@@ -889,12 +990,14 @@ def export_dense_diagnostics(sys, idx, output_dir, n_points=1001):
     t = np.unique(np.concatenate([np.linspace(grid[0], grid[-1], int(n_points)), grid]))
     out = os.path.join(output_dir, "diagnostics")
     os.makedirs(out, exist_ok=True)
-    drive = np.stack([np.asarray(sys.kin.eval(float(ti)), dtype=float) for ti in t], axis=0) * np.asarray(sys.c_k)
+    drive = np.stack([np.asarray(sys.kin.eval(float(ti)), dtype=float) for ti in t], axis=0) * _kinase_gain(sys)
     pd.DataFrame(drive, columns=list(idx.kinases)).assign(time=t)[["time", *idx.kinases]].to_csv(
         os.path.join(out, "dense_kinase_drive.csv"), index=False)
     Y = simulate_trajectory(sys, t)
-    names = []
-    for i, p in enumerate(idx.proteins):
+    from phoskintime.networkmodel.sim.time_resolved import state_names_of
+
+    names = state_names_of(idx) if getattr(idx, "extras", ()) else []
+    for i, p in enumerate(idx.proteins if not names else ()):
         st = int(idx.offset_y[i])
         width = (int(idx.offset_y[i + 1]) if i + 1 < idx.N else Y.shape[1]) - st
         names += [f"{p}:R"] + [f"{p}:state{k}" for k in range(width - 1)]
@@ -924,7 +1027,7 @@ def export_kinase_activities(sys, idx, output_dir, t_max=None, n_points=1001):
     orig_t = np.asarray(sys.kin.grid, dtype=float)
     t_grid = np.linspace(orig_t[0], orig_t[-1] if t_max is None else float(t_max), int(n_points))
     drive = KinaseDrive(orig_t, sys.kin.Kmat).evaluate_many(t_grid)  # (n_kinases, n_points)
-    activities = drive * np.asarray(sys.c_k, dtype=float)[:, None]
+    activities = drive * _kinase_gain(sys)[:, None]
 
     # Build DataFrame
     df_act = pd.DataFrame(np.array(activities).T, columns=idx.kinases)

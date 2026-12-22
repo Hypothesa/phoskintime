@@ -48,11 +48,11 @@ grid, the tolerances, the versions and what was skipped and why. Entry points: `
 See Also:
     - [libRoadRunner](https://github.com/sys-bio/roadrunner) ([Welsh et al. 2023](https://doi.org/10.1093/bioinformatics/btac770)):
       [docs](https://libroadrunner.readthedocs.io/en/latest/), [tutorial](https://libroadrunner.readthedocs.io/en/latest/tutorial/tutorial.html)
-    - [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.24731998)):
+    - [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.25401963)):
       [docs](https://matthiaskoenig.github.io/sbmlsim/), [tutorial](https://matthiaskoenig.github.io/sbmlsim/uncertainty/)
-    - [sbmlode](https://github.com/matthiaskoenig/sbmlode) ([König 2026](https://doi.org/10.5281/zenodo.24499802)):
+    - [sbmlode](https://github.com/matthiaskoenig/sbmlode) ([König 2026](https://doi.org/10.5281/zenodo.24778724)):
       [docs](https://matthiaskoenig.github.io/sbmlode/), [tutorial](https://matthiaskoenig.github.io/sbmlode/formats/)
-    - [libSBML](https://github.com/sbmlteam/libsbml) ([Bornstein et al. 2008](https://doi.org/10.1093/bioinformatics/btn051); [Bergmann et al. 2026](https://doi.org/10.5281/zenodo.22812584)):
+    - [libSBML](https://github.com/sbmlteam/libsbml) ([Bornstein et al. 2008](https://doi.org/10.1093/bioinformatics/btn051); [Bergmann et al. 2026](https://doi.org/10.5281/zenodo.24744585)):
       [docs](https://sbml.org/software/libsbml/), [tutorial](https://sbml.org/software/libsbml/5.18.0/docs/formatted/python-api/)
 """
 from __future__ import annotations
@@ -169,37 +169,40 @@ def draws_to_raw(df: pd.DataFrame, rows, names: list, theta_hat_raw, to_raw) -> 
     phys = df.iloc[np.asarray(rows, dtype=int)][cols].to_numpy(dtype=float)
     raw = np.tile(np.asarray(theta_hat_raw, dtype=float), (phys.shape[0], 1))
     if cols:
-        raw[:, index] = np.asarray(to_raw(phys), dtype=float).reshape(phys.shape)
+        try:  # the columns' θ positions (per-parameter coordinates, model.parameterisation)
+            conv = to_raw(phys, index=index)
+        except TypeError:  # a converter without positions
+            conv = to_raw(phys)
+        raw[:, index] = np.asarray(conv, dtype=float).reshape(phys.shape)
     return raw, cols
 
 
-def state_value(Y, off: int, count: int, n_sites_p: int, layer: str, site: int, layout: str) -> np.ndarray:
+def state_value(Y, off: int, count: int, n_sites_p: int, layer: str, site: int, layout: str, *, forms=None,
+                observables=None, table=None, pattern=None) -> np.ndarray:
     """The un-normalised model value of one observable at every row of ``Y`` (``objective_np._observable`` without
-    the fold, vectorised over time)."""
+    the fold, vectorised over time): the states the model's observables (model.observables) sum for the layer.
+    ``table`` is the protein's generated form table (model.form_table; None for a shipped set; loss data
+    ``form_tables``), ``pattern`` a State row's pattern (``model.observables.row_pattern``)."""
+    from phoskintime.networkmodel.fit.objective_np import _layout_forms
+    from phoskintime.networkmodel.model.observables import Observables
+
     Y = np.asarray(Y, dtype=float)
-    if layer == "mrna":
-        return Y[:, off]
-    if layout == "combinatorial":
-        states = np.arange(count)
-        pos = off + 1 + states
-        if layer == "protein":
-            return Y[:, pos].sum(axis=1)
-        if site >= n_sites_p:
-            return np.zeros(Y.shape[0])
-        mask = ((states >> site) & 1).astype(float)
-        return (Y[:, pos] * mask).sum(axis=1)
-    if layer == "protein":
-        return Y[:, off + 1 + np.arange(count + 1)].sum(axis=1)
-    if layout == "sequential":
-        return Y[:, off + 2 + np.arange(site, count)].sum(axis=1)
-    return Y[:, off + 2 + site]
+    forms = forms if forms is not None else _layout_forms(layout)
+    observables = observables if observables is not None else Observables.default()
+    pos, mask = observables.positions(layer, forms, off, n_sites_p, site, table=table, pattern=pattern)
+    if pos is None:
+        return np.zeros(Y.shape[0])
+    if mask is None:
+        return Y[:, pos].sum(axis=1)
+    return (Y[:, pos] * mask).sum(axis=1)
 
 
-def fold(value, base):
-    """The model fold change of the fit (``baselines.model_fold_change``)."""
-    from phoskintime.networkmodel.data.baselines import model_fold_change
+def fold(value, base, floor=None):
+    """The model fold change of the fit (``baselines.model_fold_change``; ``floor``: the run's fc_floor)."""
+    from phoskintime.networkmodel.data.baselines import FC_FLOOR, model_fold_change
 
-    return model_fold_change(np.asarray(value, dtype=float), np.asarray(base, dtype=float))
+    return model_fold_change(np.asarray(value, dtype=float), np.asarray(base, dtype=float),
+                             FC_FLOOR if floor is None else floor)
 
 
 def pca_basis(states, components: int = PCA_COMPONENTS):
@@ -301,6 +304,9 @@ class Run:
         self.names = list(self.problem.parameter_names)
         self.theta_hat = np.asarray(self.problem.theta_hat, dtype=float)
         self.ld = self.problem.loss_data
+        obs = getattr(self.idx, "observables", None)
+        if obs is not None:  # the ensemble's series are plain fold changes (state_value / fold)
+            obs.require_plain("the posterior ensemble")
         self.times = np.asarray(self.obj.time_grid, dtype=float)
         self.tol = {"rtol": float(ODE_REL_TOL), "atol": float(ODE_ABS_TOL), "max_steps": int(ODE_MAX_STEPS)}
         self.drive_extrapolation = str(DRIVE_EXTRAPOLATION)
@@ -308,6 +314,9 @@ class Run:
         self.offsets, self.counts = pm[:, 0], pm[:, 1]
         self.n_sites = np.asarray(self.ld.get("n_sites", self.counts), dtype=np.int64)
         self.layout = str(self.ld.get("state_layout", "standard"))
+        from phoskintime.networkmodel.fit.objective_np import _forms_of, _observables_of
+
+        self.forms, self.observables = _forms_of(self.ld), _observables_of(self.ld)
         self.n_state = len(self.model.state_map)
         self.base = {m: int(self.ld.get(k[1], 0)) for m, k in LAYER_KEYS.items()}
         self.reactions = list(self.model.rr.model.getReactionIds())
@@ -316,20 +325,17 @@ class Run:
     def params(self, raw):
         from phoskintime.networkmodel.model.params import unpack_params
 
-        return unpack_params(np.asarray(raw, dtype=float)[: self.problem.n_model], self.problem.slices)
+        return unpack_params(np.asarray(raw, dtype=float)[: self.problem.n_model], self.problem.layout)
 
     def simulate(self, times, y0, extra: list[str]) -> np.ndarray:
         """The SBML model with the System's current parameters from ``y0`` at ``times`` (first = start): states in
         PhosKinTime's order, then the ``extra`` selections (``SbmlModel.simulate`` with more selections)."""
         m, rr = self.model, self.model.rr
-        rr.reset()
-        m.set_parameters(self.sys)
+        m.start(self.sys, float(times[0]), y0)
         integ = rr.integrator
         integ.relative_tolerance = self.tol["rtol"]
         integ.absolute_tolerance = self.tol["atol"]
         integ.maximum_num_steps = self.tol["max_steps"]
-        rr.model.setTime(float(times[0]))
-        m._set_state(y0)
         rr.timeCourseSelections = ["time"] + list(m.state_map) + list(extra)
         return np.asarray(rr.simulate(times=[float(x) for x in times]), dtype=float)[:, 1:]
 
@@ -363,8 +369,11 @@ class Series:
             self.sites[g] = chosen
             groups = {"bands": [], "phase": [], "flux": []}
             off, cnt, nsp = int(run.offsets[i]), int(run.counts[i]), int(run.n_sites[i])
+            tables = run.ld.get("form_tables") if hasattr(run.ld, "get") else None
+            table = None if tables is None else tables[i]  # a generated form table (None: a shipped set)
 
-            def add(group, **kw):
+            def add(group, table=table, **kw):
+                kw["table"] = table
                 self.items.append(kw)
                 for gr in (group if isinstance(group, tuple) else (group,)):
                     groups[gr].append(len(self.items) - 1)
@@ -414,21 +423,27 @@ class Series:
         Y, E = out[:, : run.n_state], out[:, run.n_state:]
         res = np.empty((out.shape[0], len(self.items)))
         lay = run.layout
+        from phoskintime.networkmodel.data.baselines import fc_floor_of
+
+        fl = fc_floor_of(run.ld)  # the run's fc_floor
         for c, it in enumerate(self.items):
             kind = it["kind"]
             if kind == "fc":
                 b = bases[it["layer"]][None, :]
-                res[:, c] = fold(state_value(Y, it["off"], it["cnt"], it["nsp"], it["layer"], it["site"], lay),
-                                 state_value(b, it["off"], it["cnt"], it["nsp"], it["layer"], it["site"], lay))
+                kw = {"forms": run.forms, "observables": run.observables, "table": it.get("table")}
+                res[:, c] = fold(state_value(Y, it["off"], it["cnt"], it["nsp"], it["layer"], it["site"], lay, **kw),
+                                 state_value(b, it["off"], it["cnt"], it["nsp"], it["layer"], it["site"], lay, **kw),
+                                 fl)
             elif kind in ("p0", "pool"):
                 b = bases["protein"][None, :]
                 p0, p0b = Y[:, it["off"] + 1], b[:, it["off"] + 1]
                 if kind == "p0":
-                    res[:, c] = fold(p0, p0b)
+                    res[:, c] = fold(p0, p0b, fl)
                 else:
-                    tot = state_value(Y, it["off"], it["cnt"], it["nsp"], "protein", 0, lay)
-                    totb = state_value(b, it["off"], it["cnt"], it["nsp"], "protein", 0, lay)
-                    res[:, c] = fold(tot - p0, totb - p0b)
+                    kw = {"forms": run.forms, "observables": run.observables, "table": it.get("table")}
+                    tot = state_value(Y, it["off"], it["cnt"], it["nsp"], "protein", 0, lay, **kw)
+                    totb = state_value(b, it["off"], it["cnt"], it["nsp"], "protein", 0, lay, **kw)
+                    res[:, c] = fold(tot - p0, totb - p0b, fl)
             elif kind == "extra":
                 res[:, c] = E[:, it["col"]]
             elif kind == "sum":
@@ -682,6 +697,17 @@ def write_equations(folder: Path, run: Run, protein: str, sites: list[str], tabl
 
 # ------------------------------------------------------------------------------------------------ the ensemble
 
+def _site_series(run: Run, i: int, s, row: int) -> str:
+    """The series name of a phospho row: ``site <site>``, and a row with a State (data.io) ``site <site> [<state>]``
+    (its pattern: ``model.observables.row_pattern``)."""
+    name = f"site {run.idx.sites[i][int(s[row])]}"
+    kinds = run.ld.get("pattern_pho") if hasattr(run.ld, "get") else None
+    if kinds is None or int(kinds[row]) < 0:
+        return name
+    pat = run.ld["pho_patterns"][int(kinds[row])]
+    return f"{name} [{'+'.join(f'{run.idx.sites[i][k]}:{st[0]}' for k, st in pat)}]"
+
+
 def _observed(run: Run, protein: str) -> dict:
     """{series name: (times_h, observed fold changes)} of a protein."""
     i = run.idx.proteins.index(protein)
@@ -694,7 +720,7 @@ def _observed(run: Run, protein: str) -> dict:
         o = np.asarray(run.ld[f"obs_{key}"], dtype=float)
         s = np.asarray(run.ld["s_pho"], dtype=int) if m == "phospho" else np.zeros_like(p)
         for row in np.flatnonzero(p == i):
-            name = {"mrna": "mRNA", "protein": "protein"}.get(m) or f"site {run.idx.sites[i][int(s[row])]}"
+            name = {"mrna": "mRNA", "protein": "protein"}.get(m) or _site_series(run, i, s, row)
             out.setdefault(name, ([], []))
             out[name][0].append(run.times[t[row]] / 60.0)
             out[name][1].append(o[row])
@@ -703,8 +729,9 @@ def _observed(run: Run, protein: str) -> dict:
 
 def _smoothing_rows(run: Run, protein: str, preds_best: dict, preds: list, sigmas: list, quantiles, rng):
     """smoothing.csv rows of a protein: the observations and the model at the observed times over the draws."""
-    from phoskintime.networkmodel.data.baselines import FC_FLOOR
+    from phoskintime.networkmodel.data.baselines import fc_floor_of
 
+    FC_FLOOR = fc_floor_of(run.ld)  # noqa: N806 (the run's fc_floor)
     i = run.idx.proteins.index(protein)
     rows = []
     for m, (key, _) in LAYER_KEYS.items():
@@ -727,7 +754,7 @@ def _smoothing_rows(run: Run, protein: str, preds_best: dict, preds: list, sigma
             pred_q = quantile_band(np.exp(np.log(np.maximum(D[:, sel], FC_FLOOR)) + sd * z), quantiles)
         med = int(np.argmin(np.abs(np.asarray(quantiles) - 0.5)))
         for k, r in enumerate(sel):
-            name = {"mrna": "mRNA", "protein": "protein"}.get(m) or f"site {run.idx.sites[i][int(s[r])]}"
+            name = {"mrna": "mRNA", "protein": "protein"}.get(m) or _site_series(run, i, s, r)
             row = {"protein": protein, "series": name, "layer": m, "time_min": float(run.times[t[r]]),
                    "observed": float(obs[r]), "weight": float(w[r]), "model__best_fit": float(pb[r])}
             for j, qq in enumerate(quantiles):
@@ -743,7 +770,11 @@ def _smoothing_rows(run: Run, protein: str, preds_best: dict, preds: list, sigma
 
 
 def _sigmas(run: Run, raw) -> dict | None:
-    """{modality: σ_m} from θ (estimated σ only), else None."""
+    """{modality: σ_m} from θ (estimated σ only), else None; None also when a layer's noise is not normal on log
+    (observation model "likelihood": the predictive band below draws ln-normal noise)."""
+    nz = getattr(run.problem, "noise", None)
+    if nz is not None and not getattr(nz, "gaussian_log", True):
+        return None
     phys = np.asarray(run.P.to_physical_np(np.asarray(raw, dtype=float)), dtype=float)
     out = {}
     for m in LAYER_KEYS:

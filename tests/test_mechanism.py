@@ -19,6 +19,7 @@ import pytest
 
 import phoskintime.networkmodel.exchange.sbml as ex
 from phoskintime.networkmodel.model import mechanism as mc
+from tests.mechanism_files import written_out
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tests"))
@@ -39,7 +40,7 @@ def test_the_model_files_reproduce_the_v070_plans(model):
     assert Path(plan.mechanism["path"]) == mc.MODELS_DIR / f"{ex.MODEL_NAMES[model]}.toml"
 
 
-@pytest.mark.parametrize("family", sorted(mc.FAMILIES))
+@pytest.mark.parametrize("family", sorted(mc.MODEL_CODES))
 def test_every_builtin_file_loads(family):
     m = mc.load(mc.MODELS_DIR / f"{family}.toml")
     assert m.family == family and m.ptm["name"] == "phosphorylation" and len(m.sha256) == 64
@@ -51,12 +52,16 @@ def _write(tmp_path, text: str) -> Path:
     return p
 
 
-BASE = (mc.MODELS_DIR / "distributive.toml").read_text(encoding="utf-8")
+BASE = written_out("distributive")  # the skeleton written out: the edits below reach its reactions and groups
 
 
 @pytest.mark.parametrize("edit, message", [
-    (lambda t: t.replace('format = "phoskintime-mechanism/1"', 'format = "x/0"'), "format must be"),
-    (lambda t: t.replace('family = "distributive"', 'family = "zigzag"'), "family must be one of"),
+    (lambda t: t.replace('format = "phoskintime-mechanism/2"', 'format = "x/0"'), "format must be"),
+    (lambda t: t.replace('format = "phoskintime-mechanism/2"', 'format = "phoskintime-mechanism/1"'),
+     "mechanism convert"),
+    (lambda t: t.replace('family = "distributive"', 'family = "zig zag"'), "family must be an identifier"),
+    (lambda t: t.replace('sets = "singletons"', 'sets = "pairs"'), "sets must be one of"),
+    (lambda t: t.replace('[forms]\nsets = "singletons"', '[forms]\nkind = "singletons"'), "sets is required"),
     (lambda t: t.replace('doc = "mRNA', 'colour = "red"\ndoc = "mRNA'), "unknown key"),
     (lambda t: t.replace('rate = "{B} * {R}"', 'rate = "{B} * {Q}"'), "unknown symbol"),
     (lambda t: t.replace('rate = "{D} * {P}"', 'rate = "{D} * {P} * {X}"'), "unknown symbol"),
@@ -130,3 +135,83 @@ def test_a_run_with_its_own_mechanism_file(tmp_path):
     assert "rx_deacetylation_" in xml and "rx_dephosphorylation_" not in xml
     meta = json.loads((out / "metadata.json").read_text())
     assert meta["effective_settings"]["options"]["mechanism"] == str(EXAMPLE.resolve())
+
+
+# ---- format 2: [forms] and the converter of format-1 files (mechanism v2, step 5) ---------------------------------
+
+def _as_format_1(text: str) -> str:
+    """A shipped format-2 file as v0.7.1 wrote it: format 1, no [forms], no [[parameters]]."""
+    head = text.split("\n# ---- parameter bounds", 1)[0]
+    head = head.replace('format = "phoskintime-mechanism/2"', 'format = "phoskintime-mechanism/1"')
+    a = head.index("\n[forms]\n")
+    b = head.index("\n[ptm]\n")
+    return head[:a] + head[b:] + "\n"
+
+
+@pytest.mark.parametrize("family,sets", [("distributive", "singletons"), ("sequential", "prefixes"),
+                                         ("combinatorial", "subsets"), ("saturation", "singletons")])
+def test_the_converter_gives_the_shipped_file(tmp_path, family, sets):
+    shipped = mc.load(mc.MODELS_DIR / f"{family}.toml")
+    old = tmp_path / "old.toml"
+    old.write_text(_as_format_1((mc.MODELS_DIR / f"{family}.toml").read_text()))
+    with pytest.raises(mc.MechanismError, match="mechanism convert"):
+        mc.load(old)
+    new = mc.convert(old, tmp_path / "new.toml")
+    m = mc.load(new)
+    assert m.forms.sets == sets and m.family == family and m.model_code == shipped.model_code
+    def texts(mech):  # a rule's parsed tree compares by identity: compare its text
+        return {g: tuple(getattr(e, "text", e) for e in (r.lower, r.upper, r.lower_without_data, r.upper_without_data))
+                for g, r in mech.bounds.items()}
+
+    assert m.reactions == shipped.reactions and texts(m) == texts(shipped) and m.groups == shipped.groups
+    with pytest.raises(mc.MechanismError, match="exists"):
+        mc.convert(old, new)
+    with pytest.raises(mc.MechanismError, match="nothing to convert"):
+        mc.convert(new, tmp_path / "again.toml")
+
+
+def test_the_converter_command(tmp_path):
+    from typer.testing import CliRunner
+
+    from phoskintime.config.cli import app
+
+    old = tmp_path / "old.toml"
+    old.write_text(_as_format_1((mc.MODELS_DIR / "sequential.toml").read_text()))
+    r = CliRunner().invoke(app, ["mechanism", "convert", str(old), "--overwrite"])
+    assert r.exit_code == 0, r.output
+    assert mc.load(old).forms.sets == "prefixes"
+    r = CliRunner().invoke(app, ["mechanism", "convert", str(old), "--overwrite"])
+    assert r.exit_code == 1 and "nothing to convert" in r.output
+
+
+def test_a_custom_family_label_needs_its_own_parameters(tmp_path):
+    text = BASE.replace('family = "distributive"', 'family = "mine"')
+    m = mc.load(_write(tmp_path, text))
+    assert m.model_code is None and m.forms.sets == "singletons" and m.bounds
+    bare = text.split("\n# ---- parameter bounds", 1)[0] + "\n"
+    m = mc.load(_write(tmp_path, bare))
+    with pytest.raises(mc.MechanismError, match="declare \\[\\[parameters\\]\\]"):
+        mc.bound_rules_of(m)
+    assert mc.for_run(str(_write(tmp_path, text)), 2).model_code is None  # a custom label is not a family switch
+
+
+def test_a_held_value_needs_its_provenance(tmp_path):
+    """Owner decision Q7: no default label; a mechanism file's held value says where it comes from."""
+    import re as _re
+
+    from phoskintime.networkmodel.model import mechanism as M
+
+    text = (M.MODELS_DIR / "examples" / "site_weighted_activity.toml").read_text()
+    # beta0 held at a number instead of KinOpt's β
+    held = _re.sub(r'(id = "beta0"(?:(?!\[\[).)*?)value = "kinopt_beta"', r"\1value = 0.5", text, count=1, flags=_re.S)
+    assert held != text
+    (tmp_path / "a.toml").write_text(held)
+    with pytest.raises(M.MechanismError, match="say where it comes from: value_source"):
+        M.load(tmp_path / "a.toml")
+    ok = held.replace("value = 0.5", 'value = 0.5\nvalue_source = { label = "estimate", reason = "half" }', 1)
+    (tmp_path / "b.toml").write_text(ok)
+    assert M.load(tmp_path / "b.toml").declared["beta0"]["value_source"] == {"provenance": "estimate", "reason": "half"}
+    bad = held.replace("value = 0.5", 'value = 0.5\nvalue_source = "user"', 1)
+    (tmp_path / "c.toml").write_text(bad)
+    with pytest.raises(M.MechanismError, match="'user' is not a label"):
+        M.load(tmp_path / "c.toml")

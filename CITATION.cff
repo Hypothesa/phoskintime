@@ -10,7 +10,7 @@ authors:
 repository-code: "https://github.com/bibymaths/phoskintime"
 url: "https://bibymaths.github.io/phoskintime"
 license: BSD-3-Clause
-version: "0.7.1"
+version: "0.7.2"
 keywords:
   - phosphorylation
   - kinetics
@@ -28,38 +28,38 @@ abstract: >
   phosphorylation kinetics and transcriptional time-series. It provides
   tools for parameter estimation, multi-objective optimization, sensitivity
   analysis, and network-level modeling in a systems biology context.
-date-released: "2026-12-16"
+date-released: "2026-12-22"
 references:
   - type: software
     title: "sbmlutils: Python utilities for SBML"
     authors: [{family-names: König, given-names: Matthias}]
-    version: "0.19.1"
-    doi: 10.5281/zenodo.24630290
+    version: "0.28.0"
+    doi: 10.5281/zenodo.25436874
   - type: software
     title: "pymetadata are python utilities for working with metadata"
     authors: [{family-names: König, given-names: Matthias}]
-    version: "0.9.2"
-    doi: 10.5281/zenodo.24630578
+    version: "0.10.0"
+    doi: 10.5281/zenodo.25068557
   - type: software
     title: "libsbgnpy: python library for SBGN"
     authors: [{family-names: König, given-names: Matthias}]
-    version: "0.7.3"
-    doi: 10.5281/zenodo.24564255
+    version: "0.8.0"
+    doi: 10.5281/zenodo.25067948
   - type: software
     title: "sbmlode: ordinary differential equations of SBML models"
     authors: [{family-names: König, given-names: Matthias}]
-    version: "0.3.3"
-    doi: 10.5281/zenodo.24499802
+    version: "0.3.4"
+    doi: 10.5281/zenodo.24778724
   - type: software
     title: "sbml2cellml: conversion of SBML models to CellML"
     authors: [{family-names: König, given-names: Matthias}]
-    version: "0.6.0"
-    doi: 10.5281/zenodo.24485925
+    version: "0.7.2"
+    doi: 10.5281/zenodo.25330826
   - type: software
     title: "sbmlsim: SBML simulation made easy"
     authors: [{family-names: König, given-names: Matthias}]
-    version: "0.63.0"
-    doi: 10.5281/zenodo.24731998
+    version: "0.84.0"
+    doi: 10.5281/zenodo.25401963
   - type: article
     title: "libRoadRunner 2.0: a high performance SBML simulation and analysis library"
     authors:
@@ -77,8 +77,8 @@ references:
   - type: software
     title: "python-libsbml"
     authors: [{name: "SBML Team"}]
-    version: "5.21.2"
-    doi: 10.5281/zenodo.22812584
+    version: "5.22.0"
+    doi: 10.5281/zenodo.24744585
   - type: software
     title: "libCellML"
     authors: [{name: "libCellML Contributors"}]

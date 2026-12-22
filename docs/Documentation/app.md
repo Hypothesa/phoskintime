@@ -1,34 +1,86 @@
 # The PhosKinTime app
 
-The PhosKinTime app is a guided page in your browser for the network model, the second way to use PhosKinTime next
-to the [command line](cli.md) and the [library](library.md). It runs the same code on the same files.
+The PhosKinTime app shows one finished network-model run in your browser, in two views:
+
+- the **Experiment Explorer**: experiments on the run's fitted SBML model, simulated on a dense grid, with plots of
+  any variable of the model, changepoints, SBGN maps and formulas, and the data and figures to save;
+- the **web app**: the run as an interactive [sbmlsim-web](webapp.md) app of panels, simulated in the page, in a
+  window of its own (**Web app ↗** in the Explorer's bar).
+
+It is the second way to use PhosKinTime next to the [command line](cli.md) and the [library](library.md), and runs
+the same code on the same files.
 
 ```bash
-pixi run app                                   # = pixi run phoskintime app; workspace: the current folder
-pixi run phoskintime app --workspace ~/phoskintime-projects --port 8765 [--no-browser]
-python -m phoskintime.networkmodel.app --workspace DIR     # the same, without the command line
+pixi run app RUN_FOLDER                        # = pixi run phoskintime app RUN_FOLDER: a finished run
+pixi run phoskintime app RUN.pkt.zip           # a run bundle (phoskintime bundle create RUN_FOLDER --zip)
+pixi run phoskintime app [--workspace DIR] [--port 8765] [--no-browser]   # no run yet: open a bundle in the page
+python -m phoskintime.networkmodel.app RUN_FOLDER   # the same, without the command line
 ```
 
-It prints a link with a session token and opens it in your browser. It serves `127.0.0.1` only and reads and writes
-only inside the workspace. Closing it (Ctrl+C) stops a run it started.
+A finished run is a run folder that holds `model/model.xml` and `scalar_objective.csv`, as `phoskintime run`
+writes it. The app prints a link with a session token and opens it in your browser. It serves `127.0.0.1` only. It
+reads the run and never writes into it; what it derives (opened bundles, built web apps) goes into the workspace
+(`--workspace`, default: the current folder). Stop it with Ctrl+C.
+
+Started without a run, the page says how to open one: start the app again on a run folder or a bundle, or drop a
+bundle on the page.
+
+## Everything else is on the command line
+
+Up to v0.7.1 the app was a guided page that also set up and ran projects. Those panels were removed; every one of
+them has a command, and the app's page lists them too:
+
+| Removed panel | What it did | Command |
+|---|---|---|
+| Project | a project from the synthetic example, or an empty one for your files | `phoskintime example FOLDER`; your own data: edit `config.toml` ([Configuration](configuration.md)) |
+| Data and settings | upload the inputs, edit the main settings | edit `config.toml`; `phoskintime validate --conf CONFIG -v` shows what is read |
+| Check the data | everything a run would read, checked without fitting | `phoskintime validate --conf CONFIG` |
+| Run the model | start a run, follow its log, stop it | `phoskintime run --conf CONFIG` (the log on the console; Ctrl+C stops it) |
+| Results and bundle | objective, multistart, parameters with labels; the run bundle | the run folder's tables ([Result directory contract](../result_directory_contract.md)); `phoskintime bundle create RUN_FOLDER --zip`, `bundle verify`, `bundle inspect` |
+| Analyses and exports | `summary`, `profiles`, `design`, `insights`, `temporal`, `accumulators`, `sbml`, `petab` on a run | `phoskintime analyze NAME ...` (`--list`, `NAME --help`); `phoskintime export sbml\|petab\|standards\|webapp ...` |
+| Experiments | knockout, inhibition, knockdown, pulse, dose response, design D5, with an experiment bundle | `phoskintime simulate run --model RUN_FOLDER --preset knockout --target KINASE --out OUT` ([Experiments](experiments.md)) |
+
+The Explorer runs the same presets on the run, in the page, without writing an experiment bundle. Plots of a whole
+run, from its bundle, are in [PhosKinTime-Vis](https://biovisforge.github.io/phoskintime-vis/).
+
+The Experiment Explorer and the web app are the same as in v0.7.1: every control, plot and export of them below is
+still there. What went with the panels:
+
+| Removed | What replaces it |
+|---|---|
+| the steps bar (1–6) and its ☰ toggle, the project and run chips, the workspace shown in the side bar | one page: "Open a run" until a run is open, then the Explorer; the chip `run: <name>` or `bundle: <name>` |
+| the runs of a project, to choose the one the Explorer opens | `phoskintime app RUN_FOLDER` for one run; any number of bundles dropped on the page, each replacing the last |
+| the buttons Create the example project, Create an empty project, the uploads, Save the settings, Undo changes, the read-only `config.toml` | `phoskintime example`, editing `config.toml` |
+| Check the data, Start the run, Stop the run, See the results, the live log | `phoskintime validate`, `phoskintime run` (its log on the console, Ctrl+C) |
+| the summary, the Parameters / Multistart / Not in this run tables, Create and check the bundle, Download | the run folder's tables; `phoskintime bundle create\|verify\|inspect` |
+| Run, Progress, Stop of each analysis, its log | `phoskintime analyze NAME` |
+| the experiment routes (the Experiments card itself had left the page in v0.7.1) | `phoskintime simulate run` |
+| `python -m phoskintime.networkmodel.app --max-upload-mb`; `Session(max_upload_bytes=)`, `serve(max_upload_bytes=)` | dropped: the only upload is a run bundle, at most 1 GB |
+| `--workspace` as the folder of projects and runs | `--workspace` holds only what the app derives (opened bundles, built web apps) |
+
+The routes of the panels (`/api/project`, `/api/project/input`, `/api/upload`, `/api/settings`, `/api/config`,
+`/api/validate`, `/api/run`, `/api/stop`, `/api/runs`, `/api/job`, `/api/results`, `/api/bundle`, `/api/analysis`,
+`/api/experiment`, `/api/experiments`, `/api/experiment-bundle`) answer 404; `/api/state` reports only the version,
+the workspace and the opened run. The Explorer's own routes (`/api/explorer/...`) and `/webapp` are unchanged, except
+that they take a run name or a bundle id and no project.
 
 ## Video tutorial
 
-The three ways to use PhosKinTime on the synthetic example (`phoskintime example`), about 5 minutes, no sound (the
-captions are part of the recording; waits are cut):
+The app on a run of the synthetic example (`phoskintime example`), about 2½ minutes, no sound (the captions are part of the
+recording; waits are cut):
 
-1. the app: project, settings, validation, run (the fit in sbmlsim), results, the **Experiments** card (kinase
-   knockout and inhibition, dose response, gene knockdown, pulse, design D5; each in sbmlsim, with an experiment
-   bundle to download), the `profiles` analysis (profile likelihoods) and the run bundle;
-2. a Python script with `phoskintime.networkmodel.run.api` and `phoskintime.networkmodel.sim`
-   ([example_library.py](../assets/video/example_library.py)): fit, tables, a drug washed out, a removed edge, a dose
-   response, and the figure it draws;
-3. the command line: `phoskintime example`, `validate`, `run`, `bundle verify`, `simulate run` / `show`,
-   `analyze summary` and the identifiability counts of the app's profiles.
+1. `phoskintime app` started without a run, and the page that says how to open one;
+2. a run bundle dragged onto the page, which opens it in the Explorer;
+3. the time course with uncertain drives after the data (the Gaussian-process band), the variables of one gene,
+   the changepoints, the observed points, a formula in LaTeX, a plot covering the window;
+4. the SBGN map of the scenario, a PDF figure, a kinase knockout and its impact panels;
+5. **Web app ↗**: the run as an sbmlsim-web app, simulated in the page.
 
-The example's values are invented curves, so neither the fit nor any prediction means anything. The script and
-command-line parts show the real output of the commands, drawn as a terminal page (paths shortened to `~`, long log
-stretches left out). Recorded with `tools/record_app_video.cjs` and the `tools/video_*` helpers.
+It was recorded with the reduced app (`tools/record_app_video.cjs`, which says how). The drag from the desktop is
+drawn by the recording script; the drop it then makes is the page's own drag-and-drop. The web app is shown in the
+same window, where the app opens a window of its own. The example's values are invented curves, so neither the fit
+nor any prediction means anything. The library and the command line have their own pages ([Library](library.md),
+[Command line](cli.md)); the earlier video, which also showed them, showed the removed panels.
 
 <video controls preload="metadata" width="100%">
   <source src="../assets/video/phoskintime-app.webm" type="video/webm">
@@ -36,38 +88,9 @@ stretches left out). Recorded with `tools/record_app_video.cjs` and the `tools/v
   Your browser cannot play this video: <a href="../assets/video/phoskintime-app.mp4">download it (MP4)</a>.
 </video>
 
-## What it does
-
-**Set up and validate.** A project is a folder `<workspace>/<project>/` with `config.toml`, `data/` and `runs/`.
-Create it from the synthetic example (invented curves, for trying things out) or from your own files: upload the
-kinase network, TF network, MS and RNA CSVs and the KinOpt and TFOpt workbooks into `data/`, or point at files inside
-the workspace. Edit the main settings (model family, fit engine, starts, cores, seed, profiles, the data driving TFs without
-sites, observation model) and the v0.7.0 [options](global/options_v0_7.md); the app checks that the config stays valid before it saves
-it. **Validate** runs `phoskintime.networkmodel.run.api.validate_inputs`: everything a run would read, checked without fitting.
-
-**Run and monitor.** **Run** starts `python -m phoskintime.networkmodel.run.runner` for the project's config into
-`runs/<name or run-YYYYmmdd-HHMMSS>/`, shows its console log as it runs (`app_console.log`) and its state (running,
-finished, failed, stopped) with the exit code. **Stop** ends the run. One run at a time.
-
-**Results and bundle.** For a finished run: the objective, the multistart record (starts, converged, accepted), the
-fitted parameters with their identifiability labels, and what the run does not have. **Bundle** writes and checks the
-run bundle `<run>/<run name>.pkt.zip` (every run writes it unless run with `--no-bundle`) and downloads it. Plots
-and interactive views are in [PhosKinTime-Vis](https://biovisforge.github.io/phoskintime-vis/), which reads the bundle.
-
-**Analyses.** The run-based analyses and exports of `phoskintime analyze` / `export` run in the background with their
-own log and a stop button: `summary`, `profiles`, `design`, `insights`, `temporal`, `accumulators`, `sbml`, `petab`.
-Their options are filled from the run; an analysis is offered only when the run has the files it needs. Outputs go
-to `<run>/analysis/<name>/`; a finished run is not changed. Analyses use the project's current `config.toml`: if you change settings after a run, run the analyses
-from the command line with the config.toml the run was started with instead. The workbook and network analyses (`counts`,
-`similarity`, `kinopt-tables`, `kinopt-ensemble`, `subnetworks`) are on the command line only.
-
-**Experiments.** On a finished run: inhibit or knock out a kinase, knock down a gene, withdraw the stimulus, a
-dose-response or design D5, with bands over the posterior when the run has draws; each runs as
-[`phoskintime simulate run`](experiments.md) and its experiment bundle can be downloaded.
-
 ## Experiment Explorer
 
-The **Explorer** step simulates experiments on a finished run's fitted SBML model (sbmlsim, the tolerances of
+The **Explorer** simulates experiments on the run's fitted SBML model (sbmlsim, the tolerances of
 `phoskintime.networkmodel.sim`) and plots any variable of the model. Nothing is written into the run folder.
 
 In the sequential and combinatorial models a phosphosite is the sum of the states that carry it, as in the fit
@@ -114,8 +137,7 @@ state its rate of change as the sum of its reactions' rates, each marked with it
 [Formulas in LaTeX](#formulas-in-latex)); every plottable symbol in it is a link that adds its plot. Up to 24 plots; each loads when it comes into view, decimated to the screen (M4: first, last,
 minimum and maximum per pixel column, so peaks survive), and at full resolution when you zoom. **⛶** makes a plot's card
 cover the window, with everything it has (title, notes, definition): the same plot is resized to the window, with its
-data and view (no new request, nothing drawn twice); Esc or ⛶ returns. **☰** in the top bar hides or shows the steps
-bar (1–6) on every page; the choice is remembered. With **observed**,
+data and view (no new request, nothing drawn twice); Esc or ⛶ returns. With **observed**,
 the run's measured fold changes are drawn on their curves.
 
 **Changepoints.** With **changepoints** (toolbar, on by default) each plot marks where a curve changes its level,
@@ -178,9 +200,9 @@ sent outside the computer.
 
 ### The run as a web app (sbmlsim-web)
 
-**Save → Web app of the run → Open** builds the run into a small interactive app of panels and opens it in the page:
-the model of the run, simulated in the browser. **Open (plotted genes)** builds it for the genes currently plotted
-instead of the first few.
+**Web app ↗** in the bar builds the run into a small interactive app of panels and opens it in a window of its
+own: the model of the run, simulated in the browser. **Save → Web app of the plotted genes** builds it for the genes
+currently plotted instead of the first few. [The interactive web app of a run](webapp.md) describes the page.
 
 Each gene gets a page of three panels — mRNA `R_<gene>`, total protein `Ptotal_<gene>` and its phosphosites — with
 the run's observed points under the curves, and one page shows the kinase and TF drives. A phosphosite is the site
@@ -205,16 +227,17 @@ model itself.
 
 ### A run bundle in the Explorer
 
-A run bundle (`phoskintime bundle create <run> --zip`, the `.pkt.zip` phoskintime-vis reads) opens in the Explorer
-without a project: drop it anywhere on the app's page, or choose it with **choose a file** in step 6. The top bar then
-shows `bundle: <run>`; choosing a project or a run in steps 1–5 returns to the workspace.
+A run bundle (`phoskintime bundle create RUN_FOLDER --zip`, the `.pkt.zip` phoskintime-vis reads) opens in the
+Explorer like a run folder: give it on the command line (`phoskintime app RUN.pkt.zip`), or drop it anywhere on the
+app's page, or choose it with **choose a file**. The top bar then shows `bundle: <run>`; another bundle dropped
+replaces it.
 
 The app checks the bundle against its contract (schema and every file's sha256; contracts 1.0 and 1.1) and unpacks
 what the Explorer reads into `<workspace>/.explorer_bundles/<12 characters of the zip's sha256>/<run>/`, as the run
 folder has it: the model (`provenance/model/model.xml`, byte for byte), `metadata.json` (model family and baseline
 times), the observed fold changes (from `tables/trajectories`) and, when the bundle has them, the Laplace posterior
 draws (`arrays/posterior_draws`). Plots, observed points, bands, changepoints, definitions and the file names of figures
-and data are the same as for the run opened from the workspace. A bundle dropped again is not unpacked again. Bundles
+and data are the same as for the run folder itself. A bundle dropped again is not unpacked again. Bundles
 are made only from runs that finished (`model_trajectories.csv`); a bundle larger than 1 GB is refused.
 
 ### Formulas in LaTeX
@@ -239,13 +262,14 @@ formulas.
 ## Security
 
 A random token per session (in the link; every request needs it), loopback binding and a loopback-only Host header,
-names restricted to letters, digits, `.`, `_` and `-`, every path resolved inside the workspace (no `..`, no absolute
-paths, no symlinks out), uploads limited to the known input roles and file types and to `--max-upload-mb` (200),
-commands only from fixed registries (the browser never sends a command line), and the response headers of KinOpt's
-and TFOpt's apps (strict Content-Security-Policy, no referrer, no framing, no caching). The policy allows scripts
-only from the app itself and the compilation of WebAssembly (`'wasm-unsafe-eval'`, for the Explorer's
-`cpdust.wasm`), not `eval` of JavaScript. KaTeX is bundled (`static/katex`); the server hands out only its script,
-style sheet and fonts, from a fixed list. No request log is written, because the URLs carry the token.
+and the response headers of KinOpt's and TFOpt's apps (strict Content-Security-Policy, no referrer, no framing, no
+caching). The browser never sends a path or a command line: the run folder is opened from the command line only, and
+the page names it by its run name. The only upload is a run bundle (a `.zip` of at most 1 GB), checked against its
+contract before anything of it is read; derived files are written inside the workspace only. The policy allows
+scripts only from the app itself and the compilation of WebAssembly (`'wasm-unsafe-eval'`, for the Explorer's
+`cpdust.wasm` and the web app's engine), not `eval` of JavaScript. KaTeX is bundled (`static/katex`); the server
+hands out only its script, style sheet and fonts, from a fixed list. No request log is written, because the URLs
+carry the token.
 
 ## Third-party code and references
 
@@ -256,7 +280,7 @@ The formulas come from [SBML2LaTeX](https://github.com/draeger-lab/SBML2LaTeX)
 ([Dräger et al. 2009](https://doi.org/10.1093/bioinformatics/btp170); GPL-3.0, external, see above). The Explorer's variable details
 (definitions with linked symbols, references, scoped search) follow
 [SBML4Humans](https://github.com/matthiaskoenig/sbml4humans) (MIT, © 2021-2026 Matthias König). The SBGN maps are
-written and validated with [libsbgnpy](https://github.com/matthiaskoenig/libsbgnpy) 0.7.3 (MIT License, Copyright (c)
+written and validated with [libsbgnpy](https://github.com/matthiaskoenig/libsbgnpy) 0.8.0 (MIT License, Copyright (c)
 2025 Matthias König; the full notice: [THIRD_PARTY.md](https://github.com/bibymaths/phoskintime/blob/main/THIRD_PARTY.md))
 on [SBGN](https://sbgn.github.io/) ([Le Novère et al. 2009](https://doi.org/10.1038/nbt.1558)). The Gaussian
 processes are fitted with [scikit-learn](https://github.com/scikit-learn/scikit-learn)

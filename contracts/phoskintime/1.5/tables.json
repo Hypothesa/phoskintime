@@ -1,0 +1,1028 @@
+{
+  "bundle_schema": "1.5",
+  "status": "STABLE",
+  "tables": {
+    "trajectories": {
+      "core": true,
+      "description": "Observed and predicted values per state over time. value_obs and value_pred are null where there is no observation or prediction; nulls are gaps, never zeros.",
+      "columns": [
+        {
+          "name": "workflow",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "scenario",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "sample_id",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "layer",
+          "dtype": "string",
+          "nullable": false,
+          "description": "rna, protein or phospho (the manifest's layers[].id). Since 1.4 a layer may also be a layer id the mechanism file declares; readers show a layer they do not know by its manifest label."
+        },
+        {
+          "name": "protein",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "psite",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "state",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "state_pattern",
+          "dtype": "string",
+          "nullable": true,
+          "description": "Since 1.4. The pattern of a State series (a row of the MS input with a State, fitted against the sum of the forms of its pattern): <site>:<state> terms joined by '+', each site's states in the order of its PTM type joined by '|' (K_4:me2, S_15:modified+T_18:modified). Null for a site marginal and for the rna and protein layers. A State series' state is '<protein>_<psite>|<state_pattern>', so it never collides with the marginal's '<protein>_<psite>'."
+        },
+        {
+          "name": "time",
+          "dtype": "float64",
+          "nullable": false,
+          "unit": "from manifest"
+        },
+        {
+          "name": "value_obs",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "value_pred",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "condition",
+          "dtype": "string",
+          "nullable": true,
+          "description": "Since 1.2. The experimental condition (the run's conditions table, manifest conditions[].id); null for a run without a conditions table (one implicit condition)."
+        },
+        {
+          "name": "role",
+          "dtype": "string",
+          "nullable": false,
+          "description": "Since 1.2. observed; prescribed for a model input the user or the run prescribes, not an observation (the config key prescribed, and the series a data-driven regulator follows, metadata regulators.data_driven); unobserved for a state with no observation at any time (in its condition). Metrics count observed rows only. On the series a data-driven regulator reads (the run file model_inputs.csv), value_obs is the data and value_pred the drive's value there: the model's input, not a prediction."
+        }
+      ]
+    },
+    "trajectories_dense": {
+      "core": false,
+      "description": "Since 1.2. The fitted model's predicted values on a dense time grid (config key dense_trajectory_points: N evenly spaced times from the first to the last observation time, plus the observation times), so that a peak between observations shows. Same columns as trajectories without value_obs. Listed in missing when the run did not ask for it.",
+      "columns": [
+        {
+          "name": "workflow",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "scenario",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "sample_id",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "layer",
+          "dtype": "string",
+          "nullable": false,
+          "description": "rna, protein or phospho (the manifest's layers[].id). Since 1.4 a layer may also be a layer id the mechanism file declares; readers show a layer they do not know by its manifest label."
+        },
+        {
+          "name": "protein",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "psite",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "state",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "state_pattern",
+          "dtype": "string",
+          "nullable": true,
+          "description": "Since 1.4. The pattern of a State series (a row of the MS input with a State, fitted against the sum of the forms of its pattern): <site>:<state> terms joined by '+', each site's states in the order of its PTM type joined by '|' (K_4:me2, S_15:modified+T_18:modified). Null for a site marginal and for the rna and protein layers. A State series' state is '<protein>_<psite>|<state_pattern>', so it never collides with the marginal's '<protein>_<psite>'."
+        },
+        {
+          "name": "time",
+          "dtype": "float64",
+          "nullable": false,
+          "unit": "from manifest"
+        },
+        {
+          "name": "value_pred",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "condition",
+          "dtype": "string",
+          "nullable": true,
+          "description": "Since 1.2. The experimental condition (the run's conditions table, manifest conditions[].id); null for a run without a conditions table (one implicit condition)."
+        },
+        {
+          "name": "role",
+          "dtype": "string",
+          "nullable": false,
+          "description": "Since 1.2. observed; prescribed for a model input the user or the run prescribes, not an observation (the config key prescribed, and the series a data-driven regulator follows, metadata regulators.data_driven); unobserved for a state with no observation at any time (in its condition). Metrics count observed rows only."
+        }
+      ]
+    },
+    "parameters": {
+      "core": true,
+      "description": "Fitted parameter values. name is the key; label/group/unit are copied from the manifest parameter metadata and may be null. identifiability_label is the label of the data-only profile (estimate (two-sided), upper limit only, ..., not assessed); value_data_only, profile_lower and profile_upper are the data-only optimum and its interval; null without profiles and for multistart rows.",
+      "columns": [
+        {
+          "name": "workflow",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "scenario",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "sample_id",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "name",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "group",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "label",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "protein",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "psite",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "kinase",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "value",
+          "dtype": "float64",
+          "nullable": false
+        },
+        {
+          "name": "lower",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "upper",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "unit",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "identifiability_label",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "status",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "value_data_only",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "profile_lower",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "profile_upper",
+          "dtype": "float64",
+          "nullable": true
+        }
+      ]
+    },
+    "state_index": {
+      "core": true,
+      "description": "State order of the ODE system; state_order_sha256 is computed over the state column in index order. Since 1.4 a State series (trajectories.state_pattern) has its own row.",
+      "columns": [
+        {
+          "name": "index",
+          "dtype": "int64",
+          "nullable": false
+        },
+        {
+          "name": "state",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "layer",
+          "dtype": "string",
+          "nullable": false,
+          "description": "rna, protein or phospho (the manifest's layers[].id). Since 1.4 a layer may also be a layer id the mechanism file declares; readers show a layer they do not know by its manifest label."
+        },
+        {
+          "name": "protein",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "psite",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "state_pattern",
+          "dtype": "string",
+          "nullable": true,
+          "description": "Since 1.4. The pattern of a State series (a row of the MS input with a State, fitted against the sum of the forms of its pattern): <site>:<state> terms joined by '+', each site's states in the order of its PTM type joined by '|' (K_4:me2, S_15:modified+T_18:modified). Null for a site marginal and for the rna and protein layers. A State series' state is '<protein>_<psite>|<state_pattern>', so it never collides with the marginal's '<protein>_<psite>'."
+        }
+      ]
+    },
+    "metrics": {
+      "core": true,
+      "description": "Scalar metrics in long form. protein and layer are null for overall metrics.",
+      "columns": [
+        {
+          "name": "workflow",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "scenario",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "condition",
+          "dtype": "string",
+          "nullable": true,
+          "description": "Since 1.2. The condition a metric is computed over; null for metrics pooled over all conditions and for run-level metrics. A run with several conditions has pooled rows (null) and one set per condition."
+        },
+        {
+          "name": "layer",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "protein",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "metric",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "value",
+          "dtype": "float64",
+          "nullable": true
+        }
+      ]
+    },
+    "sensitivity": {
+      "core": true,
+      "description": "Morris elementary-effects summary.",
+      "columns": [
+        {
+          "name": "workflow",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "protein",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "output",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "parameter",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "mu",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "mu_star",
+          "dtype": "float64",
+          "nullable": false
+        },
+        {
+          "name": "sigma",
+          "dtype": "float64",
+          "nullable": false
+        },
+        {
+          "name": "mu_star_conf",
+          "dtype": "float64",
+          "nullable": true
+        }
+      ]
+    },
+    "embeddings": {
+      "core": true,
+      "description": "Low-dimensional embeddings (PCA, t-SNE).",
+      "columns": [
+        {
+          "name": "workflow",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "protein",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "method",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "point_id",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "label",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "time",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "x",
+          "dtype": "float64",
+          "nullable": false
+        },
+        {
+          "name": "y",
+          "dtype": "float64",
+          "nullable": false
+        },
+        {
+          "name": "explained_variance_x",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "explained_variance_y",
+          "dtype": "float64",
+          "nullable": true
+        }
+      ]
+    },
+    "convergence": {
+      "core": true,
+      "description": "Optimizer objective per iteration and start.",
+      "columns": [
+        {
+          "name": "workflow",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "run",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "iteration",
+          "dtype": "int64",
+          "nullable": false
+        },
+        {
+          "name": "objective",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "component",
+          "dtype": "string",
+          "nullable": true
+        }
+      ]
+    },
+    "multistart": {
+      "core": false,
+      "columns": [
+        {
+          "name": "workflow",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "start",
+          "dtype": "int64",
+          "nullable": false
+        },
+        {
+          "name": "objective",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "converged",
+          "dtype": "bool",
+          "nullable": false
+        },
+        {
+          "name": "selected",
+          "dtype": "bool",
+          "nullable": false
+        }
+      ]
+    },
+    "pareto": {
+      "core": false,
+      "columns": [
+        {
+          "name": "workflow",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "solution",
+          "dtype": "int64",
+          "nullable": false
+        },
+        {
+          "name": "objective",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "value",
+          "dtype": "float64",
+          "nullable": false
+        },
+        {
+          "name": "selected",
+          "dtype": "bool",
+          "nullable": false
+        }
+      ]
+    },
+    "profile_likelihood": {
+      "core": false,
+      "columns": [
+        {
+          "name": "workflow",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "name",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "grid_value",
+          "dtype": "float64",
+          "nullable": false
+        },
+        {
+          "name": "delta",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "space",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "statistic",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "side",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "convergence_status",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "threshold",
+          "dtype": "float64",
+          "nullable": true
+        }
+      ],
+      "description": " Data-only profiles; side is below, above or reference; delta is null for a point whose refit did not converge; threshold is on delta."
+    },
+    "kinase_activity": {
+      "core": false,
+      "description": "Kinase activity. representation says how it is defined between knots: 'rhs_pchip' = the monotone PCHIP drive the network model's RHS integrates (KNOWN_ISSUES N17 fixed; dense samples); 'rhs_step' = piecewise-constant as an RHS uses it; 'export_linear' = linear interpolation as exported (N17, before the fix).",
+      "columns": [
+        {
+          "name": "workflow",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "kinase",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "condition",
+          "dtype": "string",
+          "nullable": true,
+          "description": "Since 1.5. The experimental condition (manifest conditions[].id) whose System the row was computed from: with several conditions each condition has its own kinase drive, initial state and perturbations, so the drive differs between them. Null for a run with one implicit condition."
+        },
+        {
+          "name": "time",
+          "dtype": "float64",
+          "nullable": false
+        },
+        {
+          "name": "value",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "representation",
+          "dtype": "string",
+          "nullable": false
+        }
+      ]
+    },
+    "knockouts": {
+      "core": false,
+      "columns": [
+        {
+          "name": "workflow",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "protein",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "knockout",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "state",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "layer",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "time",
+          "dtype": "float64",
+          "nullable": false
+        },
+        {
+          "name": "value",
+          "dtype": "float64",
+          "nullable": true
+        }
+      ]
+    },
+    "perturbations": {
+      "core": false,
+      "columns": [
+        {
+          "name": "workflow",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "protein",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "perturbation",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "state",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "time",
+          "dtype": "float64",
+          "nullable": false
+        },
+        {
+          "name": "value",
+          "dtype": "float64",
+          "nullable": true
+        }
+      ]
+    },
+    "steady_state": {
+      "core": false,
+      "columns": [
+        {
+          "name": "workflow",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "protein",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "condition",
+          "dtype": "string",
+          "nullable": true,
+          "description": "Since 1.5. The experimental condition (manifest conditions[].id) whose System the row was computed from: with several conditions each condition has its own kinase drive, initial state and perturbations, so the rest point differs between them. Null for a run with one implicit condition."
+        },
+        {
+          "name": "state",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "time",
+          "dtype": "float64",
+          "nullable": false
+        },
+        {
+          "name": "value",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "dydt_abs",
+          "dtype": "float64",
+          "nullable": true
+        }
+      ]
+    },
+    "parameter_profiles": {
+      "core": false,
+      "description": "Model output of one state as one parameter is varied.",
+      "columns": [
+        {
+          "name": "workflow",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "protein",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "parameter",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "parameter_value",
+          "dtype": "float64",
+          "nullable": false
+        },
+        {
+          "name": "state",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "time",
+          "dtype": "float64",
+          "nullable": false
+        },
+        {
+          "name": "value",
+          "dtype": "float64",
+          "nullable": true
+        }
+      ]
+    },
+    "matrix_labels": {
+      "core": false,
+      "description": "Row/column labels for arrays/*.npy matrices.",
+      "columns": [
+        {
+          "name": "matrix",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "axis",
+          "dtype": "int64",
+          "nullable": false
+        },
+        {
+          "name": "position",
+          "dtype": "int64",
+          "nullable": false
+        },
+        {
+          "name": "label",
+          "dtype": "string",
+          "nullable": false
+        }
+      ]
+    },
+    "parameter_provenance": {
+      "core": false,
+      "description": "Since 1.3. Where each parameter's value comes from (owner decision Q7), one row per parameter of the model (θ's model parameters, then the mechanism file's held groups): the label and its fields. Labels and required fields: fitted; from_tool (tool, sha256, sheet); from_run (source_run, source_bundle_sha256, source_parameter); literature (reference: a DOI or PMID; note when converted); estimate (reason optional); placeholder; prior_draw (seed, prior, draw_index); derived (rule). There is no default label. Listed in missing for a run before the per-parameter record.",
+      "columns": [
+        {
+          "name": "workflow",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "parameter",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "group",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "provenance",
+          "dtype": "string",
+          "nullable": false,
+          "description": "fitted | from_tool | from_run | literature | estimate | placeholder | prior_draw | derived"
+        },
+        {
+          "name": "reference",
+          "dtype": "string",
+          "nullable": true,
+          "description": "literature: doi:10.NNNN/... or a PMID"
+        },
+        {
+          "name": "note",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "reason",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "rule",
+          "dtype": "string",
+          "nullable": true,
+          "description": "derived: the rule text"
+        },
+        {
+          "name": "tool",
+          "dtype": "string",
+          "nullable": true,
+          "description": "from_tool: KinOpt or TFOpt"
+        },
+        {
+          "name": "sha256",
+          "dtype": "string",
+          "nullable": true,
+          "description": "from_tool: sha256 of the workbook"
+        },
+        {
+          "name": "sheet",
+          "dtype": "string",
+          "nullable": true,
+          "description": "from_tool: the workbook's sheet"
+        },
+        {
+          "name": "source_run",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "source_bundle_sha256",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "source_parameter",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "seed",
+          "dtype": "int64",
+          "nullable": true,
+          "description": "prior_draw: the seed of the draw"
+        },
+        {
+          "name": "prior",
+          "dtype": "string",
+          "nullable": true,
+          "description": "prior_draw: the prior drawn from"
+        },
+        {
+          "name": "draw_index",
+          "dtype": "int64",
+          "nullable": true,
+          "description": "prior_draw: the parameter's index in the draw"
+        }
+      ]
+    },
+    "perturbation_samples": {
+      "core": false,
+      "description": "Parameter values of each sensitivity/perturbation sample and its RMSE (protwise `*_perturbations` sheets carry the same information).",
+      "columns": [
+        {
+          "name": "workflow",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "protein",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "perturbation",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "parameter",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "value",
+          "dtype": "float64",
+          "nullable": false
+        },
+        {
+          "name": "rmse",
+          "dtype": "float64",
+          "nullable": true
+        }
+      ]
+    },
+    "forms": {
+      "core": false,
+      "description": "Since 1.4. The forms of a model whose forms are generated (a mechanism file with [[site_groups]]; SBML species F_<gene>_<code>): one row per form and site, with the site's state in that form. code is the form's mixed-radix code (the first site the least significant digit; for two-state sites the bit mask of the modified sites); position is the form's place in the protein's block of the state vector after its mRNA (0 = the unmodified form). A protein without sites has one row with site, ptm, state and digit null. Listed in missing for the shipped form sets, whose ids (P_, X_, M_) name their forms.",
+      "columns": [
+        {
+          "name": "workflow",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "protein",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "form",
+          "dtype": "string",
+          "nullable": false,
+          "description": "The SBML species id (F_<gene>_<code>)."
+        },
+        {
+          "name": "code",
+          "dtype": "int64",
+          "nullable": false
+        },
+        {
+          "name": "position",
+          "dtype": "int64",
+          "nullable": false
+        },
+        {
+          "name": "name",
+          "dtype": "string",
+          "nullable": false,
+          "description": "The species' SBML name: the modified sites as <site>:<state>, or 'unmodified'."
+        },
+        {
+          "name": "site",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "ptm",
+          "dtype": "string",
+          "nullable": true,
+          "description": "The site's PTM type ([ptm.<type>])."
+        },
+        {
+          "name": "state",
+          "dtype": "string",
+          "nullable": true,
+          "description": "The site's state in the form (the first state of its PTM type is unmodified)."
+        },
+        {
+          "name": "digit",
+          "dtype": "int64",
+          "nullable": true,
+          "description": "The index of state in the site's PTM type."
+        }
+      ]
+    }
+  },
+  "arrays": {
+    "posterior_draws": {
+      "axes": [
+        "chain",
+        "draw",
+        "parameter"
+      ],
+      "description": "Posterior draws; parameter axis follows the parameters table order for sample_id='best' (parameter_order_sha256)."
+    },
+    "matrix_*": {
+      "axes": [
+        "row",
+        "col"
+      ],
+      "description": "Network matrices; labels in matrix_labels."
+    }
+  },
+  "dtypes": {
+    "float64": "IEEE double",
+    "int64": "64-bit signed int",
+    "string": "UTF-8",
+    "bool": "boolean"
+  },
+  "rules": [
+    "Tables are Parquet files under tables/<table>.parquet.",
+    "Pass-through tables live under tables/passthrough/ and carry file.passthrough.source_path/sheet.",
+    "Unknown extra columns are allowed within a minor version.",
+    "Null means missing; producers must not write 0 or NaN-as-0 for missing values.",
+    "Every file in the bundle except manifest.json is listed in manifest.files with its sha256 and size; unlisted files are errors.",
+    "Every table of this contract is present or listed in manifest.missing (artifact = the table name) with a reason.",
+    "Since 1.3: a bundle of a model without data (manifest fitted false) has observations 0; every trajectories row has value_obs null and role unobserved, and the fit's tables (metrics, profile_likelihood, ...) are listed in missing with the reason.",
+    "Since 1.3: the model's PEtab problem, when there is one, is carried under petab/v1/ and petab/v2/ (file kind petab).",
+    "Since 1.4: a model with generated forms (species F_<gene>_<code>) has the table forms; a bundle of a shipped form set lists forms in missing.",
+    "Since 1.4: a State series (trajectories.state_pattern not null) is its own series with its own state; the site marginal of the same site keeps the state '<protein>_<psite>' and a null state_pattern.",
+    "Since 1.4: PhosKinTime writes 1.4 only for a model with generated forms or with State series; any other run is written as 1.3, unchanged.",
+    "Since 1.5: kinase_activity and steady_state have the nullable column condition. PhosKinTime writes 1.5 only for a run over several experimental conditions (manifest conditions), whose rows of both tables carry their condition; any other run is written as 1.3 or 1.4, unchanged."
+  ],
+  "producer": "phoskintime"
+}

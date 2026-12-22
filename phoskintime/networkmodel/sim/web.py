@@ -7,7 +7,7 @@ JavaScript host) and ``THIRD_PARTY.md`` (the engine's notices). The model defini
 conformance suite and the go/no-go check compare it with sbmlsim.
 
 See Also:
-    - [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.24731998)):
+    - [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.25401963)):
       [docs](https://matthiaskoenig.github.io/sbmlsim/), [tutorial](https://matthiaskoenig.github.io/sbmlsim/webapp/)
     - [sbmlsim-core](https://github.com/matthiaskoenig/sbmlsim-core) (König 2026):
       [docs](https://matthiaskoenig.github.io/sbmlsim-core/), [tutorial](https://matthiaskoenig.github.io/sbmlsim-core/simulating/)
@@ -22,7 +22,7 @@ from pathlib import Path
 
 import numpy as np
 
-from phoskintime.networkmodel.sim.experiments import Experiment, apply_structure, parameter_changes
+from phoskintime.networkmodel.sim.experiments import Experiment, apply_structure, parameter_changes, times_for
 from phoskintime.networkmodel.sim.model import FittedModel, load
 from phoskintime.networkmodel.sim.run import TOLERANCES, _simulation, outputs, simulate
 
@@ -67,7 +67,7 @@ def compile_web(model, out) -> Path:
     """Write the browser engine of a model into the folder ``out`` (see the module docstring).
 
     See Also:
-        - [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.24731998)):
+        - [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.25401963)):
           [docs](https://matthiaskoenig.github.io/sbmlsim/), [tutorial](https://matthiaskoenig.github.io/sbmlsim/webapp/)
         - [sbmlsim-core](https://github.com/matthiaskoenig/sbmlsim-core) (König 2026):
           [docs](https://matthiaskoenig.github.io/sbmlsim-core/), [tutorial](https://matthiaskoenig.github.io/sbmlsim-core/simulating/)
@@ -123,6 +123,7 @@ def simulate_node(model, experiments, *, repeat: int = 1) -> list[dict]:
         (d / "host.cjs").write_text(web.script() + "\nmodule.exports = sbmlsimCore;\n", encoding="utf-8")
         jobs, meta = [], []
         for exp in experiments:
+            exp_times = times_for(exp, model)
             for scenario, perts in exp.scenarios():
                 k = len(jobs)
                 sbml = apply_structure(model, perts)
@@ -133,10 +134,10 @@ def simulate_node(model, experiments, *, repeat: int = 1) -> list[dict]:
                 (d / f"m{k}.json").write_text(compiled.description, encoding="utf-8")
                 loaded = simulator.load(xml)
                 before, timed = parameter_changes(model, perts)
-                plan = simulator.compile(loaded, _simulation(exp.times, before, timed))
+                plan = simulator.compile(loaded, _simulation(exp_times, before, timed))
                 request = request_of(plan, loaded, ["time", *variables])
                 jobs.append({"wasm": f"m{k}.wasm", "description": f"m{k}.json", "request": request, "repeat": repeat})
-                meta.append((scenario, sorted({float(t) for t in exp.times})))
+                meta.append((scenario, sorted({float(t) for t in exp_times})))
         (d / "jobs.json").write_text(json.dumps(jobs), encoding="utf-8")
         (d / "run.cjs").write_text(_RUNNER, encoding="utf-8")
         proc = subprocess.run([exe, str(d / "run.cjs")], capture_output=True, text=True, timeout=900)

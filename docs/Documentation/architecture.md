@@ -20,6 +20,16 @@ solves for every evaluation. The fit is a PEtab problem of that model, fitted by
 pyPESTO; profiles, the Laplace posterior and empirical Bayes run in sbmlsim, and MCMC in zeus. The objective is
 mode-aware and includes only the available mRNA, protein and phospho observations.
 
+The mechanism file (format `phoskintime-mechanism/2`) declares what used to be switches in the code: the forms a
+protein takes (`[forms]`: which states the SBML model has and how the observables sum them), the parameter table
+(`[[parameters]]`: groups, entities, SBML ids, units, tags, bounds) and the inputs (`[[inputs]]`: the kinase drive as
+a prescribed function of time). No module branches on the family name.
+
+Without data, the same file, a network with its weights and a value for every parameter give the SBML model
+(`phoskintime build`, `phoskintime.networkmodel.model.unfitted`): it simulates, has steady states and sensitivities,
+and makes a bundle (`fitted: false`, no observations). The fit and what follows it (profiles, posterior, empirical
+Bayes, identifiability labels, goodness of fit) refuse a problem without observations (`fit.problem.NoDataError`).
+
 Packages involved (all in `phoskintime/`): `processing`, `networkmodel`, `networkpruning`, `common` (including `common/frechet`).
 
 ---
@@ -91,7 +101,7 @@ flowchart TD
 | `phoskintime/config/` | CLI, constants, logging, shared configuration helpers |
 | `phoskintime/config_loader.py` | Loader of `configs/config.toml` (or a project's `config.toml`; LRU-cached) |
 | `phoskintime/networkmodel/analysis/`, `phoskintime/networkmodel/exchange/` | Post-run analyses (`phoskintime analyze`) and SBML/PEtab exports (`phoskintime export`) |
-| `phoskintime/networkmodel/app/` | The guided app (`phoskintime app`) |
+| `phoskintime/networkmodel/app/` | The app (`phoskintime app`): the Experiment Explorer and the web app of a finished run |
 
 
 ---
@@ -125,7 +135,7 @@ flowchart TD
 │   │   ├── run/            The run, its settings, the library interface, its outputs
 │   │   ├── analysis/       Post-run analyses (phoskintime analyze)
 │   │   ├── exchange/       SBML, PEtab, SBGN, CellML, SED-ML, COMBINE archives
-│   │   └── app/            The guided app (phoskintime app)
+│   │   └── app/            The app: Explorer, web app (phoskintime app)
 │   ├── networkpruning/     Network preprocessing and pruning
 │   └── common/             Shared helpers (Fréchet distance, result provenance, external result-file contract)
 ├── configs/                config.toml and the prior files

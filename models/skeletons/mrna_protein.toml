@@ -1,0 +1,91 @@
+# PhosKinTime skeleton preset (format phoskintime-mechanism/2): the mRNA -> protein skeleton.
+#
+# Per protein: transcription of the mRNA R (rate {synth}, the TF-modulated synthesis), mRNA decay, translation into
+# the unmodified protein P and its decay, with the parameter groups A_i, B_i, C_i and D_i. A mechanism file takes it
+# with `skeleton = "mrna_protein"`: these reactions and groups come first, in this order; the file's own reaction of
+# the same kind and scope, or group of the same id, replaces one in its place, and `[skeleton] without = [kinds]`
+# leaves reactions out. The four shipped files take it (saturation and combinatorial with their own translation and
+# C_i, combinatorial without protein_decay). C_i's bounds read Dp_i (one modified site per form), as
+# the distributive file's always did: a file whose protein loses more than that redeclares C_i.
+# Full reference: docs/Documentation/mechanisms.md (Skeleton presets).
+format = "phoskintime-mechanism/2"
+
+[skeleton]
+name = "mrna_protein"
+doc = "mRNA R -> protein P: transcription, mRNA decay, translation, protein decay"
+
+[[reactions]]
+kind = "transcription"
+per = "protein"
+products = ["R"]
+modifiers = "regulators"
+rate = "{synth}"
+sbo = "SBO:0000183"
+go = "GO:0006351"
+
+[[reactions]]
+kind = "mrna_decay"
+per = "protein"
+reactants = ["R"]
+rate = "{B} * {R}"
+sbo = "SBO:0000179"
+go = "GO:0006402"
+
+[[reactions]]
+kind = "translation"
+per = "protein"
+products = ["P"]
+modifiers = ["R"]
+rate = "{C} * {R}"
+sbo = "SBO:0000184"
+go = "GO:0006412"
+
+[[reactions]]
+kind = "protein_decay"
+per = "protein"
+reactants = ["P"]
+rate = "{D} * {P}"
+sbo = "SBO:0000179"
+go = "GO:0030163"
+
+[[parameters]]
+id = "A_i"
+per = "protein"
+sbml = "A"
+unit = "per_min"
+tags = ["rate", "synthesis", "transcription", "nonnegative"]
+label = "transcription rate"
+doc = "mRNA synthesis: R_ss = A f / B with the TF modulation f in (1/(1 + tf), 1 + tf/2) (f = 1 without TF edges)"
+bounds = { lower = "B_i.lower * R_lo / if_else(tf_edges > 0, 1.0 + tf_scale.upper / 2.0, 1.0)", upper = "B_i.upper * R_hi / if_else(tf_edges > 0, 1.0 / (1.0 + tf_scale.upper), 1.0)" }
+bounds_without_data = { lower = "B_i.lower * 0.2 / if_else(tf_edges > 0, 1.0 + tf_scale.upper / 2.0, 1.0)", upper = "B_i.upper * 5.0 / if_else(tf_edges > 0, 1.0 / (1.0 + tf_scale.upper), 1.0)" }
+
+[[parameters]]
+id = "B_i"
+per = "protein"
+sbml = "B"
+unit = "per_min"
+tags = ["rate", "decay", "mrna_decay", "nonnegative"]
+label = "mRNA decay rate"
+doc = "mRNA decay rate: sampling design of the RNA grid"
+bounds = { lower = "k_min_rna", upper = "k_max_rna" }
+
+[[parameters]]
+id = "C_i"
+per = "protein"
+sbml = "C"
+unit = "per_min"
+tags = ["rate", "translation", "nonnegative"]
+label = "translation rate"
+doc = "translation rate: protein: T_ss = trans / (D + Dp_eff), Dp_eff <= Dp_max (one Dp per state)"
+bounds = { lower = "D_i.lower * P_lo / R_hi", upper = "(D_i.upper + 1 * Dp_i.upper) * P_hi / R_lo" }
+bounds_without_data = { lower = "D_i.lower * 0.2 / 5.0", upper = "(D_i.upper + 1 * Dp_i.upper) * 5.0 / 0.2" }
+
+[[parameters]]
+id = "D_i"
+per = "protein"
+sbml = "D"
+unit = "per_min"
+tags = ["rate", "decay", "protein_decay", "nonnegative"]
+label = "protein decay rate"
+doc = "protein decay rate: sampling design of the protein grid"
+bounds = { lower = "k_min_protein", upper = "k_max_protein" }

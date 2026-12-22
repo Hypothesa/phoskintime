@@ -1,0 +1,97 @@
+# Example mechanism file (format phoskintime-mechanism/2): the distributive model without an mRNA layer.
+#
+# The reactions, parameters and assignments are the shipped distributive file's (models/distributive.toml); the
+# model still has its mRNA states (the state layout is the family's), but it does not observe them: there is no
+# [[observables]] entry for the layer "mrna", so mRNA data are not fitted, not in the PEtab problem and not in
+# model_trajectories.csv. Use it for proteomics-only data. Each of the three layers is optional this way.
+#   [networkmodel] mechanism = "models/examples/no_mrna_layer.toml"
+# Docs: docs/Documentation/mechanisms.md (Observables: which layers a model observes).
+format = "phoskintime-mechanism/2"
+
+[mechanism]
+name = "no_mrna_layer"
+family = "distributive"
+doc = "distributive, observing the protein and phospho layers only"
+
+[forms]
+sets = "singletons"
+
+[ptm]
+name = "phosphorylation"
+modification = "phosphorylation"
+demodification = "dephosphorylation"
+
+[[reactions]]
+kind = "transcription"
+per = "protein"
+products = ["R"]
+modifiers = "regulators"
+rate = "{synth}"
+sbo = "SBO:0000183"
+go = "GO:0006351"
+
+[[reactions]]
+kind = "mrna_decay"
+per = "protein"
+reactants = ["R"]
+rate = "{B} * {R}"
+sbo = "SBO:0000179"
+go = "GO:0006402"
+
+[[reactions]]
+kind = "translation"
+per = "protein"
+products = ["P"]
+modifiers = ["R"]
+rate = "{C} * {R}"
+sbo = "SBO:0000184"
+go = "GO:0006412"
+
+[[reactions]]
+kind = "protein_decay"
+per = "protein"
+reactants = ["P"]
+rate = "{D} * {P}"
+sbo = "SBO:0000179"
+go = "GO:0030163"
+
+[[reactions]]
+kind = "phosphorylation"
+per = "site"
+reactants = ["P"]
+products = ["X"]
+modifiers = "site_kinases"
+rate = "{S} * {P}"
+reversible_if_signed_drive = true
+sbo = "SBO:0000216"
+go = "GO:0006468"
+
+[[reactions]]
+kind = "dephosphorylation"
+per = "site"
+reactants = ["X"]
+products = ["P"]
+rate = "{E} * {X}"
+sbo = "SBO:0000330"
+go = "GO:0006470"
+
+[[reactions]]
+kind = "phospho_decay"
+per = "site"
+reactants = ["X"]
+rate = "({D} + {Dp}) * {X}"
+sbo = "SBO:0000179"
+go = "GO:0030163"
+
+# ---- observables: the protein and phospho layers only (no mRNA entry: the layer is not observed) ---------------
+[[observables]]
+layer = "protein"
+value = "sum(forms)"
+normalise = "fold_change"
+doc = "the protein's total"
+
+[[observables]]
+layer = "phospho"
+value = "sum(forms_with_site)"
+normalise = "fold_change"
+doc = "a site's occupancy: the sum of the forms that carry the site"

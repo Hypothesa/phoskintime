@@ -1,0 +1,43 @@
+{
+  "label": "phase3a-after",
+  "git": "472a5b5",
+  "model": "distributive",
+  "proteins": 25,
+  "seed": 0,
+  "sizes": {
+    "theta": 195,
+    "theta_model": 195,
+    "theta_free": 195,
+    "observables": 1357,
+    "states": 114,
+    "sites": 64,
+    "kinases": 5,
+    "proteins": 25
+  },
+  "objective_at_start": 25942.947783888747,
+  "seconds": {
+    "build": 2.8187,
+    "objective_first": 3.2505,
+    "objective": 0.0533,
+    "jacobian": 27.9889
+  },
+  "machine": {
+    "python": "3.14.10",
+    "cpu": "x86_64",
+    "cpus": 48,
+    "load_at_start": [
+      0.36376953125,
+      1.009765625,
+      1.8125
+    ],
+    "load_at_end": [
+      0.64697265625,
+      1.00634765625,
+      1.78173828125
+    ]
+  },
+  "versions": {
+    "roadrunner": "2.12.0",
+    "sbmlsim": "0.81.0"
+  }
+}

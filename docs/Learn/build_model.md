@@ -79,7 +79,12 @@ To get the equations of **your** run as a readable document, export the [standar
 
 A mechanism file lists the reactions of one protein and their rate laws, in plain text
 ([TOML](https://toml.io/en/)). PhosKinTime ships `models/distributive.toml`, `sequential.toml`, `combinatorial.toml`
-and `saturation.toml`, and one example for another modification, `models/examples/acetylation_mm.toml`.
+and `saturation.toml`, one example for another modification, `models/examples/acetylation_mm.toml`, and three
+examples that declare their own parameters and derived quantities (`site_weighted_activity.toml`,
+`saturating_drive.toml`, `activator_repressor.toml`; [Mechanism files](../Documentation/mechanisms.md)).
+The four shipped files take the reactions every family shares (transcription, mRNA decay, translation, protein
+decay) from the skeleton preset `models/skeletons/mrna_protein.toml`, with the line `skeleton = "mrna_protein"`,
+and list the rest themselves.
 
 One reaction looks like this:
 

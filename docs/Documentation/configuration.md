@@ -36,50 +36,104 @@ A network-model run writes into its own `output_dir` (below), its logs included;
 |---|---|
 | `kinase_net` | kinase–site network (input2) |
 | `tf_net` | TF–target network (input4) |
-| `ms` | mass-spectrometry table (input1): rows with an empty `Psite` are protein observations, rows with a site are phosphosite observations |
+| `ms` | mass-spectrometry table (input1): rows with an empty `Psite` are protein observations, rows with a site are phosphosite observations; one column per time, named by the time ([time columns](#time-columns-of-the-ms-and-rna-files)) |
 | `rna` | mRNA table (input3); `""` when there are no mRNA data |
 | `kinopt`, `tfopt` | KinOpt and TFOpt result workbooks (the fixed network weights α and β) |
 | `mechanism` | mechanism file of the model's reactions; empty: `models/<default_model>.toml` ([Mechanism files](mechanisms.md)) |
+| `bounds_table` | CSV of per-parameter bounds and fixed values (`id, lower, upper, fix, reason`) over the mechanism file's; empty: none ([Mechanism files](mechanisms.md#per-parameter-bounds-bounds)) |
 
 The run records every input with its sha256 in `model_spec/spec.json`; a rebuild of the run refuses changed inputs.
 
 #### How relative paths are resolved
 
-The rules differ by key, and v0.7.1 does not change them (a single rule is planned):
+One rule since N37 (owner decision 2026-12-21): **a relative path in `config.toml` is relative to the folder of that
+config file**, not to the working directory. Absolute paths are used as they are; `""`, `"NA"`, `"-"` and the other
+markers of an absent input stay what they are.
 
 | keys | a relative path is taken from |
 |---|---|
-| `kinase_net`, `tf_net`, `ms`, `rna`, `kinopt`, `tfopt`, `conditions`, `output_dir`, `[paths] data_dir` | the runner's working directory. `phoskintime run` and `phoskintime.networkmodel.run.api.run` start the runner in the **code root** (the folder holding the `phoskintime` package: the checkout, or for an installed package its `site-packages`), not in the folder you call them from |
-| `mechanism`, `prior_file` | the config file's folder first, then the code root (`models/`, `configs/`) |
+| `kinase_net`, `tf_net`, `ms`, `rna`, `kinopt`, `tfopt`, `output_dir`, `collectri`, `conditions`, `dataset_manifest`, `kinopt_run_dir`, `[paths] data_dir` | the config file's folder (`phoskintime.config_loader.CONFIG_RELATIVE_KEYS`; the loader makes them absolute, given or default) |
+| `mechanism`, `bounds_table`, `prior_file` | the config file's folder first, then PhosKinTime's own files (`models/`, `configs/`) |
+| `--kinase-net`, `--ms`, `--output-dir`, ... on the command line | the runner's working directory (`phoskintime run` starts it in the code root) |
+| the paths of a dataset manifest | the manifest's folder |
 
-So the shipped `configs/config.toml` writes `ms = "data/input1.csv"` (from the checkout) but
-`prior_file = "priors_lognormal.toml"` (beside the config). For a project of your own, and for any installed
-PhosKinTime, write the input paths and `output_dir` as **absolute paths**; `phoskintime example` writes them so.
-`phoskintime validate` reports a path it cannot find.
+`output_dir` follows the same rule as the inputs, so a project folder can be moved as a whole: `config.toml` with
+`ms = "data/ms.csv"` and `output_dir = "results"` reads and writes inside its own folder wherever it is run from
+(`phoskintime example` writes such a project). The shipped `configs/config.toml` lies in `configs/`, so it names the
+repository's files `../data/input1.csv` and its run folder `../results_ABL2_network_hybrid`.
+
+#### Time columns of the MS and RNA files
+
+Each time column of `ms` and `rna` is **named by its time**: `0`, `0.5`, `4`, `960` (KNOWN_ISSUES N37). A header is a
+time column when it reads as a number; the numbers are in `time_unit` and are converted to minutes, the model's unit.
+
+| key | default | values |
+|---|---|---|
+| `time_unit` | none (must be set) | `min` \| `h` \| `s`: the unit of the time headers of `ms` and `rna`. No unit is assumed: under `input_strictness = "strict"` a config without it stops with an error; under `lenient` the headers are read as minutes and the report says so (rule `time_unit_assumed`). Runs made before round 4 are rebuilt as minutes. The grids in `[networkmodel.timepoints]` are always in minutes. |
+
+- Each time column must be a time of its layer's grid (`[networkmodel.timepoints]`, compared numerically: `4`, `4.0`
+  and, with `time_unit = "h"`, `0.0666666666666667` all name 4 min). The value's time is the grid's own value.
+- A column whose time is not on the grid, two columns of one time, and (with `scaling_method = "fc_start"` or
+  `"robust_fc"`) no column for the grid's first time are errors. A grid time without a column has no data (validation
+  rule `time_columns_below_grid`, a warning).
+- The grids stay the declaration of what the model simulates and fits (the rate bounds, the kinase drive and the
+  baselines read them before any file is loaded); the headers say which column is which time. They are not derived
+  from the files.
+- Columns named `x1`, `x2`, ... (by position, the layout up to v0.7.2) are refused. The error names the command that
+  converts the file once: `phoskintime convert-times old.csv --times 0,0.5,... --out new.csv` (or
+  `--grid protein --conf config.toml` to take the config's list; [command line](cli.md)). The rebuild of a run made
+  with v0.7.1 or earlier still reads its original files by position.
+
+#### Migrating a config and its inputs from v0.7.1
+
+1. **Paths.** Rewrite every relative path of the keys above relative to the config file's folder. A config in
+   `configs/` that named `data/input1.csv` (from the repository root) names `../data/input1.csv`; a config at the
+   project root keeps its paths. Do the same for `output_dir`, or the run folder moves next to the config.
+2. **Time columns.** Convert each MS and RNA file once: `phoskintime convert-times data/input1.csv --grid protein
+   --out data/input1_times.csv` (then `--grid rna` for input3), check the new header against how the data were
+   measured, and point `ms` and `rna` at the new files. Declare `time_unit` (`"min"`, `"h"` or `"s"`): no unit
+   is assumed.
+3. **Strictness.** Remove `input_strictness = "legacy"`: it is refused. The default is now `strict` (an error-level
+   input rule stops the run); `lenient` drops and counts the rows such a rule names. `phoskintime validate` shows which
+   rules fire.
+4. **Unknown and misplaced keys.** Under `strict`, a `[networkmodel]` key the engine does not read, or a key in a
+   sub-table where it is not read (`n_starts` under `[networkmodel.hyperedge_preprocessing]`), stops the run with
+   the list of such keys and the nearest known name. Such a key was ignored before. Under `lenient` each is a warning.
+   The constants `output_subdir`, `batch_size`, `plot_generation` and `csv_export` of
+   `[networkmodel.hyperedge_preprocessing]` (fixed since v0.7.0) count as unknown: delete them.
 
 ### Network weights and regulators
 
 | key | default | values |
 |---|---|---|
 | `missing_alpha_policy` | `one` | `one` \| `row_mean` \| `drop`: an edge without a KinOpt/TFOpt α (KNOWN_ISSUES N35) |
-| `kinopt_alpha_source` | `workbook` | `workbook` \| `ensemble_mean` \| `ensemble_member` |
+| `kinopt_alpha_source` | `workbook` | `workbook` \| `ensemble_mean` (recommended, with `kinopt_run_dir`: [External tools](external_tools.md#weight-smoothing-weight_smoothing_kin-weight_smoothing_tf)) \| `ensemble_member` |
 | `kinopt_run_dir` | `""` | KinOpt run folder with the per-start results (for the ensemble sources) |
 | `kinopt_ensemble_tol` | `0.01` | relative objective window of the KinOpt ensemble |
 | `kinopt_ensemble_member` | `-1` | KinOpt start used by `ensemble_member` |
 | `tf_sign_source` | `beta` | `beta` \| `network` (CollecTRI) \| `none` |
 | `tf_sign_policy_missing` | `activating` | `activating` \| `drop` \| `error` |
-| `collectri` | `processing/raw/CollecTRI.csv` | CollecTRI file for `tf_sign_source = "network"` |
-| `conditions` | `""` | conditions table of a multi-condition input set (`condition`, `stimulus`, `perturbation`, `dose`, `description`); empty means the observations form one implicit condition ([DATA_SCHEMA.md](https://github.com/bibymaths/phoskintime/blob/develop/DATA_SCHEMA.md) v1.1, [#82](https://github.com/bibymaths/phoskintime/issues/82)) |
-| `input_strictness` | `legacy` | `legacy` \| `strict` \| `lenient`: what the input rules of [DATA_SCHEMA.md](https://github.com/bibymaths/phoskintime/blob/develop/DATA_SCHEMA.md) do when they fire (count only, stop the run, or drop and count the offending rows) |
+| `collectri` | `processing/raw/CollecTRI.csv` (relative to the config file's folder) | CollecTRI file for `tf_sign_source = "network"` |
+| `conditions` | `""` | conditions table of a multi-condition input set (`condition`, `stimulus`, `perturbation`, `dose`, `description`); empty means the observations form one implicit condition ([DATA_SCHEMA.md](https://github.com/bibymaths/phoskintime/blob/develop/DATA_SCHEMA.md) v1.1, [#82](https://github.com/bibymaths/phoskintime/issues/82)); with several conditions the run fits them with shared kinetics, runs the parameter steps on the joint objective and the prediction steps per condition, and refuses `steady_state_all` ([a run over several conditions](metrics.md#a-run-over-several-conditions-phoskintime-run)) |
+| `input_strictness` | `strict` | `strict` \| `lenient`: what the input rules of [DATA_SCHEMA.md](https://github.com/bibymaths/phoskintime/blob/develop/DATA_SCHEMA.md) do when they fire (stop the run, or drop and count the offending rows). `legacy` (count only, the default up to v0.7.2) is refused; runs made with it are rebuilt with it (N37) |
 | `dataset_manifest` | `""` | a dataset manifest to read the input set from instead of the six input keys; the run records its hash |
 | `ck_prior_centre` | `kinopt_beta` | `kinopt_beta` \| `design` |
 | `tf_orphan_policy` | `data_drive` | `data_drive`, the only policy since v0.7.0 (KNOWN_ISSUES N31) |
-| `data_drive_fallback` | `state` | `state` \| `drop`: a TF without the chosen data becomes its own state or loses its edges |
+| `data_drive_fallback` | `drop` | `drop` \| `state` \| `latent`: a TF without the chosen data loses its edges (each listed with its reason in `regulators_dropped_edges.csv`) or becomes its own state. `state` needs at least one regulating edge into the TF; without one the run is refused, since the state would start at rest and stay a constant (V29). Its parameters that are flat from the start (the data-only objective does not move when one alone goes to either bound) are fixed at their start values, not fitted. `latent` (opt-in, V71) keeps its edges and fits its activity as a PCHIP curve, labelled "unobserved (latent)" ([Latent TFs](global/README.md#latent-tfs)) |
+| `latent_tf_max_knots` | `6` | `latent`: the most knots of a latent TF's curve, t₀ included; the knots are its targets' measured times |
+| `latent_tf_smoothness` | `10.0` | `latent`: s, the precision of the second-order random walk on the ln knot values; recorded in the manifest |
+| `latent_tf_knot_lower`, `latent_tf_knot_upper` | `0.01`, `100.0` | `latent`: the bounds of a knot value (fold change; the start value 1 must be inside) |
+| `latent_shared_across_conditions` | `false` | `latent`: one curve for all conditions (`true`) or one per condition (`false`) |
+| `unobserved_rate_prior` | `measured` | `measured` \| `file`: the A–D priors of a TF in `data_drive_fallback = "state"`, from a pilot fit's rates of the measured proteins (lognormal, width at least 0.25; KNOWN_ISSUES V29), or the prior file's |
 | `tf_kinase_input` | `drive` | `drive` \| `activity` (the former default): how a TF that is a kinase enters the TF input (KNOWN_ISSUES V33) |
 | `tf_data_drive_measurement` | `mrna` | `mrna` \| `protein` \| `phospho` |
 | `weight_smoothing_kin`, `weight_smoothing_tf` | `0.0` | λ in [0, 1] |
-| `weight_smoothing_signed` | `exclude` | `exclude` \| `magnitude` |
+| `weight_smoothing_signed` | `groups` | `groups` (activators and repressors smoothed within their own sign group; signs never flip) \| `exclude` (the former default) \| `magnitude` |
 | `weight_smoothing_estimate` | `false` | fit λ_kin and λ_tf as parameters |
+| `weight_smoothing_kin_source` | `fixed` | `fixed` (`weight_smoothing_kin`) \| `data`: λ per site from the spread of KinOpt's α across its starts (needs `kinopt_run_dir`) |
+| `weight_smoothing_tf_source` | `fixed` | `fixed`; `data` is refused (TFOpt publishes no per-start results) |
+| `negative_kinase_weights` | `drop` | `drop` (edge removed and listed) \| `inhibit` (divides the site's drive; needs a mechanism such as T2) \| `keep` (the former behaviour) |
+| `sites_without_kinase` | `basal` | `basal` (a fitted basal rate `k_basal` per site whose kinase weights are all zero) \| `exclude` (the site and its observations leave the model, listed) \| `keep` (the former behaviour) |
 
 [Network model options](global/options_v0_7.md) explains each option.
 
@@ -92,7 +146,12 @@ PhosKinTime, write the input paths and `output_dir` as **absolute paths**; `phos
 | `seed` | `42` | seed of the start values and other random steps |
 | `fit_engine` | `sbmlsim` | `sbmlsim`: sbmlsim's least-squares fit (trust-region reflective) \| `pypesto`: AMICI sensitivities with pyPESTO's fides optimizer; needs the `amici` environment (`pixi run -e amici ...`) |
 | `fit_tolerance` | `1e-12` | `ftol`, `xtol` and `gtol` of sbmlsim's least squares in every fit (main fit, profile reference refits, empirical Bayes); sbmlsim's own default (1e-8) stops above the minimum (KNOWN_ISSUES V40) |
+| `fit_evaluations_per_parameter` | `100` | the evaluation budget of one least-squares fit per estimated parameter (sbmlsim's own rule, the budget earlier runs had): the budget scales with the problem, never one global number |
+| `fit_max_evaluations` | `0` | a fixed budget instead (0: the per-parameter rule). A start that uses up its budget has the status `budget_exhausted` ("budget exhausted, not converged") in `optimization/multistart_summary.csv`, `metadata.json` (`multistart.budget_exhausted`, `multistart.evaluation_budget`) and the console; it is never selected as a fit |
 | `n_starts` | `20` | multistart repeats; the start values are drawn log-uniformly in the bounds (Latin hypercube in ln θ) |
+| `empirical_bayes_acceleration` | `none` | the empirical-Bayes outer loop (a prior group with `pooling = "empirical_bayes"`): `none`, plain EM-style updates \| `squarem`, SQUAREM extrapolation ([Varadhan & Roland 2008](https://doi.org/10.1111/j.1467-9469.2007.00585.x), scheme S3): the same fixed point in fewer inner fits (KNOWN_ISSUES N33) |
+| `empirical_bayes_tol` | `1e-3` | stop rule of the outer loop: μ and τ change by less than this (relative; μ absolute while \|μ\| < 1) in two consecutive iterations |
+| `empirical_bayes_max_iter` | `50` | inner fits the outer loop may take; a loop that has not settled by then is recorded and flagged as `empirical_bayes_not_converged` |
 
 Either engine scores every repeat with PhosKinTime's own objective, and the repeat with the lowest objective among the
 successful ones is kept. Profiles, the posterior and empirical Bayes run in sbmlsim with either engine.
@@ -101,11 +160,15 @@ successful ones is kept. Profiles, the posterior and empirical Bayes run in sbml
 
 | key | default | meaning |
 |---|---|---|
-| `observation_model` | `linear_fc_mse` | `linear_fc_mse`: Σ_m λ_m·MSE_m of the fold changes \| `log_fc_gaussian`: −log likelihood of ln fold changes, z ~ N(ẑ, σ_m²) |
-| `noise_sigma` | `estimated` | `log_fc_gaussian` only: σ_m is fitted with the prior ln σ_m ~ N(ln δ_m, `sigma_prior_sd`) \| `fixed` at δ_m |
+| `observation_model` | `linear_fc_mse` | `linear_fc_mse`: Σ_m λ_m·MSE_m of the fold changes \| `log_fc_gaussian`: −log likelihood of ln fold changes, z ~ N(ẑ, σ_m²) \| `likelihood`: each layer's PEtab noise model (Mechanism files, Observables: noise models) |
+| `noise_distribution` | `normal` | `likelihood` only: the distribution of a layer whose `[[observables]]` entry names none: `normal` \| `laplace`. Not in `config.toml` |
+| `noise_transformation` | `log` | `likelihood` only: the scale of that noise: `log` \| `log10` \| `lin`. Not in `config.toml` |
+| `noise_sigma` | `estimated` | `log_fc_gaussian` and `likelihood`: σ_m is fitted with the prior ln σ_m ~ N(ln δ_m, `sigma_prior_sd`) \| `fixed` at δ_m |
 | `noise_delta_protein`, `noise_delta_mrna`, `noise_delta_phospho` | `0.1` | δ_m: the fixed σ_m and the centre of the σ_m prior |
 | `sigma_prior_sd` | `1.0` | sd of the σ_m prior |
 | `observable_reference` | `baseline_time` | `baseline_time` \| `control` |
+| `fc_floor` | `1e-12` | floor of every model fold change, `max(x, fc_floor) / max(x_ref, fc_floor)`, and of a prediction under a log transformation. Not in `config.toml`; the default is the value in use since N7 |
+| `rna_reference_time` | `""` | time (min) the model's mRNA fold change is taken against. Empty: the first RNA time (the first protein time under `observable_reference = "control"`). A number must be a time of the observation grids, and with `scaling_method = "fc_start"` the first RNA time (the data are scaled to it). The PEtab export's `R4_<gene>` event fires at this time. Not in `config.toml` |
 | `lambda_protein`, `lambda_rna`, `lambda_phospho` | `1.0` | weight of each modality; `0` leaves it out (under `log_fc_gaussian` they only select modalities) |
 | `lambda_prior` | `0.1` | strength of the prior when the priors file says `strength = "regularization_lambda"` |
 | `prior_file` | `priors_lognormal.toml` | priors file (schema in `phoskintime/networkmodel/fit/priors.py`); `log_fc_gaussian` needs one in mode `likelihood` (`priors_likelihood.toml`) or `none` |
@@ -116,7 +179,7 @@ successful ones is kept. Profiles, the posterior and empirical Bayes run in sbml
 |---|---|---|
 | `scaling_method` | `fc_start` | `fc_start` (each series divided by its value at the baseline time), `robust_fc`, `max_scale`, `mean_scale`, `l2_norm`, `raw` / `none` |
 | `normalize_fc_steady` | `false` | re-normalise protein and phospho series to t = 0 after loading |
-| `initial_condition_policy` | `data` | the initial state: `data` (from the baseline observations) \| `steady_state_all` (the pre-stimulus steady state of the parameters) \| `model_defaults` (the fixed default state: mRNA and the unmodified protein 1.0, every other state 0.01) |
+| `initial_condition_policy` | `per_layer` | the initial state: `per_layer` (a layer measured at the first time starts there, the others at their steady state under the current parameters; KNOWN_ISSUES N18) \| `data` (from the baseline observations, v0.7.1's default) \| `steady_state_all` (the pre-stimulus steady state of the parameters) \| `model_defaults` (the fixed default state: mRNA and the unmodified protein 1.0, every other state 0.01) |
 | `drive_extrapolation` | `hold` | kinase drive after the last measured time: `hold` \| `baseline` (decay to 1 with `drive_baseline_tau` minutes) |
 | `max_pho_frac` | `0.3` | v0.7.1. `initial_condition_policy = "data"`: the largest phosphorylated fraction of a protein's initial amount; the site masses at the baseline are scaled to at most this share of the total protein. In (0, 1]. Also the starting guess of the steady-state search under `steady_state_all` |
 | `prescribed` | `""` | v0.7.1. Series that are model inputs, not observations, comma-separated: `protein:<gene>`, `rna:<gene>`, `phospho:<gene>:<site>`. They are marked `prescribed` in the bundle and left out of its metrics and of the goodness-of-fit plot. The fit itself is not changed. The series of a data-driven regulator are marked so without being listed |
@@ -134,6 +197,20 @@ use `data` there, and raise `max_pho_frac` if the measured baseline is mostly ph
 leaves them at their defaults (`softplus`, `1e-8`). The loss is the weighted mean squared error per modality and the
 time-point weighting is uniform (KNOWN_ISSUES N3, N4); a fold-change series whose baseline is below 1e-12 in
 magnitude is skipped and counted. These are not configurable.
+
+#### Steady states
+
+How a steady state is computed under `steady_state_all` (and for a model without data that starts at its steady
+state). None of these keys is in `config.toml`; the defaults apply. How the methods work, the error and the record:
+[Run settings: Initial state](global/README.md#initial-state-initial_condition_policy).
+
+| key | default | meaning |
+|---|---|---|
+| `steady_state_method` | `simulation` | `simulation`: the model held at t0 integrated forward until max \|dy/dt\| ≤ `steady_state_tol` \| `simulation+newton`: the same, then a Newton polish on the conservation-reduced system, kept only if it lowers max \|dy/dt\| \| `newton` (v0.7.x's roadrunner Newton solver alone) is not accepted for a new run: a finished run that did not record the key is rebuilt with it, exactly as it ran (KNOWN_ISSUES V65) |
+| `steady_state_max_time` | `1e7` | simulated-time limit, minutes of model time after t0 (about 19 years) |
+| `steady_state_wall_time` | `60` | wall-time limit of one steady state, seconds: the simulation, the polish and the stability check together |
+
+Each has a command-line flag: `--steady-state-method`, `--steady-state-max-time`, `--steady-state-wall-time`.
 
 ### Bundle and result files (v0.7.1)
 
@@ -224,9 +301,11 @@ default (`enable_hyperedge_preprocessing = false`). Keys: `hyperedge_discovery_t
 
 | key | meaning |
 |---|---|
-| `protein` | protein observation times (minutes) |
+| `protein` | protein observation times (minutes); every time column of `ms` is one of them |
 | `phospho_protein` | phosphosite observation times |
-| `rna` | mRNA observation times |
+| `rna` | mRNA observation times (minutes); every time column of `rna` is one of them |
+
+The time headers of the files are in `time_unit`; these grids are always minutes ([time columns](#time-columns-of-the-ms-and-rna-files)).
 
 ## Parameter bounds
 

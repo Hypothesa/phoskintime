@@ -304,9 +304,9 @@ def test_forward_sensitivities_need_a_parameter_and_a_curve():
     One simulation replaces the 2k+1 a difference needs -- 616 solves and 657 s at 308 parameters.
     """
     with pytest.raises(B.BandError, match="at least one parameter"):
-        B.forward_sensitivities("nowhere.xml", [], ["p"])
+        B.forward_sensitivities("nowhere.xml", [], ["p"], end=10.0)
     with pytest.raises(B.BandError, match="at least one parameter"):
-        B.forward_sensitivities("nowhere.xml", ["c"], [])
+        B.forward_sensitivities("nowhere.xml", ["c"], [], end=10.0)
 
 
 def test_the_finite_difference_jacobians_are_gone():

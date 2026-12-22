@@ -6,7 +6,6 @@ Entry point: `prepare_fast_loss_data`. Depends on `phoskintime.networkmodel.run.
 import numpy as np
 import pandas as pd
 
-from phoskintime.networkmodel.run.config import MODEL
 
 
 def prepare_fast_loss_data(idx, df_prot, df_rna, df_pho, time_grid):
@@ -33,6 +32,8 @@ def prepare_fast_loss_data(idx, df_prot, df_rna, df_pho, time_grid):
         ValueError: An observation time is not on ``time_grid``, or a protein/RNA row names a protein not in
             ``idx.p2i``.
     """
+
+    from phoskintime.networkmodel.data.baselines import fc_floor_of
 
     # Pre-compute time index map: Time Value (float) -> Grid Index (int)
     t_map = {float(t): i for i, t in enumerate(np.asarray(time_grid, dtype=float))}
@@ -78,6 +79,14 @@ def prepare_fast_loss_data(idx, df_prot, df_rna, df_pho, time_grid):
                 obs,
                 ws)
 
+    # rows with a State: pattern -> its number (the order of first appearance), and each phospho row's (-1: none)
+    patterns: dict = {}
+    kinds: list = []
+    # per row with a State: its text, and its [[observables.states]] entry (-1: the layer's reference; KNOWN_ISSUES V55)
+    texts: list = []
+    refs: list = []
+    pho_obs = getattr(getattr(idx, "observables", None), "by_layer", {}).get("phospho")
+
     # --- Phospho data needs site-specific indices ---
     # Build a lookup for every protein: Site Name -> Local Index (0..n_sites-1)
     site_maps = []
@@ -94,6 +103,7 @@ def prepare_fast_loss_data(idx, df_prot, df_rna, df_pho, time_grid):
         t_idxs = []
         obs = []
         ws = []
+        has_state = "state" in df.columns
 
         for _, row in df.iterrows():
             p = row["protein"]
@@ -116,6 +126,22 @@ def prepare_fast_loss_data(idx, df_prot, df_rna, df_pho, time_grid):
 
             obs.append(float(row["fc"]))
             ws.append(float(row["w"]) if "w" in row and pd.notna(row["w"]) else 1.0)
+            state = str(row["state"]).strip() if has_state and pd.notna(row["state"]) else ""
+            if state:  # a row of one state (data.io State column): the forms of its pattern (model.observables)
+                from phoskintime.networkmodel.model.observables import row_pattern
+
+                pat = row_pattern(state, idx.sites[pi], site_maps[pi][s])
+                kinds.append(patterns.setdefault(pat, len(patterns)))
+                if pho_obs is not None and pho_obs.states:
+                    from phoskintime.networkmodel.model.observables import state_entry
+
+                    refs.append(state_entry(pho_obs, pat, idx.sites[pi]))
+                else:
+                    refs.append(-1)
+            else:
+                kinds.append(-1)
+                refs.append(-1)
+            texts.append(state)
 
         return (
             np.asarray(p_idxs, dtype=np.int32),
@@ -133,6 +159,14 @@ def prepare_fast_loss_data(idx, df_prot, df_rna, df_pho, time_grid):
         return (np.asarray([], dtype=np.int32), np.asarray([], dtype=np.int32),
                 np.asarray([], dtype=np.int32), np.asarray([], dtype=np.float64),
                 np.asarray([], dtype=np.float64))
+
+    # A layer the model does not observe ([[observables]] without its entry, model.observables) is left out like a
+    # layer without data
+    observables = getattr(idx, "observables", None)
+    if observables is not None:
+        df_prot = df_prot if observables.observed("protein") else None
+        df_rna = df_rna if observables.observed("mrna") else None
+        df_pho = df_pho if observables.observed("phospho") else None
 
     # Process only available data types. Empty/missing layers remain empty arrays
     # and are skipped by the objective (phoskintime.networkmodel.fit.objective_np) rather than padded with zeros.
@@ -155,17 +189,37 @@ def prepare_fast_loss_data(idx, df_prot, df_rna, df_pho, time_grid):
     for i in range(idx.N):
         sl = idx.block(i)
         prot_map[i, 0] = sl.start
-        prot_map[i, 1] = int(idx.n_states[i]) if MODEL == 2 else int(idx.n_sites[i])
+        prot_map[i, 1] = int(idx.n_states[i]) if idx.forms.by_mask else int(idx.n_sites[i])
 
-    return {
+    out = {
         "p_prot": p_prot, "t_prot": t_prot, "obs_prot": obs_prot, "w_prot": w_prot,
         "p_rna": p_rna, "t_rna": t_rna, "obs_rna": obs_rna, "w_rna": w_rna,
         "p_pho": p_pho, "s_pho": s_pho, "t_pho": t_pho, "obs_pho": obs_pho, "w_pho": w_pho,
         "prot_map": np.ascontiguousarray(prot_map, dtype=np.int32),
         "n_sites": np.ascontiguousarray(idx.n_sites, dtype=np.int32),
-        "state_layout": "combinatorial" if MODEL == 2 else ("sequential" if MODEL == 1 else "standard"),
+        "state_layout": idx.forms.layout,  # the mechanism file's [forms] (model.forms.LAYOUT)
+        "forms": idx.forms,  # model.forms.Forms
+        # a generated form table per protein (model.form_table; None for a shipped set)
+        "form_tables": list(idx.tables) if getattr(idx, "tables", None) is not None else None,
+        # phospho rows with a State (data.io): the pattern number per row (-1: the site's marginal) and the
+        # patterns ((site index, (state,)), ...); None without such rows (v0.7.1's arrays)
+        "pattern_pho": np.asarray(kinds, dtype=np.int64) if patterns else None,
+        "pho_patterns": list(patterns) if patterns else [],
+        "observables": getattr(idx, "observables", None),  # model.observables.Observables ([[observables]])
+        "fc_floor": fc_floor_of(idx),  # the run setting fc_floor (data.baselines; default FC_FLOOR)
+        # [[observables]] scale / offset: their groups' per, and each protein's first site in the global site order
+        "observable_groups": dict(getattr(idx, "observable_groups", None) or {}),
+        "site_offset": np.ascontiguousarray(getattr(idx, "offset_s", np.zeros(idx.N)), dtype=np.int64),
         "backend_mode": "networkmodel",
         "n_p": len(obs_prot),
         "n_r": len(obs_rna),
         "n_ph": len(obs_pho),
     }
+    if patterns:  # the phospho rows' State texts ("" for a marginal row; the build's check, KNOWN_ISSUES V55)
+        out["state_pho"] = list(texts)
+        if any(r >= 0 for r in refs):  # each row's [[observables.states]] entry (-1: the layer's reference)
+            out["state_ref_pho"] = np.asarray(refs, dtype=np.int64)
+    fold = getattr(idx, "fold", None) if getattr(idx, "extras", ()) else None
+    if fold is not None:  # the species templates' states (model.templates): what the observables add from them
+        out["fold"] = fold
+    return out

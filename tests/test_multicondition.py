@@ -27,6 +27,9 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from tests.policy_pin import pin_data
+
+from phoskintime.networkmodel.data.time_columns import format_time
 
 ROOT = Path(__file__).resolve().parents[1]
 GOLDEN = Path(__file__).resolve().parent / "fixtures" / "multicondition_golden" / "single_condition.json"
@@ -38,7 +41,7 @@ def example_problem(tmp_path_factory):
     from phoskintime.networkmodel.run import api
 
     root = tmp_path_factory.mktemp("mc")
-    conf = api.write_example(root / "project", n_starts=2, cores=1)
+    conf = pin_data(api.write_example(root / "project", n_starts=2, cores=1))
     return api.problem(conf, work_dir=root / "work")
 
 
@@ -104,7 +107,8 @@ def test_single_condition_tables_keep_their_columns(tmp_path):
                            ms=str(data / "ms.csv"), rna=str(data / "rna.csv"),
                            kinopt=str(data / "kinopt_results.xlsx"), tfopt=str(data / "tfopt_results.xlsx"),
                            scaling_method="fc_start", time_points_protein=example.PROTEIN_TIMES,
-                           time_points_rna=example.RNA_TIMES, **{o.key: o.default for o in OPTIONS})
+                           time_points_rna=example.RNA_TIMES,
+                           **{**{o.key: o.default for o in OPTIONS}, "time_unit": "min"})
     kin, tf, prot, pho, rna, _kb, _tb = io_mod.load_data(args)
     assert list(prot.columns) == ["protein", "time", "fc"]
     assert list(pho.columns) == ["protein", "psite", "time", "fc"]
@@ -166,16 +170,16 @@ def _write_two_condition_inputs(folder, *, values=None):
         keep_rna = len(RT) - MISSING_TAIL.get(cond, 0)
         for kinase, (amp, tau) in drives.items():  # the drive is data, never a model observable: never regenerated
             ms.append({"GeneID": kinase, "Psite": "", "Condition": cond,
-                       **{f"x{i + 1}": v for i, v in enumerate(_curve(amp, tau, PT))}})
+                       **{format_time(t): v for t, v in zip(PT, _curve(amp, tau, PT))}})
         for gene, psite, amp, tau in (("A", "", 0.4, 30.0), ("B", "", -0.2, 60.0), ("A", "S_1", 1.1, 4.0),
                                       ("A", "S_2", 0.6, 16.0), ("B", "Y_4", 0.8, 8.0)):
             v = (values or {}).get((cond, gene, psite), _curve(amp, tau, PT))
             ms.append({"GeneID": gene, "Psite": psite, "Condition": cond,
-                       **{f"x{i + 1}": (v[i] if i < keep_ms else np.nan) for i in range(len(PT))}})
+                       **{format_time(t): (v[i] if i < keep_ms else np.nan) for i, t in enumerate(PT)}})
         for gene, amp, tau in (("A", 0.5, 60.0), ("B", 0.3, 120.0)):
             v = (values or {}).get((cond, gene, "rna"), _curve(amp, tau, RT))
             rna.append({"GeneID": gene, "Condition": cond,
-                        **{f"x{i + 1}": (v[i] if i < keep_rna else np.nan) for i in range(len(RT))}})
+                        **{format_time(t): (v[i] if i < keep_rna else np.nan) for i, t in enumerate(RT)}})
     pd.DataFrame(ms).to_csv(folder / "ms.csv", index=False)
     pd.DataFrame(rna).to_csv(folder / "rna.csv", index=False)
     with pd.ExcelWriter(folder / "kinopt_results.xlsx") as w:
@@ -220,7 +224,7 @@ def two_condition_case(tmp_path_factory):
     from phoskintime.networkmodel.run.example import PROTEIN_TIMES as PT, RNA_TIMES as RT
 
     root = tmp_path_factory.mktemp("two_condition")
-    conf = api.write_example(root / "project", n_starts=2, cores=1)
+    conf = pin_data(api.write_example(root / "project", n_starts=2, cores=1))
     paths = _write_two_condition_inputs(root / "data")
     flags = [a for key, path in paths.items() for a in (f"--{key.replace('_', '-')}", str(path))]
     theta_true = None
@@ -338,8 +342,10 @@ def test_perturbations_reuse_the_panels_parser_for_the_structural_forms():
     """``pulse:`` and ``->`` are read by the parser the Explorer's panels use, not by a second vocabulary."""
     from phoskintime.networkmodel.data.conditions import parse_perturbations
 
-    pulse, = parse_perturbations("pulse:EGFR@30")
+    pulse, = parse_perturbations("pulse:EGFR@30/60")
     assert (pulse.kind, pulse.target, pulse.t_off, pulse.tau) == ("pulse", "EGFR", 30.0, 60.0)
+    with pytest.raises(ValueError, match="no default time scale"):
+        parse_perturbations("pulse:EGFR@30")  # round 4: no time scale is built in
     edge, = parse_perturbations("MAPK1->EGFR_T_693")
     assert (edge.kind, edge.kinase, edge.site) == ("remove_edge", "MAPK1", "EGFR_T_693")
     tf_edge, = parse_perturbations("tf:MYC->ABL2")
@@ -371,21 +377,18 @@ def test_the_conditions_file_is_in_the_dataset_manifest(two_condition_case):
 
 
 # --------------------------------------------------------------------------------------------------------------------
-# the boundary of this work: the PEtab export is still one-condition, and says so
+# the fit engines take several conditions (V49, fixed): the runner fits them (tests/test_multicondition_run.py)
 # --------------------------------------------------------------------------------------------------------------------
-def test_the_petab_export_refuses_a_multi_condition_problem(two_condition_case, tmp_path):
-    """The remaining layer of issue #82. Both fit engines go through this export, so a multi-condition input set
-    cannot be pooled onto one trajectory by accident: it is refused, naming the issue."""
+def test_the_fit_engines_take_a_multi_condition_problem(two_condition_case):
+    """The PEtab export writes several conditions (no-hardcoding phase 5) and the fit engines fit them: nothing in
+    ``unsupported`` is about conditions (the runner's own steps after the fit are per condition or refused by
+    ``run.conditions_run.refused_steps``)."""
     from phoskintime.networkmodel.fit import fit_sbmlsim
     from phoskintime.networkmodel.exchange import petab
 
     problem, _theta = two_condition_case
-    why = petab.refused_settings(problem.settings, {}, problem.prior, conditions=problem.conditions)
-    assert any("conditions" in line and "#82" in line for line in why)
-    assert fit_sbmlsim.unsupported(problem, problem.settings) == why
-    with pytest.raises(SystemExit, match="conditions"):
-        petab.export_problem(problem, problem.theta_start, tmp_path / "petab", eff=problem.settings)
-    assert not (tmp_path / "petab" / "model.xml").exists()
+    assert petab.refused_settings(problem.settings, {}, problem.prior, conditions=problem.conditions) == []
+    assert fit_sbmlsim.unsupported(problem, problem.settings) == []
 
 
 def test_a_removed_edge_leaves_the_conditions_own_network(two_condition_case):

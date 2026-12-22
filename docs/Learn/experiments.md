@@ -24,7 +24,7 @@ pixi run phoskintime simulate run --model my-project/results --preset dose_respo
 | `knockout` | a kinase with no activity |
 | `knockdown` | less transcription of a gene (like siRNA) |
 | `dose_response` | 0 to 100 % inhibition of a kinase |
-| `pulse` (`--t-off 30`) | the stimulus is withdrawn |
+| `pulse` (`--t-off 30 --tau 60`, both required) | the stimulus is withdrawn at `t_off` and relaxes with `tau` (minutes; no time scale is built in) |
 | `d5` | every kinase half inhibited and every gene's transcription halved, one at a time |
 
 ## Look at the result

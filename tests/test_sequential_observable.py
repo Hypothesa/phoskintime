@@ -30,15 +30,19 @@ def test_cache_marks_sequential_layout(monkeypatch):
 
     import phoskintime.networkmodel.data.cache as cache
 
-    assert '"sequential" if MODEL == 1' in inspect.getsource(cache)
+    from phoskintime.networkmodel.model.forms import Forms
+
+    assert '"state_layout": idx.forms.layout' in inspect.getsource(cache)
+    assert Forms.of("prefixes").layout == "sequential"
 
 
 def test_export_measurement_is_site_occupancy(monkeypatch):
     import phoskintime.networkmodel.sim.trajectory as sim
 
-    monkeypatch.setattr(sim, "MODEL", 1)
+    from phoskintime.networkmodel.model.forms import Forms
+
     idx = SimpleNamespace(proteins=["G"], offset_y=np.array([0]), n_sites=np.array([3]), n_states=np.array([8]),
-                          sites=[["S1", "S2", "S3"]])
+                          sites=[["S1", "S2", "S3"]], forms=Forms.of("prefixes"))
     times = np.array([0.0, 4.0])
     out = sim.measure_trajectory(Y, idx, times, times, times, times)
     pho = out[2] if isinstance(out, tuple) else out["phospho"]
@@ -50,7 +54,6 @@ def test_export_measurement_is_site_occupancy(monkeypatch):
 def test_initial_conditions_invert_occupancy(monkeypatch):
     import phoskintime.networkmodel.model.initial_conditions as ic
 
-    monkeypatch.setattr(ic, "MODEL", 1)
     occ = np.array([0.20, 0.12, 0.05])
     states = ic.sequential_states_from_occupancy(occ)
     np.testing.assert_allclose([states[j:].sum() for j in range(3)], occ, rtol=1e-12)

@@ -31,20 +31,21 @@ def free_mask(problem) -> np.ndarray:
     """The free parameters of the model block (``upper > lower``; the tails — prior hyperparameters, estimated σ_m — do
     not move the observables)."""
     free = np.asarray(np.asarray(problem.upper) > np.asarray(problem.lower), dtype=bool)
-    free[max(int(sl.stop) for sl in problem.slices.values()):] = False
+    free[max(int(sl.stop) for sl in problem.layout.values()):] = False
     return free
 
 
-def solve(problem, raw, grid) -> np.ndarray:
+def solve(problem, raw, grid, *, hook=None) -> np.ndarray:
     """The trajectory of the run's SBML model at raw θ on ``grid`` (from the data-built state, or under
     initial_condition_policy steady_state_all from the accepted rest point under the drive held at ``grid[0]``; all
-    NaN when there is none), at ``JACOBIAN_TOLERANCES``."""
+    NaN when there is none), at ``JACOBIAN_TOLERANCES``. ``hook``: called right after the parameter update (a
+    condition's known parameter changes, ``data.conditions.apply_overrides``; None: none)."""
     from phoskintime.common.initial_conditions import STEADY_STATE_TOL
     from phoskintime.networkmodel.model.params import unpack_params
     from phoskintime.networkmodel.sim.simulate_sbml import simulate, steady_state
 
     raw = np.asarray(raw, dtype=float)
-    n_model = max(int(sl.stop) for sl in problem.slices.values())
+    n_model = max(int(sl.stop) for sl in problem.layout.values())
     sys = problem.sys
     grid = np.asarray(grid, dtype=float)
     # The update and the simulation that reads it are one critical section: `update` writes the parameters into
@@ -52,7 +53,9 @@ def solve(problem, raw, grid) -> np.ndarray:
     # each gets a trajectory of the other's parameters, with nothing raised. `hold` makes concurrent callers wait
     # rather than fail; for parallelism that is not serial give each worker `problem.sys.private()`.
     with sys.hold():
-        sys.update(**unpack_params(raw[:n_model], problem.slices))
+        sys.update(**unpack_params(raw[:n_model], problem.layout))
+        if hook is not None:
+            hook()
         y0 = sys.data_y0()
         if str(getattr(sys, "ic_policy", "data")) == "steady_state_all":
             tol = getattr(sys, "steady_state_tol", None)
@@ -83,7 +86,7 @@ def central_jacobian(fun, theta_raw, free) -> np.ndarray:
         pts = []
         for sgn in (1.0, -1.0):
             raw = theta_raw.copy()
-            raw[j] = float(np.asarray(P.to_raw_np(np.asarray([np.exp(phi[j] + sgn * JACOBIAN_STEP)])))[0])
+            raw[j] = float(np.asarray(P.to_raw_np(np.asarray([np.exp(phi[j] + sgn * JACOBIAN_STEP)]), index=[j]))[0])
             pts.append(np.asarray(fun(raw), dtype=float))
         cols.append((pts[0] - pts[1]) / (2.0 * JACOBIAN_STEP))
     return np.stack(cols, axis=1) if cols else np.zeros((0, 0))
@@ -106,15 +109,19 @@ def observable_function(problem, *, modalities=None):
             per output row; ``log_model`` (bool) is True under log_fc_gaussian.
     """
     from phoskintime.networkmodel.model.backend import OBS_KEYS, likelihood_rows
-    from phoskintime.networkmodel.data.baselines import FC_FLOOR
+    from phoskintime.networkmodel.data.baselines import fc_floor_of
     from phoskintime.networkmodel.fit.objective_np import predict_observables
+
+    FC_FLOOR = fc_floor_of(problem.loss_data)  # noqa: N806 (the run's fc_floor)
 
     lam = {"protein": problem.lambdas.get("protein", 1.0), "rna": problem.lambdas.get("rna", 1.0),
            "phospho": problem.lambdas.get("phospho", 1.0)}
     rows = likelihood_rows(problem.loss_data, problem.data_mode, lam)
     if modalities is not None:
         rows = {m: r for m, r in rows.items() if m in modalities}
-    log_model = str(getattr(problem.sys, "observation_model", "linear_fc_mse")) == "log_fc_gaussian"
+    from phoskintime.networkmodel.fit.noise import gaussian_log_model
+
+    log_model = gaussian_log_model(problem, "the sensitivity matrix")
     free = free_mask(problem)
     grid = np.asarray(problem.solver_times, dtype=float)
 

@@ -15,6 +15,10 @@ for that one job). Every evaluation simulates the whole network.
 **Start**: walkers from N(mean, start_scale² Σ) of the Laplace posterior (``<run>/posterior/posterior.json``), restricted
 to the job's parameters; draws outside the bounds or with a non-finite density are drawn again.
 
+**Seeds**: chain k (MPI rank r) draws everything from one ``numpy.random.Generator`` of seed + 1000 k + r: the start,
+then the seeds of the global numpy and Python streams zeus draws from, set for the chain and restored after
+(``zeus_streams``; KNOWN_ISSUES V63). One seed gives the same chains.
+
 **Saving and resume**: each chain writes ``<run>/mcmc/<job>/chain_<k>_seg<s>.h5`` (``samples`` (steps, walkers,
 dim), ``logprob``) every ``checkpoint_every`` steps (zeus ``SaveProgressCallback``). A rerun continues each chain from
 its last saved walkers in a new segment; ``state.json`` records the settings, and a rerun with other settings is
@@ -48,7 +52,9 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import random
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -127,7 +133,7 @@ class LogPosterior:
         if not np.all(np.isfinite(ell)) or np.any(ell < lay.lower[self.index]) or np.any(ell > lay.upper[self.index]):
             return -np.inf
         raw = lay.raw_hat.copy()
-        raw[self.index] = np.asarray(P.to_raw_np(np.exp(ell)), dtype=float)
+        raw[self.index] = np.asarray(P.to_raw_np(np.exp(ell), index=self.index), dtype=float)
         try:
             f = float(problem.value(raw))
         except Exception:  # noqa: BLE001  (a failed simulation is a point of zero density)
@@ -138,9 +144,11 @@ class LogPosterior:
 def check_allowed(problem) -> None:
     """Refuse a run whose objective is not a log-density (see the module docstring)."""
     obs = str(getattr(problem.sys, "observation_model", "linear_fc_mse"))
-    if obs != "log_fc_gaussian":
-        raise ValueError("MCMC needs observation_model = \"log_fc_gaussian\": the legacy data term is not a likelihood "
-                         "(KNOWN_ISSUES N6).")
+    from phoskintime.networkmodel.fit.noise import is_likelihood
+
+    if not is_likelihood(obs):
+        raise ValueError("MCMC needs observation_model = \"log_fc_gaussian\" or \"likelihood\": the legacy data "
+                         "term is not a likelihood (KNOWN_ISSUES N6).")
     prior = problem.prior
     if prior is not None and getattr(prior, "active", False) and prior.mode == "penalty":
         raise ValueError("MCMC needs a priors file in mode \"likelihood\" or \"none\": a \"penalty\" prior is a "
@@ -157,10 +165,16 @@ def job_index(lay: Layout, idx, job: str, scope: str) -> list[int]:
     sites = {g: set(map(str, idx.sites[i])) for i, g in enumerate(idx.proteins)}
     if job not in sites:
         raise ValueError(f"protein {job!r} is not in the run's network")
-    own = {f"{g}[{job}]" for g in ("A_i", "B_i", "C_i", "D_i", "E_i")} | {f"Dp_i[{job}_{s}]" for s in sites[job]}
-    if job in set(map(str, idx.kinases)):
-        own.add(f"c_k[{job}]")
-    return [i for i in free if lay.names[i] in own]
+    # a protein's own parameters: every group's entry for it, its sites' and, for a kinase, its gain (named
+    # parameters: any group of the model, by the entity in the name, not the fixed eight)
+    own_entities = {job} | {f"{job}_{s}" for s in sites[job]}
+    return [i for i in free if _entity(lay.names[i]) in own_entities and not str(lay.names[i]).startswith("sigma[")]
+
+
+def _entity(name: str):
+    """The entity of a parameter name ``group[entity]`` (None for a global one)."""
+    name = str(name)
+    return name[:-1].split("[", 1)[1] if "[" in name and name.endswith("]") else None
 
 
 def jobs(problem, lay: Layout, settings: dict) -> dict[str, list[int]]:
@@ -184,14 +198,14 @@ def jobs(problem, lay: Layout, settings: dict) -> dict[str, list[int]]:
 def laplace(run_dir: Path, lay: Layout, problem) -> tuple[np.ndarray, np.ndarray]:
     """The Laplace mean and covariance of ℓ in the run's parameter order (NaN / 0 where the Laplace posterior has no
     entry). Raises FileNotFoundError without ``posterior/posterior.json``."""
-    from phoskintime.networkmodel.exchange.petab import name_map
+    from phoskintime.networkmodel.exchange.petab import name_map_of
 
     path = Path(run_dir) / "posterior" / "posterior.json"
     if not path.is_file():
         raise FileNotFoundError(f"{path} not found: MCMC starts from the Laplace posterior ([networkmodel.posterior] "
                                 "method = \"laplace\" or \"mcmc\" runs it).")
     post = json.loads(path.read_text(encoding="utf-8"))
-    inv = {v: k for k, v in name_map(problem.idx).items()}
+    inv = {v: k for k, v in name_map_of(problem).items()}
     pos = {n: i for i, n in enumerate(lay.names)}
     n = len(lay.names)
     mean, cov = np.full(n, np.nan), np.zeros((n, n))
@@ -251,6 +265,32 @@ def start_ball(target, mean, cov, lower, upper, nwalkers: int, scale: float, rng
 
 
 # ------------------------------------------------------------------------------------------------- one chain, resumable
+@contextmanager
+def _as_is():
+    yield
+
+
+@contextmanager
+def zeus_streams(rng, steps_done: int = 0):
+    """Seed the two global streams zeus draws from, from ``rng``, for the length of the block, and put them back after.
+
+    zeus (2.5) takes no generator: its sampler and moves draw from numpy's legacy global stream (``np.random``), and
+    ``DifferentialMove`` picks its walker pairs with Python's ``random.sample`` (KNOWN_ISSUES V63: that unseeded stream
+    made two runs with one seed differ). Both are seeded here from two draws of the chain's generator and the number
+    of steps already saved (a resumed chain continues with other draws than its first segment), and restored on exit,
+    so a run depends on its seed only and leaves the caller's global streams as it found them.
+    """
+    np_state, py_state = np.random.get_state(), random.getstate()
+    a, b = (int(x) for x in rng.integers(0, 2 ** 63, size=2))
+    np.random.seed(np.random.SeedSequence([a, int(steps_done)]).generate_state(4))
+    random.seed(np.random.SeedSequence([b, int(steps_done)]).generate_state(1, dtype=np.uint64)[0].item())
+    try:
+        yield
+    finally:
+        np.random.set_state(np_state)
+        random.setstate(py_state)
+
+
 def _segments(folder: Path, k: int) -> list[Path]:
     return sorted(folder.glob(f"chain_{k}_seg*.h5"), key=lambda p: int(p.stem.split("seg")[1]))
 
@@ -270,8 +310,10 @@ def read_chain(folder: Path, k: int) -> tuple[np.ndarray, np.ndarray]:
 
 
 def run_chain(target, folder: Path, k: int, *, X0, Z0, nwalkers: int, settings: dict, pool=None,
-              chainmanager=None) -> dict:
-    """Run (or continue) chain ``k``; returns steps run now, the stop reason and zeus's counters."""
+              chainmanager=None, rng=None) -> dict:
+    """Run (or continue) chain ``k``; returns steps run now, the stop reason and zeus's counters. With ``rng`` (a
+    ``numpy.random.Generator``), zeus's random draws come from it (``zeus_streams``); without, from the global
+    streams as they are."""
     import zeus
     from zeus import callbacks as cb
 
@@ -300,7 +342,8 @@ def run_chain(target, folder: Path, k: int, *, X0, Z0, nwalkers: int, settings: 
                  r_cb]
     t0 = time.perf_counter()
     # zeus's own progress bar, one per chain (owner's choice, 2026-12-18): a chain can run for hours
-    sampler.run_mcmc(X0, nsteps=remaining, log_prob0=Z0, progress=True, callbacks=callbacks)
+    with zeus_streams(rng, steps_done) if rng is not None else _as_is():
+        sampler.run_mcmc(X0, nsteps=remaining, log_prob0=Z0, progress=True, callbacks=callbacks)
     steps_now = int(sampler.get_chain().shape[0])
     stopped = "convergence" if steps_now < remaining else "max_steps"
     saved = read_chain(folder, k)[0]
@@ -523,12 +566,13 @@ def run_mcmc(run_dir, settings: dict, *, log=None, chainmanager=None, pool=None,
 
             local_pool = mp.get_context("spawn").Pool(int(settings["processes"]))
         for k in chain_ids:
+            # every draw of the chain from this one generator: the start, then zeus's streams (zeus_streams; V63)
             rng = np.random.default_rng(int(settings["seed"]) + 1000 * k + int(rank))
-            np.random.seed(int(settings["seed"]) + 1000 * k + int(rank))  # zeus draws from numpy's global stream
             X0, Z0 = start_ball(target, mean, cov, lay.lower[index], lay.upper[index], nwalkers,
                                 float(settings["start_scale"]), rng)
             runs[k] = run_chain(target, folder, k, X0=X0, Z0=Z0, nwalkers=nwalkers, settings=settings,
-                                pool=pool if chainmanager is not None else local_pool, chainmanager=chainmanager)
+                                pool=pool if chainmanager is not None else local_pool, chainmanager=chainmanager,
+                                rng=rng)
             log.info("[MCMC] %s chain %d: %d steps now (%d saved), stopped by %s.", job, k, runs[k]["steps_now"],
                      runs[k]["steps_total"], runs[k]["stopped_by"])
         if local_pool is not None:

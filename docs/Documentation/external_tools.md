@@ -19,6 +19,17 @@ what their parameters mean; see each tool's own documentation for that. Known is
 apply to KinOpt/TFOpt are listed in `KNOWN_ISSUES.md` in the repository root, under
 "Applies to KinOpt/TFOpt".
 
+## The time-series inputs they share (N37)
+
+KinOpt reads the MS table (`input1.csv`) and TFOpt the RNA table (`input3.csv`) that `phoskintime prep` writes. After
+v0.7.2 PhosKinTime names each time column by its time (`0`, `0.5`, ... `960`) instead of `x1`, `x2`, ...
+([Configuration reference: time columns](configuration.md#time-columns-of-the-ms-and-rna-files)). Checked read-only
+on KinOpt `e8d3606` and TFOpt `b805e8e`: KinOpt selects the columns `x1`..`x14` by name and stops on the new files;
+TFOpt reads its time columns by position and keeps working. Until KinOpt reads named columns, give it a positional
+copy of the file. The proposals for both tools (and for phoskintime-models) are in
+[N37 proposals](decisions/N37_proposals.md). The `x` columns of their `Estimated` sheets (below) are unchanged: they
+are result columns, read by `phoskintime analyze similarity` only.
+
 ## File contract
 
 The contract is defined in `phoskintime/common/external_results.py` (`KINOPT` and `TFOPT`). It lists
@@ -175,22 +186,25 @@ KinOpt and TFOpt fit their edge weights under hard simplex constraints. Their so
 simplex: a few edges take all the weight and the rest are exactly 0, or about 1e-17. When several regulators fit
 about equally well, which one wins is close to arbitrary.
 
-PhosKinTime currently uses the weights as they are:
+PhosKinTime uses the weights as follows (the rules of N32, owner decision 2026-12-21, are in the next section):
 
 - **Weights used.** The kinase→site weight in W is KinOpt α. The TF→target weight is TFOpt α × β, with β looked up
   under the proxy's name for orphan TFs (KNOWN_ISSUES N31).
-- **Zero edges are deleted in effect, silently.** An edge with weight 0 stays in the network, in W and in the TF
-  matrix, but contributes nothing, and no warning is given.
+- **Zero edges are listed.** An edge with weight 0 stays in the network, in W and in the TF matrix, and contributes
+  nothing. Every such edge is listed with its row in `metadata.json` `regulators.zero_weight_edges` (`kinase`:
+  `[site, kinase, weight]`, `tf`: `[target, TF, weight]`, |w| ≤ 1e-12) and counted in the run log. λ stays 0 by
+  default, so the weights are used as the tools give them.
 - **Missing edges get full weight by default.** An edge that is in the network but missing from the workbook gets
   weight 1.0 (KNOWN_ISSUES N35). `missing_alpha_policy = "row_mean"` gives it the mean α of its row's covered edges,
   `"drop"` removes it; the counts are in `metadata.json` `inputs_report`.
 - **Kinases and sites can be left with nothing.** A kinase whose edges are all about 0 gets a c_k with no data
   influence; it is fixed and labelled (KNOWN_ISSUES N24). A site whose edges are all about 0 has no kinase inflow; it
-  is listed in `metadata.json` under `zero_influence.sites_without_kinase_inflow`.
-- **Negative weights are not rejected.** α is read as is, and a TF weight α·β is negative wherever β < 0. Some TFOpt
-  β values are negative. β is a share inside TFOpt's TF activity, not the mode of regulation; `tf_sign_source =
-  "network"` takes the sign of each edge from CollecTRI (`is_stimulation` / `is_inhibition`) and the weight becomes
-  sign·α·|β| (`"none"`: α·|β|, every edge activating). Default `"beta"` (the reading above) until the v0.7.0 freeze.
+  is listed in `metadata.json` under `zero_influence.sites_without_kinase_inflow`, and gets a basal rate (below).
+- **Negative TF weights are repressors.** A TF weight α·β is negative wherever β < 0; some TFOpt β values are
+  negative. β is a share inside TFOpt's TF activity, not the mode of regulation; `tf_sign_source = "network"` takes
+  the sign of each edge from CollecTRI (`is_stimulation` / `is_inhibition`) and the weight becomes sign·α·|β|
+  (`"none"`: α·|β|, every edge activating). Default `"beta"` (the reading above).
+- **A negative kinase weight never makes a negative phosphorylation flux** (`negative_kinase_weights`, below).
 
 Example, B4–B7 (ABL2 subnetwork):
 
@@ -204,6 +218,50 @@ CDK1 has no effective edge, so `c_k[CDK1]` is fixed. MAPK3_T_202 has no kinase i
 result its weight lies on DAPK3 and the MAP2Ks, which are not in the subnetwork. On the TF side, TP53 → ABL2 has
 α = 3.5e-17. Details and counts: KNOWN_ISSUES N32.
 
+### Recommended: the KinOpt ensemble mean
+
+The weights of one KinOpt start are a vertex of the simplex. Their mean over the starts that fit about equally well
+is not: **set `kinopt_alpha_source = "ensemble_mean"`** with `kinopt_run_dir` (the KinOpt run folder) and leave
+`kinopt_ensemble_tol` at 0.01 ([Per-start results](#per-start-results-kinopt-run-folder)). The default stays
+`"workbook"` (the selected start), so a run without the run folder works as before.
+
+### Negative kinase weights (`negative_kinase_weights`)
+
+A kinase weight α < 0 would make the site's inflow S = Σ w·c_k·K negative, a negative phosphorylation flux. Never:
+
+- `"drop"` (default): the edge is removed before the matrices are built, and listed in `metadata.json`
+  `regulators.negative_kinase_weights.edges` (`[site, kinase, α]`). A site whose every edge is negative keeps its
+  edges at weight 0 (`kept_at_zero`), so it stays in the model as a site without kinase inflow (below). A weight
+  between −1e-12 and 0 is a zero edge and is set to 0.
+- `"inhibit"`: the edge is kept as an inhibitor. Its contribution goes to Σ₋ and divides the site's drive, as in
+  example T2 (`models/examples/saturating_drive.toml`): S = Σ₊ w·K / (1 + Σ₋ |w|·K) ≥ 0. The run needs a mechanism
+  whose S has that form (a `site_kinases[w < 0]` term, no sum over all edges); a shipped file is refused with that
+  message.
+- `"keep"`: the former behaviour (the negative weight subtracts from S). Runs made before the option rebuild with it.
+
+No α is negative in the current KinOpt files (α ∈ [0, 1]); the rule is for other inputs.
+
+### Sites without kinase weight (`sites_without_kinase`)
+
+A site whose kinase weights are all zero (|α| ≤ 1e-12, e.g. MAPK3_T_202 on the ABL2 subnetwork) has no inflow:
+
+- `"basal"` (default): the site gets a fitted basal rate of an unknown kinase, `k_basal[<site>]` (SBML `kb_<site>`),
+  added to its inflow: S = (the mechanism's S) + k_basal. The group is declared in the mechanism file (the four
+  shipped files: per site, `where = "no_kinase"`, tag `basal_inflow`, bounds `[k_min_phospho, k_max_phospho]`,
+  lognormal prior centred at 0.1 with width 2; [Mechanisms](mechanisms.md#a-files-own-parameter-groups)). Only the
+  flagged sites have one, so a network without such a site has the same θ as before. The site's weights stay 0: they
+  do not become uniform under a fixed λ_kin > 0. The run lists the sites in `metadata.json`
+  (`regulators.sites_without_kinase`, `zero_influence.sites_with_basal_rate`), the parameter table
+  (`model_spec/parameter_table.tsv`) and the PEtab problem carry `k_basal[<site>]` with its label. A mechanism file without a group
+  tagged `basal_inflow` is refused when a site needs it (copy `k_basal` from `models/distributive.toml`, or choose
+  `"exclude"`).
+- `"exclude"`: the site's edges are removed, so the site leaves the model with its phospho observations; the sites
+  and their observation rows are listed (`regulators.sites_without_kinase.observation_rows`, and
+  `inputs_report.sites_without_kinase_excluded`). A protein left without sites and without TF edges leaves the model
+  too.
+- `"keep"`: the former behaviour (no inflow; uniform weights under λ_kin > 0). Runs made before the option rebuild
+  with it.
+
 ### Weight smoothing (`weight_smoothing_kin`, `weight_smoothing_tf`)
 
 Two options, each between 0 and 1, default 0 (unchanged): λ_kin for the kinase→site matrix W and λ_tf for the TF matrix. Per
@@ -214,11 +272,34 @@ w′ = (1 − λ)·w + λ·(row sum / number of edges in the row)
 - The row sum is preserved, so c_k, tf_scale and the bounds keep their meaning.
 - In the TF matrix, smoothing applies to α × β before the row normalisation. A target whose TF weights are all zero
   gets uniform weights when λ_tf > 0 (a warning each).
-- In W, a site whose weights are all zero also gets uniform weights when λ_kin > 0, with a warning (for example
-  MAPK3_T_202 on the ABL2 subnetwork).
-- A row with a negative weight is left unsmoothed, with a warning (`weight_smoothing_signed = "exclude"`, default).
-  With `"magnitude"` it is smoothed on |w|: the target of an edge is sign(w)·Σ|w|/n (a zero-weight edge takes its
-  network sign, else +); Σ|w| of the row is preserved.
+- In W, a site whose weights are all zero is not smoothed: it gets a basal rate or is excluded
+  (`sites_without_kinase`, above). Under `sites_without_kinase = "keep"` it gets uniform weights when λ_kin > 0, as
+  before.
+- **Signs** (`weight_smoothing_signed`). `"groups"` (default): a negative TF weight is a repressor, and a row is
+  smoothed within its two sign groups, on magnitudes: activators (w > 0) toward the activators' mean |w|, repressors
+  (w < 0) toward the repressors' mean, w′_e = s_e·((1 − λ)|w_e| + λ·mean_{g(e)}|w|). Each group's sum is preserved
+  and no sign flips. A zero-weight edge joins the group of its own sign: the CollecTRI sign under
+  `tf_sign_source = "network"`, the sign of its TF's β under `"beta"`; without one (`"none"`, β = 0, kinase edges)
+  it joins the activators. A row without a negative weight is smoothed toward its row mean, as before.
+  `"exclude"` (the former default; runs made before N32 rebuild with it): a row with a negative weight is left
+  unsmoothed, with a warning. `"magnitude"`: smoothed on |w| over the whole row, the target of an edge
+  sign(w)·Σ|w|/n.
+- **Data-driven λ** (`weight_smoothing_kin_source = "data"`, opt-in): λ per site from the spread of KinOpt's α
+  across its starts (the ensemble of `ensemble_mean`: accepted starts within `kinopt_ensemble_tol` of the best, from
+  `kinopt_run_dir`). For site r with edges e and starts s (w_es; w̄_e the mean over the starts; w̄_r the mean of the
+  w̄_e):
+
+    v_r = mean_e Var_s(w_es) (the noise between starts), d_r = mean_e (w̄_e − w̄_r)² (the signal between edges),
+    λ_r = v_r / (v_r + d_r)
+
+  (population variance; λ_r = 0 for a site with one edge, or when v_r + d_r = 0; only the edges the starts cover
+  count). A site whose starts agree keeps its weights (λ_r ≈ 0); a site whose weight jumps between vertices from start
+  to start is shrunk toward its row mean (λ_r → 1). It is the shrinkage weight of a random-effects mean. The run
+  records every λ_r (`regulators.weight_smoothing.lambda_kin_rows`) and the starts used
+  (`inputs_report.kinopt_starts_for_lambda`). Needs `kinopt_run_dir` and `weight_smoothing_kin = 0`; it cannot be
+  combined with `weight_smoothing_estimate`. `tests/test_weights_n32.py` checks it on synthetic ensembles.
+  `weight_smoothing_tf_source = "data"` is refused: TFOpt publishes no per-start results that PhosKinTime reads (the
+  workbook and the run bundle carry the selected start only).
 - `weight_smoothing_estimate = true` fits λ_kin and λ_tf as two parameters (one per matrix): the model uses
   W(λ) = (1 − λ)·W + λ·W₁ with W₁ the smoothing targets, at every evaluation; the configured λ (at least 1e-3) is the
   start, and every row is blended, including all-zero rows (the fixed-λ rule sets those to uniform at any λ > 0).

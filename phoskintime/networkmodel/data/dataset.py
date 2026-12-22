@@ -22,12 +22,15 @@ Strictness (``DatasetSpec.strictness``, run option ``input_strictness``):
 ==========  ==================================================================================================
 value       behaviour
 ==========  ==================================================================================================
-``legacy``  the default: every rule is counted and reported, nothing is raised and no row is dropped -- exactly
-            the behaviour of v0.7.0 (the readers' own errors, e.g. surplus time columns, still raise).
-``strict``  a finding of level "error" raises ``InputError`` (DECISIONS_IO 3.9; it can stop a run that v0.7.0
-            would have finished, so it is not the default here: changing the default is an owner decision).
+``strict``  the default (owner decision N37, 2026-12-21): a finding of level "error" raises ``InputError``
+            (DECISIONS_IO 3.9).
 ``lenient`` the rows an error-level rule names are dropped and counted ("dropped" per finding).
 ==========  ==================================================================================================
+
+``legacy`` (every rule counted, nothing raised or dropped, x1.. time columns read by position) was the default
+up to v0.7.2. It is removed for new runs: the config key and the command-line flag refuse it. It remains only as
+the value of a run made with v0.7.1 or earlier, so that the run's rebuild (profiles, posterior, analyses) reads its inputs
+as the run did (``REBUILD_ONLY``).
 
 See Also:
     - DATA_SCHEMA.md (repository root): the canonical tables, the rules and each rule's fixture.
@@ -49,7 +52,13 @@ import pandas as pd
 from phoskintime.common.results import file_sha256
 
 SCHEMA = "phoskintime.dataset/1"
-STRICTNESS = ("legacy", "strict", "lenient")
+STRICTNESS = ("strict", "lenient")
+#: The strictness of a run made with v0.7.1 or earlier: accepted by ``load_dataset`` for that run's rebuild, never for a new run.
+REBUILD_ONLY = "legacy"
+#: Why a new run cannot select ``REBUILD_ONLY`` (the config key, the command-line flag; run.options).
+LEGACY_REFUSAL = ('input_strictness = "legacy" was removed after v0.7.2 (owner decision N37): use "strict" (the '
+                  'default: an error-level input rule stops the run) or "lenient" (the rows such a rule names are '
+                  'dropped and counted). A run made with v0.7.1 or earlier is still rebuilt as it was read.')
 SITE_RE = re.compile(r"^[STY]_[0-9]+$")
 ALPHA_SUM_TOL = 1e-6
 
@@ -65,7 +74,7 @@ VALUE_KIND = {"ms": ("fold_change", "control"), "rna": ("fold_change", "control"
 TOOL_DOI = {"KinOpt": "10.5281/zenodo.24676890", "TFOpt": "10.5281/zenodo.24690567"}
 #: Ingestion options that change the tables (recorded in the manifest).
 MANIFEST_OPTIONS = ("missing_alpha_policy", "tf_sign_source", "tf_sign_policy_missing", "kinopt_alpha_source",
-                    "kinopt_run_dir", "kinopt_ensemble_tol", "kinopt_ensemble_member")
+                    "kinopt_run_dir", "kinopt_ensemble_tol", "kinopt_ensemble_member", "time_unit")
 
 
 # --------------------------------------------------------------------------------------------------------------------
@@ -93,9 +102,13 @@ class Rule:
 RULES: tuple[Rule, ...] = (
     Rule("required_column_missing", "error", "any", "a required column is missing (raised by the reader)"),
     Rule("time_columns_exceed_grid", "error", "observations",
-         "a wide file has more x columns than its time grid has points (raised by the reader)"),
+         "a wide file has a time column whose time is not on its time grid, or positional x1.. columns (raised by "
+         "the reader)"),
     Rule("time_columns_below_grid", "warning", "observations",
-         "a wide file has fewer x columns than its time grid has points: the later times have no data"),
+         "a wide file has no column for some times of its time grid: those times have no data"),
+    Rule("time_unit_assumed", "warning", "observations",
+         "time_unit is not set and the headers were read as minutes (input_strictness = \"lenient\"; strict "
+         "refuses an unset unit)"),
     Rule("empty_identifier_cell", "error", "edges",
          "a network row with an empty identifier cell (dropped and counted by the reader)"),
     Rule("duplicate_observation_key", "error", "observations",
@@ -171,11 +184,11 @@ class ValidationReport:
     """The findings of one load.
 
     Attributes:
-        strictness (str): "legacy", "strict" or "lenient".
+        strictness (str): "strict" or "lenient" ("legacy" for the rebuild of a run made with v0.7.1 or earlier).
         findings (list[Finding]): One per rule that fired.
     """
 
-    strictness: str = "legacy"
+    strictness: str = "strict"
     findings: list[Finding] = field(default_factory=list)
 
     def of_level(self, level: str) -> list[Finding]:
@@ -227,7 +240,8 @@ class DatasetSpec:
         time_points (Mapping[str, tuple]): The wide files' grids, by modality ("protein", "rna").
         scaling_method (str): The scaling of the observation files.
         options (Mapping[str, Any]): The ingestion options (missing_alpha_policy, tf_sign_source, kinopt_*).
-        strictness (str): "legacy" (default), "strict" or "lenient".
+        strictness (str): "strict" (default) or "lenient" ("legacy" only for the rebuild of a run made
+            with v0.7.1 or earlier, ``REBUILD_ONLY``).
         manifest_path (str | None): The manifest this spec was read from, if any.
         manifest_sha256 (str | None): That manifest's hash.
         tf_drive_measurement (str): The layer that drives an orphan TF (``tf_data_drive_measurement``: "mrna",
@@ -246,7 +260,7 @@ class DatasetSpec:
     time_points: Mapping[str, Any] = field(default_factory=dict)
     scaling_method: str = ""
     options: Mapping[str, Any] = field(default_factory=dict)
-    strictness: str = "legacy"
+    strictness: str = "strict"
     manifest_path: str | None = None
     manifest_sha256: str | None = None
     tf_drive_measurement: str = "mrna"
@@ -278,7 +292,7 @@ class DatasetSpec:
                          "rna": tuple(np.asarray(TIME_POINTS_RNA if tp_rna is None else tp_rna, float))},
             scaling_method=str(opt("scaling_method") or SCALING_METHOD),
             options={k: opt(k) for k in MANIFEST_OPTIONS if opt(k) is not None},
-            strictness=str(opt("input_strictness", "legacy") or "legacy"),
+            strictness=str(opt("input_strictness", "strict") or "strict"),
             manifest_path=opt("dataset_manifest") or None,
             tf_drive_measurement=str(opt("tf_data_drive_measurement", "mrna") or "mrna"),
         )
@@ -366,12 +380,23 @@ def load_dataset(spec: DatasetSpec) -> Dataset:
     """
     from phoskintime.networkmodel.data import io as nm_io
 
-    if spec.strictness not in STRICTNESS:
+    if spec.strictness not in (*STRICTNESS, REBUILD_ONLY):
         raise nm_io.InputError(f"input_strictness must be one of {STRICTNESS}, got {spec.strictness!r}")
+    unit = str(spec.option("time_unit", "unset") or "unset").strip().lower()
+    assumed_unit = False
+    if unit == "unset":  # round 4: no unit is assumed under strict inputs
+        if spec.strictness == "strict":
+            raise nm_io.InputError("time_unit is not set: declare the unit of the time headers of ms and rna in "
+                                   "[networkmodel] (time_unit = \"min\", \"h\" or \"s\"); no unit is assumed under "
+                                   "input_strictness = \"strict\"")
+        unit, assumed_unit = "min", spec.strictness != REBUILD_ONLY
+    tcol = {"time_unit": unit,
+            "positional_ok": spec.strictness == REBUILD_ONLY}  # N37: x1.. only for a run made with v0.7.1 or earlier
     args = spec.to_namespace()
     nm_io.EXTERNAL_RESULTS_PROVENANCE.clear()
     nm_io.SCALING_REPORT.clear()
     nm_io.INPUT_REPORT.clear()
+    nm_io.KINOPT_SITE_BETA.clear()
     rep = {k: {} for k in ("kinase_network", "kinopt", "kinase_alpha", "tf_network", "tfopt", "tf_alpha", "ms", "rna",
                            "collectri", "conditions")}
     policy = spec.option("missing_alpha_policy", "one")
@@ -401,10 +426,10 @@ def load_dataset(spec: DatasetSpec) -> Dataset:
 
     nm_io.logger.info(f"[Data] Loading MS: {spec.ms}")
     df_prot, df_pho = nm_io.read_ms(spec.ms, time_points=args.time_points_protein,
-                                    scaling_method=spec.scaling_method, report=rep["ms"])
+                                    scaling_method=spec.scaling_method, report=rep["ms"], **tcol)
     nm_io.logger.info(f"[Data] Loading RNA: {spec.rna}")
     df_rna = nm_io.read_rna(spec.rna, time_points=args.time_points_rna, scaling_method=spec.scaling_method,
-                            report=rep["rna"])
+                            report=rep["rna"], **tcol)
     df_cond = nm_io.read_conditions(spec.conditions, rep["conditions"])  # issue #82; None = one implicit condition
     nm_io.INPUT_REPORT.update({k: v for k, v in rep.items() if v})
 
@@ -414,6 +439,8 @@ def load_dataset(spec: DatasetSpec) -> Dataset:
                  scaling={k: dict(v) for k, v in nm_io.SCALING_REPORT.items()},
                  provenance=[dict(p) for p in nm_io.EXTERNAL_RESULTS_PROVENANCE],
                  report=ValidationReport(strictness=spec.strictness))
+    if assumed_unit:
+        _fire(ds, "time_unit_assumed", 1, "time headers of ms and rna read as min")
     validate(ds, alpha_tables={"kinase": kin_alpha, "tf": tf_alpha})
     _enforce(ds)
     return ds
@@ -444,11 +471,13 @@ def _count(ds: Dataset, *path, default=0):
 def _observation_tables(ds: Dataset):
     """(name, frame, key columns, modality) of the three observation tables. The key gains ``condition`` on a table
     that carries one (issue #82): the same entity, site and time in two conditions are two observations."""
-    def keys(df, base):
-        return [*base, "condition"] if "condition" in getattr(df, "columns", ()) else list(base)
+    def keys(df, base):  # study inputs: a replicate is an observation of its own
+        cols = getattr(df, "columns", ())
+        return [*base, *(["condition"] if "condition" in cols else []), *(["replicate"] if "replicate" in cols else [])]
 
+    pho = ["protein", "psite", "time", *(["state"] if "state" in getattr(ds.phospho, "columns", ()) else [])]
     return (("protein", ds.protein, keys(ds.protein, ["protein", "time"]), "protein"),
-            ("phospho", ds.phospho, keys(ds.phospho, ["protein", "psite", "time"]), "phospho"),
+            ("phospho", ds.phospho, keys(ds.phospho, pho), "phospho"),
             ("rna", ds.rna, keys(ds.rna, ["protein", "time"]), "mrna"))
 
 
@@ -573,7 +602,7 @@ def validate(ds: Dataset, *, alpha_tables: Mapping[str, Any] | None = None) -> V
                 holes += [f"{where}{kin}@{t:g}" for t in grid if t not in have]
         _fire(ds, "kinase_value_missing", len(holes),
               f"{len(holes)} kinase value(s) missing on the protein grid; the drive is 1.0 at each (a measured "
-              "value, or input_strictness = 'legacy' to accept it)", holes[:10])
+              "value, or input_strictness = 'lenient' to go on without it)", holes[:10])
     _driven_tf_data_unused(ds, prot_with_data, rna_with_data, sites_with_data, {p for p, _ in net_sites}, kinases)
     roles = kinases | {p for p, _ in net_sites} | targets
     roles |= set(ds.tf_edges["tf"]) if not ds.tf_edges.empty else set()
@@ -670,8 +699,8 @@ def _enforce(ds: Dataset) -> None:
     if ds.spec.strictness == "strict" and errors:
         lines = "; ".join(f"{f.rule} ({f.count}): {f.detail}" for f in errors)
         raise InputError(f"input_strictness = 'strict': {len(errors)} input rule(s) of level error fired: {lines}. "
-                         "Use input_strictness = 'lenient' to drop and count the offending rows, or 'legacy' for "
-                         "the behaviour of v0.7.0 (counted only). See DATA_SCHEMA.md.")
+                         "Fix the inputs, or use input_strictness = 'lenient' to drop and count the offending rows. "
+                         "See DATA_SCHEMA.md.")
     if ds.spec.strictness == "lenient":
         for f in errors:
             if f.rows is None or not BY_ID[f.rule].drops:
@@ -815,7 +844,7 @@ def write_manifest(path, manifest: Mapping[str, Any]) -> Path:
     return p
 
 
-def spec_from_manifest(path, *, options=None, strictness: str = "legacy", verify: bool = True) -> DatasetSpec:
+def spec_from_manifest(path, *, options=None, strictness: str = "strict", verify: bool = True) -> DatasetSpec:
     """The input set a manifest names, as a ``DatasetSpec``.
 
     A relative path in a manifest resolves against the manifest's own folder (not the working directory, N37), so a
@@ -824,7 +853,7 @@ def spec_from_manifest(path, *, options=None, strictness: str = "legacy", verify
     Args:
         path (str | Path): The manifest file.
         options (Mapping[str, Any] | None): Ingestion options overriding the manifest's.
-        strictness (str): "legacy", "strict" or "lenient".
+        strictness (str): "strict" or "lenient" ("legacy" for the rebuild of a run made with v0.7.1 or earlier).
         verify (bool): Check every file's sha256 against the manifest.
 
     Returns:

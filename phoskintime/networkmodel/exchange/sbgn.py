@@ -13,7 +13,14 @@ Two maps per model, built from the reaction plan of ``phoskintime.networkmodel.e
   protein form ``P``/``X``/``M``    macromolecule "<gene>" with one state variable per site ("P" modified, empty
                                     unmodified; distributive and saturation: the form's own site only; sequential:
                                     the first j sites of the chain; combinatorial: the pattern's bits)
+  generated form ``F``              macromolecule "<gene>" with one state variable per site: the site's state in the
+                                    form (``me2``; empty unmodified; model.form_table)
   kinase drive ``K_<kinase>``       macromolecule "<kinase>", unit of information "ct:kinase drive"
+  free kinase ``Kfree_<kinase>``    macromolecule "<kinase>", unit of information "ct:free kinase" ([[complexes]])
+  complex ``Cx_<k>_<form>_<site>``  complex of two macromolecules: the kinase and the substrate's form (its modified
+                                    sites as state variables) ([[complexes]])
+  copy ``<form>_in_<compartment>``  the form's glyph inside the compartment's glyph ([[compartments]]; every glyph
+                                    of a model with two or more compartments has its compartment)
   TF data drive ``TFD_<name>``      macromolecule "<name>", unit of information "ct:data drive"
   reaction                          process (two ports); reactants by consumption arcs, products by production
                                     arcs; a reaction without reactants (synthesis) or products (decay) gets its own
@@ -38,7 +45,7 @@ of role "error" count as errors.
 Entry points: ``write_sbgn``, ``pd_map``, ``af_map``, ``validate_map``.
 
 See Also:
-    - [libsbgnpy](https://github.com/matthiaskoenig/libsbgnpy) ([König 2026](https://doi.org/10.5281/zenodo.24564255)):
+    - [libsbgnpy](https://github.com/matthiaskoenig/libsbgnpy) ([König 2026](https://doi.org/10.5281/zenodo.25067948)):
       [docs](https://matthiaskoenig.github.io/libsbgnpy/)
     - [SBGN / LibSBGN](https://github.com/sbgn/libsbgn) ([Le Novère et al. 2009](https://doi.org/10.1038/nbt.1558); [van Iersel et al. 2012](https://doi.org/10.1093/bioinformatics/bts270)):
       [docs](https://sbgn.github.io/), [tutorial](https://sbgn.github.io/learning)
@@ -91,26 +98,61 @@ def _species_roles(plan) -> dict[str, dict[str, Any]]:
         roles[sid("K", kinase)] = {"kind": "kinase", "name": str(kinase)}
     for key in getattr(plan, "tf_drives", {}) or {}:
         roles.setdefault(key, {"kind": "tf_drive", "name": key[len("TFD_"):] if key.startswith("TFD_") else key})
-    code = int(getattr(plan, "model_code", 0))
+    for key in getattr(plan, "latent_drives", None) or {}:  # V71: a latent TF (no data; a fitted curve)
+        roles.setdefault(key, {"kind": "tf_latent", "name": key[len("TFD_"):] if key.startswith("TFD_") else key})
+    from phoskintime.networkmodel.model.forms import forms_of_plan
+
+    # a generated table's forms F_<gene>_<code> and their modified sites (ExportPlan.form_states, or the SBML names of
+    # a model read back: app.sbgn); otherwise the mechanism file's [forms] (model.forms)
+    generated = dict(getattr(plan, "form_states", None) or {})
+    forms = None if generated else forms_of_plan(plan)
     for gene in plan.genes:
         sites = list(plan.sites.get(gene, []))
         roles[sid("R", gene)] = {"kind": "mrna", "gene": gene}
-        if code == 2:
+        if forms is None:  # generated forms (model.form_table): each site's state by name, "" unmodified
+            prefix = sid("F", gene) + "_"
+            for key, states in generated.items():
+                if key.startswith(prefix) and key[len(prefix):].isdigit():
+                    roles[key] = {"kind": "protein", "gene": gene,
+                                  "state": {**{site: "" for site in sites}, **{k: str(v) for k, v in states.items()}}}
+        elif forms.by_mask:
             for m in range(1 << len(sites)):
                 roles[sid("M", gene, m)] = {"kind": "protein", "gene": gene,
                                             "state": {s: bool(m & (1 << j)) for j, s in enumerate(sites)}}
         else:
             roles[sid("P", gene)] = {"kind": "protein", "gene": gene, "state": {s: False for s in sites}}
             for j, site in enumerate(sites):
-                if code == 1:  # sequential: X_j carries the first j + 1 sites of the chain
+                if forms.sets == "prefixes":  # X_j carries the first j + 1 sites of the chain
                     state = {s: k <= j for k, s in enumerate(sites)}
-                else:  # distributive, saturation: one form per site, carrying that site
+                else:  # singletons: one form per site, carrying that site
                     state = {site: True}
                 roles[sid("X", gene, site)] = {"kind": "protein", "gene": gene, "state": state}
+    # the species templates' states (model.templates, ExportPlan.extras): a compartment copy has its form's role in
+    # its compartment, a free kinase is the kinase itself, a complex holds the kinase and the substrate's form
+    for key, e in (getattr(plan, "extras", None) or {}).items():
+        if e["kind"] == "copy":
+            roles[key] = {**roles.get(e["form"], {"kind": "protein", "gene": e["protein"], "state": {}}),
+                          "compartment": e["compartment"]}
+        elif e["kind"] == "enzyme":
+            roles[key] = {"kind": "free_kinase", "name": e["kinase"]}
+        elif e["kind"] == "species":  # a declared species ([[species]], KNOWN_ISSUES V51)
+            roles[key] = {"kind": "declared", "name": (getattr(plan, "species_names", None) or {}).get(
+                key, e.get("species", key)), "compartment": e["compartment"]}
+        else:
+            roles[key] = {"kind": "complex", "gene": e["protein"], "kinase": e["kinase"],
+                          "state": dict(roles.get(e["form"], {}).get("state", {}))}
     missing = sorted(set(plan.species) - set(roles))
     for key in missing:  # anything the layout above does not know (kept, as an unspecified macromolecule)
         roles[key] = {"kind": "other", "name": key}
     return roles
+
+
+def _state_value(mod) -> str:
+    """The value of a site's state variable: "P" for a modified site of a shipped set (``True``), "" unmodified, a
+    generated form's state name (``me2``)."""
+    if isinstance(mod, str):
+        return mod
+    return "P" if mod else ""
 
 
 def _bbox(L, x, y, w, h):
@@ -150,28 +192,75 @@ def pd_map(plan, map_id: str = "pd"):
     m = L.Map(id=map_id, version=L.LATEST[L.MapLanguage.PROCESS_DESCRIPTION])
     pos: dict[str, Any] = {}
 
-    # entity pool nodes: the kinase drives in row 0, then one row per gene (mRNA, then the protein forms)
+    # entity pool nodes: the kinase drives in row 0 (and the free kinases of [[complexes]] after them), then one row
+    # per gene (mRNA, then the protein forms and their complexes); a model with [[compartments]] then has one row per
+    # gene for each further compartment, inside that compartment's glyph (model.templates)
+    comps = list(getattr(plan, "compartments", None) or {})
+    home = comps[0] if comps else None
+    species = list(plan.species)
+    if getattr(plan, "extras", None):  # a kinase drive no reaction reads ([[complexes]] rates without {K}): left out
+        used = {x for rx in plan.reactions for x in (*rx.reactants, *rx.products, *rx.modifiers)}
+        species = [x for x in species if roles[x]["kind"] != "kinase" or x in used]
     order = [sid("K", k) for k in plan.kinases] + list((getattr(plan, "tf_drives", {}) or {}).keys())
+    order += list((getattr(plan, "latent_drives", None) or {}).keys())  # V71
+    order += [s for s in species if roles.get(s, {}).get("kind") == "free_kinase"]
     rows = [order]
     for gene in plan.genes:
-        rows.append([s for s in plan.species if roles.get(s, {}).get("gene") == gene])
+        rows.append([s for s in species if roles.get(s, {}).get("gene") == gene
+                     and roles[s].get("compartment", home) == home])
+    comp_rows: dict = {}
+    for comp in comps[1:]:
+        start = len(rows)
+        for gene in plan.genes:
+            row = [s for s in species if roles.get(s, {}).get("gene") == gene
+                   and roles[s].get("compartment") == comp]
+            if row:
+                rows.append(row)
+        comp_rows[comp] = (start, len(rows))
     placed = set()
     for r, row in enumerate(rows):
         for c, s in enumerate(row):
-            if s not in plan.species or s in placed:
+            if s not in species or s in placed:
                 continue
             placed.add(s)
             pos[s] = (c * _COL, r * 2 * _ROW)
-    extra = [s for s in plan.species if s not in placed]
+    extra = [s for s in species if s not in placed]
     for c, s in enumerate(extra):
         pos[s] = (c * _COL, len(rows) * 2 * _ROW)
 
-    gid = {s: f"glyph_{n}" for n, s in enumerate(plan.species)}
-    for s in plan.species:
+    gid = {s: f"glyph_{n}" for n, s in enumerate(species)}
+    comp_gid = {}
+    if len(comps) > 1:  # compartment glyphs: the home one around the first rows, each other one around its rows
+        width = max(len(r) for r in rows) * _COL
+        spans = {home: (0, len(rows) - sum(b - a for a, b in comp_rows.values())), **comp_rows}
+        for n, comp in enumerate(comps):
+            a, b = spans[comp]
+            if b <= a:
+                continue
+            comp_gid[comp] = f"compartment_{n}"
+            m.glyph.append(L.Glyph(id=comp_gid[comp], class_value=L.GlyphClass.COMPARTMENT,
+                                   label=L.Label(text=comp), compartment_order=float(n),
+                                   bbox=_bbox(L, -_COL / 4, a * 2 * _ROW - _ROW / 2, width,
+                                              (b - a) * 2 * _ROW)))
+    for s in species:
         role = roles[s]
         x, y = pos[s]
         box = _bbox(L, x, y, _EPN_W, _EPN_H)
-        if role["kind"] == "mrna":
+        if role["kind"] == "complex":  # the kinase and the substrate's form, side by side
+            g = L.Glyph(id=gid[s], class_value=L.GlyphClass.COMPLEX, bbox=box)
+            half = _EPN_W / 2 - 4
+            g.glyph.append(L.Glyph(id=f"{gid[s]}_k", class_value=L.GlyphClass.MACROMOLECULE,
+                                   label=L.Label(text=role["kinase"]),
+                                   bbox=_bbox(L, x + 2, y + 10, half, _EPN_H - 20)))
+            sub = L.Glyph(id=f"{gid[s]}_s", class_value=L.GlyphClass.MACROMOLECULE, label=L.Label(text=role["gene"]),
+                          bbox=_bbox(L, x + half + 6, y + 10, half, _EPN_H - 20))
+            for j, (site, mod) in enumerate(role["state"].items()):
+                if _state_value(mod):  # the substrate's modified sites only (the box is small)
+                    sub.glyph.append(L.Glyph(id=f"{gid[s]}_s_sv{j}", class_value=L.GlyphClass.STATE_VARIABLE,
+                                             state=L.Glyph.State(value=_state_value(mod), variable=str(site)),
+                                             bbox=_bbox(L, x + half + 6, y + 10 - _SV_H / 2, _SV_W, _SV_H)))
+            g.glyph.append(sub)
+        elif role["kind"] == "mrna":
             g = L.Glyph(id=gid[s], class_value=L.GlyphClass.NUCLEIC_ACID_FEATURE, label=L.Label(text=role["gene"]),
                         bbox=box)
             g.glyph.append(_unit(L, f"{gid[s]}_ui", "mt:mRNA", x + 10, y))
@@ -182,14 +271,20 @@ def pd_map(plan, map_id: str = "pd"):
                 sx = x + (j % 3) * (_SV_W + 2)
                 sy = y + _EPN_H - _SV_H / 2 if j < 3 else y - _SV_H / 2
                 g.glyph.append(L.Glyph(id=f"{gid[s]}_sv{j}", class_value=L.GlyphClass.STATE_VARIABLE,
-                                       state=L.Glyph.State(value="P" if mod else "", variable=str(site)),
+                                       state=L.Glyph.State(value=_state_value(mod), variable=str(site)),
                                        bbox=_bbox(L, sx, sy, _SV_W, _SV_H)))
+        elif role["kind"] == "declared":  # a declared species ([[species]]): a simple chemical (a drug, a ligand)
+            g = L.Glyph(id=gid[s], class_value=L.GlyphClass.SIMPLE_CHEMICAL, label=L.Label(text=role["name"]),
+                        bbox=box)
         else:
             label = role.get("name", s)
             g = L.Glyph(id=gid[s], class_value=L.GlyphClass.MACROMOLECULE, label=L.Label(text=label), bbox=box)
-            unit = {"kinase": "ct:kinase drive", "tf_drive": "ct:data drive"}.get(role["kind"])
+            unit = {"kinase": "ct:kinase drive", "tf_drive": "ct:data drive", "tf_latent": "ct:unobserved (latent)",
+                    "free_kinase": "ct:free kinase"}.get(role["kind"])
             if unit:
                 g.glyph.append(_unit(L, f"{gid[s]}_ui", unit, x + 10, y))
+        if comp_gid:
+            g.compartment_ref = comp_gid.get(role.get("compartment", home), comp_gid.get(home))
         m.glyph.append(g)
 
     tf_terms = {gene: _terms(plan.assignments.get(sid("TFinput", gene))) for gene in plan.genes}
@@ -205,6 +300,7 @@ def pd_map(plan, map_id: str = "pd"):
         p_out = L.Port(id=f"{pid}.2", x=cx + _PN_W, y=cy)
         m.glyph.append(L.Glyph(id=pid, class_value=L.GlyphClass.PROCESS, orientation=L.GlyphOrientation.HORIZONTAL,
                                label=L.Label(text=rx.name), bbox=box, port=[p_in, p_out]))
+        n_glyphs = len(m.glyph)
         inputs = list(rx.reactants)
         outputs = list(rx.products)
         if not inputs:
@@ -227,6 +323,11 @@ def pd_map(plan, map_id: str = "pd"):
         for j, s in enumerate(outputs):
             m.arc.append(_arc(L, f"{pid}_out{j}", L.ArcClass.PRODUCTION, p_out.id, gid[s],
                               (p_out.x, p_out.y), _centre(_bbox(L, *pos[s], _EPN_W, _EPN_H))))
+        if comp_gid:  # the process and its source or sink: in the compartment of its first species
+            where = comp_gid.get(roles.get(parts[0], {}).get("compartment", home) if parts else home,
+                                 comp_gid.get(home))
+            for glyph in m.glyph[n_glyphs - 1:]:
+                glyph.compartment_ref = where
         gene = next((g for g in plan.genes if rx.id == sid("rx", "transcription", g)), None)
         for j, s in enumerate(rx.modifiers):
             if gene is not None:  # transcription: the TF sources, by the sign of their weight
@@ -235,7 +336,7 @@ def pd_map(plan, map_id: str = "pd"):
                 # removes it, which is modulation, not inhibition (owner decision, KNOWN_ISSUES V46).
                 cls = (L.ArcClass.MODULATION if w is None or w == 0 else
                        L.ArcClass.STIMULATION if w > 0 else L.ArcClass.INHIBITION)
-            elif roles.get(s, {}).get("kind") == "kinase":  # the site's kinase drives of a modification
+            elif roles.get(s, {}).get("kind") in ("kinase", "free_kinase"):  # the kinase drives of a modification
                 cls = L.ArcClass.CATALYSIS
             else:  # the mRNA of a translation
                 cls = L.ArcClass.NECESSARY_STIMULATION
@@ -288,8 +389,12 @@ def af_map(plan, map_id: str = "af"):
 
     for c, k in enumerate(plan.kinases):
         node(sid("K", k), str(k), "ct:kinase", c, 0)
+    n_data = len(getattr(plan, "tf_drives", {}) or {})
     for c, key in enumerate((getattr(plan, "tf_drives", {}) or {}).keys()):
         node(key, key[len("TFD_"):] if key.startswith("TFD_") else key, "ct:data drive", len(plan.kinases) + c, 0)
+    for c, key in enumerate((getattr(plan, "latent_drives", None) or {}).keys()):  # V71: a latent TF
+        node(key, key[len("TFD_"):] if key.startswith("TFD_") else key, "ct:unobserved (latent)",
+             len(plan.kinases) + n_data + c, 0)
     gene_by_ptotal = {sid("Ptotal", g): g for g in plan.genes}
     for r, gene in enumerate(plan.genes, start=1):
         node(f"expr:{gene}", f"{gene} expression", "mt:mRNA", 0, r)
@@ -356,7 +461,7 @@ def write_sbgn(plan, out_dir: str | Path, stem: str = "model") -> dict[str, Any]
         the validation of each map and its glyph and arc counts.
 
     See Also:
-        - [libsbgnpy](https://github.com/matthiaskoenig/libsbgnpy) ([König 2026](https://doi.org/10.5281/zenodo.24564255)):
+        - [libsbgnpy](https://github.com/matthiaskoenig/libsbgnpy) ([König 2026](https://doi.org/10.5281/zenodo.25067948)):
           [docs](https://matthiaskoenig.github.io/libsbgnpy/)
         - [SBGN / LibSBGN](https://github.com/sbgn/libsbgn) ([Le Novère et al. 2009](https://doi.org/10.1038/nbt.1558); [van Iersel et al. 2012](https://doi.org/10.1093/bioinformatics/bts270)):
           [docs](https://sbgn.github.io/), [tutorial](https://sbgn.github.io/learning)

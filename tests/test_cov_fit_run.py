@@ -166,7 +166,7 @@ def test_fit_once_starts_at_theta_start_and_reports_phoskintimes_data_objective(
 
 
 @pytest.mark.parametrize("change, message", [
-    (lambda spec: spec["parameter_names"].reverse(), "parameter names differ"),
+    (lambda spec: spec["parameter_names"].__setitem__(0, "nope[X]"), r"parameter names differ.*lacks \['nope\[X\]'\]"),
     (None, "bounds differ"),
 ])
 def test_a_rebuild_with_another_layout_is_refused(run, tmp_path, change, message):
@@ -184,6 +184,27 @@ def test_a_rebuild_with_another_layout_is_refused(run, tmp_path, change, message
         path.write_text(json.dumps(spec))
     with pytest.raises(pm.ModelSpecError, match=message):
         pm.load_problem(copy)
+
+
+def test_a_run_recorded_in_another_order_loads_by_name(run, problem, tmp_path):
+    """Named parameters: the recorded arrays are read by name (model.theta_v07.remap), so a run whose θ was recorded in
+    another order (here: reversed) rebuilds to the same problem, θ̂ included, and passes the P2 objective check."""
+    from phoskintime.networkmodel.fit import problem as pm
+
+    copy = tmp_path / "run"
+    shutil.copytree(run["out"], copy, ignore=shutil.ignore_patterns("mcmc", "plots", "*.zip"))
+    d = pm.spec_dir(copy)
+    path = d / "spec.json"
+    spec = json.loads(path.read_text())
+    spec["parameter_names"] = spec["parameter_names"][::-1]
+    path.write_text(json.dumps(spec))
+    for f in d.glob("*.npy"):
+        a = np.load(f)
+        if a.shape[-1] == len(spec["parameter_names"]):
+            np.save(f, a[..., ::-1])
+    again = pm.load_problem(copy)  # check=True: the objective at θ̂ against fit.json
+    assert list(again.parameter_names) == list(problem.parameter_names)
+    assert np.array_equal(again.theta_hat, problem.theta_hat) and np.array_equal(again.lower, problem.lower)
 
 
 # ---------------------------------------------------------------------------------------------------------- profiles
@@ -517,3 +538,35 @@ def test_experiments_start_from_the_run_and_its_draws(run, tmp_path):
     result = sim.simulate(model, sim.preset("timecourse", model, times=(0.0, 30.0, 120.0)), draws=mcmc)
     assert result.draws["n"] == 5 and result.draws["source"] == "mcmc"
     assert len(laplace) == 5 and set(mcmc.columns) <= set(laplace.columns) <= set(model.parameters)
+
+
+def test_a_start_that_used_its_budget_is_budget_exhausted_never_a_fit(problem, tmp_path, caplog):
+    """Round 4: a start stopped by its evaluation budget has the status budget_exhausted, is not selected, is
+    counted in the console, and a run whose every start ran out says so."""
+    import logging
+
+    from phoskintime.networkmodel.fit import fit_sbmlsim
+
+    good = {"values": {}, "cost": 1.0, "success": True}
+    out = {"values": {}, "cost": 0.5, "success": True, "budget_exhausted": True}  # a lower cost, but not a fit
+    with caplog.at_level(logging.WARNING):
+        res = fit_sbmlsim.score_repeats(problem, [{"start_id": 0, **out}, {"start_id": 1, **good}], seed=1,
+                                        output_dir=tmp_path, engine="sbmlsim", runs_dir="r")
+    s = res["summary"].set_index("start_id")
+    assert s.loc[0, "convergence_status"] == fit_sbmlsim.BUDGET_EXHAUSTED and not s.loc[0, "success"]
+    assert s.loc[1, "convergence_status"] == "converged" and res["best_start_id"] == 1
+    assert res["n_budget_exhausted"] == 1 and "BUDGET EXHAUSTED, NOT CONVERGED" in caplog.text
+    with pytest.raises(RuntimeError, match="2 of them budget exhausted, not converged"):
+        fit_sbmlsim.score_repeats(problem, [{"start_id": k, **out} for k in (0, 1)], seed=1,
+                                  output_dir=tmp_path / "all", engine="sbmlsim", runs_dir="r")
+
+
+def test_the_evaluation_budget_scales_with_the_parameters():
+    """Round 4: no global number; per parameter (100, sbmlsim's own rule) unless a fixed budget is set."""
+    from phoskintime.networkmodel.fit.fit_sbmlsim import evaluation_budget, lsq_options
+
+    assert evaluation_budget({}, 34) == 3400 and evaluation_budget({}, 187) == 18700
+    assert evaluation_budget({"options": {"fit_evaluations_per_parameter": 250}}, 40) == 10000
+    assert evaluation_budget({"options": {"fit_max_evaluations": 777}}, 40) == 777
+    assert evaluation_budget({}, None) is None
+    assert lsq_options({}, 12)["max_nfev"] == 1200 and "max_nfev" not in lsq_options({})

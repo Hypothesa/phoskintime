@@ -25,7 +25,7 @@ a failure -- those terms are listed under ``unchecked`` and ``ok`` stays True --
 wrong does set ``ok`` False, and that gates the archive.
 
 References:
-    - [pymetadata](https://github.com/matthiaskoenig/pymetadata) ([König 2026](https://doi.org/10.5281/zenodo.24630578)):
+    - [pymetadata](https://github.com/matthiaskoenig/pymetadata) ([König 2026](https://doi.org/10.5281/zenodo.25068557)):
       [annotations](https://matthiaskoenig.github.io/pymetadata/annotations/)
     - [EBI OLS4](https://www.ebi.ac.uk/ols4), [Gene Ontology](http://geneontology.org/)
 """

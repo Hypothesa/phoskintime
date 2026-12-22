@@ -18,6 +18,7 @@ import numpy as np
 import pandas as pd
 
 from phoskintime.config_loader import shipped_file
+from phoskintime.networkmodel.data.time_columns import format_time
 
 PROTEIN_TIMES = [0.0, 0.5, 0.75, 1.0, 2.0, 4.0, 8.0, 16.0, 30.0, 60.0, 120.0, 240.0, 480.0, 960.0]
 RNA_TIMES = [4.0, 8.0, 15.0, 30.0, 60.0, 120.0, 240.0, 480.0, 960.0]
@@ -43,9 +44,9 @@ def write_inputs(folder, *, flat_kinases: bool = False) -> dict[str, Path]:
             T3's protein), so every drive is constant (an oracle case: under pre-equilibration the model stays at
             rest and every predicted fold change is 1). Under the default ``tf_data_drive_measurement = "mrna"``
             only T1 is data-driven, by its mRNA; T1's site S_9 is then unused (validation rule
-            ``driven_tf_data_unused``) and T3, which has no mRNA, falls back to a state of its own
-            (``data_drive_fallback = "state"``) whose protein is fitted. With ``"protein"`` T3 is driven instead,
-            with ``"phospho"`` T1 by S_9.
+            ``driven_tf_data_unused``); T2 (no data) and T3 (no mRNA) lose their edges under the default
+            ``data_drive_fallback = "drop"`` (round 4, V29; "state" is refused for them: no TF edge regulates
+            them). With ``"protein"`` T3 is driven instead, with ``"phospho"`` T1 by S_9.
 
     Returns:
         dict[str, Path]: ``kinase_net``, ``tf_net``, ``ms``, ``rna``, ``kinopt``, ``tfopt``.
@@ -63,11 +64,11 @@ def write_inputs(folder, *, flat_kinases: bool = False) -> dict[str, Path]:
         # flat: the kinase drives and the data-driven TFs' own data (T1's site, T3's protein) are constant
         flat = flat_kinases and ((gene in ("K1", "K2") and not psite) or gene in ("T1", "T3"))
         v = _curve(PROTEIN_TIMES, 0.0 if flat else amp, tau, base=2.0)
-        ms_rows.append({"GeneID": gene, "Psite": psite, **{f"x{i + 1}": x for i, x in enumerate(v)}})
+        ms_rows.append({"GeneID": gene, "Psite": psite, **{format_time(t): x for t, x in zip(PROTEIN_TIMES, v)}})
     rna_rows = []
     for gene, amp, tau in [("A", 0.6, 60.0), ("B", 0.4, 120.0), ("K1", -0.3, 30.0), ("T1", 1.0, 30.0)]:
         v = _curve(RNA_TIMES, 0.0 if (flat_kinases and gene == "T1") else amp, tau, base=3.0)
-        rna_rows.append({"GeneID": gene, **{f"x{i + 1}": x for i, x in enumerate(v)}})
+        rna_rows.append({"GeneID": gene, **{format_time(t): x for t, x in zip(RNA_TIMES, v)}})
     paths = {"kinase_net": folder / "kinase_net.csv", "tf_net": folder / "tf_net.csv", "ms": folder / "ms.csv",
              "rna": folder / "rna.csv", "kinopt": folder / "kinopt_results.xlsx",
              "tfopt": folder / "tfopt_results.xlsx"}
@@ -135,7 +136,9 @@ def write_example_project(folder, *, n_starts: int = 4, cores: int | None = None
     """Write an example project.
 
     The project holds ``data/`` (inputs and workbooks), ``priors_lognormal.toml``, ``config.toml`` (the repository's
-    config.toml with absolute input paths, output ``results/``, a few starts, no profiles) and ``README.md``.
+    config.toml with input paths ``data/...`` and output ``results``, relative to the project folder where the
+    config file lies (N37), a few starts, no profiles) and ``README.md``. The MS and RNA files name their time
+    columns by the time in minutes.
 
     Args:
         folder (str | Path): The project folder (created; must be empty or new).
@@ -153,8 +156,9 @@ def write_example_project(folder, *, n_starts: int = 4, cores: int | None = None
         raise FileExistsError(f"{folder} is not empty")
     paths = write_inputs(folder / "data")
     shutil.copyfile(shipped_file("priors_lognormal.toml"), folder / "priors_lognormal.toml")
-    settings = {"kinase_net": paths["kinase_net"], "tf_net": paths["tf_net"], "ms": paths["ms"], "rna": paths["rna"],
-                "kinopt": paths["kinopt"], "tfopt": paths["tfopt"], "output_dir": folder / "results",
+    rel = {k: p.relative_to(folder).as_posix() for k, p in paths.items()}  # relative to config.toml's folder (N37)
+    settings = {"kinase_net": rel["kinase_net"], "tf_net": rel["tf_net"], "ms": rel["ms"], "rna": rel["rna"],
+                "kinopt": rel["kinopt"], "tfopt": rel["tfopt"], "output_dir": "results",
                 "n_starts": int(n_starts), "cores": int(cores or min(4, os.cpu_count() or 1)),
                 "profile_likelihood": False, "prior_file": "priors_lognormal.toml"}
     conf = folder / "config.toml"

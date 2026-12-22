@@ -17,6 +17,12 @@ Score per design: numerical rank of S, Δ log det F_post against the current des
 eigenvalue of F_post restricted to the current design's near-null subspace (E-optimality on the flat directions), the
 number of predicted two-sided parameters, and which named near-null combinations get resolved. Entry point:
 `score_designs`.
+
+References:
+    - D-optimality (maximise log det of the Fisher information): Kiefer J., Wolfowitz J. (1960) The equivalence of
+      two extremum problems. Canadian Journal of Mathematics 12: 363–366. https://doi.org/10.4153/CJM-1960-030-4
+    - D- and E-optimality and the other criteria: Atkinson A.C., Donev A.N., Tobias R.D. (2007) Optimum
+      Experimental Designs, with SAS. Oxford University Press. https://doi.org/10.1093/oso/9780199296590.001.0001
 """
 from __future__ import annotations
 
@@ -39,7 +45,7 @@ def _series(problem):
     return sorted(out)
 
 
-def design_rows_function(problem, rows, grid, *, absolute=False):
+def design_rows_function(problem, rows, grid, *, absolute=False, hook=None):
     """Build f(raw) -> model values of ``rows`` on ``grid``.
 
     Values are fold changes against the run's baseline times (the nearest grid times), ln under the log model, or ln
@@ -51,32 +57,46 @@ def design_rows_function(problem, rows, grid, *, absolute=False):
             every time must be on ``grid``.
         grid (array-like): Solver time grid.
         absolute (bool): Unnormalised levels (always on the ln scale) instead of fold changes.
+        hook (Callable | None): Called after every parameter update (a condition's perturbations,
+            ``sensitivity_matrix.solve``); None for the run's own condition.
 
     Returns:
         Callable: ``f(raw) -> np.ndarray`` with one value per row.
     """
-    from phoskintime.networkmodel.data.baselines import FC_FLOOR
+    from phoskintime.networkmodel.data.baselines import fc_floor_of
     from phoskintime.networkmodel.fit.objective_np import _observable
     from phoskintime.networkmodel.uncertainty.sensitivity_matrix import solve
 
     ld = problem.loss_data
+    FC_FLOOR = fc_floor_of(ld)  # noqa: N806 (the run's fc_floor)
     pm = np.asarray(ld["prot_map"], dtype=np.int64).reshape(-1, 2)
     offsets, counts = pm[:, 0], pm[:, 1]
     n_sites = np.asarray(ld.get("n_sites", counts), dtype=np.int64)
     layout = str(ld.get("state_layout", "standard"))
+    from phoskintime.networkmodel.fit.objective_np import _forms_of, _observables_of
+
+    forms, observables = _forms_of(ld), _observables_of(ld)
+    tables = ld.get("form_tables")  # a generated form table per protein (model.form_table)
+    if observables.scale_offset_groups:
+        raise NotImplementedError("the experiment design's observables have no scale / offset; this model's "
+                                  f"[[observables]] declare {observables.scale_offset_groups}")
     grid = np.asarray(grid, dtype=float)
     bt = getattr(problem.sys, "baseline_times", None) or {}
     base = {m: int(np.argmin(np.abs(grid - float(bt.get(k, grid[0]))))) for m, k in
             (("protein", "protein"), ("mrna", "rna"), ("phospho", "phospho"))}
     tidx = {float(t): k for k, t in enumerate(grid)}
-    log_model = str(getattr(problem.sys, "observation_model", "linear_fc_mse")) == "log_fc_gaussian" or absolute
+    from phoskintime.networkmodel.fit.noise import gaussian_log_model
+
+    log_model = gaussian_log_model(problem, "the experiment design") or absolute
 
     def f(raw):
-        Y = solve(problem, raw, grid)
+        Y = solve(problem, raw, grid, hook=hook)
         vals = []
         for m, p, s, t in rows:
             h = _observable(Y, int(offsets[p]), int(counts[p]), int(n_sites[p]), tidx[float(t)], base[m], layer=m,
-                            site=max(int(s), 0), layout=layout, normalise=not absolute)
+                            site=max(int(s), 0), layout=layout, normalise=not absolute, forms=forms,
+                            observables=observables, floor=FC_FLOOR,
+                            table=tables[p] if tables is not None else None)
             vals.append(np.log(max(float(h), FC_FLOOR)) if log_model else float(h))
         return np.asarray(vals, dtype=float)
 
@@ -176,7 +196,7 @@ def score_designs(problem, theta_raw, sigma: dict, *, names=None, prior_precisio
             elif d == "D5":
                 best = None
                 for kind, grp in (("kinase inhibition c_k × 0.5", "c_k"), ("knock-down A_i × 0.5", "A_i")):
-                    sl = problem.slices.get(grp)
+                    sl = problem.layout.get(grp)
                     if sl is None:
                         continue
                     for j in range(sl.start, sl.stop):
@@ -188,8 +208,8 @@ def score_designs(problem, theta_raw, sigma: dict, *, names=None, prior_precisio
 
                         def cond(raw, j=j):  # the second condition: parameter j halved
                             raw = np.asarray(raw, dtype=float).copy()
-                            phys = float(np.asarray(P.to_physical_np(raw[j:j + 1]))[0])
-                            raw[j] = float(np.asarray(P.to_raw_np(np.asarray([0.5 * phys])))[0])
+                            phys = float(np.asarray(P.to_physical_np(raw[j:j + 1], index=[j]))[0])
+                            raw[j] = float(np.asarray(P.to_raw_np(np.asarray([0.5 * phys]), index=[j]))[0])
                             return f(raw)
 
                         sig_rows = np.asarray([sigma.get(m, sig_mean) for m, *_ in rows])[:, None]

@@ -57,8 +57,16 @@ import numpy as np
 DEFAULT_CONDITION = "default"
 #: Perturbation kinds applied to the parameters after every update (the rest are applied once, at setup).
 PARAMETER_KINDS = ("inhibit", "knockout", "knockdown", "set")
-#: The parameter group a ``set`` perturbation may name (``set:<group>@<entity>=<value>``, e.g. ``set:D_i@PRKCA=0.3``).
-SET_GROUPS = ("c_k", "A_i", "B_i", "C_i", "D_i", "E_i")
+def set_groups(table=None) -> tuple:
+    """The parameter groups a ``set`` perturbation may name (``set:<group>@<entity>=<value>``, e.g.
+    ``set:D_i@PRKCA=0.3``): the groups of the parameter table with one parameter per protein or per kinase."""
+    from phoskintime.networkmodel.model.parameter_table import ParameterTable
+
+    return tuple(g.id for g in (table or ParameterTable.default()).groups if g.per in ("protein", "kinase"))
+
+
+#: The shipped table's ``set`` groups (see ``set_groups``).
+SET_GROUPS = set_groups()
 
 
 # --------------------------------------------------------------------------------------------------------------------
@@ -79,7 +87,7 @@ def parse_perturbations(text, *, dose=None, what: str = "a condition") -> tuple:
       ``knockout:MAPK1``         the same with fraction 1
       ``knockdown:ABL2@0.7``     the gene ABL2's basal transcription reduced by 70 %
       ``set:D_i@ABL2=0.3``       the named parameter of the named entity set to 0.3
-      ``pulse:EGFR@30``          the stimulus of EGFR withdrawn at 30 min (``@<t_off>[/<tau>]``)
+      ``pulse:EGFR@30/60``       the stimulus of EGFR withdrawn at 30 min, relaxing with tau 60 min (both required)
       ``MAPK1->EGFR_T_693``      the kinase MAPK1 leaves that site's inflow
       ``tf:MYC->ABL2``           the TF MYC leaves that gene's TF input
       =========================  ====================================================================
@@ -144,7 +152,7 @@ def _compact(entry: str, *, dose, what: str) -> tuple:
     kind, sep, body = (s.strip() for s in entry.partition(":"))
     if not sep:
         raise SpecError(f"{what}: {entry!r} is not a perturbation; write '<kind>:<target>[@<number>]', "
-                        "'<kinase>-><gene>_<site>', 'tf:<tf>-><gene>' or 'pulse:<kinase>@<t_off>'")
+                        "'<kinase>-><gene>_<site>', 'tf:<tf>-><gene>' or 'pulse:<kinase>@<t_off>/<tau>'")
     # "<group>@<entity>=<value>" keeps its entity in the target; "<target>@<number>" does not
     target, number = ((body.rpartition("=")[0].strip(), body.rpartition("=")[2].strip()) if "=" in body
                       else tuple(s.strip() for s in body.partition("@"))[::2])
@@ -240,6 +248,29 @@ def split(df, condition: str):
     return out.reset_index(drop=True)
 
 
+def per_condition(df, transform):
+    """``transform`` applied to each condition's rows on their own, the rows back in their original order.
+
+    For a step that reads a series across its rows (``normalize_fc_steady`` divides each series by its value at
+    t = 0): with several conditions each condition's series is its own. A table without a ``condition`` column, or
+    with one condition, is ``transform(df)`` itself.
+
+    Args:
+        df (pd.DataFrame | None): An observation table.
+        transform (Callable): Table -> table; it may drop rows and must keep the index of the rows it keeps.
+
+    Returns:
+        pd.DataFrame | None: The transformed rows.
+    """
+    import pandas as pd
+
+    if df is None or "condition" not in df.columns or df["condition"].astype(str).nunique() < 2:
+        return df if df is None else transform(df)
+    keys = df["condition"].astype(str)
+    parts = [transform(df[keys == c]) for c in dict.fromkeys(keys)]
+    return pd.concat(parts).sort_index(kind="stable")
+
+
 def axis(frames, *, dense=(), extra=()) -> np.ndarray:
     """The time axis a condition is solved on: the union of its observation times and the dense output points.
 
@@ -275,6 +306,14 @@ def structural_setup(sys_obj, perturbations) -> dict:
     ``W_global`` / ``tf_mat`` and rebuild the CSR buffers the model is written from.
 
     Called once per condition, before its SBML model exists, so the removal is in the model itself (no RHS copy).
+    ``remove_edge`` has the meaning of the in-silico experiment's (``sim.experiments``; KNOWN_ISSUES V56, V61, owner
+    decision 2026-12-20): by default the removed edge's contribution is lost (a knockout of the interaction): the
+    other weights of its row and a TF input's degree ``tf_deg`` stay as they are. With ``renormalise = true`` the
+    other edges of the row take over its share: each remaining weight × Σ_row |w| / Σ_rest |w| (signs kept, the
+    row's Σ|w| and so the TF degree kept); an edge that is the only one of its row, or whose other edges all have
+    weight 0, is refused. Under λ option 4 (``fit.dirichlet``) a removed edge is recorded in
+    ``sys_obj.removed_edges`` so that ``System.update`` never writes it back; ``renormalise`` on a fitted (λ-4) row
+    is refused (its weights are rebuilt from the shares at every update).
 
     Args:
         sys_obj (System): The condition's own System (``System.private``).
@@ -284,7 +323,8 @@ def structural_setup(sys_obj, perturbations) -> dict:
         dict: ``{"edges_removed": n, "entries": [...]}``.
 
     Raises:
-        SpecError: An edge whose kinase/site or TF/gene the network does not have.
+        SpecError: An edge whose kinase/site or TF/gene the network does not have, or a ``renormalise`` that no
+            other edge can take over.
     """
     from phoskintime.networkmodel.sim.experiments import SpecError
 
@@ -292,6 +332,7 @@ def structural_setup(sys_obj, perturbations) -> dict:
     idx = sys_obj.idx
     site_rows = {(str(g).upper(), str(s)): int(idx.offset_s[i]) + j
                  for i, g in enumerate(idx.proteins) for j, s in enumerate(idx.sites[i])}
+    removed = {k: set(v) for k, v in (getattr(sys_obj, "removed_edges", None) or {}).items()}
     for p in perturbations:
         if p.kind != "remove_edge":
             continue
@@ -303,10 +344,10 @@ def structural_setup(sys_obj, perturbations) -> dict:
             if row is None or col < 0 or sys_obj.W_global[row, col] == 0.0:
                 raise SpecError(f"remove_edge: the network has no edge {p.kinase} -> {p.site} (an edge whose weight "
                                 "is already zero is not in the model either)")
-            W = sys_obj.W_global.tolil()
-            W[row, col] = 0.0
-            sys_obj.W_global = W.tocsr()
-            entries.append(f"{p.kinase}->{p.site}")
+            sys_obj.W_global = _remove(sys_obj.W_global, row, col, p, "site_kinases", sys_obj,
+                                       f"{p.kinase} -> {p.site}", "kinase of the site")
+            removed.setdefault("site_kinases", set()).add((int(row), int(col)))
+            entries.append(f"{p.kinase}->{p.site}" + (" (renormalised)" if p.renormalise else ""))
         else:
             # the TF matrix is (targets x TFs), both indexed by idx.p2i (BuildMatrix.build_tf_matrix)
             row = _entity_index(sys_obj, "protein", p.gene)
@@ -314,17 +355,45 @@ def structural_setup(sys_obj, perturbations) -> dict:
             if row < 0 or col < 0 or sys_obj.tf_mat[row, col] == 0.0:
                 raise SpecError(f"remove_edge: the network has no TF edge {p.tf} -> {p.gene} (an edge whose weight "
                                 "is already zero is not in the model either)")
-            TF = sys_obj.tf_mat.tolil()
-            TF[row, col] = 0.0
-            sys_obj.tf_mat = TF.tocsr()
-            entries.append(f"tf:{p.tf}->{p.gene}")
+            sys_obj.tf_mat = _remove(sys_obj.tf_mat, row, col, p, "regulators", sys_obj, f"tf {p.tf} -> {p.gene}",
+                                     "TF of the gene")
+            removed.setdefault("regulators", set()).add((int(row), int(col)))
+            entries.append(f"tf:{p.tf}->{p.gene}" + (" (renormalised)" if p.renormalise else ""))
     if entries:
+        sys_obj.removed_edges = {k: frozenset(v) for k, v in removed.items()}
         _refresh_buffers(sys_obj)
     return {"edges_removed": len(entries), "entries": entries}
 
 
+def _remove(matrix, row: int, col: int, p, edge_set: str, sys_obj, edge: str, only: str):
+    """``matrix`` without the edge (row, col); with ``p.renormalise`` the row's other edges scaled by
+    Σ_row |w| / Σ_rest |w| (``structural_setup``)."""
+    from phoskintime.networkmodel.sim.experiments import SpecError
+
+    M = matrix.tolil()
+    if p.renormalise:
+        fitted = {r["row"] for r in ((getattr(sys_obj, "dirichlet", None) or {}).get(edge_set) or {}).get("rows", ())}
+        if row in fitted:
+            raise SpecError(f"remove_edge {edge} with renormalise: the row's weights are fitted shares (λ option 4, "
+                            "fit.dirichlet) and are rebuilt from them at every parameter update, so a condition "
+                            "cannot rescale them; remove it without renormalise (its contribution is lost), or run "
+                            "the renormalised removal as an in-silico experiment (phoskintime simulate)")
+        values = {int(c): float(v) for c, v in zip(M.rows[row], M.data[row])}
+        rest = {c: v for c, v in values.items() if c != col and v != 0.0}
+        if not rest:
+            raise SpecError(f"remove_edge {edge} with renormalise: it is the only {only}, so no other edge can take "
+                            "over its share; remove it without renormalise (its contribution is lost)")
+        factor = sum(abs(v) for v in values.values()) / sum(abs(v) for v in rest.values())
+        for c, v in rest.items():
+            M[row, c] = v * factor
+    M[row, col] = 0.0
+    return M.tocsr()
+
+
 def _refresh_buffers(sys_obj) -> None:
-    """Rebuild the CSR buffers and the TF in-degree after a matrix of the System changed."""
+    """Rebuild the CSR buffers after a matrix of the System changed. The TF in-degree ``tf_deg`` is kept: a removed
+    edge's contribution is lost (or, renormalised, taken over within the row's Σ|w|), never renormalised away
+    (KNOWN_ISSUES V61)."""
     W = sys_obj.W_global.tocsr()
     sys_obj.W_indptr = W.indptr.astype(np.int32, copy=False)
     sys_obj.W_indices = W.indices.astype(np.int32, copy=False)
@@ -333,9 +402,6 @@ def _refresh_buffers(sys_obj) -> None:
     sys_obj.TF_indptr = TF.indptr.astype(np.int32, copy=False)
     sys_obj.TF_indices = TF.indices.astype(np.int32, copy=False)
     sys_obj.TF_data = TF.data.astype(np.float64, copy=False)
-    deg = np.asarray(np.abs(sys_obj.tf_mat).sum(axis=1)).ravel().astype(np.float64)
-    deg[deg < 1e-12] = 1.0
-    sys_obj.tf_deg = deg
     sys_obj._sbml_model = None  # the model is written from these buffers; it is rebuilt on the next simulation
 
 
@@ -395,26 +461,30 @@ def parameter_overrides(sys_obj, perturbations) -> tuple:
     from phoskintime.networkmodel.sim.experiments import SpecError
 
     out = []
+    from phoskintime.networkmodel.model.parameter_table import table_of
+
+    table = table_of(sys_obj)
+    groups = set_groups(table)
     for p in perturbations:
         if p.kind not in PARAMETER_KINDS:
             continue
-        if p.kind in ("inhibit", "knockout"):
+        if p.kind in ("inhibit", "knockout"):  # the kinase's gain (the group tagged kinase_gain)
             row = _entity_index(sys_obj, "kinase", p.target)
             if row < 0:
                 raise SpecError(f"{p.kind}: {p.target} is not a kinase of the model")
-            out.append(("c_k", row, 1.0 - float(p.fraction), None))
-        elif p.kind == "knockdown":
+            out.append((table.one("kinase_gain").id, row, 1.0 - float(p.fraction), None))
+        elif p.kind == "knockdown":  # the gene's synthesis (the group tagged synthesis)
             row = _entity_index(sys_obj, "protein", p.target)
             if row < 0:
                 raise SpecError(f"knockdown: {p.target} is not a gene of the model")
-            out.append(("A_i", row, 1.0 - float(p.fraction), None))
+            out.append((table.one("synthesis").id, row, 1.0 - float(p.fraction), None))
         else:  # set:<group>@<entity>=<value>
             group, _, entity = str(p.target).partition("@")
             group = group.strip()
-            if group not in SET_GROUPS:
-                raise SpecError(f"set: {group!r} is not a parameter group ({', '.join(SET_GROUPS)}); write "
+            if group not in groups:
+                raise SpecError(f"set: {group!r} is not a parameter group ({', '.join(groups)}); write "
                                 "'set:<group>@<entity>=<value>'")
-            row = _entity_index(sys_obj, "kinase" if group == "c_k" else "protein", entity.strip())
+            row = _entity_index(sys_obj, table.group(group).per, entity.strip())
             if row < 0:
                 raise SpecError(f"set: {entity!r} is not an entity of the model")
             out.append((group, row, None, float(p.value)))
@@ -455,10 +525,26 @@ def condition_system(net, condition: Condition, *, frames, times, log=None):
     idx = sys_obj.idx
     drive_rows = frames["prot_raw"]
     drive_rows = drive_rows[drive_rows["protein"].isin(idx.kinases)].copy()
-    sys_obj.kin = KinaseInput(idx.kinases, drive_rows, grid=np.asarray(times["protein"], float))
+    mech = getattr(sys_obj, "mechanism", None)
+    from phoskintime.networkmodel.data import io as _io
+
+    sys_obj.kin = KinaseInput(idx.kinases, drive_rows, grid=np.asarray(times["protein"], float),
+                              inputs=(mech.inputs.get("kinase_drive") if mech is not None else None),
+                              sites=frames.get("pho_raw"), kinase_beta=getattr(net, "kin_beta_map", None),
+                              site_beta=dict(_io.KINOPT_SITE_BETA), proteins=idx.proteins, log=log,
+                              site_driven=getattr(idx, "site_driven_kinases", ()))
     sys_obj.kin_grid = np.ascontiguousarray(sys_obj.kin.grid, dtype=np.float64)
     sys_obj.kin_Kmat = np.ascontiguousarray(sys_obj.kin.Kmat, dtype=np.float64)
     sys_obj._sbml_model = None
+    drives = getattr(net, "tf_drives", None) or {}
+    if condition.id in drives:  # the condition's own data-driven TFs (KNOWN_ISSUES V58; several conditions only)
+        from phoskintime.networkmodel.data.tf_orphans import attach_tf_drive
+
+        attach_tf_drive(sys_obj, idx, drives[condition.id])
+    if getattr(net.sys, "tf_latent_spec", None):  # V71: this condition's latent curves (or the shared one)
+        from phoskintime.networkmodel.model.latent_tf import for_condition
+
+        sys_obj.tf_latent_drive = for_condition(net.sys.tf_latent_spec, condition.id)
     report = structural_setup(sys_obj, condition.perturbations)
     report["pulses"] = pulse_drive(sys_obj, condition.perturbations)
     sys_obj._ic_data = None  # a private System carries the fit's; this condition attaches its own rows
@@ -519,7 +605,9 @@ class MultiConditionObjective:
         parts, self.reports = [], []
         for cond in self.conditions:
             frames = {"prot": split(net.df_prot, cond.id), "rna": split(net.df_rna, cond.id),
-                      "pho": split(net.df_pho, cond.id), "prot_raw": split(net.df_prot_raw, cond.id)}
+                      "pho": split(net.df_pho, cond.id), "prot_raw": split(net.df_prot_raw, cond.id),
+                      **({"pho_raw": split(net.df_pho_raw, cond.id)} if getattr(net, "df_pho_raw", None) is not None
+                         else {})}
             grid = axis((frames["prot"], frames["rna"], frames["pho"]),
                         dense=self._dense(problem, len(self.conditions)),
                         extra=[t for v in (getattr(net.sys, "baseline_times", None) or {}).values() for t in
@@ -530,7 +618,7 @@ class MultiConditionObjective:
                 ld[key] = baseline_index(grid, layer, net.sys.baseline_times)
             sub = SimpleNamespace(sys=sys_c, prior=problem.prior, lambdas=problem.lambdas, loss_data=ld,
                                   solver_times=np.asarray(grid, float), data_mode=problem.data_mode,
-                                  slices=problem.slices, noise=problem.noise)
+                                  layout=problem.layout, noise=problem.noise)
             part = Objective(sub, prior_off=True)
             if overrides:
                 # the condition's known parameter changes, applied between every parameter update and the solve
@@ -544,7 +632,7 @@ class MultiConditionObjective:
         # the prior and the σ prior of the parameters, evaluated once (never a per-condition term)
         self._prior = Objective(SimpleNamespace(sys=net.sys, prior=problem.prior, lambdas=problem.lambdas,
                                                 loss_data=problem.loss_data, solver_times=problem.solver_times,
-                                                data_mode=problem.data_mode, slices=problem.slices,
+                                                data_mode=problem.data_mode, layout=problem.layout,
                                                 noise=problem.noise), prior_off=prior_off)
 
     @staticmethod

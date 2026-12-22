@@ -1,0 +1,7 @@
+site_id,input_row,input,id,accession,gene,residue,position,ptm,status,reason
+S0,1,Q9ZZA1-1 S3 phospho,,,,S,3,phospho,isoform,site on isoform Q9ZZA1-1: its position may not be on the canonical sequence
+S1,2,KINA T4 phospho,Q9ZZA1-T-4-phospho,Q9ZZA1,KINA,T,4,phospho,ok,
+S2,3,KINA S8 phospho,Q9ZZA1-S-8-phospho,Q9ZZA1,KINA,S,8,phospho,ok,
+S3,4,SUBB S3 phospho,Q9ZZB2-S-3-phospho,Q9ZZB2,SUBB,S,3,phospho,ok,
+S4,5,SUBB S8 phospho,Q9ZZB2-S-8-phospho,Q9ZZB2,SUBB,S,8,phospho,ok,
+S5,6,KINA S9999 phospho,,Q9ZZA1,KINA,S,9999,phospho,residue_mismatch,position 9999 is beyond the canonical sequence of Q9ZZA1 (20 residues)

@@ -38,7 +38,7 @@ def full(run, tmp_path_factory):
     import io
 
     folder = tmp_path_factory.mktemp("ensemble")
-    s = settings(proteins=["A", "T2"], outputs=["bands", "phase", "flux", "smoothing", "equations"])
+    s = settings(proteins=["A", "T1"], outputs=["bands", "phase", "flux", "smoothing", "equations"])
     conf = folder / "ens.toml"
     conf.write_text("[analysis.ensemble]\n" + "".join(f"{k} = {json.dumps(v)}\n" for k, v in s.items()),
                     encoding="utf-8")
@@ -58,7 +58,7 @@ def test_every_output_is_written(full):
         assert (a / f"{name}.pdf").read_bytes()[:4] == b"%PDF", name
     assert all(Path(f).is_file() for f in rec["written"])
     assert '"draws_ok": 3' in printed
-    assert rec["proteins"] == ["A", "T2"] and rec["grid"]["n_points"] == 60 and rec["grid"]["n_chunks"] == 3
+    assert rec["proteins"] == ["A", "T1"] and rec["grid"]["n_points"] == 60 and rec["grid"]["n_chunks"] == 3
     d = rec["draw_sets"][0]
     assert d["draws_ok"] == d["draws_simulated"] == 3 and not d["failures"] and len(d["rows_used"]) == 3
 
@@ -116,8 +116,8 @@ def test_smoothing_and_parameter_tables(full, run, mode):
 def test_a_protein_without_sites_or_data_is_reported_as_skipped(full):
     out, rec, _ = full
     what = {s["what"] for s in rec["skipped"]}
-    assert {"flux of T2", "smoothing of T2"} <= what
-    assert (out / "T2" / "bands.csv").is_file() and not (out / "T2" / "flux.csv").exists()
+    assert {"flux of T1", "smoothing of T1"} <= what
+    assert (out / "T1" / "bands.csv").is_file() and not (out / "T1" / "flux.csv").exists()
 
 
 def test_chunks_agree_with_one_pass_and_linear_grid(tmp_path, run, mode):

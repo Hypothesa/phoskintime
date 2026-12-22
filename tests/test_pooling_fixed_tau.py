@@ -40,7 +40,13 @@ def test_fixed_tau_has_one_hyperparameter_mu_centred_on_the_design_middle():
     (mu,) = pr.hyper_rows
     assert mu["parameter"] == "c_k_hyper[mu]"
     mids = [math.log(math.sqrt(LO[k] * HI[k])) for k in range(3)]
-    widths = [(math.log(HI[k]) - math.log(LO[k])) / 4 for k in range(3)]
+    # c_k's width: design_range/4_within_bounds (owner decision 2026-12-22, V73 (3)), from each member's own centre
+    members = {r["parameter"]: r for r in pr.rows if r["group"] == "c_k"}
+    widths = []
+    for k in range(3):
+        c = members[NAMES[k]]["center"]
+        d = min(math.log(HI[k]) - math.log(c), math.log(c) - math.log(LO[k]))
+        widths.append(min((math.log(HI[k]) - math.log(LO[k])) / 4, d / 1.96))
     assert math.isclose(mu["center"], float(np.mean(mids)), rel_tol=1e-12)
     assert math.isclose(mu["width"], float(np.mean(widths)), rel_tol=1e-12)
     assert mu["hyper_width"] == 1.0 and "fixed" in mu["source"]
@@ -56,6 +62,13 @@ def test_fixed_tau_term():
               for r, v in zip(pr.rows, x) if r["family"] == "lognormal" and r["pooling"] == "none")
     mu, (h,) = math.log(m), pr.hyper_rows
     pooled = float(np.sum(((np.log(x[:3]) - mu) / 0.7) ** 2)) + ((mu - h["center"]) / h["width"]) ** 2
+    # each member's prior is truncated to its bounds; its normaliser depends on mu (owner decision 2026-12-22)
+    from scipy.stats import norm
+
+    sd = pr._sigma_eff(0.7)
+    log_z = sum(math.log(norm.cdf((math.log(HI[k]) - mu) / sd) - norm.cdf((math.log(LO[k]) - mu) / sd))
+                for k in range(3))
+    pooled += log_z / pr._kappa()
     assert math.isclose(float(pr.term(x, np.asarray([m]))), ind + pooled, rel_tol=1e-12)
 
 

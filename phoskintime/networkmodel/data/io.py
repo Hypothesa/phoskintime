@@ -1,14 +1,17 @@
 """networkmodel inputs: the one path from the input files to the tables the model is built from (final phase, A1).
 
-Inputs (paths from ``[networkmodel]`` or the command line; relative paths resolve against the working directory):
+Inputs (paths from ``[networkmodel]``, relative to the config file's folder, or from the command line, relative to
+the working directory; N37):
 
 ==============  ==========================================================================================  =====================
 input           file and columns                                                                            loader
 ==============  ==========================================================================================  =====================
 kinase network  input2: GeneID, Psite, Kinase ("{K1, K2}" lists one edge per kinase)                         read_kinase_network
 TF network      input4: Source, Target                                                                      read_tf_network
-MS              input1: GeneID, Psite (empty = protein row), x1..xn at `[networkmodel.timepoints]` protein read_ms
-RNA             input3: GeneID, x1..xm at `[networkmodel.timepoints]` rna (optional)                        read_rna
+MS              input1: GeneID, Psite (empty = protein row), one column per time named by the time         read_ms
+                (time_unit; each on `[networkmodel.timepoints]` protein)
+RNA             input3: GeneID, one column per time named by the time (on `[networkmodel.timepoints]` rna)  read_rna
+                (optional)
 KinOpt          kinopt_results.xlsx: "Alpha Values" (edge α), "Beta Values" (kinase-level β: empty Psite)  read_kinopt
                 (optional per-start ensemble: the KinOpt run folder, General/multistart_params.npz)
 TFOpt           tfopt_results.xlsx: "Alpha Values" (edge α), "Beta Values" (TF-level β: empty PSite)       read_tfopt
@@ -39,7 +42,8 @@ Options (phoskintime.networkmodel.run.options; defaults = the behaviour before v
 What is counted, never silently changed (KNOWN_ISSUES N37), goes to ``INPUT_REPORT`` (metadata.json "inputs_report"):
 rows per file, edges exploded from kinase lists, duplicates removed, rows with an empty identifier (dropped),
 non-finite values (dropped), time columns, edges without α and how the policy treated them, CollecTRI coverage. A
-wide file with more time columns than its time grid is an error (the surplus columns were dropped silently before).
+time column is named by its time (``time_columns``); one whose time is not on its grid is an error, and columns named
+x1, x2, ... (by position, up to v0.7.2) are refused with the command that converts the file.
 
 The removed ``phospho`` input key was never read: phosphosite rows come from the MS file.
 
@@ -54,7 +58,6 @@ See Also:
 from __future__ import annotations
 
 import os
-import re
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -72,6 +75,7 @@ from phoskintime.common.external_results import (
 )
 from phoskintime.common.results import file_sha256
 from phoskintime.config.logconf import setup_logger
+from phoskintime.networkmodel.data.time_columns import InputError, header_cells, time_columns
 from phoskintime.networkmodel.run.config import RESULTS_DIR
 from phoskintime.networkmodel.utils import _find_col, _normcols, process_and_scale_raw_data
 
@@ -83,6 +87,13 @@ EXTERNAL_RESULTS_PROVENANCE: list[dict] = []
 SCALING_REPORT: dict[str, dict] = {}
 # Counts of the last load (metadata "inputs_report"; N37).
 INPUT_REPORT: dict[str, dict] = {}
+#: KinOpt's site-level β, {(kinase, psite): β}: the "Beta Values" rows with a Psite (the kinase's own phosphosites),
+#: filled by read_kinopt (a mechanism file's group with value = "kinopt_beta": T1's beta_site)
+KINOPT_SITE_BETA: dict[tuple[str, str], float] = {}
+#: (protein, psite) of the sites in the KinOpt result's α table: the sites it fitted (tf_orphans.compare_kinopt_fallback)
+KINOPT_FITTED_SITES: set[tuple[str, str]] = set()
+#: (protein, psite, kinase) of the edges in the KinOpt result's α table (tf_orphans.declared_drive_sites)
+KINOPT_FITTED_EDGES: set[tuple[str, str, str]] = set()
 # The Dataset of the last load_data() call (S7; its manifest and validation report are written per run,
 # phoskintime.networkmodel.data.dataset.write_input_records). The three reports above are kept as they were: they are
 # read by the runner, the library (api.validate_inputs) and the notebooks, and the Dataset carries copies of them.
@@ -94,8 +105,6 @@ SIGN_SOURCES = ("beta", "network", "none")
 SIGN_MISSING = ("activating", "drop", "error")
 
 
-class InputError(ValueError):
-    """An input file that cannot be read as specified (the message names the file and the problem)."""
 
 
 def _opt(args, key, default):
@@ -390,6 +399,43 @@ def _kinopt_ensemble(args, a_df, b_df):
     return mean[:na], mean[na:], rec
 
 
+def kinopt_start_alpha(path, run_dir, tol: float = 0.01):
+    """KinOpt's α per start, for the data-driven λ (``weight_smoothing_kin_source = "data"``, N32): (edges, α of the
+    ensemble's starts, record).
+
+    The starts are the ensemble of ``kinopt_alpha_source = "ensemble_mean"`` (accepted starts within ``tol`` of the
+    best, ``kinopt_ensemble_members``) of the run folder, which must belong to the workbook (``read_kinopt_starts``).
+
+    Args:
+        path (str | Path): The KinOpt result workbook or run bundle.
+        run_dir (str | Path): The KinOpt run folder.
+        tol (float): kinopt_ensemble_tol.
+
+    Returns:
+        tuple: (pd.DataFrame ``[protein, psite, kinase]`` in the workbook's α order, np.ndarray ``[n_members,
+            n_alpha]``, dict {run_dir, members, n_members, tol}).
+
+    Raises:
+        InputError: No workbook, or the run folder does not belong to it.
+    """
+    if is_absent(path):
+        raise InputError("weight_smoothing_kin_source = 'data' needs the KinOpt workbook (kinopt) and its run folder.")
+    contract = bundle_contract_for(path)
+    if contract is not None:
+        a_df, b_df, _ = _sheets_from_bundle(path, contract, "kinase priors (networkmodel)", {})
+    else:
+        res = read_external_results(path, KINOPT, sheets=("Alpha Values", "Beta Values"))
+        a_df, b_df = res.sheets["Alpha Values"].copy(), res.sheets["Beta Values"].copy()
+    params, summary, rec = read_kinopt_starts(run_dir, len(a_df), len(b_df), a_df["Alpha"].to_numpy(float),
+                                              b_df["Beta"].to_numpy(float))
+    ids = [int(x) for x in summary["start_id"]]
+    members = kinopt_ensemble_members(summary, tol)
+    alpha = params[[ids.index(m) for m in members]][:, :len(a_df)]
+    edges = pd.DataFrame({"protein": _norm_upper(a_df["Gene"]), "psite": a_df["Psite"].astype(str).str.strip(),
+                          "kinase": _norm_upper(a_df["Kinase"])})
+    return edges, alpha, {"run_dir": rec["run_dir"], "members": members, "n_members": len(members), "tol": float(tol)}
+
+
 def _sheets_from_bundle(path, contract, role: str, report: dict):
     """(α sheet, β sheet, provenance) of a KinOpt/TFOpt **run bundle**, in the columns of the result workbook.
 
@@ -416,6 +462,8 @@ def _sheets_from_bundle(path, contract, role: str, report: dict):
     else:
         a_df = ew.rename(columns={"mrna": "mRNA", "tf": "TF", "alpha": "Value"})
         b_df = rw.rename(columns={"tf": "TF", "component": "PSite", "beta": "Value", "source": "Source"})
+    if contract.tool == "KinOpt" and "kinase_data" in res.manifest:  # tf_orphans.compare_kinopt_fallback
+        report["kinase_data"] = res.manifest["kinase_data"]
     report.update({"form": "bundle", "bundle_id": res.manifest.get("bundle_id"),
                    "bundle_schema": res.manifest.get("bundle_schema"), "tool_version": res.version,
                    "selected_start": res.manifest.get("selected_start")})
@@ -452,6 +500,8 @@ def read_kinopt(path, args=None, report: dict | None = None):
                        "kinase priors (priors: none). See the 'External tools' docs page.")
         EXTERNAL_RESULTS_PROVENANCE.append(absent_provenance(KINOPT, path, role="kinase priors (networkmodel)"))
         report["workbook"] = "absent"
+        KINOPT_FITTED_SITES.clear()
+        KINOPT_FITTED_EDGES.clear()
         return None, {}
     contract = bundle_contract_for(path)
     if contract is not None:
@@ -475,6 +525,15 @@ def read_kinopt(path, args=None, report: dict | None = None):
     b["kinase"] = _norm_upper(b["kinase"])
     level = b[_level_rows(b, "psite")]
     beta = dict(zip(level["kinase"], level["beta"]))
+    KINOPT_SITE_BETA.clear()
+    KINOPT_FITTED_SITES.clear()
+    KINOPT_FITTED_SITES.update(zip(alpha["protein"].astype(str), alpha["psite"].astype(str)))
+    KINOPT_FITTED_EDGES.clear()
+    KINOPT_FITTED_EDGES.update(zip(alpha["protein"].astype(str), alpha["psite"].astype(str),
+                                   alpha["kinase"].astype(str)))
+    sites = b[~_level_rows(b, "psite")]
+    KINOPT_SITE_BETA.update({(str(k), str(s).strip()): float(v)
+                             for k, s, v in zip(sites["kinase"], sites["psite"], sites["beta"])})
     report.update({"workbook": str(res.path), "sha256": res.sha256, "alpha_rows": int(len(alpha)),
                    "kinase_level_beta": len(beta), "site_level_beta_rows_not_used": int(len(b) - len(level))})
     logger.info(f"       Found {len(beta)} kinase priors.")
@@ -649,6 +708,22 @@ def condition_column(df) -> str | None:
     return None
 
 
+def replicate_column(df) -> str | None:
+    """The replicate column of a wide input file, by its own label, or None (study inputs, owner decision
+    2026-12-21: every replicate is an observation of its own; a file without the column has one value per key).
+
+    Args:
+        df (pd.DataFrame): A wide input file as read (labels not normalised).
+
+    Returns:
+        str | None: The file's own label of the replicate column.
+    """
+    for c in df.columns:
+        if str(c).strip().lower().replace(" ", "_") in ("replicate", "replicate_id", "replicateid"):
+            return c
+    return None
+
+
 def read_conditions(path, report: dict | None = None) -> pd.DataFrame | None:
     """The conditions table ``[condition, stimulus, perturbation, dose, description, ...]``; an absent path ("",
     None, "NA", "-") gives None (one implicit condition, ``phoskintime.networkmodel.data.conditions.DEFAULT_CONDITION``).
@@ -708,27 +783,63 @@ def read_conditions(path, report: dict | None = None) -> pd.DataFrame | None:
 # --------------------------------------------------------------------------------------------------------------------
 # observations
 # --------------------------------------------------------------------------------------------------------------------
-def _time_columns(df) -> list[str]:
-    """The columns named x1, x2, ... in numeric order."""
-    return sorted([c for c in df.columns if re.fullmatch(r"x\d+", str(c))], key=lambda c: int(c[1:]))
-
-
 def _n_missing(df, xcols) -> int:
     """Missing or non-numeric values in the time columns of an input file (dropped by the scaling step)."""
     return int(df[xcols].apply(pd.to_numeric, errors="coerce").isna().to_numpy().sum()) if xcols else 0
 
 
-def _check_time_columns(df, grid, path, what):
-    """The time columns of ``df``; raises InputError when there are more of them than points in ``grid``."""
-    xcols = _time_columns(df)
-    if len(xcols) > len(grid):
-        raise InputError(f"{what} file {path}: {len(xcols)} time columns (x1..x{len(xcols)}) but the {what} time grid "
-                         f"has {len(grid)} points; set the grid in [networkmodel.timepoints] (surplus columns were "
-                         "dropped silently before v0.7.0, N37).")
-    return xcols
+def _check_time_columns(df, grid, path, what, *, time_unit="min", scale_method=None, positional_ok=False,
+                        header=None):
+    """The time columns of ``df`` in grid order (``time_columns.time_columns``: named by their time, on the grid;
+    x1, x2, ... refused with the conversion command; N37)."""
+    return list(time_columns(list(df.columns), grid, time_unit=time_unit, what=what, path=path,
+                             scale_method=scale_method, positional_ok=positional_ok, header=header))
 
 
-def read_ms(path, *, time_points, scaling_method, report: dict | None = None):
+def _state_column(raw: pd.DataFrame, path) -> pd.DataFrame:
+    """The MS table with its optional ``State`` column (no-hardcoding phases 2 and 3; KNOWN_ISSUES V51).
+
+    A ``State`` column names the state a row measures: ``me2`` (the row's site in state me2), ``K4:me2`` or
+    ``S15:p+T18:p`` (every named site in its state; state names of the sites' PTM types, ``modified`` or
+    ``unmodified``). Such a row is fitted against the sum of the forms of that pattern (``model.observables``); an
+    empty State is the site's marginal, the only meaning before. A column without a value is dropped, so the rows are
+    v0.7.1's bit for bit; otherwise it is kept as ``State`` (empty for the marginal rows).
+
+    Raises:
+        InputError: A row with a State and no Psite (a State is a site's), or a State that is not a pattern.
+    """
+    cols = [c for c in raw.columns if str(c).strip().lower() == "state"]
+    if not cols:
+        return raw
+    col = cols[0]
+    values = raw[col].fillna("").astype(str).str.strip().replace({"nan": "", "NaN": ""})
+    filled = values.ne("")
+    if not filled.any():
+        return raw.drop(columns=[col])
+    psite = next((c for c in raw.columns if str(c).strip().lower() in ("psite", "site")), None)
+    no_site = filled & (raw[psite].fillna("").astype(str).str.strip().replace({"nan": ""}).eq("")
+                        if psite is not None else True)
+    if np.any(no_site):
+        rows = [int(i) + 2 for i in raw.index[no_site][:5]]  # file lines (header = 1)
+        raise InputError(f"MS file {path}: {int(np.sum(no_site))} row(s) with a State but no Psite (lines {rows}); a "
+                         "State is the state of the row's site (its Psite)")
+    bad = filled & ~values.str.fullmatch(_STATE_RE)
+    if bad.any():
+        rows = [int(i) + 2 for i in raw.index[bad][:5]]
+        raise InputError(f"MS file {path}: {int(bad.sum())} State value(s) are not a pattern (lines {rows}, e.g. "
+                         f"{values[bad].iloc[0]!r}); write a state (me2), site:state (K4:me2) or several joined by "
+                         "'+' (S15:p+T18:p)")
+    out = raw.drop(columns=[col])
+    out["State"] = values
+    return out
+
+
+#: a State value: state, site:state, joined by "+"
+_STATE_RE = r"(?:[A-Za-z0-9_]+:)?[A-Za-z_][A-Za-z0-9_]*(?:\+(?:[A-Za-z0-9_]+:)?[A-Za-z_][A-Za-z0-9_]*)*"
+
+
+def read_ms(path, *, time_points, scaling_method, report: dict | None = None, time_unit: str = "min",
+            positional_ok: bool = False):
     """(protein observations ``[protein, time, fc]``, phospho observations ``[protein, psite, time, fc]``) from the MS
     file, scaled by ``scaling_method`` (phoskintime.networkmodel.utils.process_and_scale_raw_data; fc_start = each series divided
     by its value at the first time). Rows with an empty Psite are protein rows.
@@ -737,25 +848,34 @@ def read_ms(path, *, time_points, scaling_method, report: dict | None = None):
     ``SCALING_REPORT["ms"]``.
 
     Args:
-        path (str | Path): The MS CSV (GeneID, Psite, x1..xn).
-        time_points (array-like): The protein time grid (one point per time column).
+        path (str | Path): The MS CSV (GeneID, Psite, optional State, one column per time named by the time;
+            ``_state_column``). With a State, the phospho table has a ``state`` column ("" for a site's marginal).
+        time_points (array-like): The protein time grid, minutes (every time column on it).
         scaling_method (str): Scaling method passed to ``process_and_scale_raw_data``.
         report (dict | None): Filled with the counts.
+        time_unit (str): Unit of the time headers ("min", "h", "s").
+        positional_ok (bool): Accept x1, x2, ... by position (the rebuild of a run made with v0.7.1 or earlier).
 
     Returns:
         tuple[pd.DataFrame, pd.DataFrame]: The protein and phospho observations.
 
     Raises:
-        InputError: If there are more time columns than time points, or there is no GeneID column.
+        InputError: If a time column is named x1.. or is not on the grid, or there is no GeneID column.
     """
     report = {} if report is None else report
-    raw = pd.read_csv(path)
-    xcols = _check_time_columns(raw, time_points, path, "MS")
+    raw = _state_column(pd.read_csv(path), path)
+    with_state = "State" in raw.columns  # rows of one state (V51): their own series
+    tcol = dict(time_unit=time_unit, positional_ok=positional_ok, header=header_cells(path))
+    xcols = _check_time_columns(raw, time_points, path, "MS", scale_method=scaling_method, **tcol)
     cond_raw = condition_column(raw)  # issue #82: one row per (entity, site, condition) when the file declares one
+    rep_raw = replicate_column(raw)  # study inputs: one row per replicate, each its own series
     SCALING_REPORT["ms"] = {}
     tidy = _normcols(process_and_scale_raw_data(raw, time_points=time_points,
-                                                id_cols=["GeneID", "Psite", *( [cond_raw] if cond_raw else [])],
-                                                scale_method=scaling_method, report=SCALING_REPORT["ms"]))
+                                                id_cols=["GeneID", "Psite", *( [cond_raw] if cond_raw else []),
+                                                         *(["State"] if with_state else []),
+                                                         *([rep_raw] if rep_raw else [])],
+                                                scale_method=scaling_method, report=SCALING_REPORT["ms"],
+                                                what="MS", path=path, **tcol))
     gcol, scol = _find_col(tidy, ["geneid", "protein"]), _find_col(tidy, ["psite", "site"])
     ccol = _find_col(tidy, ["condition", "condition_id", "conditionid"]) if cond_raw else None
     if gcol is None:
@@ -764,8 +884,16 @@ def read_ms(path, *, time_points, scaling_method, report: dict | None = None):
         tidy["psite"], scol = "", "psite"
     else:
         tidy[scol] = tidy[scol].fillna("").astype(str).str.strip().replace({"nan": "", "NaN": ""})
-    out = tidy[[gcol, scol, "time", "fc", *([ccol] if ccol else [])]].copy()
-    out.columns = ["protein", "psite", "time", "fc", *(["condition"] if ccol else [])]
+    stcol = _find_col(tidy, ["state"]) if with_state else None
+    rcol = _find_col(tidy, ["replicate", "replicate_id", "replicateid"]) if rep_raw else None
+    out = tidy[[gcol, scol, "time", "fc", *([ccol] if ccol else []), *([stcol] if stcol else []),
+                *([rcol] if rcol else [])]].copy()
+    out.columns = ["protein", "psite", "time", "fc", *(["condition"] if ccol else []), *(["state"] if stcol else []),
+                   *(["replicate"] if rcol else [])]
+    if rcol:
+        out["replicate"] = out["replicate"].astype(str).str.strip()
+    if stcol:
+        out["state"] = out["state"].fillna("").astype(str).str.strip().replace({"nan": ""})
     out["protein"] = out["protein"].astype(str).str.strip().str.upper()
     out["fc"] = pd.to_numeric(out["fc"], errors="coerce")
     out["time"] = pd.to_numeric(out["time"], errors="coerce")
@@ -775,28 +903,36 @@ def read_ms(path, *, time_points, scaling_method, report: dict | None = None):
     out = out.dropna(subset=["fc", "time"])
     is_prot = out["psite"].str.len().eq(0)
     tail = ["condition"] if ccol else []
-    df_prot = out.loc[is_prot, ["protein", "time", "fc", *tail]].reset_index(drop=True)
-    df_pho = out.loc[~is_prot, ["protein", "psite", "time", "fc", *tail]].reset_index(drop=True)
+    rtail = ["replicate"] if rcol else []
+    df_prot = out.loc[is_prot, ["protein", "time", "fc", *tail, *rtail]].reset_index(drop=True)
+    df_pho = out.loc[~is_prot, ["protein", "psite", "time", "fc", *tail, *(["state"] if stcol else []), *rtail]
+                     ].reset_index(drop=True)
     report.update({"path": str(path), "rows": int(len(raw)), "time_columns": len(xcols),
                    "missing_values_dropped": _n_missing(raw, xcols), "values_after_scaling": int(n),
                    "non_finite_after_scaling_dropped": int(n - len(out)),
                    "protein_values": int(len(df_prot)), "phospho_values": int(len(df_pho))})
     if ccol:
         report["conditions"] = sorted(set(out["condition"]))
+    if rcol:
+        report["replicates"] = sorted(set(out["replicate"]))
     return df_prot, df_pho
 
 
-def read_rna(path, *, time_points, scaling_method, report: dict | None = None) -> pd.DataFrame:
+def read_rna(path, *, time_points, scaling_method, report: dict | None = None, time_unit: str = "min",
+             positional_ok: bool = False) -> pd.DataFrame:
     """RNA observations ``[protein, time, fc]``; an absent path ("", None, "NA", "-") gives an empty table.
 
     Values that are not finite after scaling are dropped and counted. The scaling report goes to
     ``SCALING_REPORT["rna"]``.
 
     Args:
-        path (str | Path | None): The RNA CSV (GeneID, x1..xm), or an absent-path marker.
-        time_points (array-like): The RNA time grid.
+        path (str | Path | None): The RNA CSV (GeneID, one column per time named by the time), or an absent-path
+            marker.
+        time_points (array-like): The RNA time grid, minutes (every time column on it).
         scaling_method (str): Scaling method passed to ``process_and_scale_raw_data``.
         report (dict | None): Filled with the counts.
+        time_unit (str): Unit of the time headers ("min", "h", "s").
+        positional_ok (bool): Accept x1, x2, ... by position (the rebuild of a run made with v0.7.1 or earlier).
 
     Returns:
         pd.DataFrame: The RNA observations (empty when the path is absent).
@@ -804,7 +940,7 @@ def read_rna(path, *, time_points, scaling_method, report: dict | None = None) -
     Raises:
         FileNotFoundError: If a non-absent path does not exist.
         ValueError: If there is no gene identifier column or the scaled table lacks protein, time or fc.
-        InputError: If there are more time columns than time points.
+        InputError: If a time column is named x1.. or is not on the grid.
     """
     report = {} if report is None else report
     if _is_missing_input_path(path):
@@ -820,13 +956,16 @@ def read_rna(path, *, time_points, scaling_method, report: dict | None = None) -
     if gcol is None:
         raise ValueError(f"Could not find RNA gene identifier column in {rna_path!r}. Expected one of: geneid, mrna, "
                          f"gene, protein. Found columns: {list(raw.columns)}")
-    xcols = _check_time_columns(raw, time_points, rna_path, "RNA")
+    tcol = dict(time_unit=time_unit, positional_ok=positional_ok, header=header_cells(rna_path))
+    xcols = _check_time_columns(raw, time_points, rna_path, "RNA", scale_method=scaling_method, **tcol)
     raw = raw.rename(columns={gcol: "protein"})
     ccol = condition_column(raw)  # issue #82
+    rep = replicate_column(raw)  # study inputs: one row per replicate
     SCALING_REPORT["rna"] = {}
     df = _normcols(process_and_scale_raw_data(raw, time_points=time_points,
-                                              id_cols=["protein", *([ccol] if ccol else [])],
-                                              scale_method=scaling_method, report=SCALING_REPORT["rna"]))
+                                              id_cols=["protein", *([ccol] if ccol else []), *([rep] if rep else [])],
+                                              scale_method=scaling_method, report=SCALING_REPORT["rna"],
+                                              what="RNA", path=rna_path, **tcol))
     missing = {"protein", "time", "fc"} - set(df.columns)
     if missing:
         raise ValueError(f"Processed RNA table is missing required columns: {missing}. Found columns: "
@@ -834,6 +973,9 @@ def read_rna(path, *, time_points, scaling_method, report: dict | None = None) -
     tail = ["condition"] if ccol else []
     if ccol:
         df = df.rename(columns={_find_col(df, ["condition", "condition_id", "conditionid"]): "condition"})
+    if rep:
+        df = df.rename(columns={_find_col(df, ["replicate", "replicate_id", "replicateid"]): "replicate"})
+        tail = [*tail, "replicate"]
     df = df[["protein", "time", "fc", *tail]].copy()
     df["protein"] = df["protein"].astype(str).str.strip().str.upper()
     df["time"] = pd.to_numeric(df["time"], errors="coerce")
@@ -847,6 +989,9 @@ def read_rna(path, *, time_points, scaling_method, report: dict | None = None) -
                    "non_finite_after_scaling_dropped": int(n - len(df))})
     if ccol:
         report["conditions"] = sorted(set(df["condition"]))
+    if rep:
+        df["replicate"] = df["replicate"].astype(str).str.strip()
+        report["replicates"] = sorted(set(df["replicate"]))
     logger.info(f"[Data] Loaded {len(df)} RNA points.")
     return df
 
@@ -887,7 +1032,7 @@ def load_data(args):
                                                       "kinopt_run_dir", "kinopt_ensemble_tol",
                                                       "kinopt_ensemble_member")
                                                      if _opt(args, k, None) is not None},
-                                  strictness=str(_opt(args, "input_strictness", "legacy") or "legacy"))
+                                  strictness=str(_opt(args, "input_strictness", "strict") or "strict"))
         logger.info("[Data] Input set from the dataset manifest %s (sha256 %s)", manifest, spec.manifest_sha256)
     else:
         spec = DatasetSpec.from_args(args)

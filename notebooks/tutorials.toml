@@ -1,0 +1,340 @@
+# The tutorials overview (docs/tutorials/index.md), rendered by tools/build_tutorials.py.
+#
+# [[tutorial]]: one entry per notebook NN_*.ipynb, in order. `uses` lists the example files and features a tutorial
+# works with; `synthetic_only` says whether the synthetic example project (`phoskintime example`) is all it needs.
+# [[feature]]: one entry per feature of the no-hardcoding run (CHANGELOG [Unreleased], the "no-hardcoding run,
+# phase N" sections). `changelog` is the bold start of its CHANGELOG bullet, `section` a heading of the tutorial
+# notebook that teaches it, `example` a file of models/examples/ (or "synthetic example"), `docs` a page and
+# heading anchor under docs/. tests/test_tutorial_tables.py checks every entry against the notebooks, the CHANGELOG,
+# models/examples/ and the docs.
+
+[[tutorial]]
+notebook = "00_overview"
+learn = "what PhosKinTime estimates, where its inputs come from (KinOpt → TFOpt → PhosKinTime), the three ways to use it, a map of the series"
+prerequisites = "none"
+uses = "the synthetic example project"
+synthetic_only = true
+
+[[tutorial]]
+notebook = "01_model_creation"
+learn = "mechanism files and the SBML model built from them; a mechanism of your own"
+prerequisites = "00"
+uses = "`models/*.toml`, the SBML model, libroadrunner"
+synthetic_only = true
+
+[[tutorial]]
+notebook = "02_toy_dataset_format"
+learn = "the six input files: kinase and TF networks, MS and RNA tables, the KinOpt and TFOpt workbooks"
+prerequisites = "00"
+uses = "`run.example.write_inputs`"
+synthetic_only = true
+
+[[tutorial]]
+notebook = "03_load_and_validate_data"
+learn = "what `validate_inputs` checks, the inputs report, contract errors"
+prerequisites = "02"
+uses = "`api.validate_inputs`"
+synthetic_only = true
+
+[[tutorial]]
+notebook = "04_network_weights"
+learn = "the kinase→site matrix W and the TF matrix from the two workbooks; orphan TFs, missing α, weight smoothing"
+prerequisites = "02, 03"
+uses = "`build_run_system`, `missing_alpha_policy`, `tf_orphan_policy`, weight smoothing"
+synthetic_only = true
+
+[[tutorial]]
+notebook = "05_parameter_layout"
+learn = "the parameter groups, their bounds (N22), θ and its coordinates, start values, the prior"
+prerequisites = "04"
+uses = "`priors_lognormal.toml`, `calculate_bio_bounds`"
+synthetic_only = true
+
+[[tutorial]]
+notebook = "06_simulation_and_objective"
+learn = "one solve, the fold-change observables, the data and prior terms, `log_fc_gaussian`"
+prerequisites = "05"
+uses = "`api.problem`, the objective"
+synthetic_only = true
+
+[[tutorial]]
+notebook = "07_fit"
+learn = "a small multistart fit, the two engines, the PEtab problem, the multistart and Fréchet records"
+prerequisites = "06"
+uses = "`api.run`, sbmlsim, AMICI with pyPESTO"
+synthetic_only = true
+
+[[tutorial]]
+notebook = "08_fit_metrics_and_diagnostics"
+learn = "trajectories, residuals, RMSE and MAE, provenance in `metadata.json`"
+prerequisites = "07"
+uses = "`api.read_results`"
+synthetic_only = true
+
+[[tutorial]]
+notebook = "09_identifiability_and_posterior"
+learn = "profile likelihoods and their labels, the Laplace posterior, MCMC, prediction bands"
+prerequisites = "07"
+uses = "profiles, zeus, `phoskintime analyze ensemble`"
+synthetic_only = true
+
+[[tutorial]]
+notebook = "10_end_to_end_reproducible_pipeline"
+learn = "the workflow from the command line, and what makes a run reproducible"
+prerequisites = "07"
+uses = "`phoskintime example`, `validate`, `run`, `bundle`, `export`"
+synthetic_only = true
+
+[[tutorial]]
+notebook = "11_library_api_and_run_bundle"
+learn = "the same pipeline from Python, and the run bundle file by file"
+prerequisites = "10"
+uses = "`phoskintime.networkmodel.run.api`, the run bundle"
+synthetic_only = true
+
+[[tutorial]]
+notebook = "12_build_your_own_model"
+learn = "a new model from the first file: config, mechanism, synthetic data, fit, the SBML ecosystem"
+prerequisites = "01; the Learn pages"
+uses = "an invented network, a mechanism of its own, sbmlsim, the standards exports"
+synthetic_only = true
+
+[[tutorial]]
+notebook = "13_model_structure"
+learn = "the model structure a mechanism file declares: skeleton preset, generated forms, crosstalk, bundle 1.4, compartments, complexes, edge sets, global inputs"
+prerequisites = "01"
+uses = "`constant_mrna`, `methylation_chain`, `two_site_groups`, `primed_site`, `nuclear_transport`, `kinase_complex`, `ligand_receptor`, `drive_without_gain` (models without data)"
+synthetic_only = true
+
+[[tutorial]]
+notebook = "14_observation_parameters_conditions"
+learn = "named parameters, coordinates and priors; noise models, normalisation, layers and State rows; the weight adapter and Dirichlet weights; several conditions"
+prerequisites = "05, 06, 13"
+uses = "`saturating_drive`, `observation_noise`, `observation_scale`, `no_mrna_layer`, `methylation_chain`, `dirichlet_weights`, `drive_without_gain`; PEtab export, design files"
+synthetic_only = true
+
+# ---- the features of the no-hardcoding run
+
+[[feature]]
+feature = "θ named and ordered by the parameter table"
+changelog = "θ is ordered and named by the model's parameter table."
+notebook = "14_observation_parameters_conditions"
+section = "1. Named parameters: the parameter table orders θ"
+example = "saturating_drive.toml"
+docs = "Documentation/mechanisms.md#the-parameter-table"
+
+[[feature]]
+feature = "per-group coordinates (`parameterisation`)"
+changelog = "Per-parameter parameterisation:"
+notebook = "14_observation_parameters_conditions"
+section = "Per-group coordinates (`parameterisation`)"
+example = "saturating_drive.toml"
+docs = "Documentation/mechanisms.md#a-groups-own-parameterisation"
+
+[[feature]]
+feature = "priors files name groups"
+changelog = "Priors files name any group the model has"
+notebook = "14_observation_parameters_conditions"
+section = "Priors that name groups"
+example = "drive_without_gain.toml"
+docs = "Documentation/mechanisms.md#a-files-own-parameter-groups"
+
+[[feature]]
+feature = "fold-change floor and mRNA reference as settings"
+changelog = "The fold-change floor and the mRNA reference are run settings"
+notebook = "14_observation_parameters_conditions"
+section = "2. The fold-change floor and the mRNA reference"
+example = "synthetic example"
+docs = "Documentation/configuration.md#objective"
+
+[[feature]]
+feature = "PEtab noise models (`observation_model = \"likelihood\"`)"
+changelog = "PEtab noise models: observation model `likelihood`."
+notebook = "14_observation_parameters_conditions"
+section = "3. Noise models: observation model `likelihood`"
+example = "observation_noise.toml"
+docs = "Documentation/mechanisms.md#noise-models-noise-transformation"
+
+[[feature]]
+feature = "normalisation, scale and offset of an observable"
+changelog = "Normalisation, scale and offset of an observable"
+notebook = "14_observation_parameters_conditions"
+section = "4. Normalisation, scale and offset"
+example = "observation_scale.toml"
+docs = "Documentation/mechanisms.md#normalisation-scale-and-offset-normalise-baseline-reference-scale-offset"
+
+[[feature]]
+feature = "optional layers (mRNA optional)"
+changelog = "Each layer is optional (mRNA optional):"
+notebook = "14_observation_parameters_conditions"
+section = "5. Each layer is optional"
+example = "no_mrna_layer.toml"
+docs = "Documentation/mechanisms.md#which-layers-a-model-observes"
+
+[[feature]]
+feature = "MS input `State` column"
+changelog = "MS input: an optional `State` column"
+notebook = "14_observation_parameters_conditions"
+section = "6. MS rows with a `State`"
+example = "methylation_chain.toml"
+docs = "Documentation/mechanisms.md#observing-a-state"
+
+[[feature]]
+feature = "`State` rows fitted against their forms"
+changelog = "MS input `State` rows are fitted"
+notebook = "14_observation_parameters_conditions"
+section = "6. MS rows with a `State`"
+example = "methylation_chain.toml"
+docs = "Documentation/mechanisms.md#observing-a-state"
+
+[[feature]]
+feature = "form table (`model.form_table`)"
+changelog = "A form table behind `Forms`"
+notebook = "13_model_structure"
+section = "3. Generated forms: PTM types and site groups"
+example = "methylation_chain.toml"
+docs = "Documentation/mechanisms.md#generated-forms-site_groups"
+
+[[feature]]
+feature = "generated forms: PTM types and site groups"
+changelog = "Generated forms"
+notebook = "13_model_structure"
+section = "4. Two site groups on one protein"
+example = "two_site_groups.toml"
+docs = "Documentation/mechanisms.md#site-groups-and-their-orders"
+
+[[feature]]
+feature = "reactions per form and per move"
+changelog = "Reactions per form and per move"
+notebook = "13_model_structure"
+section = "Reactions per form and per move"
+example = "methylation_chain.toml"
+docs = "Documentation/mechanisms.md#reactions-per-form-and-per-move"
+
+[[feature]]
+feature = "crosstalk (`[[crosstalk]]`)"
+changelog = "Crosstalk"
+notebook = "13_model_structure"
+section = "5. Crosstalk (`[[crosstalk]]`)"
+example = "primed_site.toml"
+docs = "Documentation/mechanisms.md#crosstalk-crosstalk"
+
+[[feature]]
+feature = "observing a state"
+changelog = "Observing a state"
+notebook = "13_model_structure"
+section = "Observing a state"
+example = "methylation_chain.toml"
+docs = "Documentation/mechanisms.md#observing-a-state"
+
+[[feature]]
+feature = "bundle contract 1.4 (`forms` table, `forms.tsv`)"
+changelog = "Bundle contract 1.4"
+notebook = "13_model_structure"
+section = "6. Generated forms in the run bundle (contract 1.4)"
+example = "methylation_chain.toml"
+docs = "Documentation/bundle.md#forms"
+
+[[feature]]
+feature = "generated forms in the consumers (SBGN maps and the others)"
+changelog = "Generated forms in the consumers:"
+notebook = "13_model_structure"
+section = "6. Generated forms in the run bundle (contract 1.4)"
+example = "methylation_chain.toml"
+docs = "Documentation/mechanisms.md#what-reads-generated-forms"
+
+[[feature]]
+feature = "Explorer and web app on generated forms"
+changelog = "Explorer and web app on generated forms:"
+notebook = "13_model_structure"
+section = "6. Generated forms in the run bundle (contract 1.4)"
+example = "methylation_chain.toml"
+docs = "Documentation/mechanisms.md#what-reads-generated-forms"
+
+[[feature]]
+feature = "skeleton preset (`skeleton`)"
+changelog = "Skeleton preset:"
+notebook = "13_model_structure"
+section = "2. The skeleton preset (`skeleton`)"
+example = "constant_mrna.toml"
+docs = "Documentation/mechanisms.md#skeleton-presets-skeleton"
+
+[[feature]]
+feature = "extra block of the state vector"
+changelog = "An extra block of states after the protein blocks"
+notebook = "13_model_structure"
+section = "7. Compartments and transport (`[[compartments]]`, `[[transport]]`)"
+example = "nuclear_transport.toml"
+docs = "Documentation/mechanisms.md#the-extra-block-of-the-state-vector"
+
+[[feature]]
+feature = "compartments and transport"
+changelog = "`[[compartments]]` and `[[transport]]`"
+notebook = "13_model_structure"
+section = "7. Compartments and transport (`[[compartments]]`, `[[transport]]`)"
+example = "nuclear_transport.toml"
+docs = "Documentation/mechanisms.md#compartments-and-transport-compartments-transport"
+
+[[feature]]
+feature = "kinase–substrate complexes and their conservation laws"
+changelog = "`[[complexes]]`"
+notebook = "13_model_structure"
+section = "8. Kinase–substrate complexes (`[[complexes]]`)"
+example = "kinase_complex.toml"
+docs = "Documentation/mechanisms.md#kinasesubstrate-complexes-complexes"
+
+[[feature]]
+feature = "edge sets (`[[edges]]`)"
+changelog = "Edge sets in the mechanism file (`[[edges]]`)."
+notebook = "13_model_structure"
+section = "9. Edge sets and global inputs (`[[edges]]`, `[[inputs]] per = \"global\"`)"
+example = "ligand_receptor.toml"
+docs = "Documentation/mechanisms.md#edge-sets-edges"
+
+[[feature]]
+feature = "global inputs (`per = \"global\"`)"
+changelog = "Global inputs:"
+notebook = "13_model_structure"
+section = "9. Edge sets and global inputs (`[[edges]]`, `[[inputs]] per = \"global\"`)"
+example = "ligand_receptor.toml"
+docs = "Documentation/mechanisms.md#global-inputs"
+
+[[feature]]
+feature = "the drive's gain belongs to its input"
+changelog = "The drive's gain belongs to its input:"
+notebook = "13_model_structure"
+section = "10. A kinase drive without its gain"
+example = "drive_without_gain.toml"
+docs = "Documentation/mechanisms.md#the-kinase-drives-gain"
+
+[[feature]]
+feature = "one adapter for the external network weights"
+changelog = "One adapter for the external network weights:"
+notebook = "14_observation_parameters_conditions"
+section = "7. The network weights: one adapter"
+example = "synthetic example"
+docs = "Documentation/mechanisms.md#where-the-built-in-weights-come-from"
+
+[[feature]]
+feature = "λ option 4: fitted Dirichlet weights"
+changelog = "λ option 4 (opt-in):"
+notebook = "14_observation_parameters_conditions"
+section = "8. Fitted Dirichlet weights (λ option 4)"
+example = "dirichlet_weights.toml"
+docs = "Documentation/mechanisms.md#fitted-weights-on-a-simplex-option-4"
+
+[[feature]]
+feature = "PEtab export of several conditions"
+changelog = "The PEtab export writes several conditions"
+notebook = "14_observation_parameters_conditions"
+section = "9. Several conditions in the PEtab export"
+example = "synthetic example"
+docs = "Documentation/metrics.md#the-petab-export-of-several-conditions"
+
+[[feature]]
+feature = "design files with several conditions"
+changelog = "A design file takes several conditions"
+notebook = "14_observation_parameters_conditions"
+section = "10. A design file with several conditions"
+example = "synthetic example"
+docs = "Documentation/mechanisms.md#several-conditions-in-a-design"

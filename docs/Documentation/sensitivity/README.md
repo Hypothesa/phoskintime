@@ -50,7 +50,6 @@ sensitivity_analysis      = true
 sensitivity_perturbation  = 0.05
 sensitivity_trajectories  = 100
 sensitivity_levels        = 40
-sensitivity_top_curves    = 20
 sensitivity_metric        = "total_signal"
 ```
 

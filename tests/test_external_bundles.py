@@ -240,14 +240,14 @@ def test_load_data_accepts_bundles_as_the_kinopt_and_tfopt_inputs(tmp_path):
     tf = tmp_path / "tf.csv"
     pd.DataFrame({"Source": ["T1", "T2"], "Target": ["A", "A"]}).to_csv(tf, index=False)
     ms = tmp_path / "ms.csv"
-    pd.DataFrame({"GeneID": ["A", "A", "K1", "K2"], "Psite": ["", "S_1", "", ""], "x1": [2.0] * 4,
-                  "x2": [3.0] * 4}).to_csv(ms, index=False)
+    pd.DataFrame({"GeneID": ["A", "A", "K1", "K2"], "Psite": ["", "S_1", "", ""], "0": [2.0] * 4,
+                  "1": [3.0] * 4}).to_csv(ms, index=False)
     rna = tmp_path / "rna.csv"
-    pd.DataFrame({"GeneID": ["A"], "x1": [1.0], "x2": [2.0]}).to_csv(rna, index=False)
+    pd.DataFrame({"GeneID": ["A"], "0": [1.0], "1": [2.0]}).to_csv(rna, index=False)
     args = SimpleNamespace(kinase_net=str(kin), tf_net=str(tf), ms=str(ms), rna=str(rna),
                            kinopt=str(_bundle(tmp_path / "kb", "KinOpt")),
                            tfopt=str(_bundle(tmp_path / "tb", "TFOpt")),
-                           scaling_method="raw", time_points_protein=np.array([0.0, 1.0]),
+                           scaling_method="raw", time_points_protein=np.array([0.0, 1.0]), time_unit="min",
                            time_points_rna=np.array([0.0, 1.0]), missing_alpha_policy="one")
     df_kin, df_tf, *_rest, kin_beta, tf_beta = io_mod.load_data(args)
     assert sorted(zip(df_kin["kinase"], df_kin["alpha"])) == [("K1", 0.75), ("K2", 0.25)]
@@ -261,3 +261,81 @@ def test_load_data_accepts_bundles_as_the_kinopt_and_tfopt_inputs(tmp_path):
     assert manifest["files"]["kinopt"]["adapter"] == "kinopt_bundle"
     assert manifest["files"]["tfopt"]["adapter"] == "tfopt_bundle"
     assert manifest["tools"]["KinOpt"]["version"] == "9.9.9"
+
+
+def test_validate_inputs_reads_a_run_bundle_as_the_run_does(tmp_path):
+    """study check / phoskintime validate read kinopt / tfopt as a workbook only, so every run bundle was INVALID
+    ("could not be read as an Excel workbook"; found by TFOpt's end-to-end test, 2026-12-22). A bundle is now
+    validated as the run reads it; a bundle with a broken member is still an error."""
+    import re
+
+    from phoskintime.networkmodel.run import api
+
+    conf = api.write_example(tmp_path / "project", n_starts=1, cores=1)
+    kb, tb = _bundle(tmp_path / "kb", "KinOpt"), _bundle(tmp_path / "tb", "TFOpt")
+    text = conf.read_text()
+    text = re.sub(r'(?m)^kinopt\s*=.*$', f'kinopt = "{kb}"', text, count=1)
+    text = re.sub(r'(?m)^tfopt\s*=.*$', f'tfopt = "{tb}"', text, count=1)
+    conf.write_text(text)
+    rep = api.validate_inputs(conf)
+    assert not [e for e in rep.errors if "Excel workbook" in str(e) or str(e).startswith(("kinopt:", "tfopt:"))]
+    broken = _bundle(tmp_path / "bad", "KinOpt", break_hash=True)
+    conf.write_text(re.sub(r'(?m)^kinopt\s*=.*$', f'kinopt = "{broken}"', text, count=1))
+    rep = api.validate_inputs(conf)
+    assert any(str(e).startswith("kinopt:") and "SHA-256" in str(e) for e in rep.errors), rep.errors
+
+
+def test_known_issues_source_has_no_commit_outside_git(monkeypatch):
+    """TFOpt's end-to-end test (2026-12-22): from a source export without git the bundle was INVALID, because
+    known_issues_source.commit was null and the schema wants a string. The key is now left out (it is optional)."""
+    from phoskintime.common import results
+    from phoskintime.common.bundle.build import known_issues
+
+    monkeypatch.setattr(results, "git_commit", lambda *a, **k: None)
+    _, src = known_issues(ROOT)
+    assert src is not None and "commit" not in src and len(src["sha256"]) == 64
+
+
+def test_a_run_refuses_a_kinopt_bundle_that_fits_other_kinase_edges(tmp_path):
+    """Owner decision 2026-12-22, through the engine: the example project with a KinOpt run bundle whose
+    kinase_data drops an edge the run keeps is INVALID; allow_network_mismatch = true takes it, recorded; a bundle
+    that drops the run's own edges matches."""
+    import re
+
+    from phoskintime.networkmodel.run import api
+    from phoskintime.study.ids import from_engine
+
+    def bundle(dropped, name):
+        b = _bundle(tmp_path / name, "KinOpt")
+        with zipfile.ZipFile(b) as z:
+            members = {n: z.read(n) for n in z.namelist()}
+        man = json.loads(members["run.kinopt/manifest.json"])
+        man["kinase_data"] = {"fallback": "drop", "dropped_edges": [
+            {"source_id": k, "target_id": from_engine(p, s)} for p, s, k in dropped]}
+        members["run.kinopt/manifest.json"] = json.dumps(man).encode()
+        with zipfile.ZipFile(b, "w") as z:
+            for n, v in members.items():
+                z.writestr(n, v)
+        return b
+
+    conf = api.write_example(tmp_path / "project", n_starts=1, cores=1)
+    base = conf.read_text()
+
+    def use(b, allow=False):
+        t = re.sub(r'(?m)^kinopt\s*=.*$', f'kinopt = "{b}"', base, count=1)
+        if allow:
+            t = re.sub(r"(?m)^\[networkmodel\]\n", "[networkmodel]\nallow_network_mismatch = true\n", t, count=1)
+        conf.write_text(t)
+        return api.validate_inputs(conf)
+
+    kept = _tables("KinOpt")["edge_weights"].iloc[0]  # an edge KinOpt fitted, and the run keeps
+    other = [(str(kept["protein"]), str(kept["psite"]), str(kept["kinase"]))]
+    rep = use(bundle(other, "x"))
+    assert not rep.ok and any("fit different kinase edges" in str(e) for e in rep.errors), rep.errors
+    rep = use(bundle(other, "y"), allow=True)
+    assert rep.ok, rep.errors
+    rec = rep.counts.get("kinopt_kinase_fallback") or {}
+    assert rec.get("status") == "mismatch_allowed" and len(rec["only_kinopt"]) == 1, rec
+    own = [tuple(e) for e in rec["only_phoskintime"]]  # the run's own dropped edges on KinOpt's sites
+    rep = use(bundle(own, "z"))
+    assert rep.ok and (rep.counts.get("kinopt_kinase_fallback") or {}).get("status") == "match", rep.errors

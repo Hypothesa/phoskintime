@@ -2,7 +2,9 @@
 """Execute the tutorial notebooks and render them as documentation pages (run by ``pixi run -e docs docs-build``).
 
 Every ``notebooks/NN_*.ipynb`` is executed and written to ``docs/tutorials/NN_*.md`` with its outputs and figures,
-next to the executed notebook for download, plus ``docs/tutorials/index.md``. A notebook that raises stops the build.
+next to the executed notebook for download, plus ``docs/tutorials/index.md``. A tutorial page hides the left navigation
+and the right table of contents (``FRONT_MATTER``); the overview keeps the normal layout. A notebook that raises stops
+the build.
 ``docs/tutorials/`` is generated: it is not tracked.
 
 Notebooks run in parallel (``--jobs``, one kernel per worker process), and an executed notebook is cached in
@@ -30,6 +32,9 @@ ROOT = Path(__file__).resolve().parent.parent
 NOTEBOOKS = ROOT / "notebooks"
 OUT = ROOT / "docs" / "tutorials"
 SOURCE_URL = "https://github.com/bibymaths/phoskintime/blob/develop/notebooks"
+#: front matter of a tutorial page: no left navigation and no right table of contents (the overview, index.md, keeps
+#: the normal layout); docs/js/tutorial-links.js opens every link to a tutorial page in a new browser tab
+FRONT_MATTER = "---\nhide:\n  - navigation\n  - toc\n---\n\n"
 
 
 def notebooks() -> list:
@@ -146,16 +151,18 @@ def main(argv=None) -> int:
             (OUT / fname).write_bytes(data)
         link = (f"[Download the notebook]({path.name}) (executed for this page) · "
                 f"[source]({SOURCE_URL}/{path.name})\n\n")
-        (OUT / f"{path.stem}.md").write_text(_insert_after_title(_mask(body), link), encoding="utf-8")
+        (OUT / f"{path.stem}.md").write_text(FRONT_MATTER + _insert_after_title(_mask(body), link),
+                                             encoding="utf-8")
     index = ["# Tutorials", "",
              "Jupyter notebooks on the synthetic example project of `phoskintime example` (invented curves, not "
              "data), executed when this site is built. They follow the structure of the KinOpt and TFOpt tutorial "
              "series and say where each step takes its inputs from those tools. Each page links its notebook; in a "
              "clone, open them with the Python kernel of the `dev` environment (`pixi run -e dev jupyter lab "
              "notebooks/`), or build them all with `pixi run -e docs docs-tutorials`.", ""]
-    for path in notebooks():
-        if (OUT / f"{path.stem}.md").is_file():
-            index.append(f"- [{_title(nbformat.read(path, as_version=4))}]({path.stem}.md)")
+    from tutorial_tables import render  # the two tables, from notebooks/tutorials.toml
+
+    titles = {path.stem: _title(nbformat.read(path, as_version=4)) for path in notebooks()}
+    index += render(titles, {path.stem for path in notebooks() if (OUT / f"{path.stem}.md").is_file()})
     (OUT / "index.md").write_text("\n".join(index) + "\n", encoding="utf-8")
     shutil.rmtree(sandbox, ignore_errors=True)
     print(f"{len(selected)} tutorial(s) built in {OUT} ({len(todo)} executed, {len(selected) - len(todo)} cached)")

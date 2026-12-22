@@ -68,14 +68,11 @@ def _transcription_gain(ode_sys, idx, time_grid):
 
     sm = model_of(ode_sys)
     rr = sm.rr
-    rr.reset()
-    sm.set_parameters(ode_sys)
+    t = np.asarray(time_grid, dtype=float)
+    sm.start(ode_sys, float(t[0]), ode_sys.y0())
     rr.integrator.relative_tolerance = float(ODE_REL_TOL)
     rr.integrator.absolute_tolerance = float(ODE_ABS_TOL)
     rr.integrator.maximum_num_steps = int(ODE_MAX_STEPS)
-    t = np.asarray(time_grid, dtype=float)
-    rr.model.setTime(float(t[0]))
-    sm._set_state(ode_sys.y0())
     rr.timeCourseSelections = ["time"] + [sid("synth", g) for g in ode_sys.idx.proteins]
     synth = np.asarray(rr.simulate(times=[float(x) for x in t]), dtype=float)[:, 1:]
     return synth.max(axis=0) / np.maximum(np.asarray(ode_sys.A_i, dtype=float), 1e-300)

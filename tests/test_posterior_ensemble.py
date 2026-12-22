@@ -167,13 +167,11 @@ def test_run_config_resolution(tmp_path, monkeypatch):
     assert pe.run_config(tmp_path, "/x/explicit.toml", conf) == Path("/x/explicit.toml")
 
 
-def test_the_analysis_is_registered_for_the_command_line_and_the_app(tmp_path):
+def test_the_analysis_is_registered_for_the_command_line(tmp_path):
     from phoskintime.networkmodel.analysis import ANALYSES
-    from phoskintime.networkmodel.app import backend
 
     assert ANALYSES["ensemble"][0] == "phoskintime.networkmodel.analysis.posterior_ensemble"
-    assert backend.RUN_ANALYSES["ensemble"][0] == "analysis"
-    argv = backend.analysis_argv("ensemble", tmp_path, tmp_path / "analysis" / "ensemble", tmp_path / "c.toml")
+    argv = ["--run", str(tmp_path), "--out", str(tmp_path / "analysis" / "ensemble"), "--conf", str(tmp_path / "c.toml")]
     a = pe.build_parser().parse_args(argv)
     assert Path(a.run) == tmp_path and Path(a.conf) == tmp_path / "c.toml"
 

@@ -54,7 +54,7 @@ def test_insights_command_reports_the_fitted_rates(tmp_path, run, problem, mode)
     sat = book["3_Saturation"].set_index("Protein")
     assert set(sat.index) == set(idx.proteins)
     assert np.allclose(sat["Saturation_Index"], sat["Transcription_Gain"] / (sat["Max_mRNA_FC"] + 1e-9))
-    assert sat.loc["T2", "Transcription_Gain"] == pytest.approx(1.0, rel=1e-5)  # no TF input: basal synthesis
+    assert sat.loc["T1", "Transcription_Gain"] == pytest.approx(1.0, rel=1e-5)  # no TF input: basal synthesis
 
 
 def test_a_feedback_loop_and_a_lag_are_found(tmp_path, problem, mode):
@@ -105,10 +105,10 @@ def test_temporal_command(tmp_path, run, mode):
     assert not any(p.startswith("E_") for p in a["parameter"])
     assert set(a["time"]) == set(ts.TIME_GRID) and np.isfinite(a.loc[a["time"] > 0, "ST"]).all()
     assert "Temporal Sensitivity (ST) Drivers for A" in (out / "gsa_A.html").read_text()
-    # T2 is a TF without regulators or sites: only its own rates move its total amount
-    t2 = pd.read_csv(out / "gsa_T2.csv")
-    own = t2[t2["parameter"].isin(["A_T2", "B_T2", "C_T2", "D_T2"]) & (t2["time"] > 0)]
-    others = t2[~t2["parameter"].isin(["A_T2", "B_T2", "C_T2", "D_T2"]) & (t2["time"] > 0)]
+    # T1 (V29: T2 left the example) is a TF without regulators or sites: only its own rates move its total amount
+    t1 = pd.read_csv(out / "gsa_T1.csv")
+    own = t1[t1["parameter"].isin(["A_T1", "B_T1", "C_T1", "D_T1"]) & (t1["time"] > 0)]
+    others = t1[~t1["parameter"].isin(["A_T1", "B_T1", "C_T1", "D_T1"]) & (t1["time"] > 0)]
     assert own["ST"].max() > 0.05 and np.nanmax(np.abs(others["ST"])) < 1e-6
 
 

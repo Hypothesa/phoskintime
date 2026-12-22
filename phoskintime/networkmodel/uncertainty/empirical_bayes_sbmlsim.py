@@ -20,7 +20,7 @@ The "none" fit (independent prior) is the baseline of the reported shifts and th
 Entry point: ``fit_pools_sbmlsim`` (returns what ``empirical_bayes.fit_pools`` returns).
 
 See Also:
-    - [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.24731998)):
+    - [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.25401963)):
       [docs](https://matthiaskoenig.github.io/sbmlsim/), [tutorial](https://matthiaskoenig.github.io/sbmlsim/uncertainty/)
 """
 from __future__ import annotations
@@ -89,7 +89,7 @@ def _fit_and_laplace(problem_def, prior, theta_start, folder: Path, *, eff, core
     from phoskintime.networkmodel.fit.fit_sbmlsim import lsq_options
 
     run_optimization(problem, settings, size=1, seed=0, n_cores=int(cores), show_progress=False,
-                     runs_dir=folder / "runs", sampling=SamplingType.START, **lsq_options(eff))
+                     runs_dir=folder / "runs", sampling=SamplingType.START, **lsq_options(eff, len(problem.parameters)))
     row = OptimizationResult.from_directory(folder / "runs").df_fits.sort_values("cost").iloc[0]
     values = {p.pid: float(row[p.pid]) for p in problem.parameters}
     theta = _raw_vector(problem_def, values)
@@ -107,7 +107,8 @@ def _fit_and_laplace(problem_def, prior, theta_start, folder: Path, *, eff, core
 
 
 def fit_pools_sbmlsim(problem_def, *, theta0, output_dir, eff: dict, cores: int = 1, rtol: float | None = None,
-                      atol: float | None = None, logger=None, max_iter: int = MAX_ITER, on_iteration=None) -> dict:
+                      atol: float | None = None, logger=None, max_iter: int | None = None, on_iteration=None,
+                      acceleration: str | None = None, tol: float | None = None) -> dict:
     """The empirical-Bayes outer loop with sbmlsim fits (see the module docstring).
 
     Args:
@@ -120,7 +121,9 @@ def fit_pools_sbmlsim(problem_def, *, theta0, output_dir, eff: dict, cores: int 
         rtol (float | None): Integration tolerances (default: the run's ``[networkmodel.solver]``).
         atol (float | None): Absolute tolerance.
         logger (logging.Logger | None): Progress logger.
-        max_iter (int): Maximum outer iterations.
+        max_iter (int | None): Maximum outer iterations (inner fits); None: the run's ``empirical_bayes_max_iter``.
+        acceleration (str | None): "none" or "squarem"; None: the run's ``empirical_bayes_acceleration``.
+        tol (float | None): The stop rule's tolerance; None: the run's ``empirical_bayes_tol``.
         on_iteration (Callable | None): Progress callback with the record so far (status "running").
 
     Returns:
@@ -130,7 +133,7 @@ def fit_pools_sbmlsim(problem_def, *, theta0, output_dir, eff: dict, cores: int 
         EmpiricalBayesError: Unsupported prior settings, a failed loop (``record`` attached), or τ at the floor.
     """
     from phoskintime.networkmodel.model import parameterisation as P
-    from phoskintime.networkmodel.exchange.petab import name_map
+    from phoskintime.networkmodel.exchange.petab import name_map_of
 
     if rtol is None or atol is None:
         from phoskintime.networkmodel.run.config import ODE_ABS_TOL, ODE_REL_TOL
@@ -143,7 +146,7 @@ def fit_pools_sbmlsim(problem_def, *, theta0, output_dir, eff: dict, cores: int 
     work.mkdir(parents=True, exist_ok=True)
     pools = prior.pools("empirical_bayes")
     names = [r["parameter"] for r in prior.rows]
-    nm = name_map(problem_def.idx)
+    nm = name_map_of(problem_def)
     lower = np.asarray(problem_def.lower, float)
     upper = np.asarray(problem_def.upper, float)
     kw = {"eff": eff, "cores": cores, "rtol": rtol, "atol": atol}
@@ -151,6 +154,16 @@ def fit_pools_sbmlsim(problem_def, *, theta0, output_dir, eff: dict, cores: int 
     def ln_theta(raw):
         return np.log(np.asarray(P.to_physical_np(np.asarray(raw, float)), float))
 
+    if max_iter is None or acceleration is None or tol is None:  # the run's options (under effective_settings.options)
+        from phoskintime.networkmodel.run.options import from_run
+
+        opts = from_run(eff or {})
+        if max_iter is None:
+            max_iter = int(opts.get("empirical_bayes_max_iter") or MAX_ITER)
+        if acceleration is None:
+            acceleration = str(opts.get("empirical_bayes_acceleration") or "none")
+        if tol is None:
+            tol = float(opts.get("empirical_bayes_tol") or TOL)
     t0 = time.perf_counter()
     theta_none, f_none, _, _ = _fit_and_laplace(problem_def, prior.independent(), theta0, work / "none", laplace=False,
                                                 **kw)
@@ -166,9 +179,13 @@ def fit_pools_sbmlsim(problem_def, *, theta0, output_dir, eff: dict, cores: int 
         at_bound = ((theta - lower <= AT_BOUND_RTOL * (1.0 + np.abs(lower)))
                     | (upper - theta <= AT_BOUND_RTOL * (1.0 + np.abs(upper))))
         ln = ln_theta(theta)
-        out = {"theta": theta, "objective": objective, "ln_members": {}, "V": {}}
+        out = {"theta": theta, "objective": objective, "ln_members": {}, "V": {}, "ln_bounds": {}}
         for g, ks in pools.items():
             out["ln_members"][g] = ln[np.asarray(ks)]
+            # the members' bounds on ln θ: their pooled prior is truncated there (pool_update)
+            if all("lower" in prior.rows[k] and "upper" in prior.rows[k] for k in ks):
+                out["ln_bounds"][g] = (np.log([float(prior.rows[k]["lower"]) for k in ks]),
+                                       np.log([float(prior.rows[k]["upper"]) for k in ks]))
             V = []
             for k in ks:
                 j = index.get(f"ln_{nm[names[k]]}")
@@ -182,7 +199,7 @@ def fit_pools_sbmlsim(problem_def, *, theta0, output_dir, eff: dict, cores: int 
     record = {"variance_method": "sbmlsim Laplace (Gauss-Newton precision + prior Hessian)",
               "tau_hyperprior": f"ln tau ~ N(ln {TAU0:g}, {S_TAU:g}^2), MAP in ln tau", "tau_min": TAU_MIN,
               "mu_update": "unweighted mean of ln theta over the pool", "variance_factor": factor,
-              "engine": "sbmlsim", "none_objective": float(f_none), "none_wall_s": wall_none}
+              "engine": "sbmlsim", "acceleration": acceleration, "tol": float(tol), "none_objective": float(f_none), "none_wall_s": wall_none}
     history = []
 
     def _flat(entries):
@@ -197,7 +214,8 @@ def fit_pools_sbmlsim(problem_def, *, theta0, output_dir, eff: dict, cores: int 
 
     try:
         res = run_empirical_bayes(prior.initial_pool_values(), inner, theta0=theta_none, logger=logger,
-                                  history=history, max_iter=max_iter, on_iteration=_progress)
+                                  history=history, max_iter=max_iter, on_iteration=_progress,
+                                  acceleration=acceleration, tol=tol)
     except Exception as exc:
         error = exc if isinstance(exc, EmpiricalBayesError) else EmpiricalBayesError(f"empirical_bayes failed: {exc}")
         error.record = {**record, "status": "empirical_bayes_failed", "error": str(exc), "iterations": len(history),

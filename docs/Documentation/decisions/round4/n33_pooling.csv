@@ -1,0 +1,5 @@
+run,variant,acceleration,converged,iterations,mu_hat_ln,tau_hat_ln,eb_objective_last,none_objective,final_total
+B5,plain EM,none,True,25,-2.2692,2.9617,0.03216247,0.031571391,0.032158314
+B5,SQUAREM,squarem,True,12,-1.4812,2.9497,0.032124202,0.031571391,0.032126568
+B5 tol 1e-4,plain EM,none,True,58,-2.2635,2.9643,0.032160483,0.031571391,0.032155928
+B5 tol 1e-4,SQUAREM,squarem,False,100,-1.4824,2.9458,0.032130447,0.031571391,0.032129360

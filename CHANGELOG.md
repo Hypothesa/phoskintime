@@ -4,6 +4,1116 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-22 - study folders and mechanism format 2
+
+Release notes: `release-notes/v0.7.2.md` (breaking changes and the migration from v0.7.1 are there).
+
+### Owner decisions before the release (2026-12-22, second review)
+
+- **ptmcurve bundles, two fixes from the ecosystem log** (owner decision 2026-12-22):
+  - Per-series reference times of `contrasts.csv` are keyed by `site_id`; they are now looked up by the canonical id.
+    An intensity bundle whose series have different reference times and whose `site_id`s are not canonical lost
+    every series before.
+  - A site on a numbered isoform, `ACC-1` included, is unresolved (status `isoform`) also when `ptmweave map` 0.2.1
+    answers `ok`, as in ptmcurve 0.5.0. Format 2 with `ids.csv` now reads the same rows as format 3.
+- **`study check` and `phoskintime validate` read KinOpt/TFOpt run bundles** (found by TFOpt and KinOpt): they read
+  `kinopt` / `tfopt` only as a workbook, so every `*.kinopt.zip` / `*.tfopt.zip` was "not an Excel workbook".
+- **A tool bundle whose members differ from its manifest is refused** (an altered `provenance/network/edges.parquet` was
+  accepted, because a run checks only the tables it reads).
+- **A kinase with data is one whose protein or any phosphosite is measured** (owner decision 2026-12-22, KinOpt's
+  definition; option `kinase_has_data`, `"protein"` for runs made before it). A kinase with phosphosite data only is
+  driven by KinOpt's β-weighted mean of its own sites (T1); without KinOpt's site β it is dropped with the reason
+  "phosphosite data only; no drive", listed apart.
+- **A KinOpt run bundle must fit the same kinase edges** (owner decision 2026-12-22): its `kinase_data.dropped_edges`
+  against the run's, on the sites KinOpt fitted; refused unless `allow_network_mismatch`, recorded. A "phosphosite
+  data only" drop is an expected difference; a kinase with a declared `kinase_drive` is exempt and listed.
+- **A site whose KinOpt α leave out a kinase with a declared drive** takes the default weights (α = 1.0), listed;
+  `use_kinopt_weights_with_declared_drives = true` keeps KinOpt's α (owner decision 2026-12-22).
+- **The shipped `k_basal` prior and start come from the design bounds** (owner decision 2026-12-22, finding D of
+  the second shared study): `center = "design_geomean"`, `width = "design_range/4"` and `value = "design_geomean"`
+  (new value source: the geometric middle of the group's bounds) in the four family files and
+  `models/examples/fitted_mrna_start.toml` (the study template copies `distributive.toml`). The former prior
+  (centre 0.1, width 2.0) held too little mass inside the bounds of grids such as 0-240 min, and its start 0.1
+  lay outside the bounds of any grid whose shortest step exceeds about 23 min. The bounds and the 0.95 mass check are
+  unchanged. Runs that recorded the former files rebuild (table above). `tests/test_shipped_priors_grids.py` checks
+  every shipped prior on nine grids.
+- **`study check` and `phoskintime validate` build the problem and resolve its prior**, so a prior that a run would
+  refuse (too little mass inside the bounds, a start outside them) is reported by the check.
+- **A start value outside its bounds is moved to the nearer edge** (owner decision 2026-12-22, KNOWN_ISSUES V74):
+  the shipped starts are constants while the bounds follow the time grids and the data (`A_i` starts at 1.0; its upper bound,
+  from the mRNA grid and the mRNA data's range, is about 0.15 in a synthetic study and 0.929 in the second shared
+  study). `build_problem` clamps the free parameters' starts, as `_bound_overrides` does for narrowed boxes;
+  recorded in `metadata.json` `start_clamped` (parameter, old, new), the log and the bundle warning
+  `start_values_clamped`; `study check` warns with the count. Nothing is refused. The multistart never starts there,
+  so ordinary fits are unchanged (goldens and the 27 old-run rebuilds checked); `fit_once`, the PEtab export (its
+  nominal values) and empirical-Bayes pooling now start inside the bounds.
+- **A run bundle built outside git is valid**: `known_issues_source.commit` is left out, not written as null.
+- **A KinOpt or TFOpt result fitted on another network is refused** (owner decision 2026-12-22,
+  `phoskintime/study/tool_network.py`): `edges_sha256` (bundle `network_provenance`, workbook Metadata
+  `network_edges_sha256`) against the study's `edges.parquet` / `edges.csv` (by reference: `network_reference.json`).
+  `[study] allow_network_mismatch` / `study run --allow-network-mismatch` overrides it, recorded in `study.json`
+  `tool_networks`, the run log and the bundle warning `network_mismatch_allowed`. A result without the record:
+  warning `network_not_compared`. CONTRACTS.md section 8 states the definition.
+- **V71: a time course for TFs without data** (opt-in, `data_drive_fallback = "latent"`; the default stays `"drop"`).
+  - The model: a PCHIP curve through knots at the TF's targets' measured times (at most `latent_tf_max_knots`, 6).
+    Its value at t₀ is fixed at 1, and the others are fitted on the log scale (`tf_latent[...]`).
+  - The prior: an RW2 smoothness prior on the ln knots (`latent_tf_smoothness`, 10, recorded in the manifest),
+    truncated to `latent_tf_knot_lower`/`upper` (0.01, 100). These defaults are owner-approved (2026-12-22).
+  - Conditions: one curve per condition, or one shared (`latent_shared_across_conditions`).
+  - The parameter diagnostics label the knots (`<tf>|k<i>`, entity type `latent_tf_knot`) and the per-edge groups
+    (`row|source`); a latent run no longer stops there after its fit (`KeyError: 'knot'`, found by phoskintime-vis).
+  - In the SBML model the Fritsch–Carlson slopes are assignment rules of the knot parameters.
+  - Refused: no target with data, and identical target sets (named).
+  - Outputs: `latent_tfs/knots.csv` and `latent_tfs/curves.csv` (posterior or profile bands, per-knot
+    identifiability), and `metadata.json` `latent_tfs`. Labelled "unobserved (latent)" in the log, the SBML species
+    name, the app and the SBGN export.
+  - Docs: Global network model, Latent TFs (the model, its assumptions and limits).
+  - Tests: `tests/test_latent_tf.py`, synthetic recovery included.
+- **N18 closed: R(0) comes from the steady state.** `per_layer` stays the default: a layer measured at t₀ starts
+  there, and every other layer, mRNA included, starts at its pre-stimulus steady state. Fitted R(0)
+  (`models/examples/fitted_mrna_start.toml`) stays opt-in and is documented as such; it is never a default and never
+  chosen silently. The reference configuration's comment no longer recommends it.
+- **Pooled priors whose hyperparameters are fitted: the truncation's normaliser is in the objective** (V73).
+  - `fixed_tau`: the pooled term adds Σ_k log Z_k(μ), and `conditional_mu` minimises it numerically.
+  - `empirical_bayes`: the M-step includes log Z_k(μ, τ).
+  - Far from the bounds (8.3 sd), the results are exactly the earlier ones.
+  - Tested against numerical integrals (`tests/test_pooled_truncation.py`).
+  - Golden re-recorded: `tests/golden/prior_groups/distributive.json`, its `fixed_tau` variant only. Its 22 terms
+    changed; its residuals and every other variant are unchanged. Two tests that computed the `fixed_tau` term by
+    hand now include the normaliser.
+- **`noise = "data"`: the delta method is kept and documented.** A row whose sd exceeds 0.5 on the log2 scale
+  warns, in the log and the study's warnings, and points to fitting in log space (`observation_model =
+  "likelihood"`, `transformation = "log"`). The conversion record has `log2_sd_max` and
+  `rows_log2_sd_above_limit`.
+
+### Ecosystem contracts before the release (2026-12-22)
+
+- **ptmcurve bundles, formats 2 and 3.** The study reader takes a row's canonical id from `ptm_id` (format 3,
+  ptmcurve 0.5.0; `protein` for a protein or mRNA layer), from `ids.csv` in the bundle folder (format 2:
+  `ptmweave map --key site_id` output, ptmweave ≥ 0.2.1), or from a canonical `site_id`. A row without an id is left
+  out and listed under `ids.unmapped`, two `site_id`s with one `ptm_id` are an error, and any other
+  `format_version` is refused. It is tested on a format 2 bundle written by ptmcurve 0.4.0, a format 3 bundle
+  written by ptmcurve 0.5.0 (`feat/bundle-format-3`) and the output of ptmweave 0.2.1 `map --key site_id`
+  (`tests/fixtures/ptmcurve_bundles/`, `tests/test_ptmcurve_bundle_contract.py`).
+- **ptmweave statuses are part of the contract** (`study.mapping.STATUSES`, ptmweave 0.2.1's five). An `ids.csv`
+  with any other status is refused until it is added. This covers a possible `mapped_from_isoform` (CONTRACTS.md,
+  "Isoforms").
+- ptmweave 0.2.1's `example_network` is byte-identical to the copy in `tests/fixtures/ptmweave_example_network/`.
+  The `ids.csv` columns are unchanged: `map --key` only adds the key column first, and `study.mapping` reads it.
+- `docs/ecosystem/VIS_PROPOSAL.md`: what phoskintime-vis needs in order to read bundle schemas 1.3 to 1.6.
+- Texts that named "v0.7.2 or earlier" or "v0.7.3" for this round's changes now name v0.7.1 and v0.7.2, because the
+  changes ship in 0.7.2. Only wording changed: docstrings, messages, docs and a comment in `configs/config.toml`.
+
+### Study folders, inputs, priors and V29 (rounds 4 and 5, 2026-12-21 to 2026-12-22)
+
+- **Kinases without data (owner decision 2026-12-22, the rule of V29).** New option `kinase_data_fallback`. The
+  default `drop` removes the edges of a kinase that has neither protein data nor a declared drive, and lists them
+  in `kinases_dropped_edges.csv` and `regulators.kinases_without_data`. Its sites without any kinase left take the
+  N32 basal rate. `error` gives the former V52 error, and runs made before the option rebuild with it.
+- **V29 merged:** `data_drive_fallback` defaults to `drop`. Its refusal of `"state"` for a TF without data and
+  without a regulator is a rule for new runs. A finished run made before it still rebuilds as it ran
+  (`load_problem`, `load_run_system`: `finished_run`), with a warning, as `steady_state_method = "newton"` does.
+- **Golden records regenerated (owner approval 2026-12-22, accepted only because V29's default changes the example on
+  purpose).** Records changed:
+  - mechanism records `tests/golden/v0_7_1/<family>/`: `sbml.json`, `rhs.json`, `objective.json`, `observables.json`,
+    `bounds.json`, `s_rates.json`, for each of combinatorial, distributive, saturation and sequential;
+  - exports `tests/golden/exports/<family>/petab.json`;
+  - likelihood `tests/golden/likelihood/<family>/likelihood_{estimated,fixed}.json`;
+  - refactor records `tests/golden/objective_rows/*.json` and `tests/golden/prior_groups/distributive.json`;
+  - recorded objectives in tests: `tests/fixtures/multicondition_golden/single_condition.json`,
+    `test_state_reference.BEFORE` and `test_dirichlet_weights.KINASE_ONLY_AT_C68487B`. Each earlier value is
+    reproduced bit for bit with `data_drive_fallback = "state"` and the V29 refusal lifted; the dirichlet record
+    also needs the old c_k width, because its likelihood prior reads the width at the centre too.
+
+  Tests that named T2 or T3 now use T1, which also has no sites and no regulator; A ← T1 is now the single-TF
+  row. The conservation laws go from 6 to 4.
+
+  The only model difference is that the example's TFs T2 and T3 leave the model. They have no data and no
+  regulator. In the SBML record, 66 references to T2/T3 are gone, and the only lines added are the TF inputs
+  rewritten without them (for example `TFinput_T1`). The second change in the same records is c_k's prior width
+  (V73 (3), below), which moves only the prior term. The old behaviour stays checkable:
+  `tests/golden/pre_v29/` holds the records as committed at 04aa93f, and
+  `test_state_fallback_reproduces_the_pre_v29_record` captures with `data_drive_fallback = "state"` and the V29
+  refusal lifted by the test-only `PHOSKINTIME_TEST_PRE_V29`. It compares every number except the prior term.
+- **Study folders:** `[study] network_storage = "reference"` with `network_build`, for networks that may not be
+  redistributed. `study run --rebuild-network` builds such a network and checks it against the reference.
+  The bundle copies none of the network's edge files: the run's edge inputs are listed by sha256 with
+  `copied: false` and the warning `input_by_reference` (ecosystem log conflict 4).
+  `[study] kinopt`, `tfopt` and `kinopt_run_dir` are optional study inputs.
+- `phoskintime validate` reads a config's `dataset_manifest` (its files and sha256s) instead of reporting the
+  empty input keys. `models/examples/fitted_mrna_start.toml` gains the `k_basal` group (N32); its sha256 is mapped
+  so that old runs rebuild.
+- **V73, owner decisions 2026-12-22.** Parameter groups with no parameter in the network are removed before the
+  bound rules are evaluated (no evaluation after a failure). A group with no structural effect is not estimated and
+  is listed as `removed_parameters` in metadata.json and the bundle manifest (`c_k` without kinases; `tf_scale`
+  without TF edges, kept as a constant). Every prior is truncated to its bounds and must keep 95 % of its mass
+  inside them, the shipped priors included (no exemption), and `waiver` is now an error (breaking for priors files
+  with a waiver). The shipped c_k prior failed that check for any KinOpt β away from the box's middle
+  (`design_range/4` makes the box ±2 sd). Its width is now `"design_range/4_within_bounds"`:
+  `min(range/4, distance to the nearer bound / 1.96)`. The prior files' sha256s are mapped, so old runs rebuild
+  from their own `priors_resolved.csv`. New opt-in option `noise = "data"` (with `noise_sd_file`, written by a study):
+  observations weighed by 1/sd² from the data's own sd; the default `uniform` is unchanged.
+- **Study folders** (`phoskintime.study`; `phoskintime study init|check|run`; owner decisions 2026-12-21). One
+  folder holds `config.toml` (with a `[study]` table), `mechanism.toml`, `data.xlsx` (and/or ptmcurve bundles) and a
+  ptmweave network, and paths are relative to the folder. Docs: Documentation, "Study folders".
+  - Sources:
+    - Sheets are mapped through `[[observables]] sheet / bundle / where` (new keys, read only by the study).
+    - Each layer has one source; ambiguity is an error.
+    - Each source declares `time_unit` and `value_type` (the `meta` sheet, a bundle's `metadata.json`,
+      `[study.sources]`). A missing or conflicting declaration is an error, and every conversion is recorded.
+  - Raw data only: every replicate and condition. A ptmcurve bundle contributes its `observations.csv` rows with
+    `used = true`. An intensity bundle's fold changes are taken over the same replicate's observation at the
+    reference time (`contrasts.csv` `ref_time`, else `statistics.ref_time`). `curves.csv` and `series.csv` are not
+    read.
+  - Identifiers: data and network are joined only on ptmweave's canonical id (`P04637-S-15-phospho`). A `ptm_id`
+    wins over the readable columns; a mismatch is an error. Gene names are display only.
+  - The ptmweave adapter takes the kinase → phospho-site and TF → gene edges. It reports phosphatase edges, other
+    PTM types and protein–protein edges, and it lists unmatched entities and the network files' sha256.
+    Ids from gene symbols come from `phoskintime study map` (ptmweave map ≥ 0.2.0, run as a command): unmapped
+    entities are listed with ptmweave's status and reason, two entities with one id are an error.
+    Scores are read with the manifest's `score_kind` per source (a source without one is an error) and are never
+    weights. The adapter is tested against ptmweave 0.2.0's example network (copied into
+    `tests/fixtures/ptmweave_example_network`).
+  - A study without a network (`network = "none"`) is labelled "no network". Its entities come from the data (new
+    option `entities_from = "data"`). Its dynamics are written in the mechanism file: `study init --no-network`
+    writes constant synthesis and the per-site basal inflow, and the engine adds neither.
+  - The run records the study in `metadata.json` (`study`, `run_label`). The bundle carries the folder under
+    `provenance/study/`, and its manifest has a `study` entry with the sha256 of every file. This fits bundle
+    schema 1.6, so there is no contract change.
+- **Replicates.**
+  - An optional `Replicate` column in the MS and RNA inputs: each replicate is an observation of its own (the
+    duplicate-key rule includes it).
+  - The initial state, the drives and the bounds take the replicate means, and the loss uses every replicate row.
+  - Inputs without the column are unchanged.
+- **A model without kinases** builds and runs: a parameter group with no element needs no bounds, and the kinase
+  drive, the parameter table and the steady-state tables accept none. Runs with kinases are unchanged (KNOWN_ISSUES
+  V73).
+- Proposals, with no change to those tools: ptmcurve canonical ids, phoskintime-models on study folders, KinOpt and
+  TFOpt reading ptmweave networks (`docs/Documentation/decisions/study/`).
+
+- **Round 4 (owner review 2026-12-21).**
+  - The evaluation budget scales with the estimated parameters (`fit_evaluations_per_parameter`, 100: sbmlsim's own
+    rule, so earlier fits are unchanged; `fit_max_evaluations` sets a fixed budget). A start that uses it up has the
+    status `budget_exhausted` ("budget exhausted, not converged") in `multistart_summary.csv`, `metadata.json`
+    (`multistart.budget_exhausted`, `multistart.evaluation_budget`) and the console, and is never selected.
+  - `phoskintime convert-times --check`: a dry run that writes nothing and checks that every value is identical
+    before and after the conversion.
+  - A mechanism file may declare `[mechanism] initial_condition_policy`, the start its formulas need. It is used
+    when the run leaves the policy at its default. Both `activator_repressor` examples declare `"data"`, so they run
+    with the default `per_layer`. Their sha256 changed; a run that recorded the earlier file rebuilds from the
+    current one (`fit.problem.SHIPPED_FILE_SHA256`):
+
+    | File | sha256 recorded by the run | sha256 now |
+    |---|---|---|
+    | `models/examples/activator_repressor.toml` | `a7db6224992fb2015f02a2a2b88b95b767cb16280bfba5ec7233fc67767774b4` | `9b1956fe2776b62b6d206e43d3bfdf7cda8c8c9777f7d5c44e265c9c98f98c27` |
+    | `models/examples/activator_repressor_n2.toml` | `5f373f3043a6f37649b1a78a9617c519079e2d7cac0460382f69fa2be5661ca3` | `477988c1e872c7deaa16876f382edba47e50bd943ac889cedb293f37f0bd587e` |
+
+  - Docs: when to try fitted R(0), and which configs and examples are reference-dataset specific
+    (Run settings, "Reference-dataset and generic settings"); round-4 records in `docs/Documentation/decisions/round4/`.
+
+- **The initial state is set per layer** (`initial_condition_policy = "per_layer"`, the new default; KNOWN_ISSUES
+  N18, owner decision 2026-12-21). A layer measured at the first time starts at its measurement; a layer without one
+  starts at its steady state under the current parameters at t₀ (the other states held). No later measurement is
+  copied to t₀: the mRNA start used to be the 4-min value. The steady states are SBML initial assignments, solved
+  symbolically per group of coupled free species (`exchange.rest_start`, SymPy), so both fit engines, the PEtab
+  export and the simulator use the same start at every θ. A mechanism that computes a parameter from a free species'
+  own initial amount (`models/examples/activator_repressor*.toml`) is refused under this policy, with an error naming
+  `data` and `steady_state_all`. Opt-in: the per-protein group of SBML name `Rstart` fits R(0) of each gene without
+  an mRNA point at t₀ (`models/examples/fitted_mrna_start.toml`). `initial_condition_policy = "data"` gives v0.7.1's
+  start; a finished run rebuilds with its own policy. Bundles of per-layer runs are schema **1.6** (1.5 with the
+  value `per_layer` of `initial_state.policy`); other runs keep their schema.
+- **TFs without data in their own state get rate priors from the measured proteins** (`data_drive_fallback =
+  "state"`, KNOWN_ISSUES V29, owner decision 2026-12-21). A pilot fit, then per group A_i..D_i a lognormal centred
+  at the geometric mean of the fitted rates of the proteins with data (not the data-driven TFs), with width their
+  ln-sd (at least 0.25); the main fit starts at the pilot's optimum. The rule, the groups and the priors are in
+  `metadata.json` (`unobserved`), the parameters are labelled "unobserved" in `parameter_status.csv` and the
+  bundle's parameter tables, and their profile widths are recorded. `unobserved_rate_prior = "file"` keeps the
+  prior file's priors. They start at rest (per-layer rule).
+- **SQUAREM acceleration of the empirical-Bayes outer loop** (`empirical_bayes_acceleration = "squarem"`, opt-in;
+  KNOWN_ISSUES N33, owner decision 2026-12-21; Varadhan & Roland 2008, scheme S3): on the synthetic
+  normal-normal test the plain loop needs 173 inner fits, SQUAREM 12, to the same fixed point.
+  `empirical_bayes_max_iter` (default 50) sets the outer loop's limit.
+- **KinOpt/TFOpt edge weights: the N32 rules** (owner decision 2026-12-21). Default λ stays 0, and every zero-weight
+  edge is listed with its row (`metadata.json` `regulators.zero_weight_edges`). A negative kinase weight never makes
+  a negative phosphorylation flux: `negative_kinase_weights = "drop"` (default; the edge is removed and listed),
+  `"inhibit"` (it divides the site's drive; needs a mechanism such as T2) or `"keep"` (the former behaviour).
+  Negative TF weights are repressors: `weight_smoothing_signed = "groups"` (new default) smooths activators and
+  repressors within their own sign group, signs never flip. `weight_smoothing_kin_source = "data"` (opt-in) sets λ
+  per site from the spread of KinOpt's α across its starts, λ_r = v_r / (v_r + d_r); the TF side refuses it (TFOpt
+  has no per-start results). A site whose kinase weights are all zero gets a fitted basal rate of an unknown kinase,
+  `k_basal[<site>]` (`sites_without_kinase = "basal"`, default; a new group in the four shipped mechanism files, per
+  site with `where = "no_kinase"`), or is excluded with its observations (`"exclude"`); its weights no longer become
+  uniform. `kinopt_alpha_source = "ensemble_mean"` is the recommended setting (docs). A network without a negative
+  kinase weight or an all-zero site computes what it did (goldens unchanged); runs made before the options rebuild
+  with the former behaviour. The four files' sha256 changed; a run that recorded an earlier file (v0.7.x, or the
+  skeleton-preset file) rebuilds from the current one (`fit.problem.SHIPPED_FILE_SHA256`):
+
+  | File | sha256 recorded by the run | sha256 now |
+  |---|---|---|
+  | `models/distributive.toml` | `a699ca3954533e35f0a1cd974466510da940a06375ccdd6a416fcccfbb30f540` | `e9af5d5729500f0d4228967c8741cc83eb4e3f4c1066000a1165be37392e45fe` |
+  | `models/distributive.toml` | `bf5d1ffd59f7d872ace660796da460f5ef772c1a76e372f23e6768b74714cb30` | `e9af5d5729500f0d4228967c8741cc83eb4e3f4c1066000a1165be37392e45fe` |
+  | `models/sequential.toml` | `9cc6fc7b7359ea38f60f326f5e438e348aab2d034f9793b7ae7ba7557e101d56` | `b41aa9117f4ba55d4dc7b1cb06357a7dcb2f0fb71a16fa425650de60447ed7d8` |
+  | `models/sequential.toml` | `54985d4e4261ffa8f6d97a2099df75fb293c3371e77897f0d4c328add19b7154` | `b41aa9117f4ba55d4dc7b1cb06357a7dcb2f0fb71a16fa425650de60447ed7d8` |
+  | `models/combinatorial.toml` | `e78a8f227e3fe3d6043b47555355e76b62619a7ee57b1e31bacefea0db05147e` | `d919c6806cd1f6fe2fc7db00a1c2ad0214d47241db39acdd3a19be53c53b6157` |
+  | `models/combinatorial.toml` | `45dfc31aab2b5a1da5be56e8d05efdfbfb871bc868c68d7ea6da9c4a9ef8b994` | `d919c6806cd1f6fe2fc7db00a1c2ad0214d47241db39acdd3a19be53c53b6157` |
+  | `models/saturation.toml` | `aea966a8a8ecbf6eb9dd5a91ac07826c6fd204f79080d3146d432c0c8b18f5ba` | `532c84ebf6df12086bc6ca4b168a73c26910294810707707ff5579bf4e553c79` |
+  | `models/saturation.toml` | `88e88e7136f75926b9b60f8cbfde57ce0d6d86cc2d763b83c899f1482e17e39c` | `532c84ebf6df12086bc6ca4b168a73c26910294810707707ff5579bf4e553c79` |
+  | `models/examples/fitted_mrna_start.toml` | `14229763e0ca239838885aa53178ac66530fcfa58322e4bbac6d7ba07f436b1a` | `f2117d8a21a7a8eb6be25fd3db716fe73ee576c5765c7bb5d7dd3b94ac845a10` |
+  | `models/distributive.toml` (k_basal prior, 2026-12-22) | `887f2fa1df6d0fdaa2f51342d5fb4b425f22a9b9649662709ff77986bd2b32f8` | `e9af5d5729500f0d4228967c8741cc83eb4e3f4c1066000a1165be37392e45fe` |
+  | `models/sequential.toml` (k_basal prior, 2026-12-22) | `36fad44ac4b3ffc1d4a9a5a9a4e01ff8702ecf366f082ed15fcc825dfbada0ed` | `b41aa9117f4ba55d4dc7b1cb06357a7dcb2f0fb71a16fa425650de60447ed7d8` |
+  | `models/saturation.toml` (k_basal prior, 2026-12-22) | `e1de9828128776f16649edbd3b49e473d0efb81240bfb6b011a99f3074dc069d` | `532c84ebf6df12086bc6ca4b168a73c26910294810707707ff5579bf4e553c79` |
+  | `models/combinatorial.toml` (k_basal prior, 2026-12-22) | `19a2f0a64c9be1f81303527f1b889c5e55208f6660b3a4f07994e30fd47db340` | `d919c6806cd1f6fe2fc7db00a1c2ad0214d47241db39acdd3a19be53c53b6157` |
+  | `models/examples/fitted_mrna_start.toml` (k_basal prior, 2026-12-22) | `0aad199451ba7956453a004358303f0d609b4861267da85ae05a36b3af2940e0` | `f2117d8a21a7a8eb6be25fd3db716fe73ee576c5765c7bb5d7dd3b94ac845a10` |
+  | `configs/priors_lognormal.toml` (d2ad0a9) | `e92aac5896150e7ee934d8fc74de601c8cbab400be142eabf1936430284d00b2` | `3717444967d913974ea832841b21c4c86e0e4ce8cc29215ca1f1f8d75c95d3e2` |
+  | `configs/priors_likelihood.toml` (d2ad0a9) | `42c74145fc7794acf91ec329e65fda029dd874b67f2059c1b46f33d6b6c85543` | `0584f9bb73a05343424ac7995462067603e8505a5ad5f95494207678be25fdbe` |
+  | `configs/priors_lognormal.toml` | `b043607cc940593368a0edd8a73baaaef075d2f2de8e158b58128b14b824e98b` | `3717444967d913974ea832841b21c4c86e0e4ce8cc29215ca1f1f8d75c95d3e2` |
+  | `configs/priors_likelihood.toml` | `59ba1dab2b404cf3b5ece19972c8bcdc290834cd7ba166e6161294deea268a14` | `0584f9bb73a05343424ac7995462067603e8505a5ad5f95494207678be25fdbe` |
+- **Input handling, owner decision N37 (2026-12-21); breaking, see "Migrating from v0.7.1" below.**
+  - **Time columns are named by their time** (`0`, `0.5`, `4`, `960`) in the MS and RNA files, in the unit of the new
+    key `[networkmodel] time_unit` (`min`, the default, `h` or `s`; also `--time-unit`). Each header is matched to a
+    time of its layer's grid in `[networkmodel.timepoints]` (minutes); the grids stay the declaration of what is
+    simulated. A column off the grid, two columns of one time, and (under `fc_start`/`robust_fc`) no column for the
+    first grid time are errors; a grid time without a column is a warning. Columns named `x1`, `x2`, ... are refused,
+    with the command that converts the file.
+  - **`phoskintime convert-times FILE --times 0,0.5,... | --grid protein [--conf] [-o] [--overwrite]`** (and
+    `api.convert_times`) converts a file in the old layout once: `x<i>` (and `x<i>_<suffix>`) becomes the i-th time,
+    every value copied as written. Read back, the converted file gives the same tables as the old file read by
+    position.
+  - **`input_strictness` defaults to `strict`** and `legacy` is removed: the config key and the flag refuse it. The
+    rebuild of a run made with v0.7.1 or earlier still reads its inputs with `legacy` (positional `x` columns
+    included), so old runs rebuild unchanged.
+  - **Relative paths in `config.toml` resolve against the config file's folder**, `output_dir` included
+    (`config_loader.CONFIG_RELATIVE_KEYS`; `[paths] data_dir` too). Paths on the command line stay relative to the
+    working directory. The shipped `configs/config.toml` now names `../data/...`, `../results_...`; the example
+    project and tutorial 12 write paths relative to the project.
+  - `phoskintime prep` writes `input1.csv` (and the `_wstd` file) with the protein grid's times as headers (`0_std`,
+    ... for the deviations) and `input3.csv` with the contrast's minutes (`Hr8vsCtrl` → `480`).
+  - Results are unchanged: the tidy time of a value is the grid's own float, so the golden numbers are bit-identical.
+    KinOpt reads `x1`..`x14` by name and does not read the new prep files yet; TFOpt reads by position and does
+    (proposals in `docs/Documentation/decisions/N37_proposals.md`).
+- **Migrating from v0.7.1.** (1) Rewrite relative paths in your `config.toml` relative to its folder (a config in
+  `configs/` names `../data/input1.csv`); (2) convert each MS and RNA file once with
+  `phoskintime convert-times data/input1.csv --grid protein --out data/input1_times.csv` (`--grid rna` for input3)
+  and point `ms`/`rna` at the new files; (3) delete `input_strictness = "legacy"`. `phoskintime validate` reports
+  what is left. Details: Configuration reference, "Migrating a config and its inputs from v0.7.1".
+- **A mechanism file declares species of its own** (`[[species]]`, KNOWN_ISSUES V51, owner decision 2026-12-21):
+  a drug, a ligand, a scaffold, one state per model with an initial amount (SBML species `sp_<id>`). Reactions of
+  every scope list them among their reactants, products and modifiers; the new scope `per = "global"` runs a
+  reaction once per model; rates and assignments read them as `{<id>}` (a rate that reads one without listing it
+  gets it as a modifier). SBML, PEtab, SBGN (a simple chemical) and the Explorer (group "Declared species") carry
+  them. Example `models/examples/drug_inhibitor.toml`: a kinase inhibitor cleared over time that inhibits every
+  kinase and speeds the decay of the unmodified form. The shipped files are unchanged.
+- **`process_and_scale_raw_data` refuses more time columns than time points** (KNOWN_ISSUES V14, owner decision
+  2026-12-21): an `InputError`, as the readers raise, where the surplus columns were dropped silently. The readers
+  already refused such files, so runs are unchanged.
+
+### Mechanism format 2 and multi-condition fits (prepared as 0.7.2 on 2026-12-20, not released then)
+
+### Multi-condition runs after the fit (no-hardcoding round 3)
+
+- **Every step after the fit runs with several experimental conditions** (KNOWN_ISSUES V58, owner decision "finish
+  multi-condition after the fit"). The kinetics are shared, so profiles, the Laplace posterior, MCMC and
+  empirical-Bayes pooling run on the joint objective, the sum over the conditions the fit minimised (no condition is
+  fitted on its own); the sensitivity analysis, the time-resolved export and the exports after the run run per
+  condition, each with that condition's drive, initial state and perturbations at θ̂, into `conditions/<id>/`.
+  `normalize_fc_steady` divides each condition's series by its own t = 0 value, and a data-driven TF follows each
+  condition's own data (`model_inputs.csv` gets a `condition` column; a condition without the TF's data is refused
+  at build, naming it). A single-condition run is unchanged, file for file.
+- **`initial_condition_policy = "steady_state_all"` with several conditions** (KNOWN_ISSUES V62, fixed; owner
+  decision 2026-12-20): every condition starts from its own rest point, its own drive held at t0 and its
+  perturbations applied, as each condition's objective does. The run's PEtab problem has a pre-equilibration
+  condition `pre_<id>` per condition (`preeq_flag` 1, the condition's drives, perturbations and initial state), named
+  by its measurements' `preequilibrationConditionId`; a species whose initial amount differs between the conditions
+  is set there and left empty (NaN) in the condition's own row. sbmlsim's cost of the exported problem equals the
+  multi-condition objective to 1.6e-11 relative (`tests/test_multicondition_petab.py`). The run records each
+  condition's rest point (`conditions/<id>/initial_conditions_steady_state.csv`, metadata
+  `pre_equilibration.conditions`).
+- **`phoskintime export webapp --condition <id>`**: the web app of one condition of a multi-condition run (default
+  folder `<run>/conditions/<id>/webapp`); without it such a run is refused, naming its conditions.
+- **Bundle contract 1.5**: `kinase_activity` and `steady_state` have a nullable `condition` column. Only a run over
+  several conditions is written as 1.5 (its rows carry their condition); every other run is written as 1.3 or 1.4,
+  byte-identical. `bundle verify` and `api.read_bundle` read 1.0 to 1.5. Published by `pixi run build-contract`.
+- **The State-reference check (V55) runs for every condition at build** (KNOWN_ISSUES V59): each condition's State
+  rows against its own data initial state; the error starts with the condition's id.
+- **A condition's `remove_edge` has `phoskintime simulate`'s meaning** (KNOWN_ISSUES V61, owner decision): the
+  removed edge's contribution is lost and a TF input keeps its degree (before, a condition recomputed the degree, so
+  the remaining TFs took over the removed one's share); `renormalise = true` is accepted in a condition with the
+  experiment's meaning (refused on a λ-4 fitted row). Under λ option 4 a parameter update no longer writes a removed
+  edge back. This changes the objective of a multi-condition fit whose conditions remove a TF edge (new in this
+  branch, in no release).
+- New library entry points: `sim.time_resolved.load_run_conditions`, `run.conditions_run.sensitivity`,
+  `data.tf_orphans.condition_drive`, `data.conditions.per_condition`,
+  `fit.problem.refuse_unreferenced_state_rows_per_condition`; `uncertainty.sensitivity.run_sensitivity_analysis`
+  takes `hook=None` (today's behaviour when omitted).
+
+### Removing an interaction: lost or taken over (no-hardcoding round 3; KNOWN_ISSUES V56 fixed)
+
+- **`remove_edge` keeps its meaning, and says so** (owner decision, 2026-12-20): by default the removed kinase's
+  (or TF's) contribution is lost, the knockout meaning. The other edges of the row keep their weights exactly as the
+  model has them, under λ option 4 too (their `v / Σ_row v` still counts the removed edge's v, which keeps them at
+  their fitted values), and a TF input keeps its degree. Unchanged results: the default SBML is the text the code
+  wrote before, bit for bit (`tests/test_remove_edge_renormalise.py`).
+- **New option `renormalise = true`** (`Perturbation("remove_edge", ..., renormalise=True)`, `"renormalise": true`
+  in an experiment spec): the other edges of the row (the site's kinases, the gene's TFs) take over the removed
+  edge's share. Each remaining weight is multiplied by `Σ_row |w| / Σ_rest |w|` (signs kept), so the row keeps its
+  total Σ|w| (a TF input's degree; under λ option 4 the row's scale s, i.e. the shares renormalised over the edges
+  that remain). The factor is an assignment rule of its own (`renormalise_<rule>`), so it follows posterior draws.
+  An edge that is the only one of its row (or whose other edges all have weight 0) is refused with renormalise.
+  Available in the spec file (`phoskintime simulate run --spec`), the library (`sim.experiments`,
+  `api.simulate`), the Explorer (an "others take over" box beside each removed interaction) and the web app's
+  structural variants (`--remove-edge renormalise:K->site`, `renormalise:tf:T->gene`). The spec and the experiment
+  bundle record it when it is true; a spec written before reads and writes back to the same text. A condition of a
+  multi-condition fit refuses it (KNOWN_ISSUES V61). Docs: [In-silico experiments](docs/Documentation/experiments.md).
+
+### The objective's rows (no-hardcoding round 3; KNOWN_ISSUES V60 fixed)
+
+- **PhosKinTime's own objective computes the structure of its data rows once** (owner decision, 2026-12-20).
+  `fit.objective_np.RowPlan` holds, per layer, each row's state positions, mask, reference and normalisation;
+  an `Objective` computes it at its first evaluation and reuses it (`Objective.row_plans`; each condition of a
+  `MultiConditionObjective` has its own). It is computed again when the loss data's structure changes: an entry
+  replaced, or an index array or list changed in place. The arithmetic is the same operations in the same order, so
+  every number is bit-identical: `tests/test_objective_rows_bit_identical.py` compares `float.hex` of the objective,
+  its terms and breakdown, and the predictions, at 22 θ per case (θ_start, the golden θ, 20 seeded draws inside the
+  bounds) for the four families, the State-pattern and `[[observables.states]]` paths, observation scale and offset,
+  species templates and two conditions, against records captured at 9818788 (`tests/golden/objective_rows/`). The
+  golden records, a profile walk, the Laplace posterior, the MCMC target at 700 chain points and the rebuild check of a
+  run folder made at 9818788 are unchanged (`==`).
+- One evaluation (`Problem.value`, synthetic network, busy machine, load 4–13 on 48 cores; not the release
+  benchmark): 25 proteins 0.050 → 0.013 s (`tools/bench_network.py --shape B`), 100 proteins 0.22 → 0.058 s; the
+  simulation is now most of it. The sbmlsim fit does not use this objective.
+
+### Steady states by simulation to rest (no-hardcoding round 3; KNOWN_ISSUES V57 fixed)
+
+- **A steady state is now simulated to rest by default** (owner decision 2026-12-20). Under
+  `initial_condition_policy = "steady_state_all"` (and for a model without data that starts at its steady state)
+  the SBML model, held at t0, is integrated forward until max |dy/dt| <= `steady_state_tol` (the absolute maximum
+  norm of the right-hand side, the acceptance rule of v0.7.x, default 1e-8, unchanged). New `[networkmodel]` keys,
+  each with a command-line flag; none is in `config.toml`:
+  - `steady_state_method`: `simulation` (default) | `simulation+newton` (then a Newton polish on the
+    conservation-reduced system, kept only if it lowers max |dy/dt|, stays non-negative and keeps the conserved
+    totals) | `newton` (roadrunner's Newton solver alone, v0.7.x). A finished run that did not record the key is
+    rebuilt with `newton`, as it ran.
+  - `steady_state_max_time` (default 1e7 min of model time) and `steady_state_wall_time` (default 60 s): a model
+    that does not come to rest is refused with an error naming the model, the method, the limit, the time reached,
+    the last max |dy/dt| and the key to raise, instead of stalling. `System.steady_state_y0` raises
+    `SteadyStateError` (a `RuntimeError`) with that message.
+- **No call of roadrunner's full Jacobian.** The stability check of a steady state and the rest report
+  (`metadata.json` `pre_equilibration`) use a central-difference Jacobian of the SBML rates, of the
+  conservation-reduced system with conservation laws, up to 1000 states and within the wall-time limit; past either
+  it is skipped and the record says so (`eigenvalues`). `getFullJacobian` did not return within 4 minutes on the
+  116-state combinatorial benchmark model with libroadrunner 2.12.0.dev757; with the current 2.12.0.post0.dev793 it
+  returned in under a second on the same model.
+- **The method of each steady state is recorded:** `SbmlModel.last_steady_state` (method in words, final max
+  |dy/dt|, model time reached, wall time, steps, the polish, the stability check), `metadata.json`
+  `pre_equilibration.steady_state`, `model.steady_state_method` (now the configured method, for example
+  `simulation, full system (no conservation laws)`), and the run log (INFO at a model's first steady state and when
+  the method changes). The steady-state summary has a `method` column in `steady_state_protein_summary.csv` and its
+  record in `steady_state_summary/steady_state_method.json`, with the convergence check of the 14-day simulation's
+  end against `steady_state_tol`.
+- **What moved:** on the synthetic example under `steady_state_all` at θ_start, the rest point moved by at most
+  1.8e-7 (saturation; 1.4e-8 to 5.9e-8 for the other families) and the objective by at most 3.2e-9 relative. Every
+  golden test is unchanged (none of them computes a steady state).
+- New module `phoskintime.networkmodel.sim.steady`; tests `tests/test_steady_state_v57.py` (a 116-state
+  combinatorial model under each method, the time limits on a model that never comes to rest, the polish on and off,
+  the record, the options) and the conserved-pool tests of `tests/test_conservation.py` (every method; a naive
+  Newton step is singular there).
+
+### Round-3 fixes: MCMC seeds, the prior's structure, the Newton steady state (KNOWN_ISSUES V63, V64, V65 fixed)
+
+- **A seeded MCMC run is reproducible** (V63). zeus draws from numpy's global stream and, in `DifferentialMove`,
+  from Python's `random.sample`, which the run never seeded, so two runs with one seed gave different chains. Each
+  chain now seeds both global streams from its own `numpy.random.Generator` (seed + 1000 k + rank, the one that
+  draws its start) and the number of saved steps, and restores them after the chain
+  (`uncertainty.posterior_zeus.zeus_streams`). The chains for a given seed differ from before; the target
+  (`LogPosterior`) is unchanged. `tests/test_mcmc_reproducible.py`.
+- **The prior's group structure is built once per prior** (V64). `fit.priors.PriorPlan` holds the rows per family,
+  scale and group with their centre and width arrays, `n_free` and the constant of `neg_log_density` per strength; it
+  is built again when the rows change (a new prior from `replace`, `with_pool_values` or `independent`, as empirical
+  Bayes makes; `Prior.forget_plan` after an in-place edit). Every number is bit-identical: `float.hex` of the term,
+  the density, the residuals and the objective's terms over 14 priors at 22 θ (`tests/golden/prior_groups/`,
+  `tests/test_prior_groups_bit_identical.py`). The prior term at 100 proteins: 1.9 → 0.24 ms per evaluation (one
+  evaluation 57 → 55 ms; load 2.5–3 on 48 cores; not a benchmark).
+- **`steady_state_method = "newton"` only rebuilds old runs** (V65, owner decision 2026-12-20). A run that did not
+  record the key still rebuilds with v0.7.x's roadrunner Newton solve, exactly as it ran; a new run cannot select it:
+  the config key, `--steady-state-method` and the library (`sim.steady.SteadyStateOptions`, `run.options.effective`)
+  refuse it with a message that names the default `"simulation"` and `"simulation+newton"`.
+  `tests/test_steady_state_v65.py`.
+
+### Round-3 fixes from the full suite (KNOWN_ISSUES V67–V70 fixed)
+
+- **A fitted weight-smoothing λ acts in the run** (V67). Since the runner reads the model's conservation laws before
+  the first parameter update, the SBML model it kept had no λ parameter, so `weight_smoothing_estimate` fitted with
+  the unsmoothed weights and the rebuild (which applied λ) disagreed. λ is now in the model whenever the smoothing
+  targets are, 0 until the first update. Fits with `weight_smoothing_estimate` change; no release had the bug.
+  `tests/test_smoothing_model_order.py`.
+- **Models built in threads keep the process's locale** (V68). libSBML and roadrunner switch to the C locale while
+  they build; two threads building at once (the sensitivity pool) could leave the process in it, so later text was
+  decoded as ASCII. Every build in `sim.simulate_sbml` holds one lock. `tests/test_sbml_build_locale.py`.
+- A test asked a solve from the rest point to stay within 1e-6 of it, Newton's precision (V69). Under the default
+  `steady_state_method = "simulation"` the rest point is accepted at max |dy/dt| <= `steady_state_tol`, about
+  1.1e-6 from the exact one on that network; `tests/test_s6_end_to_end.py` now takes the bound from the run's own
+  record. The library is unchanged.
+- **New `[networkmodel]` key `fit_max_evaluations`** (`--fit-max-evaluations`; V70): the evaluations one
+  least-squares fit may take (`max_nfev`), 0 (the default) for sbmlsim's 100 per estimated parameter. The library's
+  behaviour is unchanged; the shared synthetic test fit (`tests/cov_analysis_helpers.py`) sets 20000 (owner decision
+  2026-12-21).
+- **The golden and bit-identical records hold on every CPU** (V70). numpy's `exp` and `log` differ in the last bit
+  between AVX512 and AVX2 CPUs, so on GitHub's runners a start value of 1.0 came out as 1.0 where the records, made on
+  an AVX512 machine, hold 0.9999999999999999. The export and likelihood goldens now compare numbers within 1e-12
+  relative or 1e-15 absolute, as the mechanism golden does (text stays exact; TSV cells and `;` lists are compared
+  number by number). The two bit-identical refactor records (prior groups, objective rows) are checked at the CPU
+  dispatch target they were captured at (numpy's highest, `tests/golden/cpu.py`: a newer AVX512 CPU runs numpy's
+  `AVX512_ICL`/`AVX512_SPR` loops and gives other start values) and skipped on others: there `two_conditions` differs by up to
+  1.7e-10 relative at random θ. The synthetic network's MS file is checked by a hash of its values rounded to 12
+  digits. The help-text checks strip the colour codes typer adds on GitHub Actions. A capture that times out (600 s,
+  was 1800 s) reports the child's whole output: on CI every objective-rows capture printed a traceback and hung, which
+  did not happen here.
+
+### SBML ecosystem update (no-hardcoding round 2)
+
+- **The SBML ecosystem moves to its latest releases** (PyPI and the roadrunner-wheels index, 2026-12-20), in
+  `pixi.toml`, `pyproject.toml` and `pixi.lock`: sbmlsim 0.81.0 → 0.84.0, sbmlsim-core 0.93.0 → 0.99.0, sbmlutils
+  0.24.0 → 0.28.0, sbml2cellml 0.6.0 → 0.7.2, libsbgnpy 0.7.3 → 0.8.0, libroadrunner 2.12.0.dev757 →
+  2.12.0.post0.dev793 and, in the `amici` feature and extra, amici 1.2.0 → 1.3.0. New in the lock: sbml4humans
+  0.20.0 and defusedxml 0.7.1 (sbmlutils); libsbgnpy uses httpx2 instead of requests. The other pins (libSBML
+  5.22.0, libSEDML 2.0.34, pymetadata 0.10.0, sbmlode 0.3.4, libCellML 0.7.2, PEtab 0.11.0, pyPESTO 0.8.0, fides
+  0.8.2) were already the latest.
+- **The exported SBML is written by sbmlsim-core's Rust writer** (owner decision, 2026-12-20). From sbmlutils 0.26
+  on (with sbmlsim-core 0.97 or later) `create_model` writes through it: each number is written with its shortest
+  round-trip representation (0.10000000000000002, 0.009999999999999998), where libSBML wrote 15 significant digits
+  (0.1, 0.01). Every model, and every simulation of it, changes in the last digits; no text changes. The golden
+  records were re-recorded with `python -m tests.golden.capture`, `capture_exports` and `capture_likelihood` (two
+  captures byte-identical). Largest relative difference, old → new, over the four families:
+
+  | Golden record | Changed | Max relative difference |
+  |---|---|---|
+  | `v0_7_1/*/sbml.json` (parameter values read back from the SBML) | 17 of ~780 numbers per family | 1.7e-16 |
+  | `v0_7_1/*/rhs.json` (y, dy/dt, Jacobian) | y, dy/dt and the Jacobian | 5.2e-15, 5.9e-14, 1.4e-12 |
+  | `v0_7_1/*/objective.json` | 10 of 88 | 9.3e-14 |
+  | `v0_7_1/*/observables.json` | 114–125 of 432 | 4.5e-12 |
+  | `exports/*/petab.json`: `model.xml` | 17 (linear) and 22 (log) numbers | 1.9e-15 |
+  | `exports/*/petab.json`: `phoskintime_reference.tsv` | 114–125 of 483 | 4.5e-12 |
+  | `exports/*/petab.json`: `phoskintime_reference.json` | objective, data term, breakdown | 9.3e-14; `rhs_check.max_abs_rhs_error` 2.2e-16 → 0 |
+  | `likelihood/*/likelihood_*.json` | objective and breakdown at both θ, and the PEtab files as above | 2.4e-13 (objective), 4.5e-12 (files) |
+
+  Unchanged: `bounds.json`, `s_rates.json`, and the PEtab tables, YAML and conditions. The sim conformance records
+  (`phoskintime/networkmodel/sim/golden`) pass unchanged and were not re-recorded. Three objective values pinned in
+  tests were re-recorded for the same reason (each reproduced bit for bit with libSBML's writer):
+  `tests/fixtures/multicondition_golden/single_condition.json` (objective 19042.84092144981 → 19042.840921448445,
+  7.2e-14), the kinase-only pins of `tests/test_dirichlet_weights.py` (1.1e-14 and 2.7e-15) and the State-reference
+  pins of `tests/test_state_reference.py` (1.7e-14).
+- **The design-file parity test takes 1e-9 with the new writer** (owner decision, 2026-12-20).
+  `tests/test_design_file.py::test_parity_with_score_designs` asks the design-file scorer (`design_file.score`,
+  central differences on the design's simulation grid) and `experiment_design.score_designs` (central differences
+  on the solver times) for the same Δ log det F to 1e-10 relative. With libSBML's numbers they agree to 1.1e-11; with
+  the Rust writer's, 4.9e-10 at the same θ̂ and 5.7e-10 at the new θ̂ (5.316174766660424 against
+  5.316174763622932). Bisected: sbmlsim-core 0.99 alone keeps 1.1e-11; sbmlutils 0.28 with it (the writer) gives
+  4.9e-10; sbmlsim 0.84 and libRoadRunner change nothing. The owner accepts the difference: the test's tolerance
+  is 1e-9 relative (it was 1e-10), with these numbers in its docstring.
+- **The two fit engines are compared from the same starts** (owner decision, 2026-12-20).
+  `tests/test_fit_pypesto.py::test_pypesto_fit_records_resumes_and_matches_sbmlsim` (`PHOSKINTIME_E2E=1`, amici
+  environment) compared the best objectives of a 2-start pyPESTO fit and a 2-start sbmlsim fit, whose starts differ
+  (pyPESTO 0.1026 and 0.1079, sbmlsim 0.1077 and 0.0790). It now starts pyPESTO (fides) from each start of the
+  sbmlsim fit (`set_x_guesses`; the problem's tables and model math are the same in both runs) and compares start by
+  start, with the same tolerance, 1e-3: start 0 reaches 0.10794482 in pyPESTO and 0.10772628 in sbmlsim, start 1
+  0.07899341 and 0.07899100. No library change.
+- **sbmlsim-core 0.94 changed the course of the shared synthetic test fit; the writer change brings it back.**
+  CVODES's first automatic step no longer depends on the output grid (sbmlsim-core 0.94.0). With libSBML's numbers,
+  both repeats of `tests/cov_analysis_helpers.synthetic_run` (`log_fc_gaussian`, `priors_likelihood.toml`, seed 3)
+  ran into sbmlsim's 3300-evaluation limit (100 per parameter, sbmlsim's default) and the run stopped with "All 2
+  sbmlsim repeats failed" (62 setup errors in the suite). With the Rust writer's numbers both converge, at the
+  default limit: repeat 0 RelativeParamTolerance after 151 evaluations, cost -109.6893721907; repeat 1
+  RelativeCostTolerance after 205, cost -152.2013634081 (sbmlsim-core 0.93 with libSBML's numbers: MaxEvaluations at
+  3300, -109.6901075298; RelativeParamTolerance after 802, -152.2013926817). The test helper is unchanged; limits of
+  5000, 10000 and 20000 give the same repeats, so no evaluation limit was raised (owner decision, 2026-12-20).
+  Such fits turn on the last digits of the model's numbers.
+- **libRoadRunner's full Jacobian changes where a state is zero; the combinatorial golden is re-recorded** (owner
+  decision, 2026-12-20). Its 4th-order finite differences used the absolute step 0.02 when the state is zero; the
+  new build (roadrunner PRs #1495/#1496) uses a small near-zero step. In `v0_7_1/combinatorial/rhs.json`, the one
+  entry of that kind, `J[5][4]` = ∂(dR_B/dt)/∂M_A_3 at M_A_3 = 0, moves from -0.4044442476816235 to
+  -0.4044444384337315 (4.7e-7 relative); a converged central difference gives -0.40444444444472555, so the new value
+  is 33 times closer. PhosKinTime reads that Jacobian for the stability of steady states and in the golden record;
+  the fit does not use it.
+- The `amici` environment installs conda's `binutils` on linux-64: CMake takes `ar` and `ranlib` from the
+  compiler's folder before the system's, and AMICI 1.3.0 did not build with a system whose `/usr/bin/ranlib` does
+  not run. AMICI 1.3.0 builds in `pixi install -e amici`.
+- **`validation/petab/` moves to the main environment's AMICI versions** (owner decision, 2026-12-20; no-hardcoding
+  round 3): amici 1.2.0 → 1.3.0, petab 0.10.0 → 0.11.0, python-libsbml 5.21.2 → 5.22.0 (now pinned there),
+  pyPESTO 0.8.0 and fides 0.8.2 unchanged, Python 3.12 kept; conda `binutils ==2.46.1` added on linux-64, as in
+  the `amici` feature (amici 1.2.0 from the old lock could not build a model on a machine whose `/usr/bin/ranlib`
+  does not run). Its lock was regenerated; no other package changed. `smoke_test.py` and `compare_amici.py` needed
+  no change. The smoke test gives the 2026-11-28 numbers (status 0, max |y − analytic| 1.2071007970959613e-08,
+  f −12.460762442095907; k1 0.30000000151, from a random start). On a synthetic example run, the compare's forward
+  check (max relative difference 1.02e-7) and objective at θ̂ (difference 4.9e-9 to PhosKinTime's data term) are
+  identical to every digit under amici 1.2.0 and 1.3.0; README and `smoke_test_result.json` updated.
+- The Explorer's scenario check (`app.explorer`) asks sbmlutils for libSBML's full verdict
+  (`ValidationOptions(backend="libsbml")`): sbmlutils 0.27 made a partial Rust check the default.
+- Tutorial 12 counts the model's elements with `sbmlutils.native.inspect_document` (`sbmlutils.report` was removed
+  in sbmlutils 0.25).
+- Credits: `exchange.credits` names the new versions and their release DOIs (sbmlutils 0.28.0, libsbgnpy 0.8.0,
+  sbml2cellml 0.7.2, sbmlsim 0.84.0, and libSBML 5.22.0, the pinned version, where it still named 5.21.2), each
+  checked on Zenodo and DataCite. sbmlsim-core is named in one version, the pinned one, in `TOOLS` and `REFERENCES`
+  (it said 0.58.0 in one and 0.93.0 in the other). The docstrings, `cite.md`, `standards.md`, `index.md`, the
+  README, THIRD_PARTY.md, `docs/references.toml` and the References page follow.
+
+### Library interface
+
+- `phoskintime.networkmodel.run.api` has 24 new names, all wrappers of existing functions (no behaviour change):
+  mechanism files (`load_mechanism`, `check_mechanism` with `MechanismCheck`, `explain_mechanism`,
+  `convert_mechanism` 1 -> 2, `presets`, `skeleton_presets`, `parameter_table` with names, groups, units and tags),
+  models without data (`build_model`, as `phoskintime build`, with `draw_from_prior`, `seed`, `priors`;
+  `model_parameters`, `read_parameter_values`, `parameter_provenance`), problems and simulations (`load_problem`,
+  `load_model`, `experiment_preset`, `read_experiments`, `write_experiments`), exports (`export_sbml`,
+  `export_petab` of a run folder or of a problem, one or several conditions), bundles (`read_bundle`,
+  `inspect_bundle`, `bundle_contract`) and the θ of v0.7.x (`theta_v07_names`, `remap_theta`). Every name is pinned
+  in `tests/test_stable_api.py` (names and parameters).
+- The Library page (`docs/Documentation/library.md`) shows every function in an example; `tests/test_api_examples.py`
+  runs the examples (without `data/`) and the docstring examples of the interface and of `fit.noise`,
+  `fit.dirichlet`, `model.parameterisation`, `model.form_table` and `model.theta_v07`.
+- Docstrings: complete Args/Returns/Raises in `fit.noise`, `fit.dirichlet`, `model.parameterisation`,
+  `model.conservation`, `model.edges`, `model.templates`, `model.form_table`, `exchange.petab`,
+  `exchange.petab_conditions`, `model.explain`, `model.provenance`, `model.unfitted` and `model.theta_v07`, with
+  references by DOI (PEtab, SBML Level 3, Dirichlet and Gamma sampling, mass action, Michaelis-Menten and the
+  quasi-steady-state assumption, conservation laws, Laplace noise, softplus and logit coordinates, PCHIP, D- and
+  Ds-optimal design). Docstrings only: the code is unchanged.
+- `docs/reference.md` lists `model.explain`, `model.provenance`, `model.theta_v07`, `exchange.petab_conditions`,
+  `model.form_table`, `model.templates`, `model.edges`, `model.conservation` and `fit.dirichlet`.
+- Every command has a function: `run.api` gains `resolved_bounds` (`bounds show`), `compare_runs` (`compare`),
+  `analyses` and `analyze`, `exports`, `export` and `export_standards`, `load_draws`, `read_experiment_bundle`,
+  `compile_web` and `conformance` (`simulate`) and `write_synthetic_bundles` (`bundle create --synthetic-fixtures`),
+  all wrappers of what the command runs. `api.CLI_EQUIVALENTS` maps each command (visible or hidden, every
+  analysis, export format and `simulate` subcommand) to its function, or records why it has none (`app`, `prep`,
+  `clean`). `tests/test_cli_equivalence.py` fails when a command is missing from it, and runs each command and its
+  function on the same input and compares the files written or the values printed; the `run` comparison runs with
+  `PHOSKINTIME_E2E=1`. The Library page shows the table and a section on what phoskintime-models needs.
+- References: every DOI the code cites (65 works) was resolved in OpenAlex, DataCite for the Zenodo releases, and
+  checked against its citation; the set is `docs/references.toml`, rendered as the page References in the code
+  (`docs/Documentation/references.md`), with four citations that have no DOI and why. `tests/test_references.py`
+  fails when the code cites a DOI that is not in the file. The docstrings, `cite.md`, `index.md` and the README now
+  cite the pinned releases of sbmlsim (0.81.0), sbmlutils (0.24.0), pymetadata (0.10.0) and sbmlode (0.3.4), as
+  `exchange.credits` does, instead of older ones.
+- `model.templates`: the saturation family's rate laws S·P/(1 + P) and C·R/(1 + R) are named as what they are,
+  rectangular hyperbolas in the dimensionless amount with the half-saturation fixed at one unit, not
+  Michaelis-Menten kinetics with a Km of its own (docstring only).
+
+### Named parameters (no-hardcoding run, phase 1)
+- **θ is ordered and named by the model's parameter table.** A mechanism file declares the groups it has, in any
+  order and any subset; a group exists only if the file declares it (T3 no longer carries the placeholder
+  `tf_scale`). A file whose rate, assignment or initial formula reads a preset group it does not declare is refused
+  with the line and a fix. The four shipped families keep v0.7.x's groups and order, so their θ, names, bounds,
+  SBML, objective and exports are bit-identical (golden tests).
+- `params.Layout` (group → slice, with `scalars`, `tagged()`, `one()`); `System.update` and `System.private` work
+  for any group; the zero-influence mask, the result tables, insights, posterior jobs, the bundle and the sampling
+  gains read groups by name, tag and what they are per.
+- **Deprecated:** `Problem.slices`. Use `Problem.layout`; `slices` returns the same object with a
+  `params.SlicesDeprecationWarning`. `params.SHIPPED_GROUPS` is an alias of `PRESET_GROUPS`.
+- `model.theta_v07`: v0.7.x's θ layout (`names`) and `remap` by name; `fit.problem.load_problem` reads a run's
+  recorded arrays by name when only the order differs, and names the parameters when the sets differ.
+- Priors files name any group the model has (a file's own groups, a global group by its id); an entry for a preset
+  group the model lacks is ignored, any other unknown group is refused; pooling is refused for any global group.
+- SBML units come from the table: the parameters of a dimensionless group are dimensionless (before: only
+  `tf_scale` and λ, by name; the examples' own dimensionless groups were `per_min`).
+- **Per-parameter parameterisation:** a `[[parameters]]` group may set `parameterisation = "log"`, `"softplus"` or
+  `"logit"` (with `interval = [a, b]`, 0 ≤ a < b, bounds strictly inside); the others follow
+  `[networkmodel] parameterisation`. Recorded in `model_spec/spec.json` (`coordinates`, only when a group sets one).
+  `model.parameterisation.to_physical_np` / `to_raw_np` take the θ positions (`index=`).
+- Insights name the fitted λ `lambda_kin`, not `lambda_kin[0]`.
+
+### Layers and observation (no-hardcoding run, phase 2)
+- **The fold-change floor and the mRNA reference are run settings**, defaulting to today's values:
+  `[networkmodel] fc_floor` (1e-12, `data.baselines.FC_FLOOR`) and `rna_reference_time` (empty: the first RNA time,
+  or the first protein time under `observable_reference = "control"`). The objective, the PEtab export (its
+  formulas and the `R4_<gene>` event), the posterior ensemble, the experiment design, the sensitivity matrix and
+  `model_trajectories.csv` read the run's values. A reference time that is not on the grids, or that contradicts
+  `scaling_method = "fc_start"`, is refused. Models without data keep `FC_FLOOR`.
+- **PEtab noise models: observation model `likelihood`.** Each layer's data have a noise distribution (`normal`,
+  `laplace`) on a transformation (`lin`, `log`, `log10`), from its `[[observables]]` entry's `noise` /
+  `transformation` or the run's `noise_distribution` / `noise_transformation` (defaults normal, log: then it is
+  `log_fc_gaussian` bit for bit). σ_m is estimated or fixed as before. The PEtab export writes each layer's
+  `observableTransformation` and `noiseDistribution` (`exchange.petab.noise_columns`) and the Jacobian constant
+  (`likelihood_offset`); sbmlsim's −log likelihood of the export equals the objective plus it (relative ~5e-9 on
+  the synthetic network). Parity tests against petab's `calculate_single_llh` and sbmlsim's `log_density`
+  (`tests/test_noise_models.py`). Profiles, AIC/BIC (`compare`), the posterior and MCMC accept `likelihood`; the
+  Fisher-information analyses (experiment design, sensitivity matrix, design report) accept it with normal-on-log
+  noise only and stop otherwise; a design file still names `log_fc_gaussian` or `linear_fc_mse`. A noise model
+  other than normal on log under `log_fc_gaussian` or `linear_fc_mse` is refused. Example:
+  `models/examples/observation_noise.toml`. `phoskintime mechanism explain` shows a layer's noise model.
+- **Normalisation, scale and offset of an observable** (`[[observables]]`): `normalise = "fold_change"`
+  (default; `baseline = <time>` chooses the layer's time), `"relative"` (over `reference`, e.g. a site's occupancy
+  fraction), `"absolute"` (needs unscaled data) or `"none"`; `scale` / `offset` name the file's own parameter
+  groups (per global, protein or site), fitted like any group, so the observable is `scale · h + offset`. The
+  objective, the likelihood rows (only a plain fold change drops its baseline rows), the PEtab export
+  (`exchange.petab.declared_formula`, self-checked), the residual table and `model_trajectories.csv` follow it;
+  `predict_observables` and `measure_trajectory` take `params` for the scale and offset. The posterior ensemble and
+  the experiment design refuse what they cannot compute. A group the observables read is not "unused".
+  Example: `models/examples/observation_scale.toml`; tests: `tests/test_observation_normalise.py`.
+- **Each layer is optional (mRNA optional):** a file whose `[[observables]]` leaves a layer out does not observe
+  it; its data are not fitted, exported or written to the trajectories (before: an incomplete `[[observables]]` was
+  an error). Example: `models/examples/no_mrna_layer.toml`; `phoskintime mechanism explain` lists the layers not
+  observed.
+- **MS input: an optional `State` column** (KNOWN_ISSUES V51): empty is the site's marginal and reads bit-identical
+  to a file without it; a row with a state (a pattern such as `S15:p+T18:p`) was refused here, until the state
+  generator (phase 3a, below) fitted it.
+- New golden record `tests/golden/likelihood/` (`tests/test_golden_likelihood.py`): `log_fc_gaussian` of the four
+  families, both `noise_sigma` modes, objective and PEtab export, captured before phase 2 and kept bit-identical.
+
+### Inputs and edges (no-hardcoding run, phase 4)
+- **Edge sets in the mechanism file (`[[edges]]`).** A file declares named, weighted edge sets (source `input`,
+  `kinase` or `protein`; target `kinase`, `protein` or `site`; inline or a CSV). Formulas of the target's scope read
+  them with `sum(<id>, ({w}) * {source})`. v0.7.x's two networks are the built-in sets `site_kinases` (W) and
+  `regulators` (the TF network), and every model has them without declaring them. The shipped files declare none, so
+  their tables, SBML and golden records are unchanged. Example: `models/examples/ligand_receptor.toml`.
+- **Global inputs:** `[[inputs]]` with `per = "global"` (kind `expr`, `table` or `pchip`) is one series for the
+  model, the SBML boundary species `U_<id>`, read as `{input.<id>}` and usable as an edge set's source.
+- **The drive's gain belongs to its input:** `[[inputs]] kinase_drive` takes `gain = "<per-kinase group>"` or
+  `gain = "none"` (default: the group tagged `kinase_gain`, as before). A drive without a gain has no `c_k`, and the SBML
+  export no longer refuses it. Example: `models/examples/drive_without_gain.toml`. Inhibit and knockout experiments
+  still need a gain.
+- **One adapter for the external network weights:** `data.weight_adapter` gives each built-in edge set's
+  source-level and site-level β and their provenance. The tool names come from the file contract
+  (`common/external_results.py`, unchanged). `build_run_system` and the prior's `c_k` centre read β through it, with
+  the same values. The config keys (`kinopt`, `tfopt`, `weight_smoothing_*`, `lambda_kin`, `lambda_tf`) are unchanged.
+- **λ option 4 (opt-in):** `[[edges]] id = "site_kinases"` with `weights = "dirichlet"` fits each site's kinase
+  shares on a simplex (θ groups `v_site_kinases` per edge, `kappa_site_kinases`). The Dirichlet prior is centred on the
+  given weights (floored), and the concentration κ is fitted with the file's prior (`fit.dirichlet`; the Gamma
+  representation on ln v, checked against `scipy.stats.dirichlet`). It needs a priors file in mode `"likelihood"`
+  with strength 1 and runs on the numpy objective (MCMC, MAP). The PEtab fits and export refuse it, and so do
+  weight_smoothing_estimate and models without data. Example: `models/examples/dirichlet_weights.toml`.
+  Today's λ options are unchanged and stay the default.
+  - On the TF network too (owner decision, round 2): `[[edges]] id = "regulators"` with `weights = "dirichlet"` fits
+    each gene's TF shares on a simplex over |w|, with its own κ (θ groups `v_regulators`, `kappa_regulators`). Each
+    edge keeps the sign of its given weight and each gene its total |w| (its TF degree), so the TF input's
+    normalisation is unchanged. An edge of weight 0 and a gene with one TF are not fitted. The PEtab refusals name
+    the fitted sets. Example: `models/examples/dirichlet_tf_weights.toml`. Kinase-only λ option 4 and the presets
+    are unchanged (objective bit-identical to c68487b; golden files).
+- `[[inputs]]` ids other than `kinase_drive` are global inputs and need `per = "global"` (before: refused as an
+  unknown id).
+
+### Runs over several conditions (no-hardcoding round 2; KNOWN_ISSUES V49 fixed)
+- **`phoskintime run` fits a multi-condition input set** (#82): `fit_sbmlsim.unsupported` no longer refuses several
+  conditions, so both engines (sbmlsim and pyPESTO) fit the run's multi-condition PEtab problem, every kinetic
+  parameter shared (owner's decision of 2026-12-02), and score every repeat with `MultiConditionObjective`.
+- **The steps after the fit are per condition or refused** (`run/conditions_run.py`, new). Per condition, from the
+  condition's own System at θ̂ and on its own time axis: `model_trajectories.csv` and
+  `model_trajectories_dense.csv` (first column `condition`, the bundle's condition columns), the Fréchet distances
+  (`conditions/frechet_by_condition.csv`; the selection row is their sum), residuals, goodness of fit, kinase
+  activities, `diagnostics/`, S rates, trajectory features, the 14-day steady state, and before the fit the drive
+  knots, initial state and network diagnostics (`conditions/<id>/`). `model/model.xml` is the merged SBML of the
+  PEtab export at θ̂, with `model/conditions.tsv` (also copied into the bundle's provenance). `fit.json` and
+  `Problem.terms` gain `per_condition`; `metadata.json` gains `conditions_run`. Refused before the fit, each naming
+  the setting to turn off: profiles, the Laplace posterior and MCMC, empirical-Bayes pooling, sensitivity, the
+  time-resolved export, the exports after the run, `normalize_fc_steady`, `initial_condition_policy =
+  "steady_state_all"` and data-driven TFs. The bundle lists `kinase_activity` and `steady_state` (no condition
+  column) in `missing` with the per-condition files named. The list is in `docs/Documentation/metrics.md`.
+- Tests: `tests/test_multicondition_run.py` (PHOSKINTIME_E2E=1): an e2e run on the synthetic two-condition set; the
+  reported objective at θ̂ and θ_start equals the multi-condition objective, and sbmlsim's −llh of the run's PEtab
+  export equals its data term × `data_term_factor` + `constant_offset` (rel ≤ 1e-7; observed 3e-9 and 1e-12); the
+  bundle passes `bundle verify` with its conditions; the refusals name their settings. The pyPESTO variant needs the
+  amici environment.
+- **Single-condition runs are unchanged**: the runner takes its old path (a few blocks moved into helpers,
+  `_drive_outputs`, `_goodness_of_fit`, `_steady_state_outputs`, `frechet_by_series`, `dense_trajectory_table`, with
+  the same calls); golden tests bit-identical. `export_results` takes an optional `trajectories=` (default: built
+  as before).
+
+### Conditions in PEtab and in design files (no-hardcoding run, phase 5)
+- **The PEtab export writes several conditions** (#82; `exchange/petab_conditions.py`, new): one SBML model, one
+  conditions-table row per condition. `condition_index` selects each condition's kinase drive and removed edges;
+  initial amounts that differ are condition columns; `inhibit`/`knockout`/`knockdown`/`set` act through
+  `eff_<id> = <id> * pf_<id> + pa_<id>` on the shared estimated parameter; per-condition fold-change denominators
+  and noise are observable/noise placeholders; the measurement table has each condition's
+  `simulationConditionId`. The merged model is checked against every condition's own model. On the synthetic
+  two-condition network sbmlsim's −llh equals the multi-condition data term plus the PEtab constant (1e-7 relative)
+  and petab lints the problem. Refused with several conditions: `initial_condition_policy = "steady_state_all"`.
+  The runner's fit engines still refuse a multi-condition input set (`fit_sbmlsim.unsupported`). One-condition
+  exports are byte-identical (golden tests).
+- **A design file takes several conditions** (`conditions = "conditions.tsv"`: `conditionId`, `conditionName`,
+  `baseCondition`, `perturbation`): each is solved as its base condition of the run plus its own perturbations,
+  and the rows of all conditions form one Fisher information. Without the table, scores are unchanged.
+  `sensitivity_matrix.solve` and `experiment_design.design_rows_function` take an optional `hook` (default none).
+- Examples: `tests/fixtures/conditions_example/` (an input conditions table and a three-condition design).
+
+### Compartments, transport and kinase-substrate complexes (no-hardcoding run, phase 3c)
+- **An extra block of states after the protein blocks** (`Index.offset_c`, `Index.extras`, `model.templates`),
+  empty by default: copies in a second compartment, free kinases and complexes go there, so `offset_y` and every
+  per-protein position stay as they are. The initial state, the dense state names, the steady-state table and the
+  objective cover it. The simulator refuses an SBML model whose floating species lack a state index (before: such a
+  species was integrated from `np.empty`). The shipped files have no templates: golden tests bit-identical.
+- **`[[compartments]]` and `[[transport]]`** (opt-in): compartments with sizes (the first is home), and per
+  protein a copy of the chosen forms in another compartment with import and export rates of the file's own groups,
+  and the file's reactions that also act there. SBML compartments with sizes, species as amounts. Each layer sums
+  a form over the compartments by default; `[[observables]] compartment` observes one. Example
+  `models/examples/nuclear_transport.toml`; with the transport rates at 0 its cytoplasm is the distributive model.
+- **`[[complexes]]`** (opt-in): for an edge set (`site_kinases` or a file's own kinase -> site set), the
+  kinase-driven modification of each site with an edge becomes Kfree + from <-> complex -> Kfree + to by mass
+  action, with the file's bind / unbind / catalysis rates (`kon`, `koff`, `kcat` per kinase in the example) and a
+  free kinase per kinase (`enzyme_initial`). `model.conservation` finds total kinase and total substrate without
+  synthesis and decay; with little kinase the example follows Michaelis-Menten within 1 % (tests). Example
+  `models/examples/kinase_complex.toml`. A file's own per-kinase groups other than the drive's gain are now SBML
+  parameters.
+- Exports: libsbml-valid SBML, PEtab self-checks pass, SBGN compartment and complex glyphs, Explorer labels and
+  groups ("Free kinase", "Kinase-substrate complexes"; a site's occupancy sums its compartment copies). The bundle
+  stays contract 1.3: its trajectories and state_index carry observable series, which fold the new states in.
+- Benchmarks `benchmarks/phase3c-before-distributive-25.json`, `phase3c-after-distributive-25.json`.
+
+### Ids, bundle contract 1.4, consumers and species templates (no-hardcoding run, phase 3b; V51 step 8)
+- **Bundle contract 1.4** (`contracts/phoskintime/1.4`, published by `pixi run build-contract`): the table `forms`
+  (one row per generated form and site: species id `F_<gene>_<code>`, code, position, SBML name, site, PTM type,
+  state, digit), the nullable column `state_pattern` of `trajectories`, `trajectories_dense` and `state_index` (a
+  State series has the state `<protein>_<psite>|<pattern>`), and the manifest fields `forms` and `state_patterns`.
+  The writer writes 1.4 only for a model with generated forms or State series; every other run is written as 1.3,
+  exactly as before. Phase 3a's refusal is lifted. A 1.4 bundle relabelled 1.3 still checks.
+- A model with generated forms writes `forms.tsv` beside its `model.xml` (the run's `model/` folder, a model
+  without data's folder); the bundle reads it, or the SBML species' names for a folder without it (warning
+  `forms_from_sbml`).
+- `model_trajectories.csv` carries the State series after the marginal rows, with a `state_pattern` column, when
+  the data have State rows; the predictions are the objective's own (`sim.trajectory.measure_state_series`). The
+  marginal rows and a file without State rows are unchanged. Residuals, Fréchet distances and the goodness of fit
+  still cover the marginals only.
+- **Generated forms in the consumers:** the SBGN maps (a state variable per site with its state, `me2`; from a plan
+  or from the SBML read back by the app), the time-resolved export (the move reactions' sites, the flux cap for
+  generated tables), the posterior ensemble's series (`state_value` reads the protein's form table and a State
+  pattern), the steady-state summaries (tail report and unmodified/modified split over the table) and design files
+  (the loss data carry the form tables). Tests: `tests/test_generated_consumers.py`.
+- **Explorer and web app on generated forms:** `F_<gene>_<code>` species are listed by their SBML names in the
+  States group, each site's occupancy `Xsite_<gene>_<site>` is the sum of the forms that name it, and total protein
+  counts every form. Shipped families are read as before. Tests: `tests/test_explorer_generated.py` and a browser
+  check in `tests/test_webapp_browser.py`.
+- **Skeleton preset:** `skeleton = "mrna_protein"` takes the mRNA → protein skeleton (transcription, mRNA decay,
+  translation, protein decay; `A_i`..`D_i`) from `models/skeletons/mrna_protein.toml`; the file's own reaction of a
+  preset kind or group of a preset id replaces it in place, `[skeleton] without` leaves reactions out. Opt-in: the
+  four shipped files are unchanged, and written with the preset they load to the same mechanism. Example
+  `models/examples/constant_mrna.toml`. Tests: `tests/test_skeleton.py`.
+
+### The state generator (no-hardcoding run, phase 3a; KNOWN_ISSUES V51 steps 1-7)
+- **A form table behind `Forms`** (`model.form_table`): a protein's forms, their codes (mixed radix, the first site
+  the lowest digit) and the moves between them. The shipped sets are tables of this kind with v0.7.1's ids
+  (`P_`, `X_`, `M_`), positions and moves; reactions and the initial state are built from the table. The four
+  families' SBML, θ, objective, exports and `state_order_sha256` are bit-identical (golden tests).
+- **Generated forms** (`[[site_groups]]` in place of `[forms] sets`): PTM types with several states
+  (`[ptm.<type>] states = [...]`, `moves = "star"` or `"chain"`), site groups by `sites` or `residues` with
+  `order = exclusive | sequential | combinatorial | independent` (several groups per protein) and an initial
+  rule `single_site | chain | independent_product` (default by order). Generated forms are the species
+  `F_<gene>_<code>`, named by their modified sites. Size caps `[forms] max_forms_per_protein` (default 4096)
+  and `max_states` (default 100000); the error names the protein, the group and an order that would shrink it.
+- **Reactions per form and per move**: scopes `form` (`{form}`, `{code}`, `{D_form}`) and `move` (`move =
+  "modify" | "demodify"`, optional `ptm`, `from_state`, `to_state`; `{from}`, `{to}`, the site's `{S}`, `{Dp}`),
+  for generated tables and the shipped sets alike. Written with them, each shipped family gives its own right-hand
+  side (symbolic check).
+- **Crosstalk** (`[[crosstalk]]`): `requires` (priming) and `forbid` conditions on other sites' states, and a
+  move's own `rate`; the forms are the ones reachable from the unmodified form (breadth first).
+- **Observing a state**: the phospho value `sum(forms where site == <state>)` (the state checked at load);
+  `sum(forms_with_site)` stays, bit-identical, as `sum(forms where site == modified)`.
+- **MS input `State` rows are fitted** (replaces phase 2's refusal): a row with a State (`me2`, `K_4:me2`,
+  `S_15:modified+T_18:modified`) is its own series, fitted to the forms of its pattern (objective, residual
+  table, PEtab observable `obs_state_*`). An empty State is the site's marginal, bit-identical. The State rows do
+  not set the initial state; the trajectory, residual, Fréchet and goodness-of-fit outputs cover the marginal
+  rows only.
+- `phoskintime bundle create` refused a run with generated forms (lifted in phase 3b: contract 1.4).
+- Examples: `models/examples/methylation_chain.toml`, `primed_site.toml`, `two_site_groups.toml`; docs: Mechanism
+  files, "Generated forms". Tests: `tests/test_form_table.py`, `tests/test_form_generator.py`,
+  `tests/test_state_column.py`.
+
+### Documentation and tutorials (no-hardcoding run)
+- **Tutorials 13 and 14** (`notebooks/13_model_structure.ipynb`, `notebooks/14_observation_parameters_conditions.ipynb`),
+  on the synthetic example and `models/examples/`. 13 covers model structure: the skeleton preset, generated forms
+  with their PTM types, site groups, per-form and per-move reactions, crosstalk and observing a state, then bundle 1.4
+  with `forms.tsv`, SBGN and Explorer read-back, compartments and transport, complexes and conservation laws, edge
+  sets, global inputs and a drive without gain, all as models without data. 14 covers observation, parameters and
+  conditions on `api.problem`: the parameter table, per-group coordinates and priors, `fc_floor` and
+  `rna_reference_time`, noise models, normalisation with scale and offset, optional layers, `State` rows, the weight
+  adapter, Dirichlet weights, and the PEtab export and a design file with several conditions.
+- **Tutorial tables:** the tutorials overview has two tables, rendered by `tools/build_tutorials.py` through
+  `tools/tutorial_tables.py` from `notebooks/tutorials.toml`. The first lists every tutorial; the second maps every
+  feature of this run to its tutorial section, example file and docs section. `tests/test_tutorial_tables.py` checks
+  each row against the notebooks, the CHANGELOG, `models/examples/` and the docs.
+- **Tutorial pages:** the site-wide tabs (`navigation.tabs`) are gone again. A tutorial page hides the left
+  navigation and the table of contents (front matter written by `tools/build_tutorials.py`); the overview keeps the
+  normal layout. A link to a tutorial opens it in a new tab with `rel="noopener"`, from the overview, the navigation
+  and every other page (`docs/js/tutorial-links.js`, checked in headless Firefox by
+  `tests/test_tutorial_links_browser.py`).
+- **One table helper:** `phoskintime.common.utils.display.markdown_table` and `show_table` write a DataFrame, Series
+  or list of rows as a Markdown table, rounded to significant digits, with the columns asked for and at most
+  `max_rows` rows ("showing N of M rows"). Every table of the tutorials 00-14 is shown with it, and so are the
+  overview's and the A–Z page's tables; `tests/test_notebook_tables.py` fails when a notebook shows a table any
+  other way. A table wider than the page scrolls inside itself (`docs/styles/overrides.css`).
+- **Tutorial 09 runs in about five minutes** (it took more than the 900 s limit): one profile without restarts, two
+  chains of 50 steps and no exports; the text says what each shortcut costs.
+- **A–Z index** (`docs/Documentation/a_to_z.md`, linked from the nav and the home page): every concept, config key
+  (the `[networkmodel]` registry and loader), mechanism-file table and key, command and bundle table, with one line
+  and a link each. `tools/build_a_to_z.py` generates it from the code, and `tests/test_a_to_z.py` fails when the
+  page is stale, a key is missing or a link names no heading. The Command line page gains a row for
+  `phoskintime build`.
+- **A–Z examples, tested:** every entry but a concept has an example: a config key its TOML line with the default, a
+  mechanism-file key a line of a model file or a small fragment, a command an invocation, a bundle table how to read
+  it. `tests/test_a_to_z.py` runs each through the config loader, the mechanism loader, the command line (and its
+  `--help`) or `api.read_bundle` on a synthetic bundle.
+- **The docs' code examples are tested** (`tests/test_docs_examples.py`, `tools/docs_examples.py`): every TOML
+  example through its loader (mechanism fragments, config, priors, design file), every JSON example parsed, every
+  `phoskintime` line against its command and options, `pixi run` tasks and environments, Python examples parsed with
+  their `phoskintime` names resolved. Fixed on the way: a code fence on the Mechanism files page that swallowed a
+  heading, two multi-line inline tables (not TOML 1.0) and an incomplete parameterisation example.
+
+### Owner decisions, round 2 (changed results)
+- **KNOWN_ISSUES V54 fixed: the combinatorial family's steady-state phospho total.** `P_phos_ss` in
+  `steady_state_summary/steady_state_protein_summary.csv` now sums every form in which a site is modified, read from
+  the form table (`FormTable.with_site`; `steady_state_analysis.phospho_positions`). For `[forms] sets = "subsets"`
+  with ns >= 2 sites, v0.7.x summed the masks 1 .. ns only and left out forms with more than one modified site
+  (ns = 2: mask 3). **Changed output (combinatorial, proteins with ns >= 2 only):** the columns `P_phos_ss`,
+  `P_total_ss` and `phos_fraction` of that file, the figure `steady_state_top_phos_fraction.png`, and the states
+  `P_phos` and `P_total` of the run bundle's `steady_state` table for a new run (a bundle of an old run folder reads
+  the old file). The objective, the fit and every other output are unchanged; distributive, sequential and
+  saturation give the same numbers (`==`), and no golden file covers the summary. `tests/test_steady_state_phospho.py`.
+- **KNOWN_ISSUES V55 fixed: a measured State with no mass at its reference is refused when the problem is built.**
+  A row of the MS input's State column whose reference has no mass under the data initial state (at most
+  `fc_floor`: `me2` under `initial = "single_site"`, at the phospho baseline time) used to be divided by the floor
+  and predicted about 1e10. `fit.problem.build_problem` now raises `StateReferenceError` (a ValueError) naming each
+  protein, site, State and pattern with the reference time, and the fixes (`fit.objective_np.unreferenced_state_rows`).
+  No warning-only path. The check reads the data initial state (the phospho baseline at the first time, policy
+  `data`); under `initial_condition_policy = "steady_state_all"` the start is the rest point of θ and is not checked.
+- **`[[observables.states]]`** (phospho, new and opt-in): the rows of one State get another reference: `state`
+  (as the MS input writes it), `normalise = "relative"` with `reference = "sum(forms)"` or `"R"` (another layer's value
+  at the same time), or `normalise = "absolute"` / `"none"`. The objective, the likelihood's row selection, the
+  residual table, the State series of `model_trajectories.csv` and the PEtab export read it. Without an entry
+  nothing changes: the shipped files, files without State rows and the `me1` case of the example give the same
+  objective (`==`). Docs: Mechanism files, "A State with no mass at its reference". `tests/test_state_reference.py`.
+- **No default initial rule for `[[site_groups]] order = "independent"`** (owner decision: no defaults). Such a group
+  must state `initial`; a file without it is refused at the line of its `order`, with the allowed values and the line
+  to add. The Python API (`model.form_table.SiteGroup.initial_rule`) has no default for it either. The other orders
+  keep the shipped sets' rules, so the presets are unchanged; `models/examples/two_site_groups.toml` now states
+  `initial = "single_site"` (the rule it had by default), and `methylation_chain.toml` already did.
+- **`[protein_total]`, required with `[[compartments]]`** (owner decision: no defaults). A file with compartments
+  states which of them a protein's total reads: `compartment = "<home>"` (the forms of the protein blocks, the model
+  before this key), `"all"` (each form and its copies) or another compartment (its copies only). It sets the forms of
+  `Ptotal`, of every `sum(forms, ...)` of an assignment and of `Ptotal0`, and so the TF activity of a TF and the
+  transcription's modifiers. A file with compartments and without the table is refused at its first
+  `[[compartments]]` entry with the table to add and the allowed values; a file without compartments must not have
+  it. `models/examples/nuclear_transport.toml` states `compartment = "cyt"`: its SBML model is unchanged (compared
+  with the code before this change; only the commit line differs). The presets and every file without compartments
+  are unchanged. `tests/test_templates.py`.
+- **The four shipped family files take the skeleton preset** (owner decision: switch if a test shows identical
+  compiled SBML math). `models/{distributive,sequential,saturation,combinatorial}.toml` now start with
+  `skeleton = "mrna_protein"` (combinatorial: `[skeleton] without = ["protein_decay"]`) and no longer write out the
+  preset's blocks; saturation and combinatorial keep their own `translation` and `C_i`. No model changed:
+  `tests/test_skeleton_equivalence.py` compiles each family from the written-out file and from the new one, without
+  data, on the synthetic example's network and on `tools/bench_network.py`'s at 12 proteins, and finds the same SBML
+  math (species, parameters, initial assignments, rules, reactions, kinetic laws), state order, parameter table,
+  right-hand side and Jacobian at two states (`==`); the three golden tests are bit-identical. The files' sha256
+  changed (`sha256sum`):
+
+  | File | sha256 before (written out, as of 1693900) | sha256 after |
+  |---|---|---|
+  | `models/distributive.toml` | `a699ca3954533e35f0a1cd974466510da940a06375ccdd6a416fcccfbb30f540` | `bf5d1ffd59f7d872ace660796da460f5ef772c1a76e372f23e6768b74714cb30` |
+  | `models/sequential.toml` | `9cc6fc7b7359ea38f60f326f5e438e348aab2d034f9793b7ae7ba7557e101d56` | `54985d4e4261ffa8f6d97a2099df75fb293c3371e77897f0d4c328add19b7154` |
+  | `models/combinatorial.toml` | `e78a8f227e3fe3d6043b47555355e76b62619a7ee57b1e31bacefea0db05147e` | `45dfc31aab2b5a1da5be56e8d05efdfbfb871bc868c68d7ea6da9c4a9ef8b994` |
+  | `models/saturation.toml` | `aea966a8a8ecbf6eb9dd5a91ac07826c6fd204f79080d3146d432c0c8b18f5ba` | `88e88e7136f75926b9b60f8cbfde57ce0d6d86cc2d763b83c899f1482e17e39c` |
+  | `models/skeletons/mrna_protein.toml` (comment only) | `9ead93ab0f4a55fd64a3518054528b1ffc87293d645ca91a31981695d7c40b71` | `cf5380c0b663c505f67ea3c3ba17b59ee9ab77eeabeed2b9c7e8087d2c262572` |
+
+  An error in a file with a skeleton preset now has its line: `[[reactions]] #n` and `[[parameters]] #n` still
+  count over the merged list (the preset's entries first), and `file:line:` is the file's own entry, or the
+  `skeleton` line for a preset entry (`mechanism._file_entry`); before, an error in the file's own entries came
+  without a line. Tests that edit the text of a skeleton reaction or group now edit the written-out form
+  (`tests/mechanism_files.written_out`).
+
+  Where a recorded sha256 is read: a run's bounds record and `phoskintime mechanism explain` show it (informational),
+  and the SBML notes carry its first 12 characters. A run on the shipped file without `--mechanism` records no
+  mechanism input, so it rebuilds as before. A run started with `--mechanism models/<family>.toml` recorded the file
+  as an input: loading it (`fit.problem.load_problem`) accepts the new file for the old sha256 of the table above
+  (`fit.problem.SHIPPED_FILE_SHA256`; the two compile to the same model, and the rebuild still checks the objective
+  at θ̂ against `fit.json`; `tests/test_shipped_file_sha.py`). Any other change is refused as before. A bundle made
+  from such a run references the file by its recorded sha256 instead of copying it (warning `input_changed`); the
+  written-out files are in the history, e.g. `git show 1693900:models/distributive.toml`. Bundles already made are unaffected (`bundle verify` checks their own
+  copies). The conformance files in `phoskintime/networkmodel/sim/golden/` keep the old sha256 in their notes.
+
+### Fixed (no-hardcoding run)
+
+- The docs deploy installed the latest pixi (`pixi-version: latest`), which warns that `[system-requirements]` is
+  deprecated and that the lock file has an older format. It now pins v0.67.2, like the test and publish workflows and
+  `docs/Learn/install.md`; `tests/test_ci_pixi.py` keeps every workflow on one pinned pixi. Moving to a newer pixi
+  (the `platforms` syntax, lock format v7) is a separate step for all workflows at once.
+- **A pyPESTO fit of a PEtab that fixes parameters failed at its first start** ("The dimension of individual
+  x_guesses must be dim_full"): the starts are drawn for the free parameters, and `set_x_guesses` takes full
+  vectors. `fit.fit_pypesto.full_guesses` fills `x_free_indices` with each start and the fixed parameters with their
+  values (owner decision, 2026-12-20); `tests/test_fit_pypesto.py` checks it where pyPESTO is installed.
+- IPython, which `phoskintime.common.utils.display.show_table` imports for a notebook cell, is declared: the new
+  optional extra `notebooks` (`pip install "phoskintime[notebooks]"`); `markdown_table` needs nothing extra.
+- `tests/test_cli_equivalence.py::test_mechanism_check_of_a_broken_file` broke a rate line the skeleton-form
+  `models/distributive.toml` no longer holds, so its file was not broken; it now breaks one the file holds, and checks
+  that the edit changed the file.
+- **A simulation of a model read as a relative `model/model.xml` crashed** while looking for its run bundle (`sim.bundle._parent` took `parents[2]` of the unresolved path: IndexError). The path is resolved first; `tests/test_sim_bundle_parent.py`.
+- A group's own `parameterisation` belongs to its problem. Before, building a second problem in the same process
+  (another mechanism file, other per-group coordinates) changed the value of an objective built earlier at the
+  same θ. A run builds one problem per process and was not affected; the library, the app and notebooks were.
+  `Problem.coordinates` records them, and every public `objective_np.Objective` method converts with them
+  (`parameterisation.using_coordinates`). The run's mode (`[networkmodel] parameterisation`) is still one per
+  process, as in v0.7.x. Found by the docs agent.
+- `phoskintime export sbml` (`python -m phoskintime.networkmodel.exchange.sbml`) failed with a NameError: the
+  module's `__main__` block stood above `dirichlet_weights` and `smoothing_expressions`. The block is now at the end of
+  the file. On `develop`, the same applied to `smoothing_expressions` with a fitted λ.
+  `tests/test_main_blocks.py` checks every module. Found by the docs agent.
+- `model.mechanism.unused_groups` reads the groups behind `{D_form}`, `[[crosstalk]]` rates and dotted placeholders
+  (`{tf.Kd}`). Before, the fit held D_i and Dp_i of `methylation_chain` and `two_site_groups`, also `k_prime` of
+  `primed_site`, and Kd of `activator_repressor_n2` at their start values, and `mechanism check` warned about them.
+  The shipped files were not affected. `tests/test_unused_groups.py` pins the result for every shipped and example
+  file. Found by the docs agent.
+- The Explorer's toolbar showed the word "null" before the quantity when a run had one scenario, and the changepoint
+  table showed it under the table when no curve changed: `replaceChildren` writes a null child as text. Both now
+  leave the absent element out (in v0.7.1 too). Found by the app video's recording; `tests/test_app_browser.py`
+  checks it.
+
+### Changed
+- **The app video was re-recorded with the reduced app** (`docs/assets/video/phoskintime-app.{webm,mp4}`): the app
+  started without a run, a run bundle dragged onto the page, the Explorer's features (presets, the uncertain drives'
+  band, variables, changepoints, observed points, a LaTeX formula, a plot covering the window, the SBGN map, a PDF
+  figure, a knockout and its impact panels) and the web app, on the synthetic example only.
+  `tools/record_app_video.cjs` records it and writes the title, console and closing cards that
+  `tools/video_terminal.cjs` draws; `tools/video_assemble.py` joins intro, app and outro. The library and
+  command-line parts of the earlier video went with `tools/video_capture.py` and `docs/assets/video/example_library.py`
+  (they showed the removed panels and ran a fit through `phoskintime run`).
+- **The app is the Experiment Explorer and the web app of one finished run** (`phoskintime app RUN_FOLDER` or
+  `phoskintime app RUN.pkt.zip`; a bundle can also be dropped on the page). Started without a run, the page says how
+  to open one and lists the commands for everything else (`app.backend.CLI_COMMANDS`). The Explorer reads the run
+  and writes nothing into it; the browser names a run by name and never by path. The Explorer's methods take the run
+  name or a bundle id and no project any more (`Explorer.model_info(run, bundle)`, `latex`, `webapp`, a spec
+  without `project`); `Session(workspace, token=None)` holds the opened runs (`open_run`, `run_folder`) and bundles.
+  Docs: The PhosKinTime app, The interactive web app of a run.
+- **A kinase without protein data is an error** unless the mechanism file declares an input for it (owner decision,
+  KNOWN_ISSUES V52): `model.network.KinaseDataError` names the kinases. v0.7.1 set their drive to 1 with a warning.
+  `[[inputs]] kinase_drive` takes `kinases = [...]` (or a table input's rows) and then drives only those kinases;
+  the others read their data, in the run and in the SBML model.
+- `S_rates_picked.csv` reads the SBML model's site-drive assignment rules through roadrunner
+  (`run.export.export_assignments`) for every family, instead of the numba time-bucket kernel (model 2) or the dense
+  `W · (c_k · K)` product. At the knots the values agree with v0.7.1's file to at most 4.9e-15 relative on the
+  synthetic network (39 of 112 values not bit-identical: roadrunner evaluates the PCHIP formula and the W-row sum in
+  its own order). Between knots the same function is correct, which an interpolation of the knot values is not.
+- `export_S_rates` raises when a site of the index has no site drive in the model (it used to check the row count of
+  its own matrix, which can no longer disagree).
+
+### Added
+- **Parameter bounds in the mechanism file** (`[[parameters]]`): every group's lower and upper bound as an expression
+  -- constant, data-derived or coupled to another group's bound (`B_i.lower`), with optional `bounds_without_data`.
+  A fixed vocabulary computed by PhosKinTime (`model.bound_rules`: sampling-design rate bounds, network counts, the
+  data's fold-change ranges, the kinase drive) and a checked expression language that is never executed as Python
+  (`model.expressions`). The four shipped files carry v0.7.1's rules as text; they give the same bounds bit for bit
+  on every branch of `utils.calculate_bio_bounds` (`tests/test_bound_rules.py`) and on the golden record. Runs use
+  the file's rules (`utils.mechanism_bounds`), compare them with `calculate_bio_bounds`, warn on any difference and
+  record rules, values and comparison in `model_spec/spec.json` (`bounds`). `calculate_bio_bounds` stays as the
+  reference until the owner has checked the real inputs (B4–B7).
+
+- **The parameter table** (`model.parameter_table`): a mechanism file's `[[parameters]]` entries also declare `per`
+  (protein, kinase, site, global), the SBML id or prefix, the unit, tags and a label, in θ order. The group lists, the
+  group-to-SBML-id maps and the entity rules that were written out separately in `exchange.sbml`, `exchange.petab`
+  (`name_map`), `exchange.standards` (`KINETIC_PREFIXES`), `exchange.experiments`, `fit.problem`
+  (`parameter_names`), `sim.simulate_sbml`, `sim.run`, `sim.bands`, `sim.experiments`, `sim.time_resolved`,
+  `data.conditions` (`SET_GROUPS`), `uncertainty.sensitivity` and `common.bundle.build` (`split_parameter_name`) now
+  read the table. Inhibit, knockout and knockdown find their target through the tags `kinase_gain` and `synthesis`.
+  Every name, id and entity is the same as before (`tests/test_parameter_table.py` compares them with v0.7.1's
+  copies), and the golden record is unchanged.
+- `model_spec/parameter_table.tsv`: one row per model parameter (group, entity, SBML id, unit, tags, physical bounds,
+  start, estimated or fixed); `spec.json` names it (`parameter_table`).
+- **Mechanism format 2** (`phoskintime-mechanism/2`, the only format the library reads): `[forms] sets`
+  (`singletons`, `prefixes`, `subsets`) declares which sets of modified sites a protein can be in.
+  `model.forms` answers every state-layout question from it: block sizes, the states of a protein's total and of a
+  site's signal, the SBML species, the initial state from site occupancies, the objective's layout name. The family
+  switches (`MODEL == 2`, `model_code == 1`, ... in `model.network`, `model.initial_conditions`, `data.cache`,
+  `sim.trajectory`, `sim.time_resolved`, `exchange.sbml`, `exchange.petab`, `exchange.sbgn`,
+  `uncertainty.steady_state_analysis` and the runner's log) now read the forms of the run's mechanism file, which the
+  `Index` receives (`build_run_system` loads the file before the network). `[mechanism] family` is a label for the
+  records: the model code of a shipped label is still written to the run settings and the bundle (`MODEL_CODES`,
+  formerly `FAMILIES`), and a file with its own label must declare `[[parameters]]`. The four shipped files and the
+  acetylation example are format 2. Golden record unchanged.
+- `phoskintime mechanism convert` (`model.mechanism.convert`): rewrites a format-1 file as format 2. Comments are kept,
+  `[forms]` comes from the family, the shipped `[[parameters]]` are appended when missing, and the result is checked
+  by loading it. A format-1 file given to the library is refused with this command in the message.
+- **Inputs in the mechanism file** (`[[inputs]]`, `model.inputs`): the kinase drive as a prescribed input of kind
+  `expr` (an expression in `t`, written into the SBML model as the expression itself), `table` (linear) or `pchip`,
+  each on its own grid. A missing value is an error, never 1. Without an entry the drive is the data's, as before
+  (golden record unchanged).
+- **Example mechanisms T1–T3** (`models/examples/`): kinase activity weighted by its own phosphosites
+  (`site_weighted_activity.toml`), a non-negative saturating phosphorylation drive (`saturating_drive.toml`) and
+  synthesis from separate activators and repressors (`activator_repressor.toml`). Not defaults. For them the
+  assignments gained `{kinase.<id>}` in `site_kinases`, the per-protein `sites` set (`{x}`, `{x0}`) and `{R0}`,
+  `{P0}`; rate laws may read the file's own parameter groups and assignments.
+- **A mechanism file's own parameter groups**: a `[[parameters]]` entry after the eight declares a new group with
+  its scope, SBML name, bounds, start `value` and `prior` (the priors-file schema). It is fitted after the shipped
+  groups (their θ positions do not change), read by the rate laws and assignments as `{sbml}`, and exported to SBML
+  and PEtab with the file's prior.
+- **Derived quantities in the mechanism file** (`[[assignments]]`, `model.assignments`): S, Ptotal, TFinput, q and
+  synth are SBML assignment rules the file declares, with `sum(<set>, <term>)` / `prod(...)` over the network's
+  edges (`site_kinases`, `regulators`, `forms`, `site_forms`) and sign filters (`[w > 0]`). The shipped files write
+  v0.7.1's formulas (golden record unchanged); a file can replace them or add new ones, which the rate laws read as
+  `{id}`.
+- **Observables in the mechanism file** (`[[observables]]`, `model.observables`): what each data layer measures
+  (mRNA `R`, protein `sum(forms)`, phospho `sum(forms_with_site)`, fold changes), declared in the four shipped files
+  and the default for files without the section. The objective, the posterior ensemble, the experiment design, the
+  PEtab observables, the models without data and `model_trajectories.csv` read the states to sum from it instead
+  of their own position arithmetic; bit-identical to v0.7.1 (golden record, `tests/test_observables.py`).
+- **A model without data** (`model.unfitted`, `phoskintime build`): mechanism file + network with weights and edge
+  source + parameter values with provenance (`prior_draw`, `literature`, `user`) -> validated SBML, `parameters.tsv`
+  and `manifest.json` (`fitted: false`, `observations: 0`). It compiles and simulates from an empty folder, with no
+  config.toml, no data and no run output folder (the model layer's file logs go to the model folder). Steady states and
+  the Morris sensitivity per observable work on it.
+- **Bundle schema 1.3** (`contracts/phoskintime/1.3`, written by `pixi run build-contract`): required manifest
+  fields `fitted` and `observations`, optional `model_inputs` (role `input`, never observed) and `value_provenance`
+  (`fitted`, `prior_draw`, `literature`, `user` per group), and the file kind `petab`: a run's PEtab problem
+  (`problem/petab_v1`, `petab_v2`) now travels in its bundle under `petab/`. The folder of a model without data makes
+  a bundle (`fitted: false`, `observations: 0`, predictions as scenario `prediction`, the fit's tables listed in
+  `missing`), with a PEtab problem that has the given values (`estimate` 0) and no measurements. A 1.3 bundle of a
+  fitted run without PEtab files checks as 1.2; 1.0–1.2 bundles are still checked.
+- `fit.problem.NoDataError`: `build_problem` refuses a problem with no observations, naming what needs data (the
+  fit, profiles, the posterior, empirical Bayes, identifiability labels, goodness of fit).
+
+### Removed
+- **The guided panels of the app** (owner plan: the app reduced to the Explorer and the web app). Each has a command:
+  - Project (the example or an empty project): `phoskintime example FOLDER`; your own data in `config.toml`;
+  - Data and settings (uploads, the settings form): edit `config.toml`; `phoskintime validate --conf CONFIG -v`;
+  - Check the data: `phoskintime validate --conf CONFIG`;
+  - Run the model (start, live log, stop): `phoskintime run --conf CONFIG`;
+  - Results and bundle (summary, parameter table, bundle create and download):
+    `phoskintime bundle create RUN_FOLDER --zip`, `phoskintime bundle verify|inspect BUNDLE`;
+  - Analyses and exports: `phoskintime analyze NAME ...`, `phoskintime export sbml|petab|standards|webapp ...`;
+  - Experiments (with an experiment bundle): `phoskintime simulate run --model RUN_FOLDER --preset ... --out OUT`.
+
+  With them went their routes (`/api/project`, `/api/project/input`, `/api/upload`, `/api/settings`, `/api/config`,
+  `/api/validate`, `/api/run`, `/api/stop`, `/api/runs`, `/api/job`, `/api/results`, `/api/bundle`,
+  `/api/analysis`, `/api/experiment`, `/api/experiments`, `/api/experiment-bundle`; now 404), the workspace
+  projects, `app.help`, `app.validate`, every `Session` method behind them (`resolve`, `project_dir`, `run_dir`,
+  `projects`, `project`, `create_example`, `create_project`, `set_input`, `check_upload`, `save_upload`,
+  `update_settings`, `config_text`, `validate`, `start_run`, `start_analysis`, `analyses`, `experiments`,
+  `start_experiment`, `experiment_bundle`, `stop`, `stop_all`, `job_status`, `runs`, `results`, `make_bundle`,
+  `bundle_path`) and `Session(max_upload_bytes=)`, the backend's `runner_command`, `module_command`,
+  `subprocess_env`, `validation_report`, `settings_schema`, `write_settings`, `RUN_ANALYSES`, `analysis_argv`,
+  `INPUT_ROLES`, `INPUT_LABELS`, `REQUIRED_INPUTS`, `MAIN_SETTINGS`, `MODELS`, `DEFAULT_MAX_UPLOAD_BYTES`, `CONSOLE`,
+  `RUN_RECORD`, `JOB_RECORD`, `EXPERIMENT_JOB`, `server.VIS_URL` and `serve(max_upload_bytes=)`, `/api/state`'s
+  project, settings and input fields, the steps bar with its ☰ toggle and the project and run chips, the runs list
+  that chose the Explorer's run (now `phoskintime app RUN_FOLDER`, or a bundle dropped on the page), the
+  `--max-upload-mb` option of `python -m phoskintime.networkmodel.app`, and their tests. Not removed: every control,
+  plot and export of the Explorer and the web app (`tests/test_app_browser.py` exercises them).
+- `model.time_bucket.kin_eval_step`: a step interpolation of the kinase drive that no code called and that
+  contradicted the PCHIP drive.
+- The numba right-hand-side kernels of the four families (`model.models`: `distributive_rhs`, `sequential_rhs`,
+  `combinatorial_rhs`, `saturating_rhs`, `calculate_synthesis_rate`, the transition builders), `System.odeint_args`
+  and its combinatorial work buffers, and `model.time_bucket` (`build_S_cache_into`). They were kept as frozen
+  oracles until the format-2 files matched v0.7.1, which the golden record now pins (owner decision 3). Their tests
+  went with them: `tests/test_rhs_parity.py`, `tests/test_cov_analysis_models.py`, the kernel half of
+  `test_per_state_decay_rate`, and the transition-builder tests. numba stays a dependency (`common.frechet`,
+  `utils`).
+- `model.mechanism.FAMILIES` (now the records-only `MODEL_CODES`) and its copy in `app.sbgn`.
+
+### Tests
+- `tests/test_app_browser.py`: the app's own server in headless Firefox, with no page error:
+  - a run bundle dropped on the page (`dragover` and `drop` events whose `DataTransfer` holds the bundle file) opens
+    in the Explorer and simulates; a file that is not a zip is refused with a message; another bundle from the file
+    chooser replaces it;
+  - on a run folder, the Explorer's top features: Ctrl+K, presets, the uncertain drives' band, changepoints
+    (`cpdust.wasm`), a variable added from the search, observed points, a formula typeset with KaTeX and its
+    clickable symbols, a plot covering the window, saving CSV, PDF, SBML and SBGN, the SBGN map in the page, a
+    knockout with posterior bands and the impact panels, the theme, and the web app its button opens (curves drawn by
+    sbmlsim-web). `tests/test_app.py` and `tests/test_cov_fit_app.py`: the page's commands are commands of the CLI, the
+  removed routes answer 404, a run folder is opened from the command line only.
+- `tests/test_golden_mechanism.py` with `tests/golden/v0_7_1/`: v0.7.1's record of the four families on the
+  synthetic network (SBML math, dy/dt and Jacobian, objective, observables, bounds, S rates); text identical,
+  numbers within 1e-12 relative.
+
 ## [0.7.1] - 2026-12-16
 
 The Experiment Explorer release: experiments on a fitted model in the app, run bundles opened by drag and drop, SBGN

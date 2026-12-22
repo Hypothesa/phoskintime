@@ -1,4 +1,4 @@
-"""The app's Experiment Explorer (step 6): experiments on a run's fitted SBML model, simulated on a dense grid.
+"""The app's Experiment Explorer: experiments on a run's fitted SBML model, simulated on a dense grid.
 
 The server simulates with ``phoskintime.networkmodel.sim`` (sbmlsim, ``sim.run.TOLERANCES``) in a background thread,
 one simulation at a time per app session, and keeps the last results in memory; the page asks for the series it draws
@@ -11,8 +11,9 @@ rules of the drives and rates: ``S_<site>`` (phosphorylation drive of a site), `
 ``Kt_<kinase>`` (kinase activity c_k·K), ``TFinput_<gene>`` (TF input), ``synth_<gene>`` (mRNA synthesis rate).
 
 Custom experiments scale fitted parameter values (``Perturbation("set", value=factor × fitted)``), optionally within
-a window ``t_on``–``t_off``, and remove interactions (``remove_edge``). "Dephosphorylation" scales ``E_<gene>``; the
-TF knobs are the global TF drive ``tf_scale`` and removing a TF → gene interaction.
+a window ``t_on``–``t_off``, and remove interactions (``remove_edge``; an edge of ``spec["edges"]`` with
+``"renormalise": true`` lets the row's other edges take over its share, ``sim.experiments``). "Dephosphorylation"
+scales ``E_<gene>``; the TF knobs are the global TF drive ``tf_scale`` and removing a TF → gene interaction.
 """
 from __future__ import annotations
 
@@ -63,7 +64,9 @@ def _token(text: str) -> str:
     return out
 
 
-GROUPS = {"R": "mrna", "P": "protein", "X": "site", "Xsite": "site", "M": "state", "Ptotal": "total", "S": "site_drive",
+GROUPS = {"R": "mrna", "P": "protein", "X": "site", "Xsite": "site", "M": "state", "F": "state", "Ptotal": "total",
+          "Kfree": "free_kinase", "Cx": "complex", "sp": "declared",
+          "S": "site_drive",
           "K": "kinase_drive", "Kt": "kinase_activity", "TFinput": "tf_input", "synth": "synthesis"}
 QUANTITIES = ("value", "fold_change", "delta", "log2_ratio")
 QUANTITY_LABELS = {"value": "Amount", "fold_change": "Fold change", "delta": "Δ vs predicted", "log2_ratio": "log₂ ratio"}
@@ -110,6 +113,9 @@ def label(var: str) -> str:
     if head == "M":
         gene, _, k = rest.rpartition("_")
         return f"{gene} state {k}" if gene else var
+    if head == "F":  # a generated form (model.form_table); var_label names it by its sites' states
+        gene, _, k = rest.rpartition("_")
+        return f"{gene} form {k}" if gene and k.isdigit() else var
     if head == "Ptotal":
         return f"{rest} total protein"
     if head == "S":
@@ -125,10 +131,94 @@ def label(var: str) -> str:
     return var
 
 
-def var_label(var: str, variables) -> str:
-    """``label``, with "(chain state)" for a raw state ``X_`` of a model whose sites are occupancies (``Xsite_``)."""
+def var_label(var: str, variables, names=None) -> str:
+    """``label``, with "(chain state)" for a raw state ``X_`` of a model whose sites are occupancies (``Xsite_``); a
+    generated form ``F_<gene>_<code>`` with its SBML name (``names``: ``form_names``), "H3 K_4:me1 K_9:me2"."""
+    if names and var in names:
+        return names[var]
     text = label(var)
     return f"{text} (chain state)" if var.startswith("X_") and f"Xsite_{var[2:]}" in variables else text
+
+
+def form_names(sbml: str) -> dict:
+    """``{F_<gene>_<code>: "<gene> <name>"}`` of a model's generated forms (model.form_table), from the species' SBML
+    names (``K_4:me1 K_9:me2``, ``unmodified``; ``exchange.sbml``); {} for a shipped form set."""
+    import libsbml
+
+    m = libsbml.readSBMLFromString(sbml).getModel()
+    if m is None:
+        return {}
+    genes = sorted((s.getId()[2:] for s in m.getListOfSpecies() if s.getId().startswith("R_")), key=len, reverse=True)
+    out = {}
+    for sp in m.getListOfSpecies():
+        key = sp.getId()
+        if not key.startswith("F_"):
+            continue
+        gene = next((g for g in genes if key.startswith(f"F_{g}_") and key[len(g) + 3:].isdigit()), None)
+        if gene is not None:
+            out[key] = f"{gene} {sp.getName() or 'form ' + key[len(gene) + 3:]}"
+    return out
+
+
+def _compartment_copies(m) -> dict:
+    """``{form id: [(copy id, compartment)]}`` of a model with ``[[compartments]]`` (model.templates): the species
+    ``<form>_in_<compartment>`` outside the first compartment; {} for a model with one compartment."""
+    comps = [c.getId() for c in m.getListOfCompartments()][1:]
+    ids = {sp.getId() for sp in m.getListOfSpecies()}
+    out: dict = {}
+    for sp in m.getListOfSpecies():
+        for comp in comps:
+            key, suffix = sp.getId(), f"_in_{comp}"
+            if sp.getCompartment() == comp and key.endswith(suffix) and key[:-len(suffix)] in ids:
+                out.setdefault(key[:-len(suffix)], []).append((key, comp))
+    return out
+
+
+def template_names(sbml: str) -> dict:
+    """``{species id: label}`` of the species templates' states (model.templates): a free kinase ``Kfree_<k>`` ("K1
+    free kinase"), a complex ``Cx_...`` (its SBML name, "K1:P_A complex at S_1") and a compartment copy
+    ``<form>_in_<compartment>`` (its form's label and the compartment, "A pS1 in nuc") and a declared species ``sp_<id>``
+    (its SBML name); {} for other models."""
+    import libsbml
+
+    m = libsbml.readSBMLFromString(sbml).getModel()
+    if m is None:
+        return {}
+    names = form_names(sbml)
+    out = {}
+    for sp in m.getListOfSpecies():
+        key = sp.getId()
+        if key.startswith("Kfree_"):
+            out[key] = f"{key[len('Kfree_'):]} free kinase"
+        elif key.startswith("Cx_"):
+            out[key] = sp.getName() or key
+        elif key.startswith("sp_"):  # a declared species ([[species]], KNOWN_ISSUES V51)
+            out[key] = sp.getName() or key[len("sp_"):]
+    for base, copies in _compartment_copies(m).items():
+        for key, comp in copies:
+            out[key] = f"{names.get(base, label(base))} in {comp}"
+    return out
+
+
+def generated_site_carriers(sbml: str) -> dict:
+    """``{(gene, site): [F_ ids]}`` of a model with generated forms: the forms whose SBML name lists the site (in any
+    modified state), in model order -- the site's marginal the fit compares with the data
+    (``sum(forms_with_site)``); {} for a shipped form set."""
+    import libsbml
+
+    m = libsbml.readSBMLFromString(sbml).getModel()
+    names = form_names(sbml)
+    out: dict = {}
+    for sp in m.getListOfSpecies() if m is not None else ():
+        key = sp.getId()
+        if key not in names:
+            continue
+        gene = names[key].split(" ", 1)[0]
+        for term in (sp.getName() or "").split():
+            site, sep, _state = term.partition(":")
+            if sep:
+                out.setdefault((gene, site), []).append(key)
+    return out
 
 
 def owner(var: str, genes) -> str | None:
@@ -181,8 +271,12 @@ def build_experiments(model, spec: dict, times: tuple) -> list:
     from phoskintime.networkmodel.sim.model import sbml_id
 
     name = str(spec.get("preset") or "custom")
+    t_off = tau = None
     if name == "pulse":  # the preset adds t_off to its times: every scenario shares one grid
-        times = tuple(sorted(set(times) | {float(spec.get("t_off", 30.0))}))
+        if spec.get("t_off") in (None, "") or spec.get("tau") in (None, ""):
+            raise SpecError("pulse: give the withdrawal time and tau (minutes; no time scale is built in)")
+        t_off, tau = float(spec["t_off"]), float(spec["tau"])
+        times = tuple(sorted(set(times) | {t_off}))
     out = [Experiment("baseline", times=times, description="the fitted model, unperturbed")]
     if name != "custom":
         if name not in EXPERIMENT_PRESETS:
@@ -190,7 +284,7 @@ def build_experiments(model, spec: dict, times: tuple) -> list:
         if name == "timecourse":
             return out
         return out + preset(name, model, target=spec.get("target") or None, fraction=float(spec.get("fraction", 0.5)),
-                            times=times, t_off=float(spec.get("t_off", 30.0)))
+                            times=times, t_off=t_off, tau=tau)
     perts = []
     for c in spec.get("controls") or []:
         key = c.get("control")
@@ -205,16 +299,21 @@ def build_experiments(model, spec: dict, times: tuple) -> list:
             raise SpecError(f"{title}: 'from' must be >= 0 min")
         if window["t_off"] is not None and not window["t_off"] > (window["t_on"] or 0.0):
             raise SpecError(f"{title}: 'to' must be later than 'from' (and > 0 min)")
-        targets = ["tf_scale"] if kind == "none" else [prefix + sbml_id(t) for t in c.get("targets") or []]
+        targets = [prefix] if kind == "none" else [prefix + sbml_id(t) for t in c.get("targets") or []]
         for pid in targets:
             if pid not in model.parameters:
                 raise SpecError(f"{title}: the model has no parameter {pid}")
             perts.append(Perturbation("set", pid, value=scale * model.parameters[pid], **window))
     for e in spec.get("edges") or []:
+        renorm = e.get("renormalise", False)  # the row's other edges take over its share (sim.experiments)
+        if not isinstance(renorm, bool):
+            raise SpecError(f"remove an interaction: renormalise must be true or false, not {renorm!r}")
         if e.get("kinase"):
-            perts.append(Perturbation("remove_edge", kinase=str(e["kinase"]), site=str(e.get("site", ""))))
+            perts.append(Perturbation("remove_edge", kinase=str(e["kinase"]), site=str(e.get("site", "")),
+                                      renormalise=renorm))
         else:
-            perts.append(Perturbation("remove_edge", tf=str(e.get("tf", "")), gene=str(e.get("gene", ""))))
+            perts.append(Perturbation("remove_edge", tf=str(e.get("tf", "")), gene=str(e.get("gene", "")),
+                                      renormalise=renorm))
     if not perts:
         raise SpecError("the custom experiment has no perturbation: set a scale other than 1 or remove an interaction")
     return out + [Experiment("custom", tuple(perts), times, description=describe(spec))]
@@ -237,7 +336,8 @@ def describe(spec: dict) -> str:
         win = f" [{c.get('t_on') or 0}–{c['t_off']} min]" if c.get("t_off") not in (None, "") else ""
         parts.append(f"{title} {who} ×{float(c.get('scale', 1)):g}{win}")
     for e in spec.get("edges") or []:
-        parts.append(f"−{e['kinase']}→{e.get('site')}" if e.get("kinase") else f"−{e.get('tf')}→{e.get('gene')}")
+        parts.append((f"−{e['kinase']}→{e.get('site')}" if e.get("kinase") else f"−{e.get('tf')}→{e.get('gene')}")
+                     + (" (renormalised)" if e.get("renormalise") is True else ""))
     return "custom: " + "; ".join(parts)
 
 
@@ -281,10 +381,12 @@ def abbreviation(spec: dict) -> tuple[str, str]:
     edges = []
     for e in spec.get("edges") or []:
         a, b = (e.get("kinase"), site_label(str(e.get("site")))) if e.get("kinase") else (e.get("tf"), e.get("gene"))
-        edges.append(f"{a}→{b}")
+        edges.append(f"{a}→{b}" + ("*" if e.get("renormalise") is True else ""))
     if edges:
         short.append("ΔE-" + "+".join(edges))
-        full.append("ΔE = removed interaction(s): " + ", ".join(edges))
+        full.append("ΔE = removed interaction(s): " + ", ".join(edges)
+                    + ("; *: the other edges of its row take over its share (renormalised)"
+                       if any(e.get("renormalise") is True for e in spec.get("edges") or []) else ""))
     return " · ".join(short) or "custom", "; ".join(full) or "custom experiment"
 
 
@@ -350,7 +452,8 @@ def short_name(spec: dict) -> str:
         a, b = (e.get("kinase"), e.get("site")) if e.get("kinase") else (e.get("tf"), e.get("gene"))
         lab = site_label(str(b)) if e.get("kinase") else str(b)
         gene, _, rest = lab.partition(" ")
-        bits.append(f"rm-{a}-{rest if rest and gene == a else lab.replace(' ', '-')}")
+        bits.append(f"rm-{a}-{rest if rest and gene == a else lab.replace(' ', '-')}"
+                    + ("-rn" if e.get("renormalise") is True else ""))
     name = "_".join(bits) or "custom"
     while len(name) > 40 and "_" in name:  # drop whole parts, never cut one in half
         name = name.rsplit("_", 1)[0]
@@ -436,11 +539,16 @@ def site_carriers(sbml: str) -> dict:
     reactions (``rx_phosphorylation_*``, the site from the drive ``S_<gene>_<site>`` in the rate law): the products of
     the site's reactions and every state reachable from them by further phosphorylation (a phosphorylation only adds
     sites). Distributive and saturation: the site's own state ``X_<gene>_<site>``; sequential: the chain from the site
-    to its end (KNOWN_ISSUES N20); combinatorial: every pattern ``M_<gene>_<mask>`` with the site's bit. The sum of
+    to its end (KNOWN_ISSUES N20); combinatorial: every pattern ``M_<gene>_<mask>`` with the site's bit; generated
+    forms (``F_<gene>_<code>``): the forms whose SBML name lists the site (``generated_site_carriers``). The sum of
     these states is the site occupancy the fit compares with the data (``exchange.petab.series_formula``)."""
     import libsbml
 
     m = libsbml.readSBMLFromString(sbml).getModel()
+    copies = _compartment_copies(m) if m is not None else {}
+    generated = generated_site_carriers(sbml)  # generated forms: the forms that name the site
+    if generated:
+        return _with_copies(generated, copies)
     genes = sorted((s.getId()[2:] for s in m.getListOfSpecies() if s.getId().startswith("R_")), key=len, reverse=True)
     onward: dict = {}  # state -> states one phosphorylation further
     direct: dict = {}  # (gene, site) -> products of its phosphorylation reactions
@@ -465,7 +573,15 @@ def site_carriers(sbml: str) -> dict:
                 seen.append(x)
                 stack.extend(sorted(onward.get(x, ())))
         out[key] = seen
-    return out
+    return _with_copies(out, copies)
+
+
+def _with_copies(carriers: dict, copies: dict) -> dict:
+    """The carriers with each carrier's compartment copies after it ([[compartments]]: a site's observable sums the
+    form over every compartment by default, model.templates); ``carriers`` unchanged without copies."""
+    if not copies:
+        return carriers
+    return {key: [*states, *(c for x in states for c, _comp in copies.get(x, ()))] for key, states in carriers.items()}
 
 
 def site_is_its_own_state(carriers) -> bool:
@@ -544,6 +660,15 @@ def rules_of(model) -> dict:
 
 
 # -------------------------------------------------------------------------------------------- simulation
+
+
+def _last_observed(model) -> float:
+    """The run's last observed time (minutes): the default end of a simulation (no time is built into the engine)."""
+    times = tuple(getattr(model, "times", ()) or ())
+    if not times or times[-1] <= 0:
+        raise ValueError("the run has no observation tables (observations_scaled/); give the simulation's end "
+                         "(grid.t_end)")
+    return float(times[-1])
 
 class _Stopped(Exception):
     pass
@@ -1045,18 +1170,18 @@ class Explorer:
 
     # ---------------------------------------------------------------------------------------- the model
 
-    def _source(self, project, run, bundle=None) -> tuple[Path, str]:
-        """(run folder, run name): a finished run of a project, or a run bundle opened in the page
-        (``Session.open_bundle``), whose folder holds the same files."""
+    def _source(self, run, bundle=None) -> tuple[Path, str]:
+        """(run folder, run name): a run folder the app was started on (``Session.open_run``), or a run bundle
+        opened from the command line or in the page (``Session.open_bundle``), whose folder holds the same files."""
         if bundle:
             return self.session.bundle_dir(bundle)
-        return self.session._finished(project, run), run
+        return self.session.run_folder(run), run
 
-    def _model(self, project, run, bundle=None):
+    def _model(self, run, bundle=None):
         """(run folder, FittedModel, its metadata), cached by the model file's mtime."""
         from phoskintime.networkmodel import sim
 
-        run_dir, _name = self._source(project, run, bundle)
+        run_dir, _name = self._source(run, bundle)
         path = run_dir / "model" / "model.xml"
         if not path.is_file():
             raise FileNotFoundError(f"run {run} has no model/model.xml")
@@ -1070,6 +1195,8 @@ class Explorer:
             variables = variables_of(model)
             variable_set = set(variables)
             occupancy = any(v.startswith("Xsite_") for v in variables)
+            forms = form_names(model.sbml)  # generated forms F_<gene>_<code> by their SBML names
+            forms.update(template_names(model.sbml))  # free kinases, complexes, compartment copies (model.templates)
             definitions = definitions_of(model)
             uses, used_by = references(definitions, list(variables) + list(model.parameters))
             params: dict = {}
@@ -1079,7 +1206,7 @@ class Explorer:
                     params.setdefault(g, {})[pid] = val
             info = {"kinases": model.kinases, "genes": model.genes,
                     "sites": sorted(k[3:] for k in model.parameters if k.startswith("Dp_")),
-                    "variables": [{"id": v, "label": var_label(v, variable_set),
+                    "variables": [{"id": v, "label": var_label(v, variable_set, forms),
                                    "group": "state" if occupancy and v.startswith("X_") else
                                    GROUPS.get(v.partition("_")[0], "other"),
                                    "gene": owner(v, genes), "definition": definitions.get(v, ""),
@@ -1098,13 +1225,13 @@ class Explorer:
                 self._models.popitem(last=False)
             return self._models[key]
 
-    def model_info(self, project, run, bundle=None) -> dict:
-        info = self._model(project, run, bundle)[2]
-        return {**info, "run": self._source(project, run, bundle)[1] if bundle else run, "bundle": bundle or None}
+    def model_info(self, run, bundle=None) -> dict:
+        info = self._model(run, bundle)[2]
+        return {**info, "run": self._source(run, bundle)[1] if bundle else run, "bundle": bundle or None}
 
-    def latex(self, project, run, variable, bundle=None) -> dict:
+    def latex(self, run, variable, bundle=None) -> dict:
         """A variable's definition in LaTeX (SBML2LaTeX): {state, latex}; see ``latex.Store.get``."""
-        _, model, info = self._model(project, run, bundle)
+        _, model, info = self._model(run, bundle)
         plottable = {v["id"] for v in info["variables"]}
         if variable not in plottable:
             raise KeyError(f"no variable {variable!r}")
@@ -1113,19 +1240,20 @@ class Explorer:
     # ------------------------------------------------------------------------------------------ the job
 
     def start(self, spec: dict) -> dict:
-        """Start a simulation of ``spec``: ``{project, run, preset, target, fraction, t_off, controls, edges,
+        """Start a simulation of ``spec``: ``{run | bundle, preset, target, fraction, t_off, controls, edges,
         grid: {t_end, n, spacing}, bands, focus}``; returns ``{key, state}``. ``focus``: the plotted variables,
         simulated on the fine grid when ``n`` exceeds ``COARSE_POINTS`` (every variable on the coarse grid). A result in
         memory is reused; focus variables it lacks are added (``refine``)."""
         if not isinstance(spec, dict):
             raise ValueError("the request body must be an experiment")
-        project, run, bundle = spec.get("project"), spec.get("run"), spec.get("bundle") or None
-        run_dir, model, info = self._model(project, run, bundle)
+        run, bundle = spec.get("run"), spec.get("bundle") or None
+        run_dir, model, info = self._model(run, bundle)
         if bundle:  # the run's own name (figure and data file names)
-            run = self._source(project, run, bundle)[1]
-            spec = {**spec, "project": None, "run": run}
+            run = self._source(run, bundle)[1]
+            spec = {**spec, "run": run}
         grid = spec.get("grid") or {}
-        t_end, n, spacing = float(grid.get("t_end", 960.0)), int(grid.get("n", 1000)), grid.get("spacing", "log")
+        t_end = float(grid["t_end"]) if grid.get("t_end") is not None else _last_observed(model)
+        n, spacing = int(grid.get("n", 1000)), grid.get("spacing", "log")
         fine = dense_grid(t_end, n, spacing) if n > COARSE_POINTS else None
         coarse = dense_grid(t_end, min(n, COARSE_POINTS), spacing)
         experiments = build_experiments(model, spec, coarse)
@@ -1145,7 +1273,7 @@ class Explorer:
         elif after["mode"] != "baseline":
             after = {"mode": after["mode"]}
         spec = {**spec, "after_data": after}
-        canon = {k: spec.get(k) for k in ("project", "run", "bundle", "preset", "target", "fraction", "t_off", "controls", "after_data",
+        canon = {k: spec.get(k) for k in ("run", "bundle", "preset", "target", "fraction", "t_off", "controls", "after_data",
                                           "edges", "grid", "bands")}
         key = hashlib.sha256(json.dumps({**canon, "model": model.sha256}, sort_keys=True, default=str).encode()
                              ).hexdigest()[:16]
@@ -1341,8 +1469,9 @@ class Explorer:
         """Prepare the uncertain continuation (after-data mode "gp") of a run for an end time in the simulation process,
         before it is simulated: its model is built and loaded there (the drives' GPs are fitted when the run is
         opened). Returns at once."""
-        _run_dir, model, _info = self._model(spec.get("project"), spec.get("run"), spec.get("bundle") or None)
-        t_end = float((spec.get("grid") or {}).get("t_end", spec.get("t_end", 960.0)))
+        _run_dir, model, _info = self._model(spec.get("run"), spec.get("bundle") or None)
+        given = (spec.get("grid") or {}).get("t_end", spec.get("t_end"))
+        t_end = float(given) if given is not None else _last_observed(model)
         scheme = "mixed" if (spec.get("after_data") or {}).get("mode") == "gp_mixed" else "per_drive"
         path = self._last_model
         if path and t_end > 0:
@@ -1591,7 +1720,7 @@ class Explorer:
     #: genes a web app declares a page for, unless the caller asks for others
     WEBAPP_GENES = 12
 
-    def webapp(self, project, run, bundle=None, genes=None, points: int = 300) -> dict:
+    def webapp(self, run, bundle=None, genes=None, points: int = 300) -> dict:
         """Build (or reuse) the static sbmlsim-web bundle of a run and report what it holds.
 
         The bundle is written under the workspace, once per run and gene selection, and served by the app
@@ -1600,9 +1729,8 @@ class Explorer:
         because it is the app's own origin.
 
         Args:
-            project (str | None): The project, or None with a bundle.
-            run (str): The run name.
-            bundle (str | None): An opened run bundle instead of a project run.
+            run (str | None): The name of an opened run folder (``Session.open_run``), or None with a bundle.
+            bundle (str | None): An opened run bundle instead of a run folder.
             genes (list | None): The genes to give a page; by default ``panels.build``'s own choice (up to
                 ``DEFAULT_MAX_GENES``, genes with phosphosites first).
             points (int): Points per curve.
@@ -1612,7 +1740,7 @@ class Explorer:
         """
         from phoskintime.networkmodel.sim import panels_bundle
 
-        run_dir, name = self._source(project, run, bundle)
+        run_dir, name = self._source(run, bundle)
         chosen = tuple(genes) if genes else None
         # the fingerprint of the export recipe belongs in the key: a bundle is derived, and verify() accepts a
         # stale one as sound, so without it a change to the declaration is served from an old directory for ever
@@ -1631,7 +1759,7 @@ class Explorer:
             try:  # a build left half-written (an interrupted export) is built again, not served
                 info = panels_bundle.verify(built)
             except (OSError, ValueError):
-                _, model, _info = self._model(project, run, bundle)
+                _, model, _info = self._model(run, bundle)
                 panels_bundle.export(run_dir, out_dir, genes=list(chosen) if chosen else None, points=int(points),
                                      model=model)
                 info = panels_bundle.verify(built)
@@ -1891,8 +2019,10 @@ def scenario_sbml(model, perturbations, meta: dict, scenario: str, check: bool =
         # `exchange.sbml_model.validate_sbml`, which skips it for the export, the fit and every simulated
         # System). The scenario differs from the fitted model only in parameter values and event assignments,
         # which carry the unit of the parameter they set, so there is no new unit for the check to look at.
+        # backend "libsbml": libSBML's full verdict, as before sbmlutils 0.27 made its partial Rust check the
+        # default (a clean partial report does not establish that the model is valid).
         result = validate_doc(doc, options=ValidationOptions(log_errors=False, modeling_practice=False,
-                                                             units_consistency=False),
+                                                             units_consistency=False, backend="libsbml"),
                               title=scenario)
     if not result.is_valid():
         errors = [doc.getError(i).getMessage().strip() for i in range(doc.getNumErrors())

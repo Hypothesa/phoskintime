@@ -1,7 +1,7 @@
 """Run experiments on a fitted model in sbmlsim, with bands over posterior draws (#92).
 
 See Also:
-    - [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.24731998)):
+    - [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.25401963)):
       [docs](https://matthiaskoenig.github.io/sbmlsim/), [tutorial](https://matthiaskoenig.github.io/sbmlsim/simulation/)
 """
 from __future__ import annotations
@@ -14,14 +14,26 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from phoskintime.networkmodel.sim.experiments import Experiment, SpecError, apply_structure, parameter_changes
+from phoskintime.networkmodel.sim.experiments import Experiment, SpecError, apply_structure, parameter_changes, times_for
 from phoskintime.networkmodel.sim.model import FittedModel, load, sbml_id
 
 #: integrator settings of every experiment (as the standards archive and the parity checks)
 TOLERANCES = {"relative_tolerance": 1e-10, "absolute_tolerance": 1e-12}
 QUANTILES = (0.025, 0.5, 0.975)
 #: parameter names of PhosKinTime's posterior samples -> SBML id prefixes
-_GROUPS = {"c_k": "ck", "A_i": "A", "B_i": "B", "C_i": "C", "D_i": "D", "E_i": "E", "Dp_i": "Dp"}
+def column_sbml_id(col: str, table=None) -> str | None:
+    """The SBML id of a parameter column of PhosKinTime's samples (``A_i[<gene>]``, ``Dp_i[<gene>_<site>]``,
+    ``tf_scale``), from the model's parameter table (``model.parameter_table``; default: the shipped one); None for a
+    column of no group (a noise sd, a smoothing strength)."""
+    from phoskintime.networkmodel.model.parameter_table import ParameterTable
+
+    table = table or ParameterTable.default()
+    m = re.fullmatch(r"(\w+)\[(.+)\]", col)
+    if m and m.group(1) in table.ids and table.group(m.group(1)).per != "global":
+        return f"{table.group(m.group(1)).sbml}_{sbml_id(m.group(2))}"
+    if col in table.ids and table.group(col).per == "global":
+        return table.group(col).sbml
+    return None
 
 
 @dataclass
@@ -104,11 +116,9 @@ def load_draws(run_dir, source: str = "laplace", n: int = 200, seed: int = 0, pr
     df = pd.read_csv(f)
     out = {}
     for col in df.columns:
-        m = re.fullmatch(r"(\w+)\[(.+)\]", col)
-        if m and m.group(1) in _GROUPS:
-            out[f"{_GROUPS[m.group(1)]}_{sbml_id(m.group(2))}"] = df[col].to_numpy(float)
-        elif col == "tf_scale":
-            out[col] = df[col].to_numpy(float)
+        key = column_sbml_id(col)
+        if key is not None:
+            out[key] = df[col].to_numpy(float)
     d = pd.DataFrame(out)
     if n < len(d):
         d = d.iloc[np.sort(np.random.default_rng(seed).choice(len(d), n, replace=False))].reset_index(drop=True)
@@ -146,18 +156,19 @@ def simulate(model, experiments, *, draws: pd.DataFrame | None = None, quantiles
     with tempfile.TemporaryDirectory(prefix="phoskintime_sim_") as tmp:
         k = 0
         for exp in experiments:
+            exp_times = times_for(exp, model)
             for scenario, perts in exp.scenarios():
                 path = Path(tmp) / f"s{k}.xml"
                 k += 1
                 path.write_text(apply_structure(model, perts), encoding="utf-8")
-                t, y = _simulate_one(simulator, path, model, exp.times, perts, variables)
+                t, y = _simulate_one(simulator, path, model, exp_times, perts, variables)
                 fc = _fold(y)
                 traj.append(pd.DataFrame({"scenario": scenario, "time": np.repeat(t, len(variables)),
                                           "variable": np.tile(variables, t.size), "value": y.ravel(),
                                           "fold_change": fc.ravel()}))
                 if draws is None or not len(draws):
                     continue
-                stack = np.stack([_fold(_simulate_one(simulator, path, model, exp.times, perts, variables,
+                stack = np.stack([_fold(_simulate_one(simulator, path, model, exp_times, perts, variables,
                                                       values=dict(row))[1]) for row in draws.to_dict("records")])
                 q = np.nanquantile(stack, quantiles, axis=0)
                 frame = {"scenario": scenario, "time": np.repeat(t, len(variables)),

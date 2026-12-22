@@ -3,7 +3,8 @@
 The protwise ODE pipeline and its `[ode]` configuration were removed in v0.7.0; this module keeps only the paths.
 The network model reads its own settings from `[networkmodel]` (phoskintime/networkmodel/run/config.py, phoskintime/config_loader.py).
 
-Constants (paths relative to the config's root): ``DATA_DIR`` (``[paths] data_dir``, default ``data``), ``RESULTS_DIR``
+Constants (paths relative to the config's root): ``DATA_DIR`` (``[paths] data_dir``, relative to the config file's
+folder; default ``<root>/data``), ``RESULTS_DIR``
 (``results``), ``LOGS_DIR`` (``<results>/logs``), ``LOG_DIR`` (``<logs>/phoskintime_logs``, the default folder of
 ``phoskintime.config.logconf.setup_logger``) and ``OUT_DIR`` (same as ``RESULTS_DIR``). The keys ``results_dir`` and ``logs_dir``
 were removed in v0.7.0; a network-model run writes and logs into its own output folder.
@@ -16,10 +17,11 @@ _CFG = load("local", "paths")
 _ROOT = Path(_CFG["_root"])
 _PATHS = _CFG.get("_paths", {}) or {}
 
-# Treat empty strings in [paths] as missing values.
-_DATA_DIR_RAW = str(_PATHS.get("data_dir") or "data").strip()
+# Treat empty strings in [paths] as missing values. A data_dir given in the file is relative to the config file's
+# folder (N37); the default is <project root>/data.
+_DATA_DIR_RAW = str(_PATHS.get("data_dir") or "").strip()
 
-DATA_DIR = _ROOT / (_DATA_DIR_RAW or "data")
+DATA_DIR = (Path(_CFG.get("_config_dir") or _ROOT) / _DATA_DIR_RAW) if _DATA_DIR_RAW else _ROOT / "data"
 RESULTS_DIR = _ROOT / "results"
 LOGS_DIR = RESULTS_DIR / "logs"
 

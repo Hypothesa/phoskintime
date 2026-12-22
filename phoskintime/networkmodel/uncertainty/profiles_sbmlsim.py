@@ -33,12 +33,14 @@ intervals and Raue classification on its threshold), and the PEtab problems unde
 Entry point: ``run_profiles``.
 
 See Also:
-    - [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.24731998)):
+    - [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.25401963)):
       [docs](https://matthiaskoenig.github.io/sbmlsim/), [tutorial](https://matthiaskoenig.github.io/sbmlsim/identifiability/)
     - [SciPy](https://github.com/scipy/scipy) ([Virtanen et al. 2020](https://doi.org/10.1038/s41592-019-0686-2)):
       [docs](https://docs.scipy.org/doc/scipy/), [tutorial](https://docs.scipy.org/doc/scipy/tutorial/index.html)
 """
 from __future__ import annotations
+
+from phoskintime.networkmodel.fit.noise import is_likelihood
 
 import json
 import math
@@ -91,9 +93,9 @@ def _settings(yaml_file: Path, *, rtol: float, atol: float):
 def _values(problem_def, raw, pids) -> dict[str, float]:
     """sbmlsim values (SBML ids, physical θ) of the raw vector, for the estimated parameters ``pids``."""
     from phoskintime.networkmodel.model import parameterisation as P
-    from phoskintime.networkmodel.exchange.petab import name_map
+    from phoskintime.networkmodel.exchange.petab import name_map_of
 
-    nm = name_map(problem_def.idx)
+    nm = name_map_of(problem_def)
     phys = np.asarray(P.to_physical_np(np.asarray(raw, float)), float)
     out = {}
     for k, name in enumerate(problem_def.parameter_names):
@@ -125,13 +127,18 @@ def _refit(problem_def, yaml_file, starts, *, out: Path, eff: dict, rtol, atol, 
         runs.mkdir(parents=True)
         try:
             run_optimization(problem, settings, size=1, seed=0, n_cores=int(cores), show_progress=False,
-                             runs_dir=runs, sampling=SamplingType.START, **lsq_options(eff))
+                             runs_dir=runs, sampling=SamplingType.START, **lsq_options(eff, len(problem.parameters)))
             r = OptimizationResult.from_directory(runs).df_fits.iloc[0]
             raw = _raw_vector(problem_def, {c: r[c] for c in r.index})
-            ok = bool(r.get("success", True)) and math.isfinite(float(r["cost"]))
+            from phoskintime.networkmodel.fit.fit_sbmlsim import BUDGET_EXHAUSTED
+
+            exhausted = str(r.get("message", "") or "").startswith("MaxEvaluations")  # round 4: its own status
+            ok = bool(r.get("success", True)) and math.isfinite(float(r["cost"])) and not exhausted
             f = float(problem_def.value(raw, prior_off=True)) if ok else float("nan")
-            records.append({"start": label, "f": f, "status": "converged" if ok else "failed",
-                            "sbmlsim_cost": float(r["cost"]), "stop_reason": "sbmlsim least_squares",
+            records.append({"start": label, "f": f,
+                            "status": BUDGET_EXHAUSTED if exhausted else ("converged" if ok else "failed"),
+                            "sbmlsim_cost": float(r["cost"]),
+                            "stop_reason": f"sbmlsim least_squares: {r.get('message', '')}".rstrip(": "),
                             "f_at_start": float(problem_def.value(np.asarray(th0, float), prior_off=True))})
             thetas[label] = raw
         except Exception as exc:  # recorded, not hidden
@@ -162,9 +169,15 @@ def _reference(problem_def, starts, *, out: Path, eff: dict, rtol, atol, cores) 
     obs_model = str(getattr(problem_def.sys, "observation_model", "linear_fc_mse"))
     n_eff_used, inflation, n_eff_ac = n_eff, 1.0, None
     if opts.get("n_eff_rule") == "autocorrelation" and best is not None:
-        tab = problem_def.numpy_objective(prior_off=True).residual_table(th_ref)
-        series = {m: [g.sort_values("time_index")["residual"].to_numpy()
-                      for _, g in df[df["in_likelihood"]].groupby("series", sort=True)] for m, df in tab.items()}
+        obj = problem_def.numpy_objective(prior_off=True)
+        # several conditions (KNOWN_ISSUES V58): every condition's series is a series of its own, in condition order
+        tabs = [part.residual_table(th_ref) for _cid, part, _ov in obj.parts] if hasattr(obj, "parts") \
+            else [obj.residual_table(th_ref)]
+        series = {}
+        for tab in tabs:
+            for m, df in tab.items():
+                series.setdefault(m, []).extend(g.sort_values("time_index")["residual"].to_numpy()
+                                                for _, g in df[df["in_likelihood"]].groupby("series", sort=True))
         n_eff_ac = n_eff_autocorrelation(series)
         inflation, n_eff_used = float(n_eff_ac["total"]["inflation"]), float(n_eff_ac["total"]["n_eff"])
     return {
@@ -179,7 +192,7 @@ def _reference(problem_def, starts, *, out: Path, eff: dict, rtol, atol, cores) 
         "parameter_names": list(problem_def.parameter_names), "n_eff": n_eff,
         "threshold": profile_threshold(f_ref=best["f"], n_eff=n_eff_used, observation_model=obs_model,
                                        inflation=inflation) if best is not None else float("nan"),
-        "rule": PROFILE_RULE_LIKELIHOOD if obs_model == "log_fc_gaussian" else PROFILE_RULE,
+        "rule": PROFILE_RULE_LIKELIHOOD if is_likelihood(obs_model) else PROFILE_RULE,
         "observation_model": obs_model, "n_eff_rule": opts.get("n_eff_rule", "rows"),
         "n_eff_autocorrelation": n_eff_ac, "threshold_inflation": inflation,
         "prior": "off (data-only objective)", "engine": "sbmlsim",
@@ -194,12 +207,12 @@ def _profiles(problem_def, reference: dict, indices, *, out: Path, eff: dict, rt
     from sbmlsim.fit.parameters import ParameterSet
 
     from phoskintime.networkmodel.model import parameterisation as P
-    from phoskintime.networkmodel.exchange.petab import name_map
+    from phoskintime.networkmodel.exchange.petab import name_map_of
     from phoskintime.networkmodel.fit.fit_sbmlsim import _raw_vector
 
     threshold, f_ref = float(reference["threshold"]), float(reference["f_ref"])
     th_ref = np.asarray(reference["theta_ref"], float)
-    linear = reference["observation_model"] != "log_fc_gaussian"
+    linear = not is_likelihood(reference["observation_model"])
     if linear:  # cost = data / (2 σ̂²) + c: sbmlsim's χ²(1, .95)/2 is the threshold on the data term
         s2, alpha = threshold / CHI2_1_95, 0.95
     else:  # cost = data + c: χ²(1, α)/2 = threshold
@@ -209,7 +222,7 @@ def _profiles(problem_def, reference: dict, indices, *, out: Path, eff: dict, rt
     factor = float(ref["data_term_factor"])
     problem, settings = _settings(yaml_file, rtol=rtol, atol=atol)
     pids = [p.pid for p in problem.parameters]
-    nm = name_map(problem_def.idx)
+    nm = name_map_of(problem_def)
     names = list(problem_def.parameter_names)
     wanted = {}
     for i in indices:
@@ -239,7 +252,7 @@ def _profiles(problem_def, reference: dict, indices, *, out: Path, eff: dict, rt
             v = float(prof.values[k])
             rows.append({"parameter_name": name, "parameter_index": idx, "sbmlsim_id": pid,
                          "side": "reference" if k == prof.index_optimum else ("below" if v < centre else "above"),
-                         "grid_value_physical": v, "grid_value": float(P.to_raw_np(np.asarray([v]))[0]),
+                         "grid_value_physical": v, "grid_value": float(P.to_raw_np(np.asarray([v]), index=[idx])[0]),
                          "objective_value": f, "delta_objective": f - f_ref,
                          "convergence_status": "converged" if bool(prof.converged[k]) and math.isfinite(cost)
                          else "failed", "success": bool(prof.converged[k]) and math.isfinite(cost),
@@ -253,17 +266,17 @@ def _walk_profiles(problem_def, reference: dict, indices, *, out: Path, eff: dic
     DataFrame, record of the round)."""
     from phoskintime.networkmodel.model import parameterisation as P
     from phoskintime.networkmodel.uncertainty import profile_walk as W
-    from phoskintime.networkmodel.exchange.petab import name_map
+    from phoskintime.networkmodel.exchange.petab import name_map_of
     from phoskintime.networkmodel.fit.fit_sbmlsim import _raw_vector
 
     threshold, f_ref = float(reference["threshold"]), float(reference["f_ref"])
     th_ref = np.asarray(reference["theta_ref"], float)
-    linear = reference["observation_model"] != "log_fc_gaussian"
+    linear = not is_likelihood(reference["observation_model"])
     noise = threshold / CHI2_1_95 if linear else 0.5  # the legacy walk's problem: cost = factor x data term + c
     yaml_file, ref = _petab(problem_def, th_ref, out / "petab" / "profiles", eff=eff, noise_variance=noise)
     factor = float(ref["data_term_factor"])
     settings = W.WalkSettings(restarts=int(restarts))
-    nm = name_map(problem_def.idx)
+    nm = name_map_of(problem_def)
     names = list(problem_def.parameter_names)
     t0 = time.perf_counter()
     with W.Refitter(yaml_file, rtol=rtol, atol=atol, settings=settings, workers=cores) as refits:
@@ -293,7 +306,7 @@ def _walk_profiles(problem_def, reference: dict, indices, *, out: Path, eff: dic
                 v = float(physical[k])
                 f = f_ref + pt.delta if pt.ok else float("nan")
                 rows.append({"parameter_name": name, "parameter_index": idx, "sbmlsim_id": pid, "side": pt.side,
-                             "grid_value_physical": v, "grid_value": float(P.to_raw_np(np.asarray([v]))[0]),
+                             "grid_value_physical": v, "grid_value": float(P.to_raw_np(np.asarray([v]), index=[idx])[0]),
                              "objective_value": f, "delta_objective": f - f_ref,
                              "convergence_status": "converged" if pt.ok else "failed", "success": pt.ok,
                              "sbmlsim_cost": pt.cost, "optimized_free_parameters": json.dumps(raw.tolist()),
@@ -358,7 +371,7 @@ def run_profiles(run_dir, parameter_indices, *, cores: int | None = None, rtol: 
         seed, rounds) and sbmlsim (sbmlsim's result; None for walk "restarts").
 
     See Also:
-        - [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.24731998)):
+        - [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) ([König 2026](https://doi.org/10.5281/zenodo.25401963)):
           [docs](https://matthiaskoenig.github.io/sbmlsim/), [tutorial](https://matthiaskoenig.github.io/sbmlsim/identifiability/)
     """
     from phoskintime.networkmodel.fit.problem import load_problem

@@ -1,0 +1,5 @@
+observableId	observableTransformation	noiseFormula
+obs_phospho_A_S_1	lin	noiseParameter1_obs_phospho_A_S_1 + noiseParameter2_obs_phospho_A_S_1 * abs(obs_phospho_A_S_1)
+obs_phospho_A_S_2	lin	noiseParameter1_obs_phospho_A_S_2 + noiseParameter2_obs_phospho_A_S_2 * abs(obs_phospho_A_S_2)
+obs_phospho_B_Y_4	lin	noiseParameter1_obs_phospho_B_Y_4 + noiseParameter2_obs_phospho_B_Y_4 * abs(obs_phospho_B_Y_4)
+obs_mrna_B	lin	noiseParameter1_obs_mrna_B + noiseParameter2_obs_mrna_B * abs(obs_mrna_B)

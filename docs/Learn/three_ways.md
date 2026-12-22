@@ -4,32 +4,33 @@ All three run the same code on the same files: a `config.toml` and a run folder.
 
 | way | good for |
 |---|---|
-| app | the first contact; no commands after starting it |
+| app | looking at a finished run: experiments on the fitted model, plots, the run as a web app |
 | command line | repeatable work, servers, every option |
 | Python | many runs, your own plots and analysis |
 
 ## 1. The app
 
+The app opens a finished run; making one is a job for the command line or Python (sections 2 and 3).
+
 ```bash
-pixi run app --workspace ~/phoskintime-projects
+pixi run app my-project/results/RUN        # a run folder (it holds model/model.xml and scalar_objective.csv)
+pixi run phoskintime app RUN.pkt.zip       # or a run bundle
 ```
 
 ```text
-PhosKinTime app, workspace /home/you/phoskintime-projects
+PhosKinTime app (run /home/you/my-project/results/RUN), workspace /home/you
 Open (the link contains this session's token; do not share it): http://127.0.0.1:8765/?token=...
-Stop with Ctrl+C (a run still running is stopped too).
+Stop with Ctrl+C.
 ```
 
 Your browser opens the page (add `--no-browser` and copy the link yourself if not). It only listens on your own
-computer. The five steps on the left:
+computer and never writes into the run. It has two views:
 
-1. **Project**: "From the synthetic example", or "For my own files".
-2. **Inputs and settings**: upload files, change the main settings, "Save the settings".
-3. **Validation**: "Check the inputs".
-4. **Run**: "Start the run" and watch the log.
-5. **Results and bundle**: tables and labels, "Create and check the bundle", experiments and analyses.
+1. **Experiment Explorer**: experiments on the fitted model, plots of any variable, changepoints, SBGN maps and
+   formulas.
+2. **Web app ↗**: the run as an interactive sbmlsim-web app, in a window of its own.
 
-For your own files, also check the time points in the project's `config.toml`. More, with a video:
+Started without a run, the page lists the command for each step that used to be a panel of the app. More:
 [The PhosKinTime app](../Documentation/app.md).
 
 ## 2. The command line
