@@ -93,7 +93,6 @@
       "tech": false
     }
   },
-  "bayes_fit": null,
   "grid": [
     0.0,
     1.2244897959183674,
@@ -170,7 +169,7 @@
   "input": {
     "source": {
       "file": "input_ids.csv",
-      "sha256": "9e2a446ac0bd9249c41e588cbc01979ede226022150b24f92dbd13861b1cfc3e",
+      "sha256": "41b867a514fe0992e79a2d5e01fa5273fecf67baeca11234cd3a6ccaba6024aa",
       "tool": "long table"
     }
   },
@@ -350,5 +349,9 @@
       "file": "ids.csv",
       "sha256": "4cd13502cf589bdaeb0e3da43183469ea74c01c4daf1ba0aa9919f43bb8a955d"
     }
+  },
+  "noise_sd": {
+    "n_series_not_smoothed": 0,
+    "n_rows_not_smoothed": 0
   }
 }

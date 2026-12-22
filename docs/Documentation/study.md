@@ -158,7 +158,7 @@ A score is read with its kind. Each edge's `source_db` must have an entry in the
 `score_kind` (`count`, `none`, ...) and `score_range`. An edge whose source the manifest does not describe is an
 error, and so is a `score` column without `source_db`. The record lists, per source, the score_kind, the
 score_range, the licence and the edges used and left out. Scores are not weights: every edge used has weight 1.
-The readers are tested against ptmweave 0.2.0's `tests/fixtures/example_network` (a copy in
+The readers are tested against ptmweave's `tests/fixtures/example_network`, byte-identical in 0.2.0 to 0.3.0 (a copy in
 `tests/fixtures/ptmweave_example_network`).
 
 **A network by reference.** With `network_storage = "reference"`, `study run` on a folder whose network has only

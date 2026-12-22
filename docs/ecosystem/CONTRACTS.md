@@ -23,9 +23,9 @@ it goes into the CHANGELOG, and for the bundle it needs a new schema version.
   PhosKinTime never imports ptmweave.
   - Input `ids_input.csv`: `protein, gene, residue, position, ptm`.
   - Output `ids.csv`: `input_row` (from 1), `input`, `id`, `accession`, `gene`, `residue`, `position`, `ptm`,
-    `status`, `reason`. These columns are the same in ptmweave 0.2.0 and 0.2.1. ptmweave 0.2.1's `map --key <col>`
+    `status`, `reason`. These columns are the same in ptmweave 0.2.0, 0.2.1 and 0.3.0. Since 0.2.1, `map --key <col>`
     adds the key column first, under its own name. `study map` joins on `input_row` and reads either form.
-  - `status` is `ok`, `unknown`, `isoform`, `ambiguous_gene` or `residue_mismatch` (ptmweave 0.2.1
+  - `status` is `ok`, `unknown`, `isoform`, `ambiguous_gene` or `residue_mismatch` (ptmweave 0.2.1 and 0.3.0
     `idmap.STATUSES`; `study.mapping.STATUSES`). A row that is not `ok` is left out and listed with ptmweave's
     reason. Two entities that reach one id are an error.
   - **A new status is a contract change.** An `ids.csv` with a status not in that list is refused, in a study
@@ -76,12 +76,14 @@ it goes into the CHANGELOG, and for the bundle it needs a new schema version.
   - Two `site_id`s with one `ptm_id` (multiplicity variants) are an error.
   - `ids.csv` must list every `site_id` of `observations.csv` exactly once.
   - **Numbered isoforms, `ACC-1` included, are unresolved** (owner decision 2026-12-22, as ptmcurve 0.5.0): `-1`
-    need not be UniProt's canonical sequence (ptmweave W-4). ptmweave 0.2.1 answers `ok` for an `ACC-1` site; in a
-    site layer PhosKinTime reads the entity from `ids.csv` `input` (`study/sources.py` `numbered_isoform`) and leaves
-    such a row out with status `isoform`, so format 2 with `ids.csv` reads the same rows as format 3. An `ids.csv`
+    need not be UniProt's canonical sequence (ptmweave W-4). ptmweave 0.3.0 answers `isoform` for it, as for `ACC-2` and
+    higher; 0.2.1 answered `ok`. In a site layer PhosKinTime also reads the entity from `ids.csv` `input`
+    (`study/sources.py` `numbered_isoform`) and leaves such a row out with status `isoform` whichever version wrote
+    the file, so format 2 with `ids.csv` reads the same rows as format 3. An `ids.csv`
     without `input` is refused for a site layer.
   - Tested on files the tools wrote (`tests/test_ptmcurve_bundle_contract.py`): a 0.4.0 format 2 bundle, a 0.5.0
-    format 3 bundle, and ptmweave 0.2.1 `map --key site_id` output. Format 2 with `ids.csv` reads the same rows,
+    format 3 bundle (rebuilt with the released 0.5.0), and `map --key site_id` output of ptmweave 0.2.1 and 0.3.0
+    (0.3.0's is byte-identical to 0.2.1's for the same input, and gives `isoform` for an `ACC-1` site). Format 2 with `ids.csv` reads the same rows,
     ids and values as format 3.
 - **Raw data only.**
   - The fit reads every replicate and every condition.
@@ -127,7 +129,7 @@ A study is one folder (`phoskintime/study/`):
 
 A network is the format `ptmweave-network/1`: `manifest.json`, `nodes` and `edges` (parquet or csv), read by
 `study/ptmweave.py`. It is tested on a copy of ptmweave's invented `tests/fixtures/example_network/`
-(`tests/fixtures/ptmweave_example_network/`), which is byte-identical in ptmweave 0.2.0 and 0.2.1.
+(`tests/fixtures/ptmweave_example_network/`), which is byte-identical in ptmweave 0.2.0, 0.2.1 and 0.3.0.
 
 - **Edges used:**
   - `enzyme->site` edges with sign +1 to a phospho site, as kinase → site;

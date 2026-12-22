@@ -152,3 +152,16 @@ def test_a_site_on_acc_1_is_unresolved_even_when_ptmweave_says_ok(tmp_path):
     t.drop(columns="input").to_csv(b / "ids.csv", index=False)
     with pytest.raises(sources.SourceError, match="lacks the column input"):
         sources.read_ptmcurve(b, site=True)
+
+
+def test_ptmweave_0_3_0_isoform_status_leaves_the_site_out_with_its_reason(tmp_path):
+    """ids.csv = ptmweave 0.3.0 map --key site_id of entities_isoform.csv (S0 on Q9ZZA1-1): 0.3.0 answers `isoform`
+    for an ACC-1 site; the site is listed as missing with ptmweave's status and reason, the other ids are as before."""
+    b = _copy(tmp_path, "format2_v040")
+    shutil.copy(FIX / "ids_ptmweave_v030_isoform.csv", b / "ids.csv")
+    unmapped = []
+    out, _, rec = sources.read_ptmcurve(b, site=True, unmapped=unmapped)
+    assert set(out["id"]) == {IDS[s] for s in ("S1", "S2", "S3", "S4")}
+    by = {(u["entity"], u["status"]) for u in unmapped}
+    assert by == {("S0", "isoform"), ("S5", "residue_mismatch")}
+    assert all("Q9ZZA1-1" in u["reason"] for u in unmapped if u["entity"] == "S0")
