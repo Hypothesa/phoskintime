@@ -175,8 +175,9 @@ A run of a study adds:
   for example `c_k` without kinases or `tf_scale` without TF edges, each with `reason`, `estimated = false` and
   its held `value`.
 
-**A network by reference.** The bundle holds `network/manifest.json` and `network/network_reference.json`, not the
-network's tables. `network_reference.json` has the format `phoskintime-network-reference/1` and records:
+**A network by reference.** The bundle holds the network folder's `manifest.json` and `network_reference.json`, at
+`provenance/study/folder/<network folder>/` (the study names the folder, usually `network/`), not the network's
+tables. `network_reference.json` has the format `phoskintime-network-reference/1` and records:
 
 - `files_sha256`, the sha256 of every network file;
 - `build`, the command that builds the network;
