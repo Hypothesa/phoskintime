@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/bibymaths/phoskintime/contracts/phoskintime/1.6/manifest.schema.json",
-  "title": "PhosKinTime run bundle manifest 1.6",
-  "description": "Manifest of a PhosKinTime run bundle (`phoskintime bundle create`). Version 1.6 adds the initial-state policy 'per_layer' (initial_state.policy; KNOWN_ISSUES N18: a layer measured at the first time starts there, the others at their steady state under the run's parameters); PhosKinTime writes 1.6 only for runs with that policy. Version 1.5 adds the nullable column condition of the tables kinase_activity and steady_state (a run over several experimental conditions computes both per condition, each from the condition's own System); PhosKinTime writes 1.5 only for such runs, and a 1.5 bundle passes the 1.4 contract with its version set to 1.4 (1.4 readers ignore the column). Version 1.4 adds generated forms and State series: the optional field forms, the table forms (species F_<gene>_<code>, one row per form and site) and the nullable column state_pattern of trajectories, trajectories_dense and state_index (a State series has the state <protein>_<psite>|<pattern>); layers may name a layer id of the mechanism file. PhosKinTime writes 1.4 only for such models; a 1.4 bundle passes the 1.3 contract with its version set to 1.3 (1.3 readers ignore the additions; forms is then a table they do not know). Version 1.3 adds the required fields fitted and observations, the optional fields model_inputs and value_provenance (counts per label of the new table parameter_provenance), and the file kind petab (the model's PEtab problem); a bundle of a model without data (fitted false) has no observations and lists the fit's tables in missing. Version 1.2 adds manifest fields, the trajectories columns role and condition, the metrics column condition and the table trajectories_dense: a 1.2 bundle passes the 1.1 contract with its version set to 1.1 (1.1 readers ignore the additions), but a 1.1 bundle is not a 1.2 one (every 1.2 bundle has trajectories.role and trajectories.condition and has or lists trajectories_dense). Version 1.1 added the identifiability columns of the parameter and profile tables; fields and file layout as 1.0, workflows limited to the network model, kinase_activity representation 'rhs_pchip' added (KNOWN_ISSUES N17 fixed), optional producer and input fields of the KinOpt/TFOpt bundles added. Unknown extra fields are allowed within a minor version.",
+  "$id": "https://github.com/bibymaths/phoskintime/contracts/phoskintime/1.7/manifest.schema.json",
+  "title": "PhosKinTime run bundle manifest 1.7",
+  "description": "Manifest of a PhosKinTime run bundle (`phoskintime bundle create`). Version 1.7 describes the manifest fields study (a run of a study folder, with study.network_storage), removed_parameters (V73 (2)) and latent_tfs (V71). Development versions of 0.7.2 wrote the first two under 1.6, which allows them without describing them; from 1.7 they are part of the contract. The tables are 1.6's, unchanged. PhosKinTime writes 1.7 for a run that has one of these fields, and 1.6 or older otherwise; it reads 1.0 to 1.7. Version 1.6 adds the initial-state policy 'per_layer' (initial_state.policy; KNOWN_ISSUES N18: a layer measured at the first time starts there, the others at their steady state under the run's parameters); PhosKinTime writes 1.6 only for runs with that policy. Version 1.5 adds the nullable column condition of the tables kinase_activity and steady_state (a run over several experimental conditions computes both per condition, each from the condition's own System); PhosKinTime writes 1.5 only for such runs, and a 1.5 bundle passes the 1.4 contract with its version set to 1.4 (1.4 readers ignore the column). Version 1.4 adds generated forms and State series: the optional field forms, the table forms (species F_<gene>_<code>, one row per form and site) and the nullable column state_pattern of trajectories, trajectories_dense and state_index (a State series has the state <protein>_<psite>|<pattern>); layers may name a layer id of the mechanism file. PhosKinTime writes 1.4 only for such models; a 1.4 bundle passes the 1.3 contract with its version set to 1.3 (1.3 readers ignore the additions; forms is then a table they do not know). Version 1.3 adds the required fields fitted and observations, the optional fields model_inputs and value_provenance (counts per label of the new table parameter_provenance), and the file kind petab (the model's PEtab problem); a bundle of a model without data (fitted false) has no observations and lists the fit's tables in missing. Version 1.2 adds manifest fields, the trajectories columns role and condition, the metrics column condition and the table trajectories_dense: a 1.2 bundle passes the 1.1 contract with its version set to 1.1 (1.1 readers ignore the additions), but a 1.1 bundle is not a 1.2 one (every 1.2 bundle has trajectories.role and trajectories.condition and has or lists trajectories_dense). Version 1.1 added the identifiability columns of the parameter and profile tables; fields and file layout as 1.0, workflows limited to the network model, kinase_activity representation 'rhs_pchip' added (KNOWN_ISSUES N17 fixed), optional producer and input fields of the KinOpt/TFOpt bundles added. Unknown extra fields are allowed within a minor version.",
   "type": "object",
   "required": [
     "bundle_schema",
@@ -23,9 +23,202 @@
     "observations"
   ],
   "properties": {
+    "study": {
+      "description": "Since 1.7 (written since 0.7.2). The study folder the run was made from: its name, its label, its three files and the sha256 of each file of the folder (the files themselves are in provenance/study/ of the bundle). Absent for a run made without a study folder.",
+      "type": "object",
+      "required": [
+        "name",
+        "label",
+        "mechanism",
+        "files_sha256"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The folder's name."
+        },
+        "label": {
+          "type": "string",
+          "enum": [
+            "network",
+            "no network"
+          ],
+          "description": "Whether the study has a network (network.csv or a network reference)."
+        },
+        "mechanism": {
+          "type": "string",
+          "description": "The mechanism file, relative to the folder."
+        },
+        "data": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The data workbook, relative to the folder; null when every layer comes from a ptmcurve bundle."
+        },
+        "network": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The network file, relative to the folder; null without a network."
+        },
+        "files_sha256": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "description": "Each file of the folder (path relative to it) -> its sha256."
+        },
+        "network_storage": {
+          "type": "string",
+          "enum": [
+            "reference"
+          ],
+          "description": "Present when the network is stored by reference (network_reference.json): the network's files are not in the bundle, only their sha256 (in files_sha256 and the reference). Absent: the network is copied into the bundle."
+        }
+      },
+      "additionalProperties": false
+    },
+    "removed_parameters": {
+      "description": "Since 1.7 (written since 0.7.2; KNOWN_ISSUES V73 (2)). Parameter groups that have no structural effect in this network (no kinase: no c_k; no TF edge: no tf_scale; no flagged site: no k_basal) and so are not estimated: group -> its record. A global group stays in the model as a constant at its start value. Absent when no group was removed.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "reason",
+          "estimated"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "Why it has no parameter, e.g. 'no kinase', 'no TF edge', 'no entity'."
+          },
+          "estimated": {
+            "const": false
+          },
+          "value": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "number"
+            },
+            "description": "The constant value(s) the model keeps (a global group), or null."
+          }
+        }
+      }
+    },
+    "latent_tfs": {
+      "description": "Since 1.7 (KNOWN_ISSUES V71, data_drive_fallback = 'latent'). The TFs without data whose activity is a fitted curve, labelled 'unobserved (latent)': a PCHIP curve through knots at their targets' measured times, the value at the first knot fixed at 1, the others fitted on the log scale (parameters tf_latent[<tf>|k<i>] or tf_latent[<tf>|<condition>|k<i>]), with an RW2 smoothness prior on the ln knot values. Absent for a run without latent TFs.",
+      "type": "object",
+      "required": [
+        "label",
+        "max_knots",
+        "smoothness",
+        "knot_bounds",
+        "shared_across_conditions",
+        "tfs"
+      ],
+      "properties": {
+        "label": {
+          "const": "unobserved (latent)"
+        },
+        "max_knots": {
+          "type": "integer",
+          "minimum": 2,
+          "description": "latent_tf_max_knots."
+        },
+        "smoothness": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "latent_tf_smoothness: s, the precision of the RW2 prior on ln y."
+        },
+        "smoothness_prior": {
+          "type": "string"
+        },
+        "knot_bounds": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "latent_tf_knot_lower, latent_tf_knot_upper (fold change)."
+        },
+        "shared_across_conditions": {
+          "type": "boolean"
+        },
+        "conditions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The conditions with a curve of their own; empty: one curve."
+        },
+        "tfs": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "targets",
+              "knots"
+            ],
+            "properties": {
+              "targets": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Its targets with data: all that informs the curve."
+              },
+              "knots": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 2
+              },
+              "fixed": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The run's latent_tfs/knots.csv and latent_tfs/curves.csv."
+        },
+        "bands": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "posterior",
+              "profile",
+              "none"
+            ]
+          }
+        },
+        "identifiability": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "<tf>|<condition or all>|k<i> -> the knot's identifiability label."
+        }
+      }
+    },
     "bundle_schema": {
       "type": "string",
-      "const": "1.6",
+      "const": "1.7",
       "description": "Bundle schema version (major.minor)."
     },
     "bundle_id": {

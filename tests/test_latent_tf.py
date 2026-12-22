@@ -246,3 +246,31 @@ def test_the_outputs_label_the_tf_and_report_each_knots_identifiability(recovere
     assert fitted["identifiability"].notna().all() and (fitted["identifiability"] != "").all()
     assert set(recovered["rec"]["identifiability"]) == {f"{r.tf}|{r.condition}|k{r.knot}"
                                                        for r in fitted.itertuples()}
+
+
+# ---- the bundle: schema 1.7 ----
+
+def test_a_run_with_latent_tfs_is_bundled_as_1_7_and_its_record_matches_the_schema(tmp_path, recovered):
+    import json
+
+    from phoskintime.common.bundle.build import described_fields, schema_for
+    from phoskintime.common.bundle.contract import SUPPORTED_SCHEMAS, load_contract, validate_manifest
+
+    spec = L.plan(_edges(("T", "A")), ["T"], _frames(A=[0, 1, 2]), t0=0.0)
+    record = {**L.manifest_record(spec), **recovered["rec"]}
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "metadata.json").write_text(json.dumps({"latent_tfs": record}), encoding="utf-8")
+    assert described_fields(run) == ["latent_tfs"] and schema_for(run) == "1.7"
+    assert {"1.6", "1.7"} <= set(SUPPORTED_SCHEMAS)
+    schema = load_contract("1.7")["manifest_schema"]
+    assert validate_manifest(record, schema["properties"]["latent_tfs"], schema) == []
+    bad = {**record, "smoothness": 0.0, "knot_bounds": [0.01, 1.0, 100.0]}
+    errors = validate_manifest(bad, schema["properties"]["latent_tfs"], schema)
+    assert any("smoothness" in e for e in errors) and any("knot_bounds" in e for e in errors)
+    study = {"name": "s", "label": "network", "mechanism": "mechanism.toml", "data": "data.xlsx",
+             "network": "network.csv", "files_sha256": {"data.xlsx": "0" * 64}, "network_storage": "reference"}
+    assert validate_manifest(study, schema["properties"]["study"], schema) == []
+    assert validate_manifest({**study, "files_sha256": {"x": "nope"}}, schema["properties"]["study"], schema)
+    removed = {"c_k": {"reason": "no kinase", "estimated": False, "value": None}}
+    assert validate_manifest(removed, schema["properties"]["removed_parameters"], schema) == []

@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSIONS = ("1.3", "1.4", "1.5", "1.6")
+VERSIONS = ("1.3", "1.4", "1.5", "1.6", "1.7")
 VERSION = VERSIONS[-1]
 SOURCE = ROOT / "phoskintime" / "common" / "bundle" / "contract" / VERSION
 DOC = ROOT / "docs" / "Documentation" / "bundle.md"

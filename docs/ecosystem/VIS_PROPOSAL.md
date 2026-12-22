@@ -1,14 +1,14 @@
-# phoskintime-vis: reading bundle schema 1.3–1.6 (proposal)
+# phoskintime-vis: reading bundle schema 1.3–1.7 (proposal)
 
 This is a proposal for [phoskintime-vis](https://github.com/bibymaths/phoskintime-vis). Nothing in that repository
-has been changed. PhosKinTime 0.7.2 writes bundle schema 1.3 to 1.6. phoskintime-vis 0.5.0 vendors contracts 1.0 to
+has been changed. PhosKinTime 0.7.2 writes bundle schema 1.3 to 1.7. phoskintime-vis 0.5.0 vendors contracts 1.0 to
 1.2. It opens a newer minor against its 1.2 contract, with the notice "newer than this viewer knows (1.2)". That
 check has no view of the fields and tables below.
 
 The published contracts are `contracts/phoskintime/<minor>/manifest.schema.json` and `tables.json`. Each minor only
-adds things: a 1.2 reader still reads every 1.2 field of a 1.6 bundle unchanged.
+adds things: a 1.2 reader still reads every 1.2 field of a 1.7 bundle unchanged.
 
-**Proposal:** vendor contracts 1.3 to 1.6 and add the panels below. Each table lists only what that minor adds.
+**Proposal:** vendor contracts 1.3 to 1.7 and add the panels below. Each table lists only what that minor adds.
 
 ## 1.3
 
@@ -44,16 +44,18 @@ adds things: a 1.2 reader still reads every 1.2 field of a 1.6 bundle unchanged.
 |---|---|---|---|
 | manifest `initial_state.policy` = `per_layer` | new enum value | Each data layer starts from its own reference (N18) | Model panel: **"Initial state: per layer"** |
 
-## Written by 0.7.2 but not yet in the published schema
+## 1.7
 
-The 1.6 schema allows extra manifest keys. 0.7.2 writes the keys below when they apply. They should be added to the
-next minor's schema. Until then, the viewer can read them as optional.
+1.7 has 1.6's tables. It describes the manifest fields below, which PhosKinTime writes when they apply (and then
+writes 1.7). Development builds of 0.7.2 wrote `study` and `removed_parameters` under 1.6, which allows them; a
+viewer that reads them as optional fields reads both.
 
 | Where | Type | Meaning | What the viewer shows |
 |---|---|---|---|
 | manifest `study` | object: `name`, `label` (`network` / `no network`), `mechanism`, `data`, `network`, `files_sha256` | The run read a study folder. The folder's files are under `provenance/study/`. | Header: **"Study: <name> (<label>)"**; Files: the study folder with its sha256s |
 | manifest `study.network_storage` = `reference` | string | The network is stored by reference. The bundle holds no edge tables and no `inputs/kinase_net.csv`, `tf_net.csv` or `tf_signs.csv`. `provenance/study/network_reference.json` says how to rebuild it. | Network panel: **"Network stored by reference: not in this bundle"**, with the reference's build command. Show this instead of an empty network or a missing-file error. |
 | manifest `removed_parameters` | object, group → {`reason`, `estimated` false, `value`} | Parameter groups with no structural effect in this network (V73), not estimated | Parameter panel: **"Removed (no effect): <group> — <reason>"**. Keep them out of the fitted counts. |
+| manifest `latent_tfs` | object: `label`, `max_knots`, `smoothness`, `knot_bounds`, `shared_across_conditions`, `conditions`, `tfs` (per TF `targets`, `knots`), `files`, `bands`, `identifiability` | TFs without data whose activity is a fitted curve (V71). Their curves and bands are in the run's `latent_tfs/curves.csv` and `knots.csv` (not bundle tables). | Label each such TF **"unobserved (latent)"** wherever it appears. Network panel: a distinct glyph or style for it, and its targets listed as what informs it. |
 
 ## Rules for any minor
 

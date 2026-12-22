@@ -25,7 +25,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from phoskintime.common.bundle.contract import BUNDLE_SCHEMA, CONDITIONS_SCHEMA, LATEST_SCHEMA, PER_LAYER_SCHEMA, \
+from phoskintime.common.bundle.contract import BUNDLE_SCHEMA, CONDITIONS_SCHEMA, DESCRIBED_FIELDS_SCHEMA, \
+    LATEST_SCHEMA, PER_LAYER_SCHEMA, \
     load_contract, order_sha256
 
 REPOSITORY = "https://github.com/bibymaths/phoskintime"
@@ -109,11 +110,27 @@ def _run_policy(run: Path) -> str:
     return str(es.get("initial_condition_policy") or "data")
 
 
+def described_fields(run: Path) -> list:
+    """The manifest fields of schema 1.7 a run's bundle will carry: "study" (the run has study/study.json),
+    "removed_parameters" and "latent_tfs" (in its metadata.json)."""
+    run = Path(run)
+    out = ["study"] if (run / "study" / "study.json").is_file() else []
+    meta = run / "metadata.json"
+    if meta.is_file():
+        m = json.loads(meta.read_text(encoding="utf-8"))
+        out += [k for k in ("removed_parameters", "latent_tfs") if isinstance(m.get(k), dict)]
+    return out
+
+
 def schema_for(run: Path) -> str:
     """The bundle schema a run is written in: 1.5 (``CONDITIONS_SCHEMA``) for a run over several experimental
     conditions (``condition_folders``), 1.4 (``LATEST_SCHEMA``) for a model with generated forms or State series
     (``model_trajectories.csv`` rows with a ``state_pattern``), else 1.3 (``BUNDLE_SCHEMA``), unchanged. A run under
-    initial_condition_policy "per_layer" (N18) is written as 1.6 (``PER_LAYER_SCHEMA``, which has 1.5's tables)."""
+    initial_condition_policy "per_layer" (N18) is written as 1.6 (``PER_LAYER_SCHEMA``, which has 1.5's tables). A run
+    whose manifest has study, removed_parameters or latent_tfs (``described_fields``) is written as 1.7
+    (``DESCRIBED_FIELDS_SCHEMA``: 1.6's tables, those fields described)."""
+    if described_fields(Path(run)):
+        return DESCRIBED_FIELDS_SCHEMA
     if _run_policy(Path(run)) == "per_layer":
         return PER_LAYER_SCHEMA
     if condition_folders(run):
@@ -592,7 +609,7 @@ def _per_condition(run: Path, rel: str) -> str | None:
 def _by_condition(run: Path, rel: str, version: str) -> list:
     """Schema 1.5: ``[(condition id, path)]`` of a multi-condition run's per-condition files ``conditions/<id>/<rel>``
     (the conditions without one left out); empty for an earlier schema or any other run."""
-    if version not in (CONDITIONS_SCHEMA, PER_LAYER_SCHEMA):
+    if version not in (CONDITIONS_SCHEMA, PER_LAYER_SCHEMA, DESCRIBED_FIELDS_SCHEMA):
         return []
     return [(c, folder / rel) for c, folder in condition_folders(run).items() if (folder / rel).is_file()]
 
@@ -823,7 +840,8 @@ def build_tables(run_dir, version: str | None = None) -> BuiltTables:
         "perturbation_samples": EXPERIMENTS,
         "matrix_labels": "the run has no network matrices",
     }
-    if version == PER_LAYER_SCHEMA:  # 1.5's nullable condition column; null for a run with one implicit condition
+    if version in (PER_LAYER_SCHEMA, DESCRIBED_FIELDS_SCHEMA):  # 1.5's nullable condition column; null for a run with
+        # one implicit condition
         for name in ("kinase_activity", "steady_state"):
             tab = out.tables.get(name)
             if tab is not None and "condition" not in tab.columns:
@@ -1278,6 +1296,8 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
         # V73 (2): parameter groups with no structural effect in this network (not estimated); absent otherwise
         **({"removed_parameters": metadata["removed_parameters"]}
            if isinstance(metadata.get("removed_parameters"), dict) else {}),
+        # V71: the latent TFs (data_drive_fallback = "latent", model.latent_tf); absent otherwise
+        **({"latent_tfs": metadata["latent_tfs"]} if isinstance(metadata.get("latent_tfs"), dict) else {}),
     }
     manifest_bytes = (json.dumps(manifest, indent=2, ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8")
 

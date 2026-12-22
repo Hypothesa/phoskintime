@@ -152,10 +152,10 @@ A network is the format `ptmweave-network/1`: `manifest.json`, `nodes` and `edge
 Every finding goes to `inputs/validation_report.json`. In a study, the study's own checks are always errors:
 declarations, ids, sources and the network's `score_kind`.
 
-## 7. Run bundle 1.6
+## 7. Run bundle 1.7
 
 The bundle (`phoskintime bundle create | verify | inspect`) is described by its schema, published in
-`contracts/phoskintime/1.6/` (`manifest.schema.json`, `tables.json`) by `pixi run build-contract`. Every file is
+`contracts/phoskintime/1.7/` (`manifest.schema.json`, `tables.json`) by `pixi run build-contract`. Every file is
 listed with its sha256.
 
 A run of a study adds:
@@ -179,8 +179,14 @@ The engine's copies of the edges (`inputs/kinase_net.csv`, `tf_net.csv`, `tf_sig
 sha256 stay in `study.json`. `study run --rebuild-network` runs the recorded command and refuses files that differ
 from the reference. Without the flag, the command is never run.
 
-**Open point.** The published 1.6 schema does not yet describe the `study`, `removed_parameters` and
-`network_storage` entries. It allows them, because the manifest's top level is open, but it does not specify them.
+**Schema 1.7** (owner decision 2026-12-22) describes these fields and `latent_tfs` (V71). It has 1.6's tables.
+PhosKinTime writes 1.7 for a run whose manifest has one of them, and 1.6 or older otherwise. It reads 1.0 to 1.7.
+Development builds of 0.7.2 wrote `study` and `removed_parameters` under 1.6, which allows them (the manifest's
+top level is open) without describing them.
+
+- **manifest `latent_tfs`** (only with `data_drive_fallback = "latent"`): `label` ("unobserved (latent)"),
+  `max_knots`, `smoothness`, `knot_bounds`, `shared_across_conditions`, `conditions`, per TF `targets` and `knots`,
+  and the outputs' `files`, `bands` and per-knot `identifiability`.
 
 ## 8. KinOpt and TFOpt
 

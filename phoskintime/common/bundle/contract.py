@@ -4,8 +4,9 @@ checked) and the bundle check.
 The writer writes 1.3 (``BUNDLE_SCHEMA``) for every run whose forms are a shipped set and that has no State series,
 unchanged; a model with generated forms or State series is written as 1.4 (``LATEST_SCHEMA``), and a run over several
 experimental conditions as 1.5 (``CONDITIONS_SCHEMA``: the condition column of kinase_activity and steady_state);
-a run under initial_condition_policy "per_layer" is written as 1.6 (``PER_LAYER_SCHEMA``: 1.5 with that policy;
-``schema_for``).
+a run under initial_condition_policy "per_layer" is written as 1.6 (``PER_LAYER_SCHEMA``: 1.5 with that policy),
+and a run whose manifest has study, removed_parameters or latent_tfs as 1.7 (``DESCRIBED_FIELDS_SCHEMA``: 1.6's tables,
+those fields described; ``schema_for``).
 
 The contract has the format phoskintime-vis reads from ``contracts/<producer>/<version>/`` (and KinOpt/TFOpt publish):
 ``manifest.schema.json`` (JSON Schema 2020-12 for ``manifest.json``) and ``tables.json`` (tables, columns, dtypes,
@@ -36,8 +37,11 @@ CONDITIONS_SCHEMA = "1.5"
 #: The schema of a run under initial_condition_policy "per_layer" (KNOWN_ISSUES N18): 1.5 with that value in
 #: ``initial_state.policy`` (bundle.build: ``schema_for``).
 PER_LAYER_SCHEMA = "1.6"
+#: The schema of a run whose manifest has study (with network_storage), removed_parameters or latent_tfs (V71):
+#: 1.6's tables, those manifest fields described (0.7.2; bundle.build: ``schema_for``).
+DESCRIBED_FIELDS_SCHEMA = "1.7"
 #: Versions this PhosKinTime can check.
-SUPPORTED_SCHEMAS = ("1.0", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6")
+SUPPORTED_SCHEMAS = ("1.0", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7")
 #: Folder of the packaged contract (published copies: contracts/phoskintime/<version> and phoskintime/common/bundle/schema/).
 CONTRACT_DIR = Path(__file__).resolve().parent / "contract" / BUNDLE_SCHEMA
 #: Parquet type names of the contract dtypes.
@@ -89,7 +93,8 @@ def validate_manifest(manifest, schema, _root=None, _path="manifest") -> list[st
     """Validate a manifest against the contract's JSON Schema, in plain Python.
 
     Supports the keywords the contract uses: ``type``, ``required``, ``properties``, ``additionalProperties``
-    (boolean), ``items``, ``enum``, ``const``, ``pattern``, ``minimum``, ``minItems``, ``minLength``, ``allOf`` with
+    (boolean, or since 1.7 a schema of the other values), ``items``, ``enum``, ``const``, ``pattern``, ``minimum``,
+    ``exclusiveMinimum``, ``minItems``, ``maxItems``, ``minLength``, ``allOf`` with
     ``if``/``then`` and local ``$ref``. ``format`` is not checked (the contract pairs it with a ``pattern``).
 
     Args:
@@ -124,6 +129,8 @@ def validate_manifest(manifest, schema, _root=None, _path="manifest") -> list[st
             errors.append(f"{_path}: shorter than {schema['minLength']}")
     if "minimum" in schema and _is_type(manifest, "number") and manifest < schema["minimum"]:
         errors.append(f"{_path}: {manifest} < {schema['minimum']}")
+    if "exclusiveMinimum" in schema and _is_type(manifest, "number") and manifest <= schema["exclusiveMinimum"]:
+        errors.append(f"{_path}: {manifest} <= {schema['exclusiveMinimum']}")
     if isinstance(manifest, dict):
         for key in schema.get("required", []):
             if key not in manifest:
@@ -134,9 +141,13 @@ def validate_manifest(manifest, schema, _root=None, _path="manifest") -> list[st
                 errors += validate_manifest(value, props[key], root, f"{_path}.{key}")
             elif schema.get("additionalProperties") is False:
                 errors.append(f"{_path}: unexpected field {key!r}")
+            elif isinstance(schema.get("additionalProperties"), dict):
+                errors += validate_manifest(value, schema["additionalProperties"], root, f"{_path}.{key}")
     if isinstance(manifest, list):
         if "minItems" in schema and len(manifest) < schema["minItems"]:
             errors.append(f"{_path}: fewer than {schema['minItems']} items")
+        if "maxItems" in schema and len(manifest) > schema["maxItems"]:
+            errors.append(f"{_path}: more than {schema['maxItems']} items")
         if "items" in schema:
             for i, item in enumerate(manifest):
                 errors += validate_manifest(item, schema["items"], root, f"{_path}[{i}]")

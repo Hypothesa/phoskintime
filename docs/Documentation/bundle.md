@@ -11,13 +11,15 @@ series has the state `<protein>_<psite>|<state_pattern>`, so it never collides w
 State series; every other run is written as 1.3, byte for byte as before. A bundle of a shipped form set with State
 series lists `forms` in `missing` (its ids `P_`, `X_`, `M_` name its forms). A 1.4 bundle passes the 1.3 contract
 with `bundle_schema` set to `"1.3"` (the table `forms` is then an unknown table: a warning, not an error).
-`bundle verify` checks 1.0 to 1.6 bundles. The `layer` column may, from 1.4 on, name a layer id of the mechanism
+`bundle verify` checks 1.0 to 1.7 bundles. The `layer` column may, from 1.4 on, name a layer id of the mechanism
 file; PhosKinTime still writes `rna`, `protein` and `phospho` (declared formula layers are not written yet).
 
 Schema 1.5 adds the nullable column `condition` of `kinase_activity` and `steady_state`, written for a run over several
 experimental conditions. Schema 1.6 (KNOWN_ISSUES N18) adds the value `per_layer` of `initial_state.policy`, the default
 initial state since v0.7.2; PhosKinTime writes 1.6 only for a run with that policy (it has 1.5's tables), and every
-other run in its earlier schema, unchanged.
+other run in its earlier schema, unchanged. Schema 1.7 (v0.7.2) has 1.6's tables and describes the manifest fields
+`study` (with `study.network_storage`), `removed_parameters` and `latent_tfs` (KNOWN_ISSUES V71). PhosKinTime writes
+1.7 for a run whose manifest has one of them, and 1.6 or older otherwise.
 
 Schema 1.3 (PhosKinTime 0.7.2, mechanism format 2) adds the required manifest fields `fitted` and `observations`,
 the optional fields `model_inputs` (the mechanism file's prescribed inputs, role `input`, never observed) and
@@ -117,6 +119,9 @@ KinOpt and TFOpt. This page is the reference for developers of readers.
 | `observations` | since 1.3: the number of observed `trajectories` rows (`value_obs` not null, role not `prescribed`); 0 without data |
 | `model_inputs` | since 1.3: `[{id, per, kind, role: "input", observed: false, value, grid, knots, values, extrapolate, source, doc}]`, the mechanism file's `[[inputs]]`; absent when the kinase drive is the data's |
 | `value_provenance` | since 1.3: the number of parameters per provenance label of the table `parameter_provenance` (`fitted`, `from_tool`, `from_run`, `literature`, `estimate`, `placeholder`, `prior_draw`, `derived`; [labels](mechanisms.md#where-a-value-comes-from-provenance-labels)); absent without the table (a run before the per-parameter record, which lists the table in `missing`) |
+| `study` | since 1.7: a run of a study folder: `name`, `label` (`network` \| `no network`), `mechanism`, `data`, `network`, `files_sha256`, and `network_storage = "reference"` when the network is stored by reference |
+| `removed_parameters` | since 1.7: parameter groups with no structural effect in this network (V73), group → `{reason, estimated: false, value}`; absent when none |
+| `latent_tfs` | since 1.7: the latent TFs (`data_drive_fallback = "latent"`, V71): `label` "unobserved (latent)", `max_knots`, `smoothness`, `knot_bounds`, `shared_across_conditions`, `conditions`, per TF its `targets` and `knots`, the output `files`, the `bands` and each knot's `identifiability` |
 | `known_issues_open`, `known_issues_source` | the open entries of `KNOWN_ISSUES.md` at bundling time, and that file's commit and sha256 |
 
 ## Rules and versioning
