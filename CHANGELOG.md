@@ -15,7 +15,14 @@ All notable changes to this project are documented here.
     `bounds.json`, `s_rates.json`, for each of combinatorial, distributive, saturation and sequential;
   - exports `tests/golden/exports/<family>/petab.json`;
   - likelihood `tests/golden/likelihood/<family>/likelihood_{estimated,fixed}.json`;
-  - refactor records `tests/golden/objective_rows/*.json` and `tests/golden/prior_groups/distributive.json`.
+  - refactor records `tests/golden/objective_rows/*.json` and `tests/golden/prior_groups/distributive.json`;
+  - recorded objectives in tests: `tests/fixtures/multicondition_golden/single_condition.json`,
+    `test_state_reference.BEFORE` and `test_dirichlet_weights.KINASE_ONLY_AT_C68487B`. Each earlier value is
+    reproduced bit for bit with `data_drive_fallback = "state"` and the V29 refusal lifted; the dirichlet record
+    also needs the old c_k width, because its likelihood prior reads the width at the centre too.
+
+  Tests that named T2 or T3 now use T1, which also has no sites and no regulator; A ← T1 is now the single-TF
+  row. The conservation laws go from 6 to 4.
 
   The only model difference is that the example's TFs T2 and T3 leave the model. They have no data and no
   regulator. In the SBML record, 66 references to T2/T3 are gone, and the only lines added are the TF inputs

@@ -42,10 +42,13 @@ reference = "sum(forms)"
 #: the objective terms at θ_start before the change (85df7a6), with the example's MS table and a State column;
 #: re-recorded for sbmlsim-core's Rust SBML writer (owner decision 2026-12-20: objective and data term 1.7e-14
 #: relative; with libSBML's writer the 85df7a6 values, 18968.0879202127 and 20512.987752854053, are reproduced)
-BEFORE = {"me1": {"objective": 18968.087920212383, "data_term": 18968.083272282995,
-                  "prior_term": 0.004647929389025892},
-          "empty State": {"objective": 20512.98775285371, "data_term": 20512.982864973856,
-                          "prior_term": 0.004887879854616138}}
+# Re-recorded 2026-12-22 (owner approval): V29's default takes the example's T2 and T3 (no data, no regulator) out of
+# the model. Under data_drive_fallback = "state" with the V29 refusal lifted (PHOSKINTIME_TEST_PRE_V29) the earlier
+# record (me1 18968.087920212383, empty State 20512.98775285371) is reproduced bit for bit.
+BEFORE = {"me1": {"objective": 12007.825301390549, "data_term": 12007.821752239714,
+                  "prior_term": 0.003549150834509133},
+          "empty State": {"objective": 12727.474505124115, "data_term": 12727.470787263646,
+                          "prior_term": 0.0037178604692481233}}
 
 
 @pytest.fixture(scope="module")

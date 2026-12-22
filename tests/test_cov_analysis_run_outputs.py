@@ -63,13 +63,13 @@ def test_exported_tables_hold_the_system_parameters(tmp_path, fitted, frames):
     assert np.allclose(genes["Synthesis_A"], sys_.A_i) and np.allclose(genes["De-Phosphorylation_E"], sys_.E_i)
     s0 = int(idx.offset_s[0])
     assert genes.loc["A", "Phospho_Degradation_Dp_mean"] == pytest.approx(np.mean(sys_.Dp_i[s0:s0 + 2]))
-    assert np.isnan(genes.loc["T2", "Phospho_Degradation_Dp_max"])
+    assert np.isnan(genes.loc["T1", "Phospho_Degradation_Dp_max"])
     assert genes.loc["A", "Not_point_estimates"] == "Synthesis_A: flat; Global_TF_Scale: upper; Dp_i[A_S_2]: lower"
     sites = pd.read_csv(tmp_path / "model_parameters_genes_psites.csv")
     a2 = sites[(sites.Protein_Gene == "A") & (sites.psite == "S_2")].iloc[0]
     assert a2.Phospho_Degradation_Dp == pytest.approx(sys_.Dp_i[s0 + list(idx.sites[0]).index("S_2")])
     assert a2.Dp_status == "lower"
-    assert sites[sites.Protein_Gene == "T2"]["psite"].isna().all()
+    assert sites[sites.Protein_Gene == "T1"]["psite"].isna().all()
     kin = pd.read_csv(tmp_path / "model_parameters_kinases.csv").set_index("Kinase")
     assert np.allclose(kin["Activity_Scale_ck"], sys_.c_k) and kin.loc["K2", "Status"] == "fixed"
 
@@ -243,7 +243,7 @@ def test_steady_state_simulation_and_reports(tmp_path, fitted):
     d = tmp_path / "steady_state_summary"
     summary = pd.read_csv(d / "steady_state_protein_summary.csv").set_index("protein")
     assert summary.loc["A", "P_total_ss"] == pytest.approx(rep[0]["final_total_protein"])
-    assert summary.loc["T2", "phos_fraction"] == 0 and (summary["time"] == t[-1]).all()
+    assert summary.loc["T1", "phos_fraction"] == 0 and (summary["time"] == t[-1]).all()
     # the method of this steady state (KNOWN_ISSUES V57): a column and the record beside the summary
     assert (summary["method"] == "simulation").all()
     import json

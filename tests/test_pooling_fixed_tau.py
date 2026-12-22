@@ -40,7 +40,13 @@ def test_fixed_tau_has_one_hyperparameter_mu_centred_on_the_design_middle():
     (mu,) = pr.hyper_rows
     assert mu["parameter"] == "c_k_hyper[mu]"
     mids = [math.log(math.sqrt(LO[k] * HI[k])) for k in range(3)]
-    widths = [(math.log(HI[k]) - math.log(LO[k])) / 4 for k in range(3)]
+    # c_k's width: design_range/4_within_bounds (owner decision 2026-12-22, V73 (3)), from each member's own centre
+    members = {r["parameter"]: r for r in pr.rows if r["group"] == "c_k"}
+    widths = []
+    for k in range(3):
+        c = members[NAMES[k]]["center"]
+        d = min(math.log(HI[k]) - math.log(c), math.log(c) - math.log(LO[k]))
+        widths.append(min((math.log(HI[k]) - math.log(LO[k])) / 4, d / 1.96))
     assert math.isclose(mu["center"], float(np.mean(mids)), rel_tol=1e-12)
     assert math.isclose(mu["width"], float(np.mean(widths)), rel_tol=1e-12)
     assert mu["hyper_width"] == 1.0 and "fixed" in mu["source"]

@@ -62,15 +62,18 @@ def test_bad_kinase_lists_are_errors():
 
 
 def test_validate_inputs_names_the_kinase_and_accepts_a_declared_input(tmp_path):
-    """The example project with K2's protein rows removed: refused; with an input declared for K2: accepted."""
+    """The example project with K2's protein rows removed: under kinase_data_fallback = "error" refused, by default
+    (drop, owner decision 2026-12-22) accepted with K2 reported; with an input declared for K2: accepted."""
     from phoskintime.networkmodel.run import api
 
     conf = api.write_example(tmp_path / "proj")
     ms = tmp_path / "proj" / "data" / "ms.csv"
     df = pd.read_csv(ms)
     df[~((df["GeneID"] == "K2") & (df["Psite"].isna()))].to_csv(ms, index=False)
-    report = api.validate_inputs(conf)
+    report = api.validate_inputs(conf, ["--kinase-data-fallback", "error"])
     assert not report.ok and any("K2" in e and "[[inputs]]" in e for e in report.errors), report.errors
+    report = api.validate_inputs(conf)
+    assert report.ok and any("kinase" in w for w in report.warnings), (report.errors, report.warnings)
 
     mech = tmp_path / "proj" / "mech.toml"
     mech.write_text((M.MODELS_DIR / "distributive.toml").read_text()

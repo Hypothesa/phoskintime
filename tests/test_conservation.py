@@ -123,8 +123,8 @@ def test_a_pool_has_one_law_per_protein(pool):
         assert set(law.values()) == {1.0}
 
 
-LABELS = {"simulation": "simulation, 6 conservation laws (conserved totals from the initial state)",
-          "simulation+newton": "simulation + newton, conservation-reduced (6 laws, conserved totals from the initial "
+LABELS = {"simulation": "simulation, 4 conservation laws (conserved totals from the initial state)",
+          "simulation+newton": "simulation + newton, conservation-reduced (4 laws, conserved totals from the initial "
                                "state)",
           "newton": "newton, moiety-reduced (conserved totals from the initial state)"}
 

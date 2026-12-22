@@ -97,8 +97,9 @@ def test_check_and_parameter_table(tmp_path):
         api.load_mechanism(bad)
     kin = pd.DataFrame({"protein": ["A", "A"], "psite": ["S_1", "S_2"], "kinase": ["K1", "K2"]})  # no alpha
     t = api.parameter_table(api.presets()["distributive"], kin)
+    # no TF edges: tf_scale has no structural effect and is not a parameter (V73 (2), owner decision 2026-12-22)
     assert t["parameter"].tolist() == ["A_i[A]", "B_i[A]", "C_i[A]", "D_i[A]", "E_i[A]", "c_k[K1]", "c_k[K2]",
-                                       "tf_scale", "Dp_i[A_S_1]", "Dp_i[A_S_2]"]
+                                       "Dp_i[A_S_1]", "Dp_i[A_S_2]"]
     assert t["sbml_id"].notna().all() and set(t["unit"]) >= {"per_min"}
     with pytest.raises(ValueError, match="kinase"):
         api.parameter_table(api.presets()["distributive"], kin.drop(columns="kinase"))

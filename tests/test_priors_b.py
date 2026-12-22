@@ -50,7 +50,11 @@ def test_lognormal_spec_values():
             continue
         k = NAMES.index(name)
         assert r["family"] == "lognormal"
-        assert math.isclose(r["width"], (math.log(HI[k]) - math.log(LO[k])) / 4.0, rel_tol=1e-15)
+        quarter = (math.log(HI[k]) - math.log(LO[k])) / 4.0
+        if name.startswith("c_k"):  # design_range/4_within_bounds (owner decision 2026-12-22, V73 (3))
+            d = min(math.log(HI[k]) - math.log(r["center"]), math.log(r["center"]) - math.log(LO[k]))
+            quarter = min(quarter, d / 1.96)
+        assert math.isclose(r["width"], quarter, rel_tol=1e-15)
         if not name.startswith("c_k"):
             assert math.isclose(r["center"], math.sqrt(LO[k] * HI[k]), rel_tol=1e-15)
 

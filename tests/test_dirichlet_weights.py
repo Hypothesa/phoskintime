@@ -322,12 +322,13 @@ def test_the_run_fits_the_tf_shares_with_their_signs(tmp_path):
     prob = _problem(tmp_path, TF_EXAMPLE)
     names = list(prob.parameter_names)
     v_names = [n for n in names if n.startswith("v_regulators[")]
-    # the synthetic example: A <- T1 (0.36), T2 (0.4); B <- A (-0.35), T1 (0.3); K1 <- T3 alone (not fitted)
-    assert v_names == ["v_regulators[A|T1]", "v_regulators[A|T2]", "v_regulators[B|A]", "v_regulators[B|T1]"]
+    # the synthetic example: B <- A (-0.35), T1 (0.3); A <- T1 alone (not fitted; A <- T2 and K1 <- T3 left with
+    # V29's default: T2 and T3 have no data and no regulator)
+    assert v_names == ["v_regulators[B|A]", "v_regulators[B|T1]"]
     assert "kappa_regulators" in names and not any(n.startswith(("v_site_kinases", "kappa_site")) for n in names)
     assert set(prob.sys.dirichlet) == {"regulators"}
     prep = prob.sys.dirichlet["regulators"]
-    assert [r["signs"] for r in prep["rows"]] == [[1.0, 1.0], [-1.0, 1.0]]
+    assert [r["signs"] for r in prep["rows"]] == [[-1.0, 1.0]]
     terms = prob.prior.dirichlet
     assert [t["edge_set"] for t in terms] == ["regulators"] and terms[0]["kappa"] == "kappa_regulators"
     theta = np.asarray(prob.theta_start, float)
@@ -347,12 +348,12 @@ def test_the_run_fits_the_tf_shares_with_their_signs(tmp_path):
     deg = prob.sys.tf_deg.copy()
     m = model_of(prob.sys)
     m.set_parameters(prob.sys)
-    r = prep["rows"][1]  # B: the repressor A and the activator T1
+    r = prep["rows"][0]  # B: the repressor A and the activator T1
     w_ids = [sid("w_regulators", lab, tf) for lab, tf in r["entities"]]
     before = np.array([m.rr[w] for w in w_ids])
     assert before.tolist() == pytest.approx([-0.35, 0.3], rel=1e-12)
     v = prob.sys.v_regulators.copy()
-    v[2] *= 3.0  # v_regulators[B|A]
+    v[0] *= 3.0  # v_regulators[B|A]
     prob.sys.update(v_regulators=v)
     m.set_parameters(prob.sys)
     after = np.array([m.rr[w] for w in w_ids])
@@ -413,7 +414,10 @@ def test_a_model_without_data_refuses_the_tf_network():
 # names, the objective at θ_start and at a θ with moved v (float.hex, bit-identical) and the matrices. The two values
 # were re-recorded for sbmlsim-core's Rust SBML writer (owner decision 2026-12-20; libSBML's numbers gave
 # 0x1.b1f3019c79db0p+15 and 0x1.b33b4ca9302ffp+15, 1.1e-14 and 2.7e-15 relative)
-KINASE_ONLY_AT_C68487B = {"value_start": "0x1.b1f3019c79d5bp+15", "value_2": "0x1.b33b4ca9302eap+15"}
+# Re-recorded 2026-12-22 (owner approval) for V29's default (T2 and T3 leave the example) and c_k's prior width
+# design_range/4_within_bounds (V73 (3)); with data_drive_fallback = "state", the V29 refusal lifted and the old width
+# the earlier values 0x1.b1f3019c79d5bp+15 and 0x1.b33b4ca9302eap+15 are reproduced bit for bit.
+KINASE_ONLY_AT_C68487B = {"value_start": "0x1.50c746739ab99p+15", "value_2": "0x1.51ea1463154eep+15"}
 
 
 def test_kinase_only_option_4_is_unchanged(tmp_path):

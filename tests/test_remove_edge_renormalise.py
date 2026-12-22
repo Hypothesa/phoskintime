@@ -78,8 +78,8 @@ def _sbml(tmp_path, mechanism=None) -> str:
 @pytest.fixture(scope="module")
 def models(tmp_path_factory):
     """plain: the example's preset; kinase / tf: λ option 4 on the kinase or the TF network. The example's rows:
-    B_Y_4 <- K1 (0.7), K2 (0.3); A_S_1 <- K1 alone; A_S_2 <- K1 (1), K2 (0); B <- A (-0.35), T1 (0.3), deg 0.65;
-    K1 <- T3 alone."""
+    B_Y_4 <- K1 (0.7), K2 (0.3); A_S_1 <- K1 alone; A_S_2 <- K1 (1), K2 (0); B <- A (-0.35), T1 (0.3), deg 0.65
+    A <- T1 alone (A <- T2 and K1 <- T3 left with V29: T2 and T3 have no data and no regulator)."""
     root = tmp_path_factory.mktemp("remove_edge")
     out = {"plain": _sbml(root / "plain"),
            "kinase": _sbml(root / "kinase", M.MODELS_DIR / "examples" / "dirichlet_weights.toml"),
@@ -216,14 +216,16 @@ def test_renormalise_changes_the_prediction_and_the_default_does_not_renormalise
 
 
 def test_the_only_edge_of_a_row_is_refused_with_renormalise(models):
+    """A row with one edge left. With V29's default the example's K1 <- T3 and A <- T2 left (T2, T3: no data, no
+    regulator), so A <- T1 is now the single-TF row."""
     model = models["plain"]
-    for edge, why in ((dict(kinase="K1", site="A_S_1"), "the only kinase of the site"),
-                      (dict(kinase="K1", site="A_S_2"), "other edges all have weight 0"),
-                      (dict(tf="T3", gene="K1"), "the only TF of the gene")):
+    for before, edge, why in (((), dict(kinase="K1", site="A_S_1"), "the only kinase of the site"),
+                              ((), dict(kinase="K1", site="A_S_2"), "other edges all have weight 0"),
+                              ((), dict(tf="T1", gene="A"), "the only TF of the gene")):
         with pytest.raises(SpecError, match=why) as err:
-            apply_structure(model, [Perturbation("remove_edge", **edge, renormalise=True)])
+            apply_structure(model, [*before, Perturbation("remove_edge", **edge, renormalise=True)])
         assert "remove it without renormalise" in str(err.value)
-        apply_structure(model, [Perturbation("remove_edge", **edge)])  # the default removes it (contribution lost)
+        apply_structure(model, [*before, Perturbation("remove_edge", **edge)])  # the default removes it
     with pytest.raises(SpecError, match="the only kinase of the site"):  # λ option 4 too
         apply_structure(models["kinase"], [Perturbation("remove_edge", kinase="K1", site="A_S_1", renormalise=True)])
 

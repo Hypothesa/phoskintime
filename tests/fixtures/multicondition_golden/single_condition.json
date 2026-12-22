@@ -1,8 +1,8 @@
 {
   "what": "api.problem(write_example(...)).terms(theta_start) of the example project, recorded before the multi-condition work (issue #82 entry check: a single-condition run is bit-identical to the pre-phase result)",
-  "n_theta": 37,
+  "n_theta": 27,
   "n_obs": {
-    "protein": 56,
+    "protein": 42,
     "rna": 27,
     "phospho": 56
   },
@@ -23,13 +23,14 @@
     480.0,
     960.0
   ],
-  "objective": 19042.840921448445,
-  "data_term": 19042.835931572874,
-  "prior_term": 0.004989875572184045,
+  "objective": 12168.134605738675,
+  "data_term": 12168.130821673712,
+  "prior_term": 0.003784064962287656,
   "breakdown": {
-    "protein": 13367.406475879501,
-    "mrna": 7.362628917085082,
-    "phospho": 5668.066826776288,
-    "prior": 0.004989875572184045
-  }
+    "protein": 9495.811257842228,
+    "mrna": 5.901440194240689,
+    "phospho": 2666.418123637245,
+    "prior": 0.003784064962287656
+  },
+  "re_recorded": "2026-12-22 (owner approval): V29's default data_drive_fallback = \"drop\" takes the example's T2 and T3 (no data, no regulator) out of the model; under data_drive_fallback = \"state\" with the V29 refusal lifted (PHOSKINTIME_TEST_PRE_V29) the earlier record is reproduced bit for bit"
 }
