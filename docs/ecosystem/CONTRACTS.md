@@ -58,7 +58,9 @@ it goes into the CHANGELOG, and for the bundle it needs a new schema version.
 - **The reference of an intensity** is the same replicate's observation at the reference time. That time comes
   from ptmcurve's `contrasts.csv` `ref_time`, else `metadata.json` `statistics.ref_time` (`null`: the series'
   earliest time), else a declared `baseline`. `series.csv` `baseline` is never used. A series without a finite,
-  non-zero reference is dropped and listed.
+  non-zero reference is dropped and listed. `contrasts.csv` keys its `ref_time` by `site_id`; PhosKinTime maps the
+  keys to the canonical id before it looks a series up (`study/sources.py` `_reference_by_id`), and two `site_id`s of
+  one id with different reference times are an error.
 - **ptmcurve bundles: formats 2 and 3** (ptmcurve 0.4.0 writes 2, 0.5.0 writes 3; any other `format_version` is
   refused). The canonical id of a row comes from:
 
@@ -73,6 +75,11 @@ it goes into the CHANGELOG, and for the bundle it needs a new schema version.
     record (`ids.unmapped`, with `identifiers.unresolved` from the bundle).
   - Two `site_id`s with one `ptm_id` (multiplicity variants) are an error.
   - `ids.csv` must list every `site_id` of `observations.csv` exactly once.
+  - **Numbered isoforms, `ACC-1` included, are unresolved** (owner decision 2026-12-22, as ptmcurve 0.5.0): `-1`
+    need not be UniProt's canonical sequence (ptmweave W-4). ptmweave 0.2.1 answers `ok` for an `ACC-1` site; in a
+    site layer PhosKinTime reads the entity from `ids.csv` `input` (`study/sources.py` `numbered_isoform`) and leaves
+    such a row out with status `isoform`, so format 2 with `ids.csv` reads the same rows as format 3. An `ids.csv`
+    without `input` is refused for a site layer.
   - Tested on files the tools wrote (`tests/test_ptmcurve_bundle_contract.py`): a 0.4.0 format 2 bundle, a 0.5.0
     format 3 bundle, and ptmweave 0.2.1 `map --key site_id` output. Format 2 with `ids.csv` reads the same rows,
     ids and values as format 3.

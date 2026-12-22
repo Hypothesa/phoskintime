@@ -10,6 +10,12 @@ Release notes: `release-notes/v0.7.2.md` (breaking changes and the migration fro
 
 ### Owner decisions before the release (2026-12-22, second review)
 
+- **ptmcurve bundles, two fixes from the ecosystem log** (owner decision 2026-12-22):
+  - Per-series reference times of `contrasts.csv` are keyed by `site_id`; they are now looked up by the canonical id.
+    An intensity bundle whose series have different reference times and whose `site_id`s are not canonical lost
+    every series before.
+  - A site on a numbered isoform, `ACC-1` included, is unresolved (status `isoform`) also when `ptmweave map` 0.2.1
+    answers `ok`, as in ptmcurve 0.5.0. Format 2 with `ids.csv` now reads the same rows as format 3.
 - **V71: a time course for TFs without data** (opt-in, `data_drive_fallback = "latent"`; the default stays `"drop"`).
   - The model: a PCHIP curve through knots at the TF's targets' measured times (at most `latent_tf_max_knots`, 6).
     Its value at t₀ is fixed at 1, and the others are fitted on the log scale (`tf_latent[...]`).

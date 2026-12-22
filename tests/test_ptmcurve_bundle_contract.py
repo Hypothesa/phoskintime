@@ -5,6 +5,7 @@ import json
 import shutil
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -103,3 +104,51 @@ def test_study_ids_csv_from_map_with_a_key_column_is_read(tmp_path):
     t.assign(status="mapped_from_isoform").to_csv(tmp_path / mapping.IDS, index=False)
     with pytest.raises(mapping.MappingError, match="contract change"):
         mapping.read(tmp_path, ent)
+
+
+def test_per_series_reference_times_are_looked_up_by_the_canonical_id(tmp_path):
+    """contrasts.csv keys its ref_time by site_id (here S0..S5, not canonical); the conversion by canonical id. Series
+    with different reference times kept every series only after the keys were mapped (ECOSYSTEM_LOG conflict 1)."""
+    from phoskintime.study import convert
+
+    b = _copy(tmp_path, "format3_v050")
+    con = pd.read_csv(b / "contrasts.csv", dtype=str, keep_default_na=False)
+    con.loc[con["site_id"] == "S1", "ref_time"] = "5.0"
+    con.to_csv(b / "contrasts.csv", index=False)
+    out, decl, _ = sources.read_ptmcurve(b, site=True)
+    assert isinstance(decl["baseline"], dict) and set(k[0] for k in decl["baseline"]) == set(IDS.values())
+    assert decl["baseline"][(IDS["S1"], "ctrl")] == 5.0 and decl["baseline"][(IDS["S0"], "ctrl")] == 0.0
+    fc, rec = convert.apply(out, {**decl, "declared_by": "bundle"}, "bundle")
+    assert set(fc["id"]) == set(IDS.values()) and not rec["series_without_baseline"]
+    s1 = fc[fc["id"] == IDS["S1"]]
+    assert np.allclose(s1.loc[s1["time"] == 5.0, "value"], 1.0)
+
+
+def test_two_site_ids_of_one_id_with_different_reference_times_are_an_error():
+    with pytest.raises(sources.SourceError, match="different ref_time"):
+        sources._reference_by_id({("a", "c"): 0.0, ("b", "c"): 5.0}, {"a": "P1", "b": "P1"}, "bundle")
+
+
+@pytest.mark.parametrize("text, iso", [
+    ("P04637-1 S15 phospho", "P04637-1"), ("P04637-2 S15 phospho", "P04637-2"), ("P04637 S15 phospho", None),
+    ("KINA S3 phospho", None), ("sp|P04637-1|P53_HUMAN S15 phospho", "P04637-1"),
+    ("A0A024R161-1|DNJC5_HUMAN S10 phospho", "A0A024R161-1"), ("P04637-S-15-phospho", None), ("", None),
+])
+def test_numbered_isoform(text, iso):
+    assert sources.numbered_isoform(text) == iso
+
+
+def test_a_site_on_acc_1_is_unresolved_even_when_ptmweave_says_ok(tmp_path):
+    """Owner decision 2026-12-22 (ECOSYSTEM_LOG conflict 2, option a): format 2 + ids.csv reads as format 3 also for
+    ACC-1 sites: ptmcurve 0.5.0 leaves their ptm_id empty, so PhosKinTime leaves them unresolved."""
+    b = _copy(tmp_path, "format2_v040", ids_csv=True)
+    t = pd.read_csv(b / "ids.csv", dtype=str, keep_default_na=False)
+    t.loc[t["site_id"] == "S0", "input"] = "Q9ZZA1-1 S3 phospho"
+    t.to_csv(b / "ids.csv", index=False)
+    unmapped = []
+    out, _, rec = sources.read_ptmcurve(b, site=True, unmapped=unmapped)
+    assert IDS["S0"] not in set(out["id"]) and "S0" in rec["site_ids_without_id"]
+    assert {u["status"] for u in unmapped if u["entity"] == "S0"} == {"isoform"}
+    t.drop(columns="input").to_csv(b / "ids.csv", index=False)
+    with pytest.raises(sources.SourceError, match="lacks the column input"):
+        sources.read_ptmcurve(b, site=True)

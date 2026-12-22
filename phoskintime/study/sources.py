@@ -251,6 +251,23 @@ def _is_protein_id(text) -> bool:
         return False
 
 
+#: UniProt's accession pattern (https://www.uniprot.org/help/accession_numbers).
+_UNIPROT = re.compile(r"^(?:[OPQ][0-9][A-Z0-9]{3}[0-9]|[A-NR-Z][0-9](?:[A-Z][A-Z0-9]{2}[0-9]){1,2})$")
+
+
+def numbered_isoform(text) -> str | None:
+    """The entity written as a numbered isoform ``ACC-n``, ``ACC-1`` included, or None. The text is the entity as the
+    user wrote it (ptmweave ids.csv ``input``: its first word; ``sp|ACC-n|NAME`` and ``ACC-n|NAME_SPECIES`` too).
+
+    ``-1`` need not be UniProt's canonical sequence (ptmweave W-4), so a site on any numbered isoform has no canonical
+    id: owner decision 2026-12-22, as ptmcurve 0.5.0 (docs/ecosystem/CONTRACTS.md section 3)."""
+    word = str(text or "").strip().split(" ")[0]
+    parts = word.split("|")
+    word = parts[1] if len(parts) == 3 and parts[0] in ("sp", "tr") else parts[0]
+    acc, _, iso = word.rpartition("-")
+    return word if acc and iso.isdigit() and _UNIPROT.match(acc) else None
+
+
 def _bundle_ids(bundle: Path, obs: pd.DataFrame, meta: dict, *, site: bool, label: str):
     """``({site_id: canonical id or None}, {site_id: (status, reason)} for those without one, where read)``."""
     sids = list(pd.unique(obs["site_id"]))
@@ -294,14 +311,38 @@ def _bundle_ids(bundle: Path, obs: pd.DataFrame, meta: dict, *, site: bool, labe
             raise SourceError(f"{label}: {mapping.IDS} must list every site_id of observations.csv once "
                               f"({len(absent)} missing, {len(extra)} not in the data, {len(dup)} repeated; e.g. "
                               f"{(absent or extra or dup)[0]!r})")
+        if site and "input" not in t.columns:
+            raise SourceError(f"{label}: {mapping.IDS} lacks the column input (the entity as written), needed to "
+                              "find sites on numbered isoforms; it is ptmweave map --key site_id output (ptmweave >= "
+                              "0.2.1)")
         out = {}
         for r in t.itertuples(index=False):
             ok = r.status == "ok" and _clean(r.id)
-            out[r.site_id] = _clean(r.id) if ok else None
-            if not ok:
+            iso = numbered_isoform(getattr(r, "input", "")) if site and ok else None
+            out[r.site_id] = _clean(r.id) if ok and not iso else None
+            if iso:  # ptmweave 0.2.1 answers ok for ACC-1; ptmcurve 0.5.0 and PhosKinTime do not (owner, 2026-12-22)
+                missing[r.site_id] = ("isoform", f"site on numbered isoform {iso}: -1 need not be the canonical "
+                                                 "sequence, so it has no canonical id (as ptmcurve 0.5.0)")
+            elif not ok:
                 missing[r.site_id] = (r.status, _clean(r.reason) or None)
         return out, missing, "ids.csv"
     return {sid: sid for sid in sids}, missing, "site_id"
+
+
+def _reference_by_id(ref: dict, id_of: dict, label: str) -> dict:
+    """``{(site_id, condition): time}`` of contrasts.csv as ``{(canonical id, condition): time}``; series without an id
+    are left out (they are not read). Two site_ids with one id and different times are an error."""
+    out, src = {}, {}
+    for (sid, cond), t in ref.items():
+        cid = id_of.get(sid)
+        if cid is None:
+            continue
+        key = (str(cid), cond)
+        if key in out and out[key] != t:
+            raise SourceError(f"{label}: contrasts.csv gives site_ids {src[key]!r} and {sid!r}, both {cid!r}, "
+                              f"different ref_time values ({out[key]} and {t}) in condition {cond!r}")
+        out[key], src[key] = t, sid
+    return out
 
 
 def read_ptmcurve(bundle: Path, *, site: bool, where: dict | None = None,
@@ -353,6 +394,8 @@ def read_ptmcurve(bundle: Path, *, site: bool, where: dict | None = None,
                                  "sheet": f"bundle {bundle.name}", "row": int(i) + 2})
         obs = obs.loc[~gone].reset_index(drop=True)
     obs["site_id"] = obs["site_id"].map(id_of)
+    if isinstance(decl.get("baseline"), dict):  # contrasts.csv is keyed by site_id; the conversion by canonical id
+        decl["baseline"] = _reference_by_id(decl["baseline"], id_of, label)
     bad = []
     parsed = {}
     for sid in pd.unique(obs["site_id"]):
