@@ -16,6 +16,11 @@ Release notes: `release-notes/v0.7.2.md` (breaking changes and the migration fro
     every series before.
   - A site on a numbered isoform, `ACC-1` included, is unresolved (status `isoform`) also when `ptmweave map` 0.2.1
     answers `ok`, as in ptmcurve 0.5.0. Format 2 with `ids.csv` now reads the same rows as format 3.
+- **`study check` and `phoskintime validate` read KinOpt/TFOpt run bundles** (found by TFOpt and KinOpt): they read
+  `kinopt` / `tfopt` only as a workbook, so every `*.kinopt.zip` / `*.tfopt.zip` was "not an Excel workbook".
+- **A tool bundle whose members differ from its manifest is refused** (an altered `provenance/network/edges.parquet` was
+  accepted, because a run checks only the tables it reads).
+- **A run bundle built outside git is valid**: `known_issues_source.commit` is left out, not written as null.
 - **A KinOpt or TFOpt result fitted on another network is refused** (owner decision 2026-12-22,
   `phoskintime/study/tool_network.py`): `edges_sha256` (bundle `network_provenance`, workbook Metadata
   `network_edges_sha256`) against the study's `edges.parquet` / `edges.csv` (by reference: `network_reference.json`).

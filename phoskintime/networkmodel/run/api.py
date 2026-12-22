@@ -155,7 +155,7 @@ def validate_inputs(config=None, extra_args=()) -> ValidationReport:
     except Exception as exc:  # noqa: BLE001
         return ValidationReport(False, [f"{config}: {exc}"])
     from phoskintime.common.external_results import KINOPT, TFOPT, ExternalResultsError, ExternalResultsMissing, \
-        read_external_results
+        bundle_contract_for, read_external_bundle, read_external_results
 
     errors, warnings = [], []
     with tempfile.TemporaryDirectory(prefix="phoskintime-validate-") as tmp:
@@ -211,7 +211,13 @@ def validate_inputs(config=None, extra_args=()) -> ValidationReport:
                                       ("tfopt", TFOPT, ("Alpha Values", "Beta Values"))):
             p = getattr(args, key, None)
             try:
-                read_external_results(p, contract, sheets=sheets)
+                # a run bundle (*.kinopt.zip / *.tfopt.zip) is read as the run reads it (data/io.py
+                # _sheets_from_bundle): its two weight tables, each member checked against its sha256
+                bundle = bundle_contract_for(p)
+                if bundle is not None:
+                    read_external_bundle(p, bundle, ("edge_weights", "regulator_weights"))
+                else:
+                    read_external_results(p, contract, sheets=sheets)
             except ExternalResultsMissing as exc:
                 warnings.append(f"{key}: {exc} (a run uses alpha = 1.0 and no priors for these edges)")
             except ExternalResultsError as exc:

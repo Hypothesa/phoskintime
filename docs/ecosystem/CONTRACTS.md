@@ -225,3 +225,7 @@ A study with a network compares each KinOpt/TFOpt result with it, in `study chec
   (`network_mismatch_allowed`).
 - A result that records no `edges_sha256` (bundle contract 1.0, an older workbook) cannot be compared. It is used, with
   the warning `network_not_compared`. A study without a network has nothing to compare.
+- **A changed bundle is refused.** Before the record is read, every member the bundle's `manifest.json` `files` lists
+  must be in the zip with that sha256. A file under `provenance/network/` that the list leaves out is refused, and so
+  is an enclosed copy of `edges_file` whose sha256 is not `edges_sha256`. A run reads the weight tables the same way
+  (`read_external_bundle`); this covers the members it does not read, the enclosed network among them.

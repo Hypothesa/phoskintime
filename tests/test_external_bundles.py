@@ -261,3 +261,36 @@ def test_load_data_accepts_bundles_as_the_kinopt_and_tfopt_inputs(tmp_path):
     assert manifest["files"]["kinopt"]["adapter"] == "kinopt_bundle"
     assert manifest["files"]["tfopt"]["adapter"] == "tfopt_bundle"
     assert manifest["tools"]["KinOpt"]["version"] == "9.9.9"
+
+
+def test_validate_inputs_reads_a_run_bundle_as_the_run_does(tmp_path):
+    """study check / phoskintime validate read kinopt / tfopt as a workbook only, so every run bundle was INVALID
+    ("could not be read as an Excel workbook"; found by TFOpt's end-to-end test, 2026-12-22). A bundle is now
+    validated as the run reads it; a bundle with a broken member is still an error."""
+    import re
+
+    from phoskintime.networkmodel.run import api
+
+    conf = api.write_example(tmp_path / "project", n_starts=1, cores=1)
+    kb, tb = _bundle(tmp_path / "kb", "KinOpt"), _bundle(tmp_path / "tb", "TFOpt")
+    text = conf.read_text()
+    text = re.sub(r'(?m)^kinopt\s*=.*$', f'kinopt = "{kb}"', text, count=1)
+    text = re.sub(r'(?m)^tfopt\s*=.*$', f'tfopt = "{tb}"', text, count=1)
+    conf.write_text(text)
+    rep = api.validate_inputs(conf)
+    assert not [e for e in rep.errors if "Excel workbook" in str(e) or str(e).startswith(("kinopt:", "tfopt:"))]
+    broken = _bundle(tmp_path / "bad", "KinOpt", break_hash=True)
+    conf.write_text(re.sub(r'(?m)^kinopt\s*=.*$', f'kinopt = "{broken}"', text, count=1))
+    rep = api.validate_inputs(conf)
+    assert any(str(e).startswith("kinopt:") and "SHA-256" in str(e) for e in rep.errors), rep.errors
+
+
+def test_known_issues_source_has_no_commit_outside_git(monkeypatch):
+    """TFOpt's end-to-end test (2026-12-22): from a source export without git the bundle was INVALID, because
+    known_issues_source.commit was null and the schema wants a string. The key is now left out (it is optional)."""
+    from phoskintime.common import results
+    from phoskintime.common.bundle.build import known_issues
+
+    monkeypatch.setattr(results, "git_commit", lambda *a, **k: None)
+    _, src = known_issues(ROOT)
+    assert src is not None and "commit" not in src and len(src["sha256"]) == 64

@@ -56,9 +56,15 @@ def tool_record(path: Path) -> dict | None:
             names = [n for n in z.namelist() if n.count("/") == 1 and n.endswith("/manifest.json")]
             if len(names) != 1:
                 raise ValueError(f"{path}: a run bundle has one <root>/manifest.json; found {len(names)}")
-            prov = json.loads(z.read(names[0])).get("network_provenance") or {}
+            manifest = json.loads(z.read(names[0]))
+            _verify_members(path, z, names[0].split("/", 1)[0], manifest)
+        prov = manifest.get("network_provenance") or {}
         sha, name = prov.get("edges_sha256"), prov.get("edges_file")
         where = "manifest.json network_provenance"
+        copy = (manifest.get("_members") or {}).get(f"provenance/network/{name or ''}")
+        if sha not in (None, "") and name and copy is not None and copy != str(sha).strip().lower():
+            raise ValueError(f"{path}: the bundle's copy of the network, provenance/network/{name}, has sha256 {copy}, "
+                             f"not the network_provenance.edges_sha256 {sha} it records: the bundle is inconsistent")
     else:
         import pandas as pd
 
@@ -76,6 +82,31 @@ def tool_record(path: Path) -> dict | None:
     if name not in (None, "") and str(name) not in EDGE_FILES:
         raise ValueError(f"{path}: edges_file {name!r} is not an edge table of the network ({list(EDGE_FILES)})")
     return {"edges_sha256": sha, "edges_file": str(name) if name not in (None, "") else None}
+
+
+def _verify_members(path: Path, z: zipfile.ZipFile, root: str, manifest: dict) -> None:
+    """Every member the bundle's manifest lists (``files``: path, sha256) is present with that sha256, so a bundle
+    whose enclosed network (or any other member) was changed after it was written is refused, not only the tables a
+    run reads (``read_external_bundle``). Fills ``manifest["_members"]`` with {path: sha256} of the members read."""
+    import hashlib
+
+    present = set(z.namelist())
+    seen = {}
+    for entry in manifest.get("files") or []:
+        rel, want = str(entry.get("path", "")), str(entry.get("sha256", "")).lower()
+        member = f"{root}/{rel}"
+        if member not in present:
+            raise ValueError(f"{path}: the manifest lists {rel}, which the bundle does not hold")
+        got = hashlib.sha256(z.read(member)).hexdigest()
+        if got != want:
+            raise ValueError(f"{path}: member {rel} has sha256 {got}, not the manifest's {want}: the bundle was "
+                             "changed after it was written")
+        seen[rel] = got
+    loose = sorted(m[len(root) + 1:] for m in present if m.startswith(f"{root}/provenance/network/")
+                   and not m.endswith("/") and m[len(root) + 1:] not in seen)
+    if loose:
+        raise ValueError(f"{path}: {loose} are in the bundle but not in its manifest's files (no sha256 to check)")
+    manifest["_members"] = seen
 
 
 def _study_edges(files_sha256: dict, edges_file: str | None) -> tuple[str, str | None]:

@@ -140,3 +140,40 @@ def test_the_run_bundle_warns_of_an_allowed_mismatch_and_of_a_result_not_compare
     rec["tool_networks"]["other"] = {"status": "match"}
     codes = [w["code"] for w in T.bundle_warnings(json.loads(json.dumps(rec, default=str)))]
     assert codes == ["network_mismatch_allowed", "network_not_compared"]
+
+
+def _full_bundle(path: Path, edges: bytes, *, recorded: str | None = None, tamper: bool = False,
+                 unlisted: bool = False) -> Path:
+    """A tool bundle with provenance/network/edges.parquet and a manifest files list (path, sha256)."""
+    members = {"tables/edge_weights.parquet": b"t", "provenance/network/edges.parquet": edges}
+    prov = {"edges_sha256": recorded or hashlib.sha256(edges).hexdigest(), "edges_file": "edges.parquet"}
+    man = {"bundle_schema": "1.1", "network_provenance": prov,
+           "files": [{"path": k, "sha256": hashlib.sha256(v).hexdigest()} for k, v in members.items()]}
+    if tamper:
+        members["provenance/network/edges.parquet"] = edges + b"x"
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("run/manifest.json", json.dumps(man))
+        for k, v in members.items():
+            z.writestr(f"run/{k}", v)
+        if unlisted:
+            z.writestr("run/provenance/network/nodes.parquet", b"n")
+    return path
+
+
+def test_a_bundle_whose_enclosed_network_was_changed_is_refused(tmp_path):
+    """KinOpt's end-to-end test (2026-12-22): an altered provenance/network/edges.parquet, the manifest untouched, was
+    accepted, because the run verifies only the tables it reads. Every listed member is now checked."""
+    root = write_study(tmp_path / "probe")
+    edges = (root / "network" / "edges.parquet").read_bytes()
+    ok = _full_bundle(tmp_path / "ok.kinopt.zip", edges)
+    assert load(_study(tmp_path / "a", "kinopt", ok)).tool_networks["kinopt"]["status"] == "match"
+    bad = _full_bundle(tmp_path / "bad.kinopt.zip", edges, tamper=True)
+    with pytest.raises(StudyError, match=r"member provenance/network/edges\.parquet has sha256 .* changed after"):
+        load(_study(tmp_path / "b", "kinopt", bad))
+    # the manifest's own files agree, but the enclosed network is not the one network_provenance names
+    odd = _full_bundle(tmp_path / "odd.kinopt.zip", edges, recorded=hashlib.sha256(b"other").hexdigest())
+    with pytest.raises(StudyError, match="inconsistent"):
+        load(_study(tmp_path / "c", "kinopt", odd))
+    loose = _full_bundle(tmp_path / "loose.kinopt.zip", edges, unlisted=True)
+    with pytest.raises(StudyError, match="not in its manifest's files"):
+        load(_study(tmp_path / "d", "kinopt", loose))

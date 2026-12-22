@@ -972,7 +972,9 @@ def known_issues(root: Path) -> tuple[list, dict | None]:
         items.append({"id": cells[0], "severity": cells[1], "status": state.split(".")[0][:200],
                       "title": desc.split(". ")[0][:160], "text": desc[:2000]})
     from phoskintime.common.results import git_commit
-    return items, {"path": "KNOWN_ISSUES.md", "commit": git_commit(), "sha256": _sha256(text.encode("utf-8"))}
+    commit = git_commit()  # None outside a git checkout (a source export): the key is left out, not written as null
+    return items, {"path": "KNOWN_ISSUES.md", **({"commit": commit} if commit else {}),
+                   "sha256": _sha256(text.encode("utf-8"))}
 
 
 # ------------------------------------------------------------------------------------------- writer
