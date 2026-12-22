@@ -20,6 +20,15 @@ Release notes: `release-notes/v0.7.2.md` (breaking changes and the migration fro
   `kinopt` / `tfopt` only as a workbook, so every `*.kinopt.zip` / `*.tfopt.zip` was "not an Excel workbook".
 - **A tool bundle whose members differ from its manifest is refused** (an altered `provenance/network/edges.parquet` was
   accepted, because a run checks only the tables it reads).
+- **A kinase with data is one whose protein or any phosphosite is measured** (owner decision 2026-12-22, KinOpt's
+  definition; option `kinase_has_data`, `"protein"` for runs made before it). A kinase with phosphosite data only is
+  driven by KinOpt's β-weighted mean of its own sites (T1); without KinOpt's site β it is dropped with the reason
+  "phosphosite data only; no drive", listed apart.
+- **A KinOpt run bundle must fit the same kinase edges** (owner decision 2026-12-22): its `kinase_data.dropped_edges`
+  against the run's, on the sites KinOpt fitted; refused unless `allow_network_mismatch`, recorded. A "phosphosite
+  data only" drop is an expected difference; a kinase with a declared `kinase_drive` is exempt and listed.
+- **A site whose KinOpt α leave out a kinase with a declared drive** takes the default weights (α = 1.0), listed;
+  `use_kinopt_weights_with_declared_drives = true` keeps KinOpt's α (owner decision 2026-12-22).
 - **A run bundle built outside git is valid**: `known_issues_source.commit` is left out, not written as null.
 - **A KinOpt or TFOpt result fitted on another network is refused** (owner decision 2026-12-22,
   `phoskintime/study/tool_network.py`): `edges_sha256` (bundle `network_provenance`, workbook Metadata

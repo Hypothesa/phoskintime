@@ -294,3 +294,48 @@ def test_known_issues_source_has_no_commit_outside_git(monkeypatch):
     monkeypatch.setattr(results, "git_commit", lambda *a, **k: None)
     _, src = known_issues(ROOT)
     assert src is not None and "commit" not in src and len(src["sha256"]) == 64
+
+
+def test_a_run_refuses_a_kinopt_bundle_that_fits_other_kinase_edges(tmp_path):
+    """Owner decision 2026-12-22, through the engine: the example project with a KinOpt run bundle whose
+    kinase_data drops an edge the run keeps is INVALID; allow_network_mismatch = true takes it, recorded; a bundle
+    that drops the run's own edges matches."""
+    import re
+
+    from phoskintime.networkmodel.run import api
+    from phoskintime.study.ids import from_engine
+
+    def bundle(dropped, name):
+        b = _bundle(tmp_path / name, "KinOpt")
+        with zipfile.ZipFile(b) as z:
+            members = {n: z.read(n) for n in z.namelist()}
+        man = json.loads(members["run.kinopt/manifest.json"])
+        man["kinase_data"] = {"fallback": "drop", "dropped_edges": [
+            {"source_id": k, "target_id": from_engine(p, s)} for p, s, k in dropped]}
+        members["run.kinopt/manifest.json"] = json.dumps(man).encode()
+        with zipfile.ZipFile(b, "w") as z:
+            for n, v in members.items():
+                z.writestr(n, v)
+        return b
+
+    conf = api.write_example(tmp_path / "project", n_starts=1, cores=1)
+    base = conf.read_text()
+
+    def use(b, allow=False):
+        t = re.sub(r'(?m)^kinopt\s*=.*$', f'kinopt = "{b}"', base, count=1)
+        if allow:
+            t = re.sub(r"(?m)^\[networkmodel\]\n", "[networkmodel]\nallow_network_mismatch = true\n", t, count=1)
+        conf.write_text(t)
+        return api.validate_inputs(conf)
+
+    kept = _tables("KinOpt")["edge_weights"].iloc[0]  # an edge KinOpt fitted, and the run keeps
+    other = [(str(kept["protein"]), str(kept["psite"]), str(kept["kinase"]))]
+    rep = use(bundle(other, "x"))
+    assert not rep.ok and any("fit different kinase edges" in str(e) for e in rep.errors), rep.errors
+    rep = use(bundle(other, "y"), allow=True)
+    assert rep.ok, rep.errors
+    rec = rep.counts.get("kinopt_kinase_fallback") or {}
+    assert rec.get("status") == "mismatch_allowed" and len(rec["only_kinopt"]) == 1, rec
+    own = [tuple(e) for e in rec["only_phoskintime"]]  # the run's own dropped edges on KinOpt's sites
+    rep = use(bundle(own, "z"))
+    assert rep.ok and (rep.counts.get("kinopt_kinase_fallback") or {}).get("status") == "match", rep.errors

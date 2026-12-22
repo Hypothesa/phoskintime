@@ -35,7 +35,7 @@ from phoskintime.study.folder import REFERENCE, Study, StudyError, folder_files
 
 #: [networkmodel] keys the study sets (a study config must not set them)
 SET_KEYS = ("kinase_net", "tf_net", "ms", "rna", "kinopt", "tfopt", "conditions", "collectri", "mechanism",
-            "time_unit", "output_dir", "dataset_manifest", "noise_sd_file")
+            "time_unit", "output_dir", "dataset_manifest", "noise_sd_file", "allow_network_mismatch")
 
 
 def _wide(rows: pd.DataFrame, key: list[str], times: list[float], *, cond: bool, rep: bool, state: bool):
@@ -141,6 +141,7 @@ def run_config(study: Study, inputs: dict, *, output_dir: Path) -> tuple[str, di
         setting["kinopt_run_dir"] = str(study.tools["kinopt_run_dir"])
     if study.no_network:
         setting["entities_from"] = "data"
+    setting["allow_network_mismatch"] = bool(study.allow_network_mismatch)  # [study] or the argument (tool_network)
     for k, v in setting.items():
         nm[k] = v
     tp = tomlkit.table()

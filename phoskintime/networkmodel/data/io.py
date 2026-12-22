@@ -90,6 +90,10 @@ INPUT_REPORT: dict[str, dict] = {}
 #: KinOpt's site-level β, {(kinase, psite): β}: the "Beta Values" rows with a Psite (the kinase's own phosphosites),
 #: filled by read_kinopt (a mechanism file's group with value = "kinopt_beta": T1's beta_site)
 KINOPT_SITE_BETA: dict[tuple[str, str], float] = {}
+#: (protein, psite) of the sites in the KinOpt result's α table: the sites it fitted (tf_orphans.compare_kinopt_fallback)
+KINOPT_FITTED_SITES: set[tuple[str, str]] = set()
+#: (protein, psite, kinase) of the edges in the KinOpt result's α table (tf_orphans.declared_drive_sites)
+KINOPT_FITTED_EDGES: set[tuple[str, str, str]] = set()
 # The Dataset of the last load_data() call (S7; its manifest and validation report are written per run,
 # phoskintime.networkmodel.data.dataset.write_input_records). The three reports above are kept as they were: they are
 # read by the runner, the library (api.validate_inputs) and the notebooks, and the Dataset carries copies of them.
@@ -458,6 +462,8 @@ def _sheets_from_bundle(path, contract, role: str, report: dict):
     else:
         a_df = ew.rename(columns={"mrna": "mRNA", "tf": "TF", "alpha": "Value"})
         b_df = rw.rename(columns={"tf": "TF", "component": "PSite", "beta": "Value", "source": "Source"})
+    if contract.tool == "KinOpt" and "kinase_data" in res.manifest:  # tf_orphans.compare_kinopt_fallback
+        report["kinase_data"] = res.manifest["kinase_data"]
     report.update({"form": "bundle", "bundle_id": res.manifest.get("bundle_id"),
                    "bundle_schema": res.manifest.get("bundle_schema"), "tool_version": res.version,
                    "selected_start": res.manifest.get("selected_start")})
@@ -494,6 +500,8 @@ def read_kinopt(path, args=None, report: dict | None = None):
                        "kinase priors (priors: none). See the 'External tools' docs page.")
         EXTERNAL_RESULTS_PROVENANCE.append(absent_provenance(KINOPT, path, role="kinase priors (networkmodel)"))
         report["workbook"] = "absent"
+        KINOPT_FITTED_SITES.clear()
+        KINOPT_FITTED_EDGES.clear()
         return None, {}
     contract = bundle_contract_for(path)
     if contract is not None:
@@ -518,6 +526,11 @@ def read_kinopt(path, args=None, report: dict | None = None):
     level = b[_level_rows(b, "psite")]
     beta = dict(zip(level["kinase"], level["beta"]))
     KINOPT_SITE_BETA.clear()
+    KINOPT_FITTED_SITES.clear()
+    KINOPT_FITTED_SITES.update(zip(alpha["protein"].astype(str), alpha["psite"].astype(str)))
+    KINOPT_FITTED_EDGES.clear()
+    KINOPT_FITTED_EDGES.update(zip(alpha["protein"].astype(str), alpha["psite"].astype(str),
+                                   alpha["kinase"].astype(str)))
     sites = b[~_level_rows(b, "psite")]
     KINOPT_SITE_BETA.update({(str(k), str(s).strip()): float(v)
                              for k, s, v in zip(sites["kinase"], sites["psite"], sites["beta"])})

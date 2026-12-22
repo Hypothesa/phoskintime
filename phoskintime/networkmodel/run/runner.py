@@ -1108,10 +1108,13 @@ def _write_dropped_edges(output_dir, tf_info: dict, model_proteins: set) -> None
     frame["tf_dropped"] = ~frame["tf"].isin(model_proteins) if len(frame) else pd.Series(dtype=bool)
     frame.to_csv(os.path.join(output_dir, "regulators_dropped_edges.csv"), index=False)
     kwd = tf_info.get("kinases_without_data") or {}
-    if kwd.get("kinases"):  # the kinases without data and their lost edges (owner decision 2026-12-22)
+    if kwd.get("kinases") or kwd.get("kinases_sites_only"):  # their lost edges (owner decisions 2026-12-22)
+        from phoskintime.networkmodel.data.tf_orphans import NO_DATA_REASON, SITES_ONLY_REASON
+
         k = pd.DataFrame(kwd["dropped_edges"], columns=["protein", "psite", "kinase"])
         orphan = {tuple(x) for x in kwd.get("sites_without_any_kinase") or ()}
-        k["reason"] = "kinase without protein data or a declared drive (kinase_data_fallback = drop)"
+        only = set(kwd.get("kinases_sites_only") or ())
+        k["reason"] = [SITES_ONLY_REASON if x in only else NO_DATA_REASON for x in k["kinase"]]
         k["site_without_any_kinase"] = [(p, s_) in orphan for p, s_ in zip(k["protein"], k["psite"])]
         k.to_csv(os.path.join(output_dir, "kinases_dropped_edges.csv"), index=False)
     gone = sorted(set(frame.loc[frame["tf_dropped"], "tf"])) if len(frame) else []

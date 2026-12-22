@@ -354,7 +354,7 @@ class KinaseInput:
     """
 
     def __init__(self, kinases, df_fc, grid=None, inputs=None, *, sites=None, kinase_beta=None, site_beta=None,
-                 proteins=(), log=None):
+                 proteins=(), log=None, site_driven=()):
         """Build the kinase drive knots.
 
         One row per kinase, the kinase's protein fold change at each time of ``grid`` (the protein time grid of the run;
@@ -373,6 +373,9 @@ class KinaseInput:
             site_beta (dict | None): KinOpt's own-site β ((kinase, psite) -> β), for ``kinopt_activity``.
             proteins (iterable): The model's proteins (``kinopt_activity`` without ``kinases`` covers the others).
             log (logging.Logger | None): Logger.
+            site_driven (iterable): Kinases with phosphosite data only (``kinase_has_data = "protein_or_sites"``,
+                data.tf_orphans.kinases_without_data): driven by KinOpt's β-weighted mean of their own sites, the
+                rule of the ``kinopt_activity`` input, whatever the mechanism's input.
 
         Raises:
             KinaseDataError: A kinase has neither protein data nor a declared input (owner decision V52: an error,
@@ -391,6 +394,14 @@ class KinaseInput:
             weighted = _kinopt_activity(kinases, df_fc, sites, self.grid, inputs, kinase_beta, site_beta,
                                         set(map(str, proteins)), log)
             self.kinopt_activity = {k: v["weights"] for k, v in weighted.items()}
+        driven = [str(k) for k in site_driven if str(k) not in weighted and str(k) not in self.prescribed]
+        if driven:  # owner decision 2026-12-22: a kinase with phosphosite data only, driven by its sites
+            from types import SimpleNamespace
+
+            by_sites = _kinopt_activity(driven, df_fc, sites, self.grid, SimpleNamespace(kinases=set(driven)),
+                                        kinase_beta, site_beta, set(map(str, proteins)), log)
+            weighted.update(by_sites)
+            self.kinopt_activity.update({k: v["weights"] for k, v in by_sites.items()})
         #: smoothing_spline: kinase -> {"lam", "lam_by", "edf", "n_points"} of the kinases it smooths
         self.smoothing: dict = {}
         if inputs is not None and inputs.kind == "smoothing_spline":

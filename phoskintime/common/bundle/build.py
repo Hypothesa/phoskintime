@@ -1172,6 +1172,31 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
     for p in sorted((run / "mcmc").glob("*/*")) if (run / "mcmc").is_dir() else []:
         if p.is_file() and p.name in MCMC_FILES or (p.is_file() and p.name.startswith("corner") and p.suffix == ".png"):
             files[f"provenance/mcmc/{p.parent.name}/{p.name}"] = (p.read_bytes(), {"kind": "provenance"})
+    # tf_orphans.compare_kinopt_fallback: KinOpt's kinase edges against this run's (owner decision 2026-12-22)
+    _kf = (metadata.get("inputs_report") or {}).get("kinopt_kinase_fallback") or {}
+    if _kf.get("status") == "mismatch_allowed":
+        warnings.append({"code": "kinase_fallback_mismatch_allowed", "message": (
+            f"the KinOpt bundle fitted other kinase edges than this run (dropped only by KinOpt "
+            f"{_kf.get('only_kinopt')}, only by PhosKinTime {_kf.get('only_phoskintime')}); used because "
+            "allow_network_mismatch is set")})
+    elif _kf.get("status") == "not_compared":
+        warnings.append({"code": "kinase_fallback_not_compared", "message":
+                         "the KinOpt bundle records no kinase_data; its kinase edges were not compared"})
+    _dds = (metadata.get("inputs_report") or {}).get("declared_drive_sites") or {}
+    if _dds.get("sites"):
+        warnings.append({"code": "declared_drive_sites", "message": (
+            f"{len(_dds['sites'])} site(s) have a kinase with a declared drive that KinOpt did not fit "
+            f"({', '.join(_dds['kinases'][:10])}): "
+            + ("KinOpt's α used as they are (use_kinopt_weights_with_declared_drives = true)"
+               if _dds.get("weights") == "kinopt" else "their edges take the default weight α = 1.0"))})
+    if _kf.get("declared_drive"):
+        warnings.append({"code": "kinase_edges_declared_drive", "message": (
+            f"KinOpt dropped the kinase(s) {_kf['declared_drive'][:10]}, which the mechanism drives (declared drive; "
+            "not in KinOpt): not compared")})
+    if _kf.get("expected"):
+        warnings.append({"code": "kinase_edges_sites_only", "message": (
+            f"{len(_kf['expected'])} kinase edge(s) KinOpt fitted are dropped here: their kinase has phosphosite "
+            "data only and no KinOpt site β to drive it (an expected difference)")})
     # a run of a study folder (phoskintime.study): the folder as the run read it, every file with its sha256
     # (provenance/study/; study/study.json is the study's record, with the sha256 of each file of the folder)
     study_dir, study_rec, edge_sha = run / "study", None, set()

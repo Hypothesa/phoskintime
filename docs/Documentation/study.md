@@ -180,9 +180,13 @@ the run log and the bundle warning `network_mismatch_allowed`. A result that rec
 bundle or workbook) is used with the warning `network_not_compared`. The definition is section 8 of
 `docs/ecosystem/CONTRACTS.md`.
 
-**A kinase without data.** A kinase of the network with neither protein data nor a declared
-`[[inputs]] kinase_drive` loses its edges by default (`kinase_data_fallback = "drop"`). They are listed in
-`kinases_dropped_edges.csv` and in `metadata.json` under `regulators.kinases_without_data`. A site that loses all its
+**A kinase without data.** A kinase has data when its protein or any of its phosphosites is measured
+(`kinase_has_data = "protein_or_sites"`, the ecosystem definition). One with phosphosite data only is driven by
+KinOpt's β-weighted mean of its own sites; without KinOpt's site β it is dropped with the reason "phosphosite data
+only; no drive". A kinase with no data and no declared `[[inputs]] kinase_drive` loses its edges by default
+(`kinase_data_fallback = "drop"`). They are listed in `kinases_dropped_edges.csv` and in `metadata.json` under
+`regulators.kinases_without_data`. A KinOpt run bundle must drop the same kinase edges (section 5 of
+`docs/ecosystem/CONTRACTS.md`). A site that loses all its
 kinases takes the basal rate of an unknown kinase (`k_basal`, `sites_without_kinase = "basal"`).
 `kinase_data_fallback = "error"` stops the run instead.
 

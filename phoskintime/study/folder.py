@@ -105,6 +105,8 @@ class Study:
     tools: dict = field(default_factory=dict)  # kinopt / tfopt / kinopt_run_dir: paths in the folder ([study])
     #: per KinOpt/TFOpt result: was it fitted on the study's network (study.tool_network; owner decision 2026-12-22)
     tool_networks: dict = field(default_factory=dict)
+    #: [study] allow_network_mismatch or load(..., allow_network_mismatch=True): passed to the run (KinOpt's kinases)
+    allow_network_mismatch: bool = False
 
     @property
     def no_network(self) -> bool:
@@ -316,7 +318,8 @@ def load(path, *, rebuild_network: bool = False, allow_network_mismatch: bool = 
     return Study(root=root, name=str(st.get("name") or root.name), config_path=conf, config=cfg, mechanism=mech,
                  data=data, network=network, layers=layers, conditions=conditions, kinase_edges=kin, tf_edges=tf,
                  network_record=net_rec, entities=ent, files=folder_files(root), warnings=warnings,
-                 unmapped=unmapped, id_table=id_map is not None, tools=tools, tool_networks=tool_networks)
+                 unmapped=unmapped, id_table=id_map is not None, tools=tools, tool_networks=tool_networks,
+                 allow_network_mismatch=bool(allow or allow_network_mismatch))
 
 
 REFERENCE = "network_reference.json"

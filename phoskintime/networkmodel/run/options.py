@@ -227,6 +227,24 @@ OPTIONS: tuple[Option, ...] = (
          "e.g. a study without a network: a site without a kinase edge then needs the mechanism file's group "
          "tagged basal_inflow and sites_without_kinase = \"basal\"; nothing is added silently).",
          choices=("network", "data"), run_default="network"),
+    _opt("allow_network_mismatch", "bool", False,
+         "Use a KinOpt run bundle whose recorded kinase_data_fallback dropped another set of kinases than this run "
+         "(owner decision 2026-12-22: refused by default; recorded in metadata.json inputs_report.kinopt_kinase_fallback "
+         "and the bundle warnings). A study folder sets it from [study] allow_network_mismatch, which also covers a "
+         "result fitted on another network (phoskintime.study.tool_network)."),
+    _opt("use_kinopt_weights_with_declared_drives", "bool", False,
+         "A site with a kinase that the mechanism's [[inputs]] kinase_drive declares and that KinOpt did not fit "
+         "(owner decision 2026-12-22): KinOpt's α of that site leave the kinase out, so by default the site's edges "
+         "take PhosKinTime's default weights (α = 1.0, as without a KinOpt result), listed in metadata.json "
+         "inputs_report.declared_drive_sites and the bundle warnings. true uses KinOpt's α as they are (recorded; "
+         "runs made before the option rebuild with it).", run_default=True),
+    _opt("kinase_has_data", "choice", "protein_or_sites",
+         "Which kinase has data (owner decision 2026-12-22, the ecosystem definition, KinOpt's): protein_or_sites "
+         "(default: its protein or any of its phosphosites is measured; a kinase with only phosphosites measured is "
+         "driven by KinOpt's β-weighted mean of its own sites, as the kinopt_activity input does, or, without "
+         "KinOpt's site β, dropped with the reason \"phosphosite data only; no drive\") | protein (only its protein "
+         "counts; runs made before the option rebuild with it).",
+         choices=("protein_or_sites", "protein"), run_default="protein"),
     _opt("kinase_data_fallback", "choice", "drop",
          "A kinase of the network with neither protein data nor a declared [[inputs]] kinase_drive (owner decision "
          "2026-12-22, the rule of V29 for kinases): drop (default: its edges leave the network, listed in "

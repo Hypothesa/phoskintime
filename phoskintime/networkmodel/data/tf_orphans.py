@@ -680,7 +680,8 @@ def check_inhibit_mechanism(mechanism) -> None:
                          "negative_kinase_weights = 'drop'.")
 
 
-def kinases_without_data(df_kin, df_prot, mode: str = "error", *, kinase_input=None, log=None):
+def kinases_without_data(df_kin, df_prot, mode: str = "error", *, kinase_input=None, log=None, sites=None,
+                         site_beta=None, has_data: str = "protein"):
     """The kinases of the network with neither protein data nor a declared drive (owner decision 2026-12-22, the
     rule of V29 for kinases).
 
@@ -696,10 +697,18 @@ def kinases_without_data(df_kin, df_prot, mode: str = "error", *, kinase_input=N
         mode (str): kinase_data_fallback: ``drop`` or ``error``.
         kinase_input: The mechanism file's ``kinase_drive`` input (``covers(kinase)``), or None.
         log (logging.Logger | None): Logger.
+        sites (pd.DataFrame | None): Phospho data (``protein``, ``psite``), before the site filters.
+        site_beta (dict | None): KinOpt's own-site β ((kinase, psite) -> β).
+        has_data (str): ``kinase_has_data``: "protein_or_sites" (the ecosystem definition, owner decision 2026-12-22)
+            or "protein". Under "protein_or_sites" a kinase without protein data but with a measured own site that
+            has KinOpt's β keeps its edges and is driven by its sites (``sites_driven``; network.KinaseInput); one
+            without such β loses them, listed apart (``kinases_sites_only``, reason "phosphosite data only; no
+            drive").
 
     Returns:
-        tuple: (the edges kept, the record ``{mode, kinases, dropped_edges: [[protein, psite, kinase]],
-            sites_without_any_kinase: [[protein, psite]]}``).
+        tuple: (the edges kept, the record ``{mode, kinases, kinases_sites_only, sites_driven, dropped_edges:
+            [[protein, psite, kinase]], sites_without_any_kinase: [[protein, psite]]}``; ``kinases``: the kinases
+            without any data).
 
     Raises:
         ValueError: ``mode`` "error" and a kinase without data, or an unknown mode.
@@ -709,7 +718,10 @@ def kinases_without_data(df_kin, df_prot, mode: str = "error", *, kinase_input=N
     log = log or logger
     if mode not in ("drop", "error"):
         raise ValueError(f"kinase_data_fallback must be 'drop' or 'error', got {mode!r}")
-    rec = {"mode": mode, "kinases": [], "dropped_edges": [], "sites_without_any_kinase": []}
+    if has_data not in ("protein_or_sites", "protein"):
+        raise ValueError(f"kinase_has_data must be 'protein_or_sites' or 'protein', got {has_data!r}")
+    rec = {"mode": mode, "kinases": [], "kinases_sites_only": [], "sites_driven": [], "dropped_edges": [],
+           "sites_without_any_kinase": []}
     if df_kin is None or df_kin.empty:
         return df_kin, rec
     measured = set(df_prot["protein"].astype(str)) if df_prot is not None and len(df_prot) else set()
@@ -721,6 +733,20 @@ def kinases_without_data(df_kin, df_prot, mode: str = "error", *, kinase_input=N
     missing = sorted(k for k in set(df_kin["kinase"].astype(str))
                      if k not in measured and not (declared is not None and declared.covers(k))
                      and not (data_input is not None and data_input.covers(k)))
+    sites_only = []
+    if has_data == "protein_or_sites" and missing and sites is not None and len(sites):
+        own_sites = {}
+        for p, q in zip(sites["protein"].astype(str), sites["psite"].astype(str).str.strip()):
+            own_sites.setdefault(p, set()).add(q)
+        beta = {(str(k), str(q).strip()) for k, q in (site_beta or {})}
+        with_sites = [k for k in missing if own_sites.get(k)]
+        rec["sites_driven"] = sorted(k for k in with_sites if any((k, q) in beta for q in own_sites[k]))
+        sites_only = sorted(set(with_sites) - set(rec["sites_driven"]))
+        missing = [k for k in missing if k not in rec["sites_driven"]]
+        if rec["sites_driven"]:
+            log.info("[Kinase] %d kinase(s) with phosphosite data only are driven by KinOpt's β-weighted mean of "
+                     "their own sites (kinase_has_data = \"protein_or_sites\"): %s", len(rec["sites_driven"]),
+                     ", ".join(rec["sites_driven"][:10]))
     if not missing:
         return df_kin, rec
     if mode == "error":
@@ -729,14 +755,165 @@ def kinases_without_data(df_kin, df_prot, mode: str = "error", *, kinase_input=N
     before = set(zip(df_kin["protein"].astype(str), df_kin["psite"].astype(str)))
     kept = df_kin.loc[~gone].reset_index(drop=True)
     after = set(zip(kept["protein"].astype(str), kept["psite"].astype(str)))
-    rec["kinases"] = missing
+    rec["kinases"] = sorted(set(missing) - set(sites_only))
+    rec["kinases_sites_only"] = sites_only
     rec["dropped_edges"] = [[str(p), str(s), str(k)] for p, s, k in
                             df_kin.loc[gone, ["protein", "psite", "kinase"]].itertuples(index=False)]
     rec["sites_without_any_kinase"] = [list(x) for x in sorted(before - after)]
     log.warning("[Kinase] %d kinase(s) without protein data or a declared drive lose their %d edge(s) "
                 "(kinase_data_fallback = \"drop\"): %s; %d site(s) without any kinase left (kinases_dropped_edges.csv)",
                 len(missing), int(gone.sum()), ", ".join(missing[:10]), len(rec["sites_without_any_kinase"]))
+    if sites_only:
+        log.warning("[Kinase] of them, %d have phosphosite data only and no KinOpt site β to drive them (%s): %s",
+                    len(sites_only), SITES_ONLY_REASON, ", ".join(sites_only[:10]))
     return kept, rec
+
+
+#: the reason of a kinase dropped because only its phosphosites are measured and no drive can be built from them
+SITES_ONLY_REASON = "phosphosite data only; no drive"
+#: the reason of a kinase dropped because neither its protein nor any of its sites is measured
+NO_DATA_REASON = "kinase without protein data or a declared drive (kinase_data_fallback = drop)"
+
+
+#: how a kinase with a declared drive that KinOpt did not fit is listed (compare_kinopt_fallback, declared_drive_sites)
+DECLARED_REASON = "declared drive; not in KinOpt"
+
+
+def declared_kinases(df_kin, kinase_input) -> list:
+    """The kinases of ``df_kin`` that the mechanism's ``[[inputs]] kinase_drive`` declares (not built from data)."""
+    from phoskintime.networkmodel.model.inputs import FROM_DATA
+
+    if df_kin is None or df_kin.empty or kinase_input is None or kinase_input.kind in FROM_DATA:
+        return []
+    return sorted(k for k in set(df_kin["kinase"].astype(str)) if kinase_input.covers(k))
+
+
+def declared_drive_sites(df_kin, kinase_input, kinopt_edges, *, use_kinopt: bool = False, log=None):
+    """The sites whose KinOpt α leave out a kinase with a declared drive (owner decision 2026-12-22).
+
+    KinOpt fits a site's α over the kinases it has data for; a kinase that the mechanism's ``[[inputs]] kinase_drive``
+    declares, without data, is not among them, so the α of such a site do not include it. Unless ``use_kinopt``
+    (``use_kinopt_weights_with_declared_drives``), every edge of such a site takes PhosKinTime's default weight,
+    α = 1.0 (as without a KinOpt result). Only a site KinOpt fitted (an edge of it in ``kinopt_edges``) is concerned.
+
+    Args:
+        df_kin (pd.DataFrame): Kinase edges with ``alpha`` (``protein``, ``psite``, ``kinase``).
+        kinase_input: The mechanism's ``kinase_drive`` input, or None.
+        kinopt_edges (set): (protein, psite, kinase) of KinOpt's α table (empty: no KinOpt result).
+        use_kinopt (bool): Keep KinOpt's α as they are (recorded).
+        log (logging.Logger | None): Logger.
+
+    Returns:
+        tuple: (the edges, the record ``{kinases, sites: [[protein, psite]], weights}``; empty lists when none).
+    """
+    log = log or logger
+    rec = {"kinases": [], "sites": [], "weights": "kinopt" if use_kinopt else "default"}
+    declared = set(declared_kinases(df_kin, kinase_input))
+    if not declared or not kinopt_edges:
+        return df_kin, rec
+    fitted = {(p, q) for p, q, _ in kinopt_edges}
+    key = list(zip(df_kin["protein"].astype(str), df_kin["psite"].astype(str), df_kin["kinase"].astype(str)))
+    lacking = {(p, q) for p, q, k in key if k in declared and (p, q) in fitted and (p, q, k) not in kinopt_edges}
+    if not lacking:
+        return df_kin, rec
+    rec["kinases"] = sorted({k for p, q, k in key if (p, q) in lacking and k in declared
+                             and (p, q, k) not in kinopt_edges})
+    rec["sites"] = [list(x) for x in sorted(lacking)]
+    if use_kinopt:
+        log.warning("[Kinase] %d site(s) have a kinase with a declared drive that KinOpt did not fit (%s); KinOpt's "
+                    "α are used as they are (use_kinopt_weights_with_declared_drives = true)", len(lacking),
+                    ", ".join(rec["kinases"][:10]))
+        return df_kin, rec
+    out = df_kin.copy()
+    out.loc[[(p, q) in lacking for p, q, _ in key], "alpha"] = 1.0
+    log.warning("[Kinase] %d site(s) have a kinase with a declared drive that KinOpt did not fit (%s: %s); their "
+                "edges take the default weight α = 1.0, not KinOpt's (use_kinopt_weights_with_declared_drives = "
+                "true keeps KinOpt's)", len(lacking), DECLARED_REASON, ", ".join(rec["kinases"][:10]))
+    return out, rec
+
+
+def compare_kinopt_fallback(kinopt_record, own: dict, kinopt_sites, *, allow: bool = False, log=None,
+                            declared=()) -> dict:
+    """Does KinOpt fit the same kinase edges as this run? (owner decision 2026-12-22).
+
+    A KinOpt run bundle (contract 1.1, KinOpt be8c749) records in its manifest ``kinase_data``: the ``fallback``, and
+    the kinase-site edges it left out, ``dropped_edges`` [{source_id, target_id}] in study ids. On the sites KinOpt
+    fitted (``kinopt_sites``: its edge_weights, with the sites of its dropped edges), the edges this run dropped
+    (``own["dropped_edges"]``, [protein, psite, kinase]) must be KinOpt's. Both use the same definition of a kinase
+    with data (its protein or any of its phosphosites; option ``kinase_has_data``). An edge this run dropped for
+    "phosphosite data only; no drive" (``own["kinases_sites_only"]``) is an expected difference, reported and not
+    refused. A site KinOpt did not fit is not compared.
+
+    Args:
+        kinopt_record: The bundle's ``kinase_data`` (None: the bundle records none).
+        own (dict): This run's ``kinases_without_data`` record.
+        kinopt_sites (set): (protein, psite) of the sites in KinOpt's edge_weights.
+        allow (bool): ``allow_network_mismatch``: use a bundle with other edges, recorded.
+        log (logging.Logger | None): Logger.
+        declared (iterable): The kinases with a declared ``kinase_drive``: exempt from the comparison; those KinOpt
+            dropped are listed as "declared drive; not in KinOpt" (``declared_drive``).
+
+    Returns:
+        dict: ``status`` (``match``, ``mismatch_allowed`` or ``not_compared``), KinOpt's ``fallback``, the edges
+        dropped only by KinOpt (``only_kinopt``) or only by this run (``only_phoskintime``), ``expected``, the
+        edges of the kinases this run dropped for "phosphosite data only; no drive", and ``declared_drive``.
+
+    Raises:
+        ValueError: The record is not of that form, or the edges differ and ``allow`` is false.
+    """
+    from phoskintime.study import ids
+
+    log = log or logger
+    if kinopt_record is None:
+        log.warning("[Kinase] the KinOpt run bundle records no kinase_data: its kinase edges were not compared with "
+                    "this run's (an older bundle)")
+        return {"status": "not_compared"}
+    edges = kinopt_record.get("dropped_edges") if isinstance(kinopt_record, dict) else None
+    if not isinstance(edges, list) or not isinstance(kinopt_record.get("fallback"), str) \
+            or not all(isinstance(e, dict) and isinstance(e.get("source_id"), str)
+                       and isinstance(e.get("target_id"), str) for e in edges):
+        raise ValueError(f"the KinOpt run bundle's kinase_data {str(kinopt_record)[:200]!r} is not "
+                         "{\"fallback\": <str>, \"dropped_edges\": [{\"source_id\", \"target_id\"}, ...]}")
+    theirs = set()
+    for e in edges:
+        try:
+            prot, psite = ids.to_engine(e["target_id"])
+            kin = ids.parse(e["source_id"])["protein"]
+        except ids.IdError as err:
+            raise ValueError(f"the KinOpt run bundle's kinase_data.dropped_edges {e}: {err}") from None
+        theirs.add((str(prot).strip().upper(), str(psite).strip(), str(kin).strip().upper()))
+    fitted = {(str(p).strip().upper(), str(q).strip()) for p, q in kinopt_sites} | {(p, q) for p, q, _ in theirs}
+    declared = {str(k).strip().upper() for k in declared}
+    exempt = {e for e in theirs if e[2] in declared}
+    theirs -= exempt
+    sites_only = set(map(str, own.get("kinases_sites_only") or ()))
+    ours, expected = set(), set()
+    for p, q, k in own.get("dropped_edges") or ():
+        e = (str(p).strip().upper(), str(q).strip(), str(k).strip().upper())
+        if (e[0], e[1]) not in fitted:
+            continue  # a site KinOpt did not fit
+        (expected if str(k) in sites_only else ours).add(e)
+    only_k = sorted(theirs - ours - expected)
+    only_p = sorted(ours - theirs)
+    out = {"fallback": kinopt_record["fallback"], "only_kinopt": [list(e) for e in only_k],
+           "only_phoskintime": [list(e) for e in only_p], "expected": [list(e) for e in sorted(expected - theirs)],
+           "declared_drive": sorted({e[2] for e in exempt})}
+    if out["declared_drive"]:
+        log.warning("[Kinase] KinOpt dropped the kinase(s) %s, which the mechanism drives (%s); not compared",
+                    ", ".join(out["declared_drive"][:10]), DECLARED_REASON)
+    if out["expected"]:
+        log.warning("[Kinase] %d kinase edge(s) KinOpt fitted are dropped here (%s: %s); an expected difference",
+                    len(out["expected"]), SITES_ONLY_REASON, ", ".join(sorted(sites_only)[:10]))
+    if not only_k and not only_p:
+        return {"status": "match", **out}
+    what = (f"KinOpt (kinase_data_fallback = {kinopt_record['fallback']!r}) and this run (kinase_data_fallback = "
+            f"{own.get('mode')!r}) fit different kinase edges: dropped only by KinOpt {out['only_kinopt'][:10]}, only "
+            f"by PhosKinTime {out['only_phoskintime'][:10]} ([protein, psite, kinase])")
+    if not allow:
+        raise ValueError(f"{what}. Refit KinOpt with the same rule, or set allow_network_mismatch = true ([study] "
+                         "allow_network_mismatch, study run --allow-network-mismatch) to use it anyway (recorded)")
+    log.warning("[Kinase] %s; used because allow_network_mismatch is set", what)
+    return {"status": "mismatch_allowed", **out}
 
 
 def prepare_regulators(df_kin, df_tf, df_prot, df_pho, df_rna, *, kin_beta_map=None, tf_beta_map=None,
@@ -744,7 +921,8 @@ def prepare_regulators(df_kin, df_tf, df_prot, df_pho, df_rna, *, kin_beta_map=N
                        lambda_kin=0.0, lambda_tf: float = 0.0, drive_pho=None, log=None,
                        signed: str = "exclude", estimate: bool = False, forms=None,
                        negative_kinase: str = "keep", no_kinase: str = "keep", kin_starts=None, entities=None,
-                       kinase_fallback: str = "error", kinase_input=None, finished_run: bool = False):
+                       kinase_fallback: str = "error", kinase_input=None, finished_run: bool = False,
+                       kinase_has_data: str = "protein", site_beta=None):
     """Build the model's regulators for a run: (kinase edges, TF edges, Index, info).
 
     ``forms``: the mechanism file's ``[forms]`` (model.forms) for the Index; None: the run's configured mechanism's.
@@ -781,6 +959,9 @@ def prepare_regulators(df_kin, df_tf, df_prot, df_pho, df_rna, *, kin_beta_map=N
         kinase_fallback (str): kinase_data_fallback (``kinases_without_data``; "error", the default here, is the
             former behaviour).
         kinase_input: The mechanism file's ``[[inputs]] kinase_drive``, or None.
+        kinase_has_data (str): kinase_has_data (``kinases_without_data``; "protein", the default here, is the former
+            behaviour).
+        site_beta (dict | None): KinOpt's own-site β ((kinase, psite) -> β), for ``kinase_has_data``.
         kin_starts (tuple | None): (edges ``[protein, psite, kinase]``, per-start α ``[n_starts, n_edges]``) of the
             KinOpt run (``weight_smoothing_kin_source = "data"``): λ_r per row from ``row_lambdas`` over the model's
             edges that the starts cover.
@@ -802,7 +983,8 @@ def prepare_regulators(df_kin, df_tf, df_prot, df_pho, df_rna, *, kin_beta_map=N
                                                 measurement=measurement, fallback=fallback, drive_pho=drive_pho,
                                                 log=log, finished_run=finished_run)
     df_kin, info["kinases_without_data"] = kinases_without_data(df_kin, df_prot, kinase_fallback,
-                                                                kinase_input=kinase_input, log=log)
+                                                                kinase_input=kinase_input, log=log, sites=drive_pho,
+                                                                site_beta=site_beta, has_data=kinase_has_data)
     orphaned = [tuple(x) for x in info["kinases_without_data"]["sites_without_any_kinase"]]
     df_kin, info["negative_kinase_weights"] = negative_kinase_weights(df_kin, negative_kinase, log=log)
     df_kin, info["sites_without_kinase"] = sites_without_kinase(df_kin, no_kinase, df_pho=df_pho, log=log)
@@ -973,4 +1155,5 @@ def run_record(info) -> dict:
                if k in info},
             # kinases without data (owner decision 2026-12-22): only when some were dropped
             **({"kinases_without_data": info["kinases_without_data"]}
-               if (info.get("kinases_without_data") or {}).get("kinases") else {})}
+               if any((info.get("kinases_without_data") or {}).get(k)
+                      for k in ("kinases", "kinases_sites_only", "sites_driven")) else {})}

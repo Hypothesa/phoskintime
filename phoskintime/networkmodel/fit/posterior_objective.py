@@ -328,6 +328,14 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
             getattr(args, "kinopt", None), opts["kinopt_run_dir"], float(opts["kinopt_ensemble_tol"]))
         kin_starts = (start_edges, start_alpha)
         report["kinopt_starts_for_lambda"] = start_rec
+    from phoskintime.networkmodel.data.tf_orphans import declared_drive_sites, declared_kinases
+
+    # owner decision 2026-12-22: KinOpt's α of a site leave out a kinase with a declared drive it did not fit
+    df_kin, _dds = declared_drive_sites(df_kin, mechanism.inputs.get("kinase_drive"), set(_nm_io.KINOPT_FITTED_EDGES),
+                                        use_kinopt=bool(opts["use_kinopt_weights_with_declared_drives"]), log=log)
+    if _dds["sites"]:
+        report["declared_drive_sites"] = _dds
+    _declared = declared_kinases(df_kin, mechanism.inputs.get("kinase_drive"))
     df_kin, df_tf_model, idx, tf_info = prepare_regulators(
         df_kin, df_tf, df_prot, df_pho, df_rna, drive_pho=df_pho_unfiltered, kin_beta_map=kin_beta_map,
         tf_beta_map=tf_beta_map, policy=str(opts["tf_orphan_policy"]),
@@ -336,10 +344,23 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
         signed=str(opts["weight_smoothing_signed"]), estimate=bool(opts["weight_smoothing_estimate"]), log=log,
         forms=mechanism.forms, negative_kinase=negative_kinase, no_kinase=no_kinase, kin_starts=kin_starts,
         entities=data_entities, kinase_fallback=str(opts["kinase_data_fallback"]),
-        kinase_input=mechanism.inputs.get("kinase_drive"), finished_run=finished_run)
+        kinase_input=mechanism.inputs.get("kinase_drive"), finished_run=finished_run,
+        kinase_has_data=str(opts["kinase_has_data"]), site_beta=dict(_nm_io.KINOPT_SITE_BETA))
     _kwd = tf_info.get("kinases_without_data") or {}
-    if _kwd.get("kinases"):  # owner decision 2026-12-22: the rule of V29 for kinases (metadata regulators)
+    if any(_kwd.get(k) for k in ("kinases", "kinases_sites_only", "sites_driven")):  # owner decisions 2026-12-22
         report["kinases_without_data"] = _kwd
+    idx.site_driven_kinases = tuple(_kwd.get("sites_driven") or ())  # network.KinaseInput (and each condition's)
+    _kin_in = _nm_io.INPUT_REPORT.get("kinopt") or {}
+    if _kin_in.get("form") == "bundle" and not finished_run:  # owner decision 2026-12-22: the same kinase edges
+        from phoskintime.networkmodel.data.tf_orphans import compare_kinopt_fallback
+
+        try:
+            report["kinopt_kinase_fallback"] = compare_kinopt_fallback(
+                _kin_in.get("kinase_data"), {"mode": str(opts["kinase_data_fallback"]), **_kwd},
+                set(_nm_io.KINOPT_FITTED_SITES), allow=bool(opts["allow_network_mismatch"]), log=log,
+                declared=_declared)
+        except ValueError as err:
+            raise _options.OptionError(f"[networkmodel] kinopt = {getattr(args, 'kinopt', '')!r}: {err}") from None
     if data_entities is not None and tf_info.get("entities_from_data", {}).get("sites_without_kinase_edge"):
         from phoskintime.networkmodel.model.parameter_table import ParameterTable
 
@@ -428,7 +449,7 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
                          inputs=mechanism.inputs.get("kinase_drive"),
                          sites=_conditions.split(df_pho_unfiltered, conditions[0].id),
                          kinase_beta=weights.source_beta("site_kinases"), site_beta=weights.site_beta("site_kinases"),
-                         proteins=idx.proteins, log=log)
+                         proteins=idx.proteins, log=log, site_driven=getattr(idx, "site_driven_kinases", ()))
 
     weight_cfg = build_weight_functions(
         method_protein="uniform",  # the only time-point weighting (KNOWN_ISSUES N4)

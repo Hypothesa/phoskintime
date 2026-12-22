@@ -143,11 +143,41 @@ A network is the format `ptmweave-network/1`: `manifest.json`, `nodes` and `edge
   - Scores are recorded per source and are never weights: every edge used has weight 1.
 - **Licences.** `licences.no_redistribution = true` in the manifest requires `[study] network_storage =
   "reference"` (section 7).
+- **A kinase with data** (owner decision 2026-12-22, the ecosystem definition, KinOpt's): its protein or any of its
+  phosphosites is measured (`kinase_has_data = "protein_or_sites"`, the default; `"protein"` is the former rule,
+  kept by the runs made before it).
+  - A kinase with phosphosite data only is driven by KinOpt's β-weighted mean of its own measured sites, the rule of
+    the `kinopt_activity` input (T1): (Σ_s β_s·x_s(t)) / Σ_s β_s, with the site β of the KinOpt result (bundle
+    `regulator_weights` or workbook "Beta Values"), whatever the mechanism's `kinase_drive`.
+  - **The gap:** without KinOpt's β for any of its measured sites (no KinOpt result, or none for that kinase) such a
+    kinase has no drive. It is dropped with the reason "phosphosite data only; no drive", listed apart from the
+    kinases without any data (`regulators.kinases_without_data.kinases_sites_only`).
 - **A kinase without data** loses its edges by default (`kinase_data_fallback = "drop"`). A kinase is kept when it
-  has protein data, a declared `[[inputs]] kinase_drive`, or KinOpt activity.
-  - The dropped edges are listed in `kinases_dropped_edges.csv`.
+  has data (above), a declared `[[inputs]] kinase_drive`, or KinOpt activity.
+  - The dropped edges are listed in `kinases_dropped_edges.csv`, each with its reason.
   - A site that loses all its kinases takes the basal rate `k_basal`.
   - `"error"` stops the run instead.
+- **A KinOpt run bundle must fit the same kinase edges** (owner decision 2026-12-22). KinOpt's bundle (contract 1.1,
+  KinOpt be8c749) records `kinase_data.dropped_edges` [{source_id, target_id}] in study ids. On the sites KinOpt
+  fitted (its `edge_weights`, with the sites of its dropped edges), the kinase edges the run drops must be KinOpt's.
+  - A difference is an error that lists the edges ([protein, psite, kinase]) dropped by only one side;
+    `allow_network_mismatch = true` (the study's override) uses the bundle anyway, recorded in `metadata.json`
+    `inputs_report.kinopt_kinase_fallback` (status `mismatch_allowed`) and the bundle warning
+    `kinase_fallback_mismatch_allowed`.
+  - An edge the run drops for "phosphosite data only; no drive" is an expected difference: reported
+    (`expected`, warning `kinase_edges_sites_only`), not refused.
+  - A bundle without `kinase_data` is not compared (warning `kinase_fallback_not_compared`); a workbook is not
+    compared.
+  - **A kinase with a declared `[[inputs]] kinase_drive`** keeps its edges here; KinOpt, without a series for it,
+    drops them. Its edges are exempt from the comparison (no override needed); the kinases KinOpt dropped are listed
+    as "declared drive; not in KinOpt" (`inputs_report.kinopt_kinase_fallback.declared_drive`, warning
+    `kinase_edges_declared_drive`).
+- **KinOpt's α of a site with such a kinase** (owner decision 2026-12-22) leave it out, so they are not used as they
+  are: every edge of a site KinOpt fitted without a declared-drive kinase of that site takes PhosKinTime's default
+  weight, α = 1.0, as without a KinOpt result (no per-site rescaling: a site's rate is Σ α·K). The sites and kinases
+  are listed in `metadata.json` `inputs_report.declared_drive_sites` (`kinases`, `sites`, `weights`), the run log and
+  the bundle warning `declared_drive_sites`. `use_kinopt_weights_with_declared_drives = true` keeps KinOpt's α
+  (recorded there as `weights = "kinopt"`). This holds for a KinOpt workbook as for a bundle.
 - **A TF without data** loses its edges by default (`data_drive_fallback = "drop"`, V29).
 
 ## 6. Strictness
