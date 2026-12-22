@@ -313,7 +313,7 @@ class PhosKinConfig:
     steady_state_tol: float = 1e-8  # max |dy/dt| accepted for "steady_state_all"
     tf_orphan_policy: str = "data_drive"  # N31: the only policy since v0.7.0
     tf_data_drive_measurement: str = "mrna"  # N31 data_drive: "mrna" | "protein" | "phospho"
-    data_drive_fallback: str = "state"  # DECISIONS_S6 3b: TFs without the chosen data: "state" | "drop"
+    data_drive_fallback: str = "drop"  # V29 round 4: TFs without the chosen data: "drop" (default) | "state"
     weight_smoothing_kin: float = 0.0  # N32: λ of the kinase-site weights
     weight_smoothing_tf: float = 0.0  # N32: λ of the TF-target weights
     # Registered run options (phoskintime.networkmodel.run.options.OPTIONS), validated; the five fields above are copies kept for

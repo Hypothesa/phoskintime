@@ -7,8 +7,11 @@ and "drop" were removed for now, KNOWN_ISSUES N31): the orphan's activity is a m
 measured data (tf_data_drive_measurement: "mrna" (default) | "protein" | "phospho"). Assumptions (DECISIONS_S6 3b):
 mRNA is the default source (TFOpt builds a TF's activity from its mRNA; .mx/reports/ALPHA_BETA_review.md); "phospho"
 is the mean over the TF's measured sites (choosing a site per TF: "Later"). An orphan without that measurement falls
-back (data_drive_fallback): "state" (default; it keeps its name and becomes its own mRNA + protein state, its activity
-the simulated protein) or "drop" (it loses its edges); one warning per fallback. A driven TF's data leave the loss and
+back (data_drive_fallback): "drop" (default since round 4; it loses its edges, each listed in the run's
+regulators_dropped_edges.csv and metadata ``regulators.dropped_edges``) or "state" (it keeps its name and becomes its own
+mRNA + protein state, its activity the simulated protein; only for a TF with at least one regulating edge, else the
+run is refused: an unregulated state starts at rest and stays a constant, KNOWN_ISSUES V29); one warning per
+fallback. A driven TF's data leave the loss and
 its own rates are fixed (no circular use of data) and outside the prior term; once interaction data for those TFs are
 fed into the network they enter the model as modelled proteins.
 
@@ -38,17 +41,26 @@ from __future__ import annotations
 import logging
 
 import numpy as np
+import pandas as pd
 
 logger = logging.getLogger(__name__)
 
 POLICIES = ("data_drive",)
 FALLBACKS = ("state", "drop")
+
+
+def _regulated(model, tf: str) -> bool:
+    """Whether a TF-network edge of the model targets ``tf`` with a weight that is not zero."""
+    rows = model[model["target"] == tf]
+    if "alpha" in rows.columns:
+        rows = rows[np.abs(pd.to_numeric(rows["alpha"], errors="coerce").fillna(1.0)) > 0.0]
+    return not rows.empty
 MEASUREMENTS = ("mrna", "protein", "phospho")
 ZERO = 1e-12  # |weight| at or below this counts as no edge (the zero-influence threshold)
 
 
 def apply_orphan_policy(df_tf, df_kin, df_prot, df_pho, df_rna, *, policy: str = "data_drive", kin_beta_map=None,
-                        tf_beta_map=None, measurement: str = "mrna", fallback: str = "state", drive_pho=None,
+                        tf_beta_map=None, measurement: str = "mrna", fallback: str = "drop", drive_pho=None,
                         log=None):
     """Apply ``tf_orphan_policy`` to the TF network.
 
@@ -125,6 +137,17 @@ def apply_orphan_policy(df_tf, df_kin, df_prot, df_pho, df_rna, *, policy: str =
             series[tf] = sub.groupby("time")["fc"].mean().sort_index()
             driven[tf] = {"measurement": measurement,
                           "psites": sorted(sub["psite"].astype(str).unique()) if measurement == "phospho" else []}
+        # V29 (owner decision, round-4 review): "state" only for a TF that something regulates. A TF without data and
+        # without a regulating edge starts at rest and stays there: a constant input whose rates the data cannot see.
+        unregulated = sorted(tf for tf, how in fell_back.items() if how == "state"
+                             and not _regulated(model, tf))
+        if unregulated:
+            raise ValueError(
+                f"data_drive_fallback = \"state\" needs each TF without {measurement} data to have at least one "
+                f"regulating edge (a TF-network edge that targets it); {', '.join(unregulated)} "
+                f"{'has' if len(unregulated) == 1 else 'have'} none, so its state would stay at rest: a constant whose "
+                "rates no data can see (KNOWN_ISSUES V29). Use data_drive_fallback = \"drop\" (the default), give the "
+                "TF data, or add a regulator.")
         without = [tf for tf in orphans if tf not in series and fell_back.get(tf) == "drop"]
         _drop(model[model["tf"].isin(without)], f"orphan TF without {measurement} data (tf_orphan_policy data_drive, "
                                                 "data_drive_fallback drop)")
@@ -640,7 +663,7 @@ def check_inhibit_mechanism(mechanism) -> None:
 
 
 def prepare_regulators(df_kin, df_tf, df_prot, df_pho, df_rna, *, kin_beta_map=None, tf_beta_map=None,
-                       policy: str = "data_drive", measurement: str = "mrna", fallback: str = "state",
+                       policy: str = "data_drive", measurement: str = "mrna", fallback: str = "drop",
                        lambda_kin=0.0, lambda_tf: float = 0.0, drive_pho=None, log=None,
                        signed: str = "exclude", estimate: bool = False, forms=None,
                        negative_kinase: str = "keep", no_kinase: str = "keep", kin_starts=None, entities=None):

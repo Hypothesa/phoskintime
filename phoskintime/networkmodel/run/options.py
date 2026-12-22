@@ -177,8 +177,10 @@ OPTIONS: tuple[Option, ...] = (
          choices=("data_drive",), run_default="proxy"),
     _opt("tf_data_drive_measurement", "choice", "mrna",
          "data_drive: the TF's own measurement that drives it.", choices=("mrna", "protein", "phospho")),
-    _opt("data_drive_fallback", "choice", "state",
-         "data_drive: a TF without the chosen data becomes its own state, or loses its edges.",
+    _opt("data_drive_fallback", "choice", "drop",
+         "data_drive: a TF without the chosen data loses its edges (drop, the default since round 4; every dropped "
+         "edge is listed in regulators_dropped_edges.csv) or becomes its own state (state: only for a TF with at "
+         "least one regulating edge, else the run is refused; KNOWN_ISSUES V29).",
          choices=("state", "drop"), run_default="drop"),  # runs before DECISIONS_S6 3b dropped them
     _opt("weight_smoothing_kin", "float", 0.0,
          "λ in [0, 1]: smoothing of the kinase-site weights over each site's edges (N32).", low=0.0, high=1.0),

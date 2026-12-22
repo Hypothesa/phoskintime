@@ -44,9 +44,9 @@ def write_inputs(folder, *, flat_kinases: bool = False) -> dict[str, Path]:
             T3's protein), so every drive is constant (an oracle case: under pre-equilibration the model stays at
             rest and every predicted fold change is 1). Under the default ``tf_data_drive_measurement = "mrna"``
             only T1 is data-driven, by its mRNA; T1's site S_9 is then unused (validation rule
-            ``driven_tf_data_unused``) and T3, which has no mRNA, falls back to a state of its own
-            (``data_drive_fallback = "state"``) whose protein is fitted. With ``"protein"`` T3 is driven instead,
-            with ``"phospho"`` T1 by S_9.
+            ``driven_tf_data_unused``); T2 (no data) and T3 (no mRNA) lose their edges under the default
+            ``data_drive_fallback = "drop"`` (round 4, V29; "state" is refused for them: no TF edge regulates
+            them). With ``"protein"`` T3 is driven instead, with ``"phospho"`` T1 by S_9.
 
     Returns:
         dict[str, Path]: ``kinase_net``, ``tf_net``, ``ms``, ``rna``, ``kinopt``, ``tfopt``.
