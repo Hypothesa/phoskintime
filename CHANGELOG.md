@@ -4,6 +4,15 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **CI runs the tests in parallel and no longer hangs.** Coverage's SIGTERM handler (`sigterm = true`) deadlocked in
+  process-pool workers ended while saving their data, so CI hung for hours in a different test each time; it is off
+  now (a child ended by SIGTERM loses its coverage data). `tests.yml` and `publish.yml` run pytest-xdist
+  (`-n auto --dist loadfile`) with pytest-timeout (15 min per test) and job limits (45 and 60 min); both plugins
+  are in the dev environment. Locally on 4 CPUs the coverage run takes 14.6 min instead of about 27.
+- **Tests no longer depend on the tests before them in their process:** `tests/conftest.py` reloads
+  `networkmodel/run/config.py` after a test that selected another config (its ODE tolerances had stayed for
+  later tests). The library side of this is KNOWN_ISSUES V75 (owner's decision).
+
 ## [0.7.2] - 2026-12-22 - study folders and mechanism format 2
 
 Release notes: `release-notes/v0.7.2.md` (breaking changes and the migration from v0.7.1 are there).
