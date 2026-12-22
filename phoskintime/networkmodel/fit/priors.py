@@ -25,7 +25,7 @@ Priors file schema (TOML):
     family = "normal" | "lognormal" | "halfnormal" | "flat" | "hierarchical_lognormal"
     center = <number> | "design_geomean" | "kinopt_beta"
     center_floor = <number>; center_fallback = <number>   # kinopt_beta only (floor, value when a kinase has none)
-    width = <number> | "design_range/4"                # sd on the family's scale (sd_log for log scale)
+    width = <number> | "design_range/4" | "design_range/4_within_bounds"   # sd on the family's scale (sd_log on log)
     scale = "linear" | "log"
     pooling = "none" | "fixed_tau" | "empirical_bayes" # any group but a global one; ln θ ~ N(mu, tau²) over it
                                                        # fixed_tau: mu fitted on the tail of θ, tau fixed (key tau)
@@ -244,46 +244,6 @@ def _check_entry(p, where, entry):
         raise PriorSpecError(f"{p} [{where}]: scale must be 'linear' or 'log'")
 
 
-def _canonical(entry: dict) -> str:
-    import json
-
-    return json.dumps(entry, sort_keys=True, default=str)
-
-
-_SHIPPED = None
-
-
-def shipped_entries() -> frozenset:
-    """The prior entries the package ships (V73 (3)): every ``[group.*]`` / ``[entity.*]`` entry of the priors files
-    in ``configs/`` and every ``[[parameters]] prior`` of the mechanism files in ``models/``, as canonical JSON. A
-    copy of one of them (a study folder's priors file or mechanism file) is the package's prior, not one the user
-    wrote: the mass check does not apply to it."""
-    global _SHIPPED
-    if _SHIPPED is None:
-        import tomllib
-
-        from phoskintime.networkmodel.model.mechanism import MODELS_DIR
-
-        root = Path(MODELS_DIR).resolve().parent
-        out = set()
-        for f in sorted((root / "configs").glob("priors_*.toml")):
-            try:
-                d = tomllib.loads(f.read_text(encoding="utf-8"))
-            except (OSError, tomllib.TOMLDecodeError):
-                continue
-            for table in ("group", "entity"):
-                out |= {_canonical(e) for e in (d.get(table) or {}).values() if isinstance(e, dict)}
-        for f in sorted(Path(MODELS_DIR).rglob("*.toml")):
-            try:
-                d = tomllib.loads(f.read_text(encoding="utf-8"))
-            except (OSError, tomllib.TOMLDecodeError):
-                continue
-            out |= {_canonical(p["prior"]) for p in (d.get("parameters") or [])
-                    if isinstance(p, dict) and isinstance(p.get("prior"), dict)}
-        _SHIPPED = frozenset(out)
-    return _SHIPPED
-
-
 def _phi(x):
     """Standard normal cumulative distribution function."""
     return 0.5 * (1.0 + math.erf(x / math.sqrt(2.0)))
@@ -307,8 +267,8 @@ def resolve(spec: dict, parameter_names, lower, upper, *, fixed=None, kinopt_bet
 
     Per parameter, the group entry is overlaid by its entity entry (implicit flat for the weight-smoothing λ). Mode
     "none" makes every prior flat. The centre and width are resolved (``_resolve_center``, ``_resolve_width``) and,
-    every prior is truncated to its bounds, and for a free unpooled parameter whose prior the user wrote (not one the
-    package ships, ``shipped_entries``) at least ``MIN_MASS`` of the prior mass must lie inside the bounds (V73 (3)). Pools "fixed_tau" get one hyperparameter row each; members of "empirical_bayes" pools start at
+    every prior is truncated to its bounds, and for every free unpooled parameter at least ``MIN_MASS`` of the prior
+    mass must lie inside the bounds (V73 (3); the package's own priors too, owner decision 2026-12-22). Pools "fixed_tau" get one hyperparameter row each; members of "empirical_bayes" pools start at
     (mean ln design middle, width 1) with their independent values kept under "independent".
 
     Args:
@@ -366,12 +326,10 @@ def resolve(spec: dict, parameter_names, lower, upper, *, fixed=None, kinopt_bet
             raise PriorSpecError(f"Parameter {name!r} belongs to no parameter group")
         key = f"{grp}:{ent}" if ent else grp
         entry = dict(groups.get(grp, {}))
-        written_by = [groups[grp]] if grp in groups else []  # the entries as given (V73 (3): shipped or written)
         if not entry and grp in IMPLICIT_FLAT:
             entry = {"family": "flat", "source": IMPLICIT_FLAT[grp]}
         if key in entities:
             entry.update(entities[key])
-            written_by.append(entities[key])
             used_entities.add(key)
         if mode == "none":
             entry = {"family": "flat", "source": entry.get("source") or g["source"]}
@@ -390,7 +348,7 @@ def resolve(spec: dict, parameter_names, lower, upper, *, fixed=None, kinopt_bet
         note = None
         if fam != "flat":
             c, note = _resolve_center(name, grp, ent, entry, lo, hi, kinopt_beta, fam)
-            w = _resolve_width(name, entry, lo, hi, scale)
+            w = _resolve_width(name, entry, lo, hi, scale, c)
             if not (w > 0.0 and math.isfinite(w)):
                 raise PriorSpecError(f"Parameter {name!r}: width must be > 0, got {w}")
             if fixed:
@@ -425,9 +383,9 @@ def resolve(spec: dict, parameter_names, lower, upper, *, fixed=None, kinopt_bet
         mass = float("nan") if (fixed or partial) else _mass_inside(fam, scale, c, w, lo, hi)
         # V73 (3), owner decision 2026-12-22: every prior is truncated to its bounds (the fit and the samplers stay
         # inside them; for a prior with a fixed centre and width the normalising constant does not depend on θ, so
-        # the objective is unchanged). The mass check is for the priors a user writes, not the package's own.
-        written = any(_canonical(e) not in shipped_entries() for e in written_by)
-        if not (fixed or partial) and mass < MIN_MASS and written:
+        # the objective is unchanged). Every prior passes the mass check, the package's own included (owner decision
+        # 2026-12-22: no exemption; a shipped prior that fails is a bug in the shipped file).
+        if not (fixed or partial) and mass < MIN_MASS:
             raise PriorSpecError(f"Parameter {name!r}: only {mass:.3f} of the prior mass inside the bounds "
                                  f"[{lo:.6g}, {hi:.6g}] (< {MIN_MASS}); widen or move the prior")
         rows.append({"parameter": str(name), "group": grp, "entity": ent, "family": fam, "center": c, "width": w,
@@ -679,14 +637,37 @@ def _resolve_center(name, grp, ent, entry, lo, hi, kinopt_beta, fam):
     raise PriorSpecError(f"Parameter {name!r}: unknown center resolver {c!r}")
 
 
-def _resolve_width(name, entry, lo, hi, scale):
-    """Width of one entry: a number, or "design_range/4" (a quarter of the box, in ln units on the log scale)."""
+#: The sd multiple that keeps MIN_MASS (0.95) of a normal's mass on the nearer side of its centre: Φ(1.96) - Φ(-∞) =
+#: 0.975 ≥ 0.95 whatever the farther side holds.
+_WITHIN_Z = 1.96
+WIDTH_SPECS = ("design_range/4", "design_range/4_within_bounds")
+
+
+def _resolve_width(name, entry, lo, hi, scale, c=float("nan")):
+    """Width of one entry, on the family's scale (ln units on the log scale):
+
+    - a number;
+    - "design_range/4": a quarter of the box;
+    - "design_range/4_within_bounds": a quarter of the box, narrowed so that the prior keeps at least MIN_MASS of its
+      mass inside the bounds: ``min(range/4, d / 1.96)``, with ``d`` the distance from the centre ``c`` to the nearer
+      bound (owner decision 2026-12-22, V73 (3): the shipped c_k prior, centred at KinOpt's β, failed the mass check
+      for any β away from the box's geometric middle). A centre on a bound (``d = 0``) keeps range/4, and the mass
+      check then refuses it.
+    """
     w = entry.get("width")
     if isinstance(w, (int, float)) and not isinstance(w, bool):
         return float(w)
-    if w == "design_range/4":
-        return (math.log(hi) - math.log(lo)) / 4.0 if scale == "log" else (hi - lo) / 4.0
-    raise PriorSpecError(f"Parameter {name!r}: width must be a number or 'design_range/4', got {w!r}")
+    if w in WIDTH_SPECS:
+        log = scale == "log"
+        quarter = (math.log(hi) - math.log(lo)) / 4.0 if log else (hi - lo) / 4.0
+        if w == "design_range/4":
+            return quarter
+        if log:
+            d = min(math.log(hi) - math.log(c), math.log(c) - math.log(lo)) if c > 0 else float("nan")
+        else:
+            d = min(hi - c, c - lo)
+        return min(quarter, d / _WITHIN_Z) if (math.isfinite(d) and d > 0.0) else quarter
+    raise PriorSpecError(f"Parameter {name!r}: width must be a number or one of {list(WIDTH_SPECS)}, got {w!r}")
 
 
 def _is_true(v) -> bool:

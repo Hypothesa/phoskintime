@@ -483,15 +483,16 @@ source = "..."              # required
 [group.B_i]                 # groups: c_k, A_i, B_i, C_i, D_i, Dp_i, E_i, tf_scale
 family = "lognormal"        # normal | lognormal | halfnormal | flat | hierarchical_lognormal
 center = "design_geomean"   # a number | design_geomean | kinopt_beta (c_k; center_floor, center_fallback)
-width = "design_range/4"    # sd on the family's scale (sd_log for lognormal)
+width = "design_range/4"    # sd on the family's scale (sd_log for lognormal); or "design_range/4_within_bounds"
 source = "..."              # required: where the value comes from
 
 [entity."B_i:ABL2"]         # optional override for one parameter
 ```
 
 Validation at load: every fitted parameter covered, unknown keys refused, centre inside the bounds, at least 95 % of
-the prior mass inside the bounds for a prior the user writes (the package's own priors are not checked; every prior
-is truncated to its bounds; no waivers, V73), widths > 0. Parameters fixed for lack of data influence
+the prior mass inside the bounds for every prior, the package's own included (every prior is truncated to its
+bounds; no waivers, V73), widths > 0. `"design_range/4_within_bounds"` (the shipped c_k width, centred at KinOpt's β)
+is range/4 narrowed to `d / 1.96`, d the distance from the centre to the nearer bound, so it always passes. Parameters fixed for lack of data influence
 are kept in the term but not validated. Penalty mode: `strength · Σ r²` (or the mean), r the standardized residual
 (`(ln θ − ln c)/w` for lognormal). Likelihood mode: the families' normalized negative log densities with widths
 `w/√strength` (strength = pseudo-observations).

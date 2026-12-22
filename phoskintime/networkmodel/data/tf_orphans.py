@@ -39,6 +39,7 @@ Entry points: `prepare_regulators`, `drop_driven_observations`, `attach_tf_drive
 from __future__ import annotations
 
 import logging
+import os
 
 import numpy as np
 import pandas as pd
@@ -47,6 +48,10 @@ logger = logging.getLogger(__name__)
 
 POLICIES = ("data_drive",)
 FALLBACKS = ("state", "drop")
+#: Test-only (tests/golden/capture.py, pre_v29): set to "1", the V29 refusal below is lifted so that the golden
+#: record of the behaviour before V29 stays checkable (owner decision 2026-12-22). Not a setting: no config key reads
+#: it, and it is not documented for users.
+PRE_V29_ENV = "PHOSKINTIME_TEST_PRE_V29"
 
 
 def _regulated(model, tf: str) -> bool:
@@ -141,7 +146,7 @@ def apply_orphan_policy(df_tf, df_kin, df_prot, df_pho, df_rna, *, policy: str =
         # without a regulating edge starts at rest and stays there: a constant input whose rates the data cannot see.
         unregulated = sorted(tf for tf, how in fell_back.items() if how == "state"
                              and not _regulated(model, tf))
-        if unregulated:
+        if unregulated and os.environ.get(PRE_V29_ENV) != "1":
             raise ValueError(
                 f"data_drive_fallback = \"state\" needs each TF without {measurement} data to have at least one "
                 f"regulating edge (a TF-network edge that targets it); {', '.join(unregulated)} "

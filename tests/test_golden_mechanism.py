@@ -157,3 +157,60 @@ def test_the_comparison_rules():
     assert compare([1.0], [1.0, 2.0])
     assert compare("t,S\n0.0,1.0\n", "t,S\n0.0,1.0000000000000002\n") == []
     assert compare("t,S\n0.0,1.0\n", "t,X\n0.0,1.0\n")
+
+
+# --- the behaviour before V29 (owner decision 2026-12-22): data_drive_fallback = "state" with the V29 refusal lifted
+# (test-only, tf_orphans.PRE_V29_ENV) reproduces the records captured before V29's default changed the example;
+# tests/golden/pre_v29 is v0_7_1 as committed at 04aa93f. Every number is compared but the prior term: c_k's prior width
+# changed after that record (design_range/4_within_bounds, owner decision 2026-12-22, V73 (3)), so objective.json's
+# prior, prior_term and objective (data term + prior term) are left out here; the main record above checks them.
+PRE_V29 = Path(__file__).resolve().parent / "golden" / "pre_v29"
+PRIOR_KEYS = ("prior", "prior_term", "objective")
+
+
+def _without_prior(rec):
+    if isinstance(rec, dict):
+        return {k: _without_prior(v) for k, v in rec.items() if k not in PRIOR_KEYS}
+    return rec
+
+
+@pytest.fixture(scope="module")
+def captured_pre_v29(tmp_path_factory):
+    out = tmp_path_factory.mktemp("golden_pre_v29")
+    with ThreadPoolExecutor(max_workers=len(FAMILIES)) as pool:
+        list(pool.map(lambda f: run_family(f, out / f, pre_v29=True), FAMILIES))
+    return out
+
+
+@pytest.mark.parametrize("name", FILES)
+@pytest.mark.parametrize("family", FAMILIES)
+def test_state_fallback_reproduces_the_pre_v29_record(captured_pre_v29, family, name):
+    golden = json.loads((PRE_V29 / family / name).read_text(encoding="utf-8"))
+    new = json.loads((captured_pre_v29 / family / name).read_text(encoding="utf-8"))
+    if name == "objective.json":
+        golden, new = _without_prior(golden), _without_prior(new)
+    report = {}
+    diffs = compare(golden, new, f"{family}/{name}", report=report)
+    assert not diffs, "\n".join(diffs[:20])
+    print(f"{family}/{name}: {report['n_numbers']} numbers, {report['n_not_identical']} not bit-identical")
+
+
+def test_without_the_switch_state_is_refused_for_the_example(tmp_path):
+    """V29: on the example, T2 and T3 have no data and no regulator, so "state" is refused."""
+    with pytest.raises(RuntimeError, match="data_drive_fallback = .state. needs"):
+        import os
+
+        from phoskintime.networkmodel.data.tf_orphans import PRE_V29_ENV
+        from tests.golden import capture as cap
+
+        assert os.environ.get(PRE_V29_ENV) is None
+        cfg = cap._config(tmp_path, "distributive", pre_v29=True)
+        import subprocess
+        import sys
+
+        env = dict(os.environ, PHOSKINTIME_NETWORKMODEL_CONFIG=str(cfg))
+        res = subprocess.run([sys.executable, "-m", "tests.golden.capture", "--family", "distributive", "--out",
+                              str(tmp_path / "o"), "--in-process"], cwd=cap.ROOT, env=env, capture_output=True,
+                             text=True, timeout=1800)
+        if res.returncode:
+            raise RuntimeError(res.stdout[-3000:] + res.stderr[-6000:])

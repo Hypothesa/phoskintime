@@ -1,7 +1,7 @@
 {
  "linear": {
   "conditions.tsv": "conditionId\nc0\n",
-  "measurements.tsv": "observableId\tsimulationConditionId\ttime\tmeasurement\nobs_protein_A\tc0\t0.5\t1.0133667629086576\nobs_protein_B\tc0\t0.5\t0.9955071273282673\nobs_protein_K1\tc0\t0.5\t1.0797996705644666\nobs_protein_T3\tc0\t0.5\t1.0045116320293863\nobs_protein_A\tc0\t0.75\t1.0198837540823695\nobs_protein_B\tc0\t0.75\t0.9932887130268199\nobs_protein_K1\tc0\t0.75\t1.1160167392170168\nobs_protein_T3\tc0\t0.75\t1.0067533638700965\nobs_protein_A\tc0\t1.0\t1.0262916595013325\nobs_protein_B\tc0\t1.0\t0.9910888247275617\nobs_protein_K1\tc0\t1.0\t1.1499297058729436\nobs_protein_T3\tc0\t1.0\t1.0089857453434654\nobs_protein_A\tc0\t2.0\t1.0508594327561591\nobs_protein_B\tc0\t2.0\t0.9824722269991116\nobs_protein_K1\tc0\t2.0\t1.2646250020765843\nobs_protein_T3\tc0\t2.0\t1.0178223505448767\nobs_protein_A\tc0\t4.0\t1.0951587091962653\nobs_protein_B\tc0\t4.0\t0.966093711495894\nobs_protein_K1\tc0\t4.0\t1.412180317675032\nobs_protein_T3\tc0\t4.0\t1.0350555460017767\nobs_protein_A\tc0\t8.0\t1.1665607267262765\nobs_protein_B\tc0\t8.0\t0.9365608605358231\nobs_protein_K1\tc0\t8.0\t1.5\nobs_protein_T3\tc0\t8.0\t1.067812577008212\nobs_protein_A\tc0\t16.0\t1.2551471613165304\nobs_protein_B\tc0\t16.0\t0.8889595155158156\nobs_protein_K1\tc0\t16.0\t1.3678794411714423\nobs_protein_T3\tc0\t16.0\t1.1268782789283538\nobs_protein_A\tc0\t30.0\t1.3\nobs_protein_B\tc0\t30.0\t0.8351278729299871\nobs_protein_K1\tc0\t30.0\t1.1198647397625767\nobs_protein_T3\tc0\t30.0\t1.2117000016612676\nobs_protein_A\tc0\t60.0\t1.2207276647028653\nobs_protein_B\tc0\t60.0\t0.8\nobs_protein_K1\tc0\t60.0\t1.005637896973666\nobs_protein_T3\tc0\t60.0\t1.3297442541400257\nobs_protein_A\tc0\t120.0\t1.0597444820414368\nobs_protein_B\tc0\t120.0\t0.8528482235314231\nobs_protein_K1\tc0\t120.0\t1.0000062364653932\nobs_protein_T3\tc0\t120.0\t1.4\nobs_protein_A\tc0\t240.0\t1.0021885167173308\nobs_protein_B\tc0\t240.0\t0.9601703453057089\nobs_protein_K1\tc0\t240.0\t1.0000000000038154\nobs_protein_T3\tc0\t240.0\t1.2943035529371538\nobs_protein_A\tc0\t480.0\t1.0000014683311385\nobs_protein_B\tc0\t480.0\t0.9985409888551128\nobs_protein_K1\tc0\t480.0\t1.0\nobs_protein_T3\tc0\t480.0\t1.0796593093885822\nobs_protein_A\tc0\t960.0\t1.0000000000003304\nobs_protein_B\tc0\t960.0\t0.9999990211125744\nobs_protein_K1\tc0\t960.0\t1.0\nobs_protein_T3\tc0\t960.0\t1.0029180222897744\nobs_mrna_A\tc0\t8.0\t1.080418476667378\nobs_mrna_B\tc0\t8.0\t1.0316476068680271\nobs_mrna_K1\tc0\t8.0\t0.9210889044789419\nobs_mrna_A\tc0\t15.0\t1.1959040039486095\nobs_mrna_B\tc0\t15.0\t1.0820132011508807\nobs_mrna_K1\tc0\t15.0\t0.8318495376425566\nobs_mrna_A\tc0\t30.0\t1.3566222999322208\nobs_mrna_B\tc0\t30.0\t1.170661812635887\nobs_mrna_K1\tc0\t30.0\t0.7736163315206556\nobs_mrna_A\tc0\t60.0\t1.4522761206017587\nobs_mrna_B\tc0\t60.0\t1.2847081098947546\nobs_mrna_K1\tc0\t60.0\t0.8612254361258622\nobs_mrna_A\tc0\t120.0\t1.308369471131303\nobs_mrna_B\tc0\t120.0\t1.352584414824822\nobs_mrna_K1\tc0\t120.0\t1.039138606421654\nobs_mrna_A\tc0\t240.0\t1.016129431134223\nobs_mrna_B\tc0\t240.0\t1.2504677241108488\nobs_mrna_K1\tc0\t240.0\t1.1027475132090323\nobs_mrna_A\tc0\t480.0\t0.9116454885862457\nobs_mrna_B\tc0\t480.0\t1.0430931108568051\nobs_mrna_K1\tc0\t480.0\t1.1051645651367241\nobs_mrna_A\tc0\t960.0\t0.9076752409039109\nobs_mrna_B\tc0\t960.0\t0.9689509187829161\nobs_mrna_K1\tc0\t960.0\t1.1051661878862857\nobs_phospho_A_S_1\tc0\t0.5\t1.3598312940950648\nobs_phospho_A_S_2\tc0\t0.5\t1.057632948817842\nobs_phospho_B_Y_4\tc0\t0.5\t1.1436394070160396\nobs_phospho_K1_T_3\tc0\t0.5\t1.793875006229753\nobs_phospho_A_S_1\tc0\t0.75\t1.507045327122972\nobs_phospho_A_S_2\tc0\t0.75\t1.0851091491479206\nobs_phospho_B_Y_4\tc0\t0.75\t1.2088301305906302\nobs_phospho_K1_T_3\tc0\t0.75\t2.050888351055625\nobs_phospho_A_S_1\tc0\t1.0\t1.6351000049838023\nobs_phospho_A_S_2\tc0\t1.0\t1.111719538790253\nobs_phospho_B_Y_4\tc0\t1.0\t1.2698734705712986\nobs_phospho_K1_T_3\tc0\t1.0\t2.236540953025096\nobs_phospho_A_S_1\tc0\t2.0\t1.9892327624200767\nobs_phospho_A_S_2\tc0\t2.0\t1.2099015882221211\nobs_phospho_B_Y_4\tc0\t2.0\t1.476325003737852\nobs_phospho_K1_T_3\tc0\t2.0\t2.5\nobs_phospho_A_S_1\tc0\t4.0\t2.2\nobs_phospho_A_S_2\tc0\t4.0\t1.3704750029072181\nobs_phospho_B_Y_4\tc0\t4.0\t1.7419245718150576\nobs_phospho_K1_T_3\tc0\t4.0\t2.103638323514327\nobs_phospho_A_S_1\tc0\t8.0\t1.8829106588114617\nobs_phospho_A_S_2\tc0\t8.0\t1.577052444745045\nobs_phospho_B_Y_4\tc0\t8.0\t1.9\nobs_phospho_K1_T_3\tc0\t8.0\t1.2987224102071837\nobs_phospho_A_S_1\tc0\t16.0\t1.238977928165747\nobs_phospho_A_S_2\tc0\t16.0\t1.7\nobs_phospho_B_Y_4\tc0\t16.0\t1.6621829941085964\nobs_phospho_K1_T_3\tc0\t16.0\t1.0109425835866541\nobs_phospho_A_S_1\tc0\t30.0\t1.0135309527367982\nobs_phospho_A_S_2\tc0\t30.0\t1.5471314008280421\nobs_phospho_B_Y_4\tc0\t30.0\t1.215756531572638\nobs_phospho_K1_T_3\tc0\t30.0\t1.0000187093961799\nobs_phospho_A_S_1\tc0\t60.0\t1.0000149675169439\nobs_phospho_A_S_2\tc0\t60.0\t1.1678106356676075\nobs_phospho_B_Y_4\tc0\t60.0\t1.0101482145525986\nobs_phospho_K1_T_3\tc0\t60.0\t1.0000000000114464\nobs_phospho_A_S_1\tc0\t120.0\t1.0000000000091571\nobs_phospho_A_S_2\tc0\t120.0\t1.0078930557631323\nobs_phospho_B_Y_4\tc0\t120.0\t1.0000112256377078\nobs_phospho_K1_T_3\tc0\t120.0\t1.0\nobs_phospho_A_S_1\tc0\t240.0\t1.0\nobs_phospho_A_S_2\tc0\t240.0\t1.0000087310515506\nobs_phospho_B_Y_4\tc0\t240.0\t1.0000000000068678\nobs_phospho_K1_T_3\tc0\t240.0\t1.0\nobs_phospho_A_S_1\tc0\t480.0\t1.0\nobs_phospho_A_S_2\tc0\t480.0\t1.0000000000053417\nobs_phospho_B_Y_4\tc0\t480.0\t1.0\nobs_phospho_K1_T_3\tc0\t480.0\t1.0\nobs_phospho_A_S_1\tc0\t960.0\t1.0\nobs_phospho_A_S_2\tc0\t960.0\t1.0\nobs_phospho_B_Y_4\tc0\t960.0\t1.0\nobs_phospho_K1_T_3\tc0\t960.0\t1.0\n",
+  "measurements.tsv": "observableId\tsimulationConditionId\ttime\tmeasurement\nobs_protein_A\tc0\t0.5\t1.0133667629086576\nobs_protein_B\tc0\t0.5\t0.9955071273282673\nobs_protein_K1\tc0\t0.5\t1.0797996705644666\nobs_protein_A\tc0\t0.75\t1.0198837540823695\nobs_protein_B\tc0\t0.75\t0.9932887130268199\nobs_protein_K1\tc0\t0.75\t1.1160167392170168\nobs_protein_A\tc0\t1.0\t1.0262916595013325\nobs_protein_B\tc0\t1.0\t0.9910888247275617\nobs_protein_K1\tc0\t1.0\t1.1499297058729436\nobs_protein_A\tc0\t2.0\t1.0508594327561591\nobs_protein_B\tc0\t2.0\t0.9824722269991116\nobs_protein_K1\tc0\t2.0\t1.2646250020765843\nobs_protein_A\tc0\t4.0\t1.0951587091962653\nobs_protein_B\tc0\t4.0\t0.966093711495894\nobs_protein_K1\tc0\t4.0\t1.412180317675032\nobs_protein_A\tc0\t8.0\t1.1665607267262765\nobs_protein_B\tc0\t8.0\t0.9365608605358231\nobs_protein_K1\tc0\t8.0\t1.5\nobs_protein_A\tc0\t16.0\t1.2551471613165304\nobs_protein_B\tc0\t16.0\t0.8889595155158156\nobs_protein_K1\tc0\t16.0\t1.3678794411714423\nobs_protein_A\tc0\t30.0\t1.3\nobs_protein_B\tc0\t30.0\t0.8351278729299871\nobs_protein_K1\tc0\t30.0\t1.1198647397625767\nobs_protein_A\tc0\t60.0\t1.2207276647028653\nobs_protein_B\tc0\t60.0\t0.8\nobs_protein_K1\tc0\t60.0\t1.005637896973666\nobs_protein_A\tc0\t120.0\t1.0597444820414368\nobs_protein_B\tc0\t120.0\t0.8528482235314231\nobs_protein_K1\tc0\t120.0\t1.0000062364653932\nobs_protein_A\tc0\t240.0\t1.0021885167173308\nobs_protein_B\tc0\t240.0\t0.9601703453057089\nobs_protein_K1\tc0\t240.0\t1.0000000000038154\nobs_protein_A\tc0\t480.0\t1.0000014683311385\nobs_protein_B\tc0\t480.0\t0.9985409888551128\nobs_protein_K1\tc0\t480.0\t1.0\nobs_protein_A\tc0\t960.0\t1.0000000000003304\nobs_protein_B\tc0\t960.0\t0.9999990211125744\nobs_protein_K1\tc0\t960.0\t1.0\nobs_mrna_A\tc0\t8.0\t1.080418476667378\nobs_mrna_B\tc0\t8.0\t1.0316476068680271\nobs_mrna_K1\tc0\t8.0\t0.9210889044789419\nobs_mrna_A\tc0\t15.0\t1.1959040039486095\nobs_mrna_B\tc0\t15.0\t1.0820132011508807\nobs_mrna_K1\tc0\t15.0\t0.8318495376425566\nobs_mrna_A\tc0\t30.0\t1.3566222999322208\nobs_mrna_B\tc0\t30.0\t1.170661812635887\nobs_mrna_K1\tc0\t30.0\t0.7736163315206556\nobs_mrna_A\tc0\t60.0\t1.4522761206017587\nobs_mrna_B\tc0\t60.0\t1.2847081098947546\nobs_mrna_K1\tc0\t60.0\t0.8612254361258622\nobs_mrna_A\tc0\t120.0\t1.308369471131303\nobs_mrna_B\tc0\t120.0\t1.352584414824822\nobs_mrna_K1\tc0\t120.0\t1.039138606421654\nobs_mrna_A\tc0\t240.0\t1.016129431134223\nobs_mrna_B\tc0\t240.0\t1.2504677241108488\nobs_mrna_K1\tc0\t240.0\t1.1027475132090323\nobs_mrna_A\tc0\t480.0\t0.9116454885862457\nobs_mrna_B\tc0\t480.0\t1.0430931108568051\nobs_mrna_K1\tc0\t480.0\t1.1051645651367241\nobs_mrna_A\tc0\t960.0\t0.9076752409039109\nobs_mrna_B\tc0\t960.0\t0.9689509187829161\nobs_mrna_K1\tc0\t960.0\t1.1051661878862857\nobs_phospho_A_S_1\tc0\t0.5\t1.3598312940950648\nobs_phospho_A_S_2\tc0\t0.5\t1.057632948817842\nobs_phospho_B_Y_4\tc0\t0.5\t1.1436394070160396\nobs_phospho_K1_T_3\tc0\t0.5\t1.793875006229753\nobs_phospho_A_S_1\tc0\t0.75\t1.507045327122972\nobs_phospho_A_S_2\tc0\t0.75\t1.0851091491479206\nobs_phospho_B_Y_4\tc0\t0.75\t1.2088301305906302\nobs_phospho_K1_T_3\tc0\t0.75\t2.050888351055625\nobs_phospho_A_S_1\tc0\t1.0\t1.6351000049838023\nobs_phospho_A_S_2\tc0\t1.0\t1.111719538790253\nobs_phospho_B_Y_4\tc0\t1.0\t1.2698734705712986\nobs_phospho_K1_T_3\tc0\t1.0\t2.236540953025096\nobs_phospho_A_S_1\tc0\t2.0\t1.9892327624200767\nobs_phospho_A_S_2\tc0\t2.0\t1.2099015882221211\nobs_phospho_B_Y_4\tc0\t2.0\t1.476325003737852\nobs_phospho_K1_T_3\tc0\t2.0\t2.5\nobs_phospho_A_S_1\tc0\t4.0\t2.2\nobs_phospho_A_S_2\tc0\t4.0\t1.3704750029072181\nobs_phospho_B_Y_4\tc0\t4.0\t1.7419245718150576\nobs_phospho_K1_T_3\tc0\t4.0\t2.103638323514327\nobs_phospho_A_S_1\tc0\t8.0\t1.8829106588114617\nobs_phospho_A_S_2\tc0\t8.0\t1.577052444745045\nobs_phospho_B_Y_4\tc0\t8.0\t1.9\nobs_phospho_K1_T_3\tc0\t8.0\t1.2987224102071837\nobs_phospho_A_S_1\tc0\t16.0\t1.238977928165747\nobs_phospho_A_S_2\tc0\t16.0\t1.7\nobs_phospho_B_Y_4\tc0\t16.0\t1.6621829941085964\nobs_phospho_K1_T_3\tc0\t16.0\t1.0109425835866541\nobs_phospho_A_S_1\tc0\t30.0\t1.0135309527367982\nobs_phospho_A_S_2\tc0\t30.0\t1.5471314008280421\nobs_phospho_B_Y_4\tc0\t30.0\t1.215756531572638\nobs_phospho_K1_T_3\tc0\t30.0\t1.0000187093961799\nobs_phospho_A_S_1\tc0\t60.0\t1.0000149675169439\nobs_phospho_A_S_2\tc0\t60.0\t1.1678106356676075\nobs_phospho_B_Y_4\tc0\t60.0\t1.0101482145525986\nobs_phospho_K1_T_3\tc0\t60.0\t1.0000000000114464\nobs_phospho_A_S_1\tc0\t120.0\t1.0000000000091571\nobs_phospho_A_S_2\tc0\t120.0\t1.0078930557631323\nobs_phospho_B_Y_4\tc0\t120.0\t1.0000112256377078\nobs_phospho_K1_T_3\tc0\t120.0\t1.0\nobs_phospho_A_S_1\tc0\t240.0\t1.0\nobs_phospho_A_S_2\tc0\t240.0\t1.0000087310515506\nobs_phospho_B_Y_4\tc0\t240.0\t1.0000000000068678\nobs_phospho_K1_T_3\tc0\t240.0\t1.0\nobs_phospho_A_S_1\tc0\t480.0\t1.0\nobs_phospho_A_S_2\tc0\t480.0\t1.0000000000053417\nobs_phospho_B_Y_4\tc0\t480.0\t1.0\nobs_phospho_K1_T_3\tc0\t480.0\t1.0\nobs_phospho_A_S_1\tc0\t960.0\t1.0\nobs_phospho_A_S_2\tc0\t960.0\t1.0\nobs_phospho_B_Y_4\tc0\t960.0\t1.0\nobs_phospho_K1_T_3\tc0\t960.0\t1.0\n",
   "model.xml": {
    "compartments": {
     "cell": 1.0
@@ -26,14 +26,6 @@
      "constant": true,
      "value": 1.0
     },
-    "A_T2": {
-     "constant": true,
-     "value": 1.0
-    },
-    "A_T3": {
-     "constant": true,
-     "value": 1.0
-    },
     "B_A": {
      "constant": true,
      "value": 0.05000000000000001
@@ -47,14 +39,6 @@
      "value": 0.05000000000000001
     },
     "B_T1": {
-     "constant": true,
-     "value": 0.05000000000000001
-    },
-    "B_T2": {
-     "constant": true,
-     "value": 0.05000000000000001
-    },
-    "B_T3": {
      "constant": true,
      "value": 0.05000000000000001
     },
@@ -74,14 +58,6 @@
      "constant": true,
      "value": 0.5
     },
-    "C_T2": {
-     "constant": true,
-     "value": 0.5
-    },
-    "C_T3": {
-     "constant": true,
-     "value": 0.5
-    },
     "D_A": {
      "constant": true,
      "value": 0.05000000000000001
@@ -95,14 +71,6 @@
      "value": 0.05000000000000001
     },
     "D_T1": {
-     "constant": true,
-     "value": 0.05000000000000001
-    },
-    "D_T2": {
-     "constant": true,
-     "value": 0.05000000000000001
-    },
-    "D_T3": {
      "constant": true,
      "value": 0.05000000000000001
     },
@@ -138,14 +106,6 @@
      "constant": true,
      "value": 1.0
     },
-    "E_T2": {
-     "constant": true,
-     "value": 1.0
-    },
-    "E_T3": {
-     "constant": true,
-     "value": 1.0
-    },
     "Kt_K1": {
      "constant": false,
      "value": null
@@ -170,14 +130,6 @@
      "constant": false,
      "value": null
     },
-    "Ptotal_T2": {
-     "constant": false,
-     "value": null
-    },
-    "Ptotal_T3": {
-     "constant": false,
-     "value": null
-    },
     "R4_A": {
      "constant": false,
      "value": 1.0
@@ -191,14 +143,6 @@
      "value": 1.0
     },
     "R4_T1": {
-     "constant": false,
-     "value": 1.0
-    },
-    "R4_T2": {
-     "constant": false,
-     "value": 1.0
-    },
-    "R4_T3": {
      "constant": false,
      "value": 1.0
     },
@@ -234,14 +178,6 @@
      "constant": false,
      "value": null
     },
-    "TFinput_T2": {
-     "constant": false,
-     "value": null
-    },
-    "TFinput_T3": {
-     "constant": false,
-     "value": null
-    },
     "ck_K1": {
      "constant": true,
      "value": 0.009999999999999998
@@ -266,14 +202,6 @@
      "constant": false,
      "value": null
     },
-    "q_T2": {
-     "constant": false,
-     "value": null
-    },
-    "q_T3": {
-     "constant": false,
-     "value": null
-    },
     "synth_A": {
      "constant": false,
      "value": null
@@ -287,14 +215,6 @@
      "value": null
     },
     "synth_T1": {
-     "constant": false,
-     "value": null
-    },
-    "synth_T2": {
-     "constant": false,
-     "value": null
-    },
-    "synth_T3": {
      "constant": false,
      "value": null
     },
@@ -423,32 +343,6 @@
      "reactants": [
       [
        "R_T1",
-       1.0
-      ]
-     ],
-     "reversible": false
-    },
-    "rx_mrna_decay_T2": {
-     "law": "B_T2 * R_T2",
-     "local": {},
-     "modifiers": [],
-     "products": [],
-     "reactants": [
-      [
-       "R_T2",
-       1.0
-      ]
-     ],
-     "reversible": false
-    },
-    "rx_mrna_decay_T3": {
-     "law": "B_T3 * R_T3",
-     "local": {},
-     "modifiers": [],
-     "products": [],
-     "reactants": [
-      [
-       "R_T3",
        1.0
       ]
      ],
@@ -640,37 +534,10 @@
      ],
      "reversible": false
     },
-    "rx_protein_decay_T2": {
-     "law": "D_T2 * P_T2",
-     "local": {},
-     "modifiers": [],
-     "products": [],
-     "reactants": [
-      [
-       "P_T2",
-       1.0
-      ]
-     ],
-     "reversible": false
-    },
-    "rx_protein_decay_T3": {
-     "law": "D_T3 * P_T3",
-     "local": {},
-     "modifiers": [],
-     "products": [],
-     "reactants": [
-      [
-       "P_T3",
-       1.0
-      ]
-     ],
-     "reversible": false
-    },
     "rx_transcription_A": {
      "law": "synth_A",
      "local": {},
      "modifiers": [
-      "P_T2",
       "TFD_T1"
      ],
      "products": [
@@ -703,9 +570,7 @@
     "rx_transcription_K1": {
      "law": "synth_K1",
      "local": {},
-     "modifiers": [
-      "P_T3"
-     ],
+     "modifiers": [],
      "products": [
       [
        "R_K1",
@@ -722,32 +587,6 @@
      "products": [
       [
        "R_T1",
-       1.0
-      ]
-     ],
-     "reactants": [],
-     "reversible": false
-    },
-    "rx_transcription_T2": {
-     "law": "synth_T2",
-     "local": {},
-     "modifiers": [],
-     "products": [
-      [
-       "R_T2",
-       1.0
-      ]
-     ],
-     "reactants": [],
-     "reversible": false
-    },
-    "rx_transcription_T3": {
-     "law": "synth_T3",
-     "local": {},
-     "modifiers": [],
-     "products": [
-      [
-       "R_T3",
        1.0
       ]
      ],
@@ -808,36 +647,6 @@
      "products": [
       [
        "P_T1",
-       1.0
-      ]
-     ],
-     "reactants": [],
-     "reversible": false
-    },
-    "rx_translation_T2": {
-     "law": "C_T2 * R_T2",
-     "local": {},
-     "modifiers": [
-      "R_T2"
-     ],
-     "products": [
-      [
-       "P_T2",
-       1.0
-      ]
-     ],
-     "reactants": [],
-     "reversible": false
-    },
-    "rx_translation_T3": {
-     "law": "C_T3 * R_T3",
-     "local": {},
-     "modifiers": [
-      "R_T3"
-     ],
-     "products": [
-      [
-       "P_T3",
        1.0
       ]
      ],
@@ -878,14 +687,6 @@
      "math": "P_T1",
      "type": "assignmentRule"
     },
-    "Ptotal_T2": {
-     "math": "P_T2",
-     "type": "assignmentRule"
-    },
-    "Ptotal_T3": {
-     "math": "P_T3",
-     "type": "assignmentRule"
-    },
     "S_A_S_1": {
      "math": "1 dimensionless * Kt_K1",
      "type": "assignmentRule"
@@ -907,7 +708,7 @@
      "type": "assignmentRule"
     },
     "TFinput_A": {
-     "math": "(0.36 dimensionless * TFD_T1 + 0.4 dimensionless * Ptotal_T2) / 0.76 dimensionless",
+     "math": "0.36 dimensionless * TFD_T1 / 0.36 dimensionless",
      "type": "assignmentRule"
     },
     "TFinput_B": {
@@ -915,18 +716,10 @@
      "type": "assignmentRule"
     },
     "TFinput_K1": {
-     "math": "1 dimensionless * Ptotal_T3 / 1 dimensionless",
+     "math": "0 dimensionless / 1 dimensionless",
      "type": "assignmentRule"
     },
     "TFinput_T1": {
-     "math": "0 dimensionless / 1 dimensionless",
-     "type": "assignmentRule"
-    },
-    "TFinput_T2": {
-     "math": "0 dimensionless / 1 dimensionless",
-     "type": "assignmentRule"
-    },
-    "TFinput_T3": {
      "math": "0 dimensionless / 1 dimensionless",
      "type": "assignmentRule"
     },
@@ -946,14 +739,6 @@
      "math": "TFinput_T1 / (1 dimensionless + abs(TFinput_T1))",
      "type": "assignmentRule"
     },
-    "q_T2": {
-     "math": "TFinput_T2 / (1 dimensionless + abs(TFinput_T2))",
-     "type": "assignmentRule"
-    },
-    "q_T3": {
-     "math": "TFinput_T3 / (1 dimensionless + abs(TFinput_T3))",
-     "type": "assignmentRule"
-    },
     "synth_A": {
      "math": "piecewise(A_A * (1 dimensionless + tf_scale * q_A / (1 dimensionless + q_A + 1e-6 dimensionless)), q_A >= 0 dimensionless, A_A / (1 dimensionless + tf_scale * abs(q_A)))",
      "type": "assignmentRule"
@@ -968,14 +753,6 @@
     },
     "synth_T1": {
      "math": "piecewise(A_T1 * (1 dimensionless + tf_scale * q_T1 / (1 dimensionless + q_T1 + 1e-6 dimensionless)), q_T1 >= 0 dimensionless, A_T1 / (1 dimensionless + tf_scale * abs(q_T1)))",
-     "type": "assignmentRule"
-    },
-    "synth_T2": {
-     "math": "piecewise(A_T2 * (1 dimensionless + tf_scale * q_T2 / (1 dimensionless + q_T2 + 1e-6 dimensionless)), q_T2 >= 0 dimensionless, A_T2 / (1 dimensionless + tf_scale * abs(q_T2)))",
-     "type": "assignmentRule"
-    },
-    "synth_T3": {
-     "math": "piecewise(A_T3 * (1 dimensionless + tf_scale * q_T3 / (1 dimensionless + q_T3 + 1e-6 dimensionless)), q_T3 >= 0 dimensionless, A_T3 / (1 dimensionless + tf_scale * abs(q_T3)))",
      "type": "assignmentRule"
     }
    },
@@ -1016,18 +793,6 @@
      "initial_amount": 1.0,
      "initial_concentration": null
     },
-    "P_T2": {
-     "boundary": false,
-     "constant": false,
-     "initial_amount": 1.0,
-     "initial_concentration": null
-    },
-    "P_T3": {
-     "boundary": false,
-     "constant": false,
-     "initial_amount": 1.0,
-     "initial_concentration": null
-    },
     "R_A": {
      "boundary": false,
      "constant": false,
@@ -1047,18 +812,6 @@
      "initial_concentration": null
     },
     "R_T1": {
-     "boundary": false,
-     "constant": false,
-     "initial_amount": 1.0,
-     "initial_concentration": null
-    },
-    "R_T2": {
-     "boundary": false,
-     "constant": false,
-     "initial_amount": 1.0,
-     "initial_concentration": null
-    },
-    "R_T3": {
      "boundary": false,
      "constant": false,
      "initial_amount": 1.0,
@@ -1096,15 +849,15 @@
     }
    }
   },
-  "observables.tsv": "observableId\tobservableFormula\tobservableTransformation\tnoiseFormula\tnoiseDistribution\nobs_protein_A\tmax((P_A + X_A_S_1 + X_A_S_2), 9.9999999999999998e-13) / 1\tlin\t5.2915026221291814\tnormal\nobs_protein_B\tmax((P_B + X_B_Y_4), 9.9999999999999998e-13) / 1\tlin\t5.2915026221291814\tnormal\nobs_protein_K1\tmax((P_K1 + X_K1_T_3), 9.9999999999999998e-13) / 1\tlin\t5.2915026221291814\tnormal\nobs_protein_T3\tmax((P_T3), 9.9999999999999998e-13) / 1\tlin\t5.2915026221291814\tnormal\nobs_mrna_A\tmax(R_A, 9.9999999999999998e-13) / max(R4_A, 9.9999999999999998e-13)\tlin\t3.6742346141747673\tnormal\nobs_mrna_B\tmax(R_B, 9.9999999999999998e-13) / max(R4_B, 9.9999999999999998e-13)\tlin\t3.6742346141747673\tnormal\nobs_mrna_K1\tmax(R_K1, 9.9999999999999998e-13) / max(R4_K1, 9.9999999999999998e-13)\tlin\t3.6742346141747673\tnormal\nobs_phospho_A_S_1\tmax((X_A_S_1), 9.9999999999999998e-13) / 0.14999999999999999\tlin\t5.2915026221291814\tnormal\nobs_phospho_A_S_2\tmax((X_A_S_2), 9.9999999999999998e-13) / 0.14999999999999999\tlin\t5.2915026221291814\tnormal\nobs_phospho_B_Y_4\tmax((X_B_Y_4), 9.9999999999999998e-13) / 0.29999999999999999\tlin\t5.2915026221291814\tnormal\nobs_phospho_K1_T_3\tmax((X_K1_T_3), 9.9999999999999998e-13) / 0.29999999999999999\tlin\t5.2915026221291814\tnormal\n",
-  "parameters.tsv": "parameterId\tparameterName\tparameterScale\tlowerBound\tupperBound\testimate\tinitializationPriorType\tinitializationPriorParameters\tobjectivePriorType\tobjectivePriorParameters\tnominalValue\nA_A\tA_i[A]\tlog\t1.6240011079962564e-05\t7.523976028969871\t1\tparameterScaleUniform\t-11.02803254096727;2.0180947254913737\tparameterScaleNormal\t-4.504968907737949;148.09718444782712\t1.0\nA_B\tA_i[B]\tlog\t1.6240011079962564e-05\t7.523976028969871\t1\tparameterScaleUniform\t-11.02803254096727;2.0180947254913737\tparameterScaleNormal\t-4.504968907737949;148.09718444782712\t1.0\nA_K1\tA_i[K1]\tlog\t1.6240011079962564e-05\t7.523976028969871\t1\tparameterScaleUniform\t-11.02803254096727;2.0180947254913737\tparameterScaleNormal\t-4.504968907737949;148.09718444782712\t1.0\nA_T1\tA_i[T1]\tlog\t1.0\t1.0\t0\t\t\t\t\t1.0\nA_T2\tA_i[T2]\tlog\t1.6240011079962564e-05\t7.523976028969871\t1\tparameterScaleUniform\t-11.02803254096727;2.0180947254913737\tparameterScaleNormal\t-4.504968907737949;148.09718444782712\t1.0\nA_T3\tA_i[T3]\tlog\t1.6240011079962564e-05\t7.523976028969871\t1\tparameterScaleUniform\t-11.02803254096727;2.0180947254913737\tparameterScaleNormal\t-4.504968907737949;148.09718444782712\t1.0\nB_A\tB_i[A]\tlog\t0.0001102097444119523\t0.5756462732485114\t1\tparameterScaleUniform\t-9.113125240363846;-0.552261915871935\tparameterScaleNormal\t-4.83269357811789;97.18131127384524\t0.05000000000000001\nB_B\tB_i[B]\tlog\t0.0001102097444119523\t0.5756462732485114\t1\tparameterScaleUniform\t-9.113125240363846;-0.552261915871935\tparameterScaleNormal\t-4.83269357811789;97.18131127384524\t0.05000000000000001\nB_K1\tB_i[K1]\tlog\t0.0001102097444119523\t0.5756462732485114\t1\tparameterScaleUniform\t-9.113125240363846;-0.552261915871935\tparameterScaleNormal\t-4.83269357811789;97.18131127384524\t0.05000000000000001\nB_T1\tB_i[T1]\tlog\t0.05000000000000001\t0.05000000000000001\t0\t\t\t\t\t0.05000000000000001\nB_T2\tB_i[T2]\tlog\t0.0001102097444119523\t0.5756462732485114\t1\tparameterScaleUniform\t-9.113125240363846;-0.552261915871935\tparameterScaleNormal\t-4.83269357811789;97.18131127384524\t0.05000000000000001\nB_T3\tB_i[T3]\tlog\t0.0001102097444119523\t0.5756462732485114\t1\tparameterScaleUniform\t-9.113125240363846;-0.552261915871935\tparameterScaleNormal\t-4.83269357811789;97.18131127384524\t0.05000000000000001\nC_A\tC_i[A]\tlog\t2.6869830504706787e-05\t80.36257118387799\t1\tparameterScaleUniform\t-10.524506443331955;4.386548535252175\tparameterScaleNormal\t-3.0689789540398893;169.26749328534655\t0.5\nC_B\tC_i[B]\tlog\t2.6869830504706787e-05\t80.36257118387799\t1\tparameterScaleUniform\t-10.524506443331955;4.386548535252175\tparameterScaleNormal\t-3.0689789540398893;169.26749328534655\t0.5\nC_K1\tC_i[K1]\tlog\t2.6869830504706787e-05\t80.36257118387799\t1\tparameterScaleUniform\t-10.524506443331955;4.386548535252175\tparameterScaleNormal\t-3.0689789540398893;169.26749328534655\t0.5\nC_T1\tC_i[T1]\tlog\t0.5\t0.5\t0\t\t\t\t\t0.5\nC_T2\tC_i[T2]\tlog\t2.6869830504706787e-05\t80.36257118387799\t1\tparameterScaleUniform\t-10.524506443331955;4.386548535252175\tparameterScaleNormal\t-3.0689789540398893;169.26749328534655\t0.5\nC_T3\tC_i[T3]\tlog\t2.6869830504706787e-05\t80.36257118387799\t1\tparameterScaleUniform\t-10.524506443331955;4.386548535252175\tparameterScaleNormal\t-3.0689789540398893;169.26749328534655\t0.5\nD_A\tD_i[A]\tlog\t0.000109750537143569\t9.210340371976182\t1\tparameterScaleUniform\t-9.117300611774327;2.2203268063678463\tparameterScaleNormal\t-3.4484869027032405;128.70261531651647\t0.05000000000000001\nD_B\tD_i[B]\tlog\t0.000109750537143569\t9.210340371976182\t1\tparameterScaleUniform\t-9.117300611774327;2.2203268063678463\tparameterScaleNormal\t-3.4484869027032405;128.70261531651647\t0.05000000000000001\nD_K1\tD_i[K1]\tlog\t0.000109750537143569\t9.210340371976182\t1\tparameterScaleUniform\t-9.117300611774327;2.2203268063678463\tparameterScaleNormal\t-3.4484869027032405;128.70261531651647\t0.05000000000000001\nD_T1\tD_i[T1]\tlog\t0.05000000000000001\t0.05000000000000001\t0\t\t\t\t\t0.05000000000000001\nD_T2\tD_i[T2]\tlog\t0.000109750537143569\t9.210340371976182\t1\tparameterScaleUniform\t-9.117300611774327;2.2203268063678463\tparameterScaleNormal\t-3.4484869027032405;128.70261531651647\t0.05000000000000001\nD_T3\tD_i[T3]\tlog\t0.000109750537143569\t9.210340371976182\t1\tparameterScaleUniform\t-9.117300611774327;2.2203268063678463\tparameterScaleNormal\t-3.4484869027032405;128.70261531651647\t0.05000000000000001\nE_A\tE_i[A]\tlog\t0.000109750537143569\t9.210340371976182\t1\tparameterScaleUniform\t-9.117300611774327;2.2203268063678463\tparameterScaleNormal\t-3.4484869027032405;128.70261531651647\t1.0\nE_B\tE_i[B]\tlog\t0.000109750537143569\t9.210340371976182\t1\tparameterScaleUniform\t-9.117300611774327;2.2203268063678463\tparameterScaleNormal\t-3.4484869027032405;128.70261531651647\t1.0\nE_K1\tE_i[K1]\tlog\t0.000109750537143569\t9.210340371976182\t1\tparameterScaleUniform\t-9.117300611774327;2.2203268063678463\tparameterScaleNormal\t-3.4484869027032405;128.70261531651647\t1.0\nE_T1\tE_i[T1]\tlog\t1.0\t1.0\t0\t\t\t\t\t1.0\nE_T2\tE_i[T2]\tlog\t1.0\t1.0\t0\t\t\t\t\t1.0\nE_T3\tE_i[T3]\tlog\t1.0\t1.0\t0\t\t\t\t\t1.0\nck_K1\tc_k[K1]\tlog\t0.000109750537143569\t4.999999999999999\t1\tparameterScaleUniform\t-9.117300611774327;1.6094379124341003\tparameterScaleNormal\t-3.753931349670114;121.76791942138796\t0.009999999999999998\nck_K2\tc_k[K2]\tlog\t0.000109750537143569\t4.999999999999999\t1\tparameterScaleUniform\t-9.117300611774327;1.6094379124341003\tparameterScaleNormal\t0.0;121.76791942138796\t1.0\ntf_scale\ttf_scale\tlog\t0.5\t4.999999999999999\t1\tparameterScaleUniform\t-0.6931471805599453;1.6094379124341003\tuniform\t0.5;4.999999999999999\t1.0\nDp_A_S_1\tDp_i[A_S_1]\tlog\t0.000109750537143569\t9.210340371976182\t1\tparameterScaleUniform\t-9.117300611774327;2.2203268063678463\tparameterScaleNormal\t-3.4484869027032405;128.70261531651647\t0.10000000000000002\nDp_A_S_2\tDp_i[A_S_2]\tlog\t0.000109750537143569\t9.210340371976182\t1\tparameterScaleUniform\t-9.117300611774327;2.2203268063678463\tparameterScaleNormal\t-3.4484869027032405;128.70261531651647\t0.10000000000000002\nDp_B_Y_4\tDp_i[B_Y_4]\tlog\t0.000109750537143569\t9.210340371976182\t1\tparameterScaleUniform\t-9.117300611774327;2.2203268063678463\tparameterScaleNormal\t-3.4484869027032405;128.70261531651647\t0.10000000000000002\nDp_K1_T_3\tDp_i[K1_T_3]\tlog\t0.000109750537143569\t9.210340371976182\t1\tparameterScaleUniform\t-9.117300611774327;2.2203268063678463\tparameterScaleNormal\t-3.4484869027032405;128.70261531651647\t0.10000000000000002\n",
-  "phoskintime_reference.json": "{\n  \"run\": \"golden\",\n  \"model_code\": 0,\n  \"observation_model\": \"linear_fc_mse\",\n  \"objective_at_theta_hat\": 19042.840921448445,\n  \"breakdown\": {\n    \"protein\": 13367.406475879501,\n    \"mrna\": 7.362628917085082,\n    \"phospho\": 5668.066826776288,\n    \"prior\": 0.004989875572184045\n  },\n  \"data_term\": 19042.835931572874,\n  \"prior_term\": 0.004989875572184045,\n  \"n_measurements\": 128,\n  \"rhs_check\": {\n    \"tested_times\": [\n      0.0,\n      0.25,\n      0.5\n    ],\n    \"max_abs_rhs_error\": 0.0,\n    \"reference\": \"roadrunner on the written SBML\"\n  },\n  \"observable_self_check_max_rel\": 0.0,\n  \"rna_reference_time\": 4.0,\n  \"parameterisation\": \"softplus\",\n  \"constant_offset_note\": \"PEtab \\u2212llh = data_term_factor \\u00d7 data term + \\u03a3_rows [ln \\u03c3_m + \\u00bd ln 2\\u03c0] (linear model; data_term_factor = 1/(2 noise_variance), 1 at the default \\u00bd)\",\n  \"noise_variance\": 0.5,\n  \"data_term_factor\": 1.0,\n  \"constant_offset\": 322.1310430046413\n}\n",
-  "phoskintime_reference.tsv": "observableId\ttime\tmeasurement\tprediction\tmodality\nobs_protein_A\t0.5\t1.0133667629086576\t1.2899546950415668\tprotein\nobs_protein_B\t0.5\t0.9955071273282673\t1.2606408356014283\tprotein\nobs_protein_K1\t0.5\t1.0797996705644666\t1.2822409064136033\tprotein\nobs_protein_T3\t0.5\t1.0045116320293863\t1.2806054425088196\tprotein\nobs_protein_A\t0.75\t1.0198837540823695\t1.4931080023237155\tprotein\nobs_protein_B\t0.75\t0.9932887130268199\t1.4250543238320144\tprotein\nobs_protein_K1\t0.75\t1.1160167392170168\t1.4763905215533337\tprotein\nobs_protein_T3\t0.75\t1.0067533638700965\t1.461550687750825\tprotein\nobs_protein_A\t1.0\t1.0262916595013325\t1.7336382319117056\tprotein\nobs_protein_B\t1.0\t0.9910888247275617\t1.609008283094127\tprotein\nobs_protein_K1\t1.0\t1.1499297058729436\t1.7047310570486762\tprotein\nobs_protein_T3\t1.0\t1.0089857453434654\t1.668665058459888\tprotein\nobs_protein_A\t2.0\t1.0508594327561591\t3.051834457306388\tprotein\nobs_protein_B\t2.0\t0.9824722269991116\t2.5025606552181876\tprotein\nobs_protein_K1\t2.0\t1.2646250020765843\t2.9398198501016766\tprotein\nobs_protein_T3\t2.0\t1.0178223505448767\t2.745442957381855\tprotein\nobs_protein_A\t4.0\t1.0951587091962653\t7.237023066230096\tprotein\nobs_protein_B\t4.0\t0.966093711495894\t4.7980231217962235\tprotein\nobs_protein_K1\t4.0\t1.412180317675032\t6.735278262422826\tprotein\nobs_protein_T3\t4.0\t1.0350555460017767\t5.9608116372298\tprotein\nobs_protein_A\t8.0\t1.1665607267262765\t20.54157843901016\tprotein\nobs_protein_B\t8.0\t0.9365608605358231\t10.423828254831207\tprotein\nobs_protein_K1\t8.0\t1.5\t17.979032696481447\tprotein\nobs_protein_T3\t8.0\t1.067812577008212\t15.661987290701633\tprotein\nobs_protein_A\t16.0\t1.2551471613165304\t58.511475638062166\tprotein\nobs_protein_B\t16.0\t0.8889595155158156\t22.952176596514892\tprotein\nobs_protein_K1\t16.0\t1.3678794411714423\t46.70279388248975\tprotein\nobs_protein_T3\t16.0\t1.1268782789283538\t42.285534018538854\tprotein\nobs_protein_A\t30.0\t1.3\t131.12522651604627\tprotein\nobs_protein_B\t30.0\t0.8351278729299871\t42.312858252199575\tprotein\nobs_protein_K1\t30.0\t1.1198647397625767\t93.06809862301655\tprotein\nobs_protein_T3\t30.0\t1.2117000016612676\t92.00500199634008\tprotein\nobs_protein_A\t60.0\t1.2207276647028653\t233.967858843058\tprotein\nobs_protein_B\t60.0\t0.8\t63.09027764353878\tprotein\nobs_protein_K1\t60.0\t1.005637896973666\t140.07147148545283\tprotein\nobs_protein_T3\t60.0\t1.3297442541400257\t161.71374439067495\tprotein\nobs_protein_A\t120.0\t1.0597444820414368\t284.96267480688874\tprotein\nobs_protein_B\t120.0\t0.8528482235314231\t70.17840012329869\tprotein\nobs_protein_K1\t120.0\t1.0000062364653932\t154.50899396487767\tprotein\nobs_protein_T3\t120.0\t1.4\t196.6809469901381\tprotein\nobs_protein_A\t240.0\t1.0021885167173308\t289.6069833246147\tprotein\nobs_protein_B\t240.0\t0.9601703453057089\t70.5770095854666\tprotein\nobs_protein_K1\t240.0\t1.0000000000038154\t155.29043780078905\tprotein\nobs_protein_T3\t240.0\t1.2943035529371538\t199.98476637023572\tprotein\nobs_protein_A\t480.0\t1.0000014683311385\t289.627025882312\tprotein\nobs_protein_B\t480.0\t0.9985409888551128\t70.57782757272486\tprotein\nobs_protein_K1\t480.0\t1.0\t155.29246637605473\tprotein\nobs_protein_T3\t480.0\t1.0796593093885822\t200.00000482751238\tprotein\nobs_protein_A\t960.0\t1.0000000000003304\t289.6270189667987\tprotein\nobs_protein_B\t960.0\t0.9999990211125744\t70.57782722365606\tprotein\nobs_protein_K1\t960.0\t1.0\t155.29246574094125\tprotein\nobs_protein_T3\t960.0\t1.0029180222897744\t199.999999858878\tprotein\nobs_mrna_A\t8.0\t1.080418476667378\t1.7199699640938335\tmrna\nobs_mrna_B\t8.0\t1.0316476068680271\t1.4131076071956867\tmrna\nobs_mrna_K1\t8.0\t0.9210889044789419\t1.7178265143293936\tmrna\nobs_mrna_A\t15.0\t1.1959040039486095\t2.7032004131333616\tmrna\nobs_mrna_B\t15.0\t1.0820132011508807\t1.9215024762406467\tmrna\nobs_mrna_K1\t15.0\t0.8318495376425566\t2.6896118512330593\tmrna\nobs_mrna_A\t30.0\t1.3566222999322208\t3.9591045404161163\tmrna\nobs_mrna_B\t30.0\t1.170661812635887\t2.5345326554967036\tmrna\nobs_mrna_K1\t30.0\t0.7736163315206556\t3.9233187298084196\tmrna\nobs_mrna_A\t60.0\t1.4522761206017587\t4.842117445783304\tmrna\nobs_mrna_B\t60.0\t1.2847081098947546\t2.9479943328967226\tmrna\nobs_mrna_K1\t60.0\t0.8612254361258622\t4.78652450834173\tmrna\nobs_mrna_A\t120.0\t1.308369471131303\t5.0861915653970735\tmrna\nobs_mrna_B\t120.0\t1.352584414824822\t3.0568742885465614\tmrna\nobs_mrna_K1\t120.0\t1.039138606421654\t5.023755136757518\tmrna\nobs_mrna_A\t240.0\t1.016129431134223\t5.099287685990204\tmrna\nobs_mrna_B\t240.0\t1.2504677241108488\t3.0621356825662556\tmrna\nobs_mrna_K1\t240.0\t1.1027475132090323\t5.036337417754203\tmrna\nobs_mrna_A\t480.0\t0.9116454885862457\t5.099322550059651\tmrna\nobs_mrna_B\t480.0\t1.0430931108568051\t3.062145120373614\tmrna\nobs_mrna_K1\t480.0\t1.1051645651367241\t5.036370179889856\tmrna\nobs_mrna_A\t960.0\t0.9076752409039109\t5.099322536475812\tmrna\nobs_mrna_B\t960.0\t0.9689509187829161\t3.0621451154645283\tmrna\nobs_mrna_K1\t960.0\t1.1051661878862857\t5.036370169628332\tmrna\nobs_phospho_A_S_1\t0.5\t1.3598312940950648\t0.5871267767252648\tphospho\nobs_phospho_A_S_2\t0.5\t1.057632948817842\t0.5871267767252648\tphospho\nobs_phospho_B_Y_4\t0.5\t1.1436394070160396\t0.9405787266752107\tphospho\nobs_phospho_K1_T_3\t0.5\t1.793875006229753\t1.6326504279115588\tphospho\nobs_phospho_A_S_1\t0.75\t1.507045327122972\t0.46014491199674074\tphospho\nobs_phospho_A_S_2\t0.75\t1.0851091491479206\t0.46014491199674074\tphospho\nobs_phospho_B_Y_4\t0.75\t1.2088301305906302\t1.0076157881885857\tphospho\nobs_phospho_K1_T_3\t0.75\t2.050888351055625\t2.0058092158153653\tphospho\nobs_phospho_A_S_1\t1.0\t1.6351000049838023\t0.36970816461445727\tphospho\nobs_phospho_A_S_2\t1.0\t1.111719538790253\t0.36970816461445727\tphospho\nobs_phospho_B_Y_4\t1.0\t1.2698734705712986\t1.1240503967160607\tphospho\nobs_phospho_K1_T_3\t1.0\t2.236540953025096\t2.4333031882568497\tphospho\nobs_phospho_A_S_1\t2.0\t1.9892327624200767\t0.23320559693748646\tphospho\nobs_phospho_A_S_2\t2.0\t1.2099015882221211\t0.23320559693748646\tphospho\nobs_phospho_B_Y_4\t2.0\t1.476325003737852\t1.9389062023352277\tphospho\nobs_phospho_K1_T_3\t2.0\t2.5\t4.777906252527054\tphospho\nobs_phospho_A_S_1\t4.0\t2.2\t0.4291489009362349\tphospho\nobs_phospho_A_S_2\t4.0\t1.3704750029072181\t0.4291489009362349\tphospho\nobs_phospho_B_Y_4\t4.0\t1.7419245718150576\t4.378044293275178\tphospho\nobs_phospho_K1_T_3\t4.0\t2.103638323514327\t12.189926835670295\tphospho\nobs_phospho_A_S_1\t8.0\t1.8829106588114617\t1.467638411258036\tphospho\nobs_phospho_A_S_2\t8.0\t1.577052444745045\t1.467638411258036\tphospho\nobs_phospho_B_Y_4\t8.0\t1.9\t9.583171953828998\tphospho\nobs_phospho_K1_T_3\t8.0\t1.2987224102071837\t32.71457023171086\tphospho\nobs_phospho_A_S_1\t16.0\t1.238977928165747\t4.237367272513254\tphospho\nobs_phospho_A_S_2\t16.0\t1.7\t4.237367272513254\tphospho\nobs_phospho_B_Y_4\t16.0\t1.6621829941085964\t17.516926448572768\tphospho\nobs_phospho_K1_T_3\t16.0\t1.0109425835866541\t75.79917607207332\tphospho\nobs_phospho_A_S_1\t30.0\t1.0135309527367982\t8.137914598680485\tphospho\nobs_phospho_A_S_2\t30.0\t1.5471314008280421\t8.137914598680485\tphospho\nobs_phospho_B_Y_4\t30.0\t1.215756531572638\t29.447171637726147\tphospho\nobs_phospho_K1_T_3\t30.0\t1.0000187093961799\t143.03152824463604\tphospho\nobs_phospho_A_S_1\t60.0\t1.0000149675169439\t13.303147115396193\tphospho\nobs_phospho_A_S_2\t60.0\t1.1678106356676075\t13.30314711539619\tphospho\nobs_phospho_B_Y_4\t60.0\t1.0101482145525986\t44.1430530808693\tphospho\nobs_phospho_K1_T_3\t60.0\t1.0000000000114464\t216.61959901067817\tphospho\nobs_phospho_A_S_1\t120.0\t1.0000000000091571\t16.227065858702087\tphospho\nobs_phospho_A_S_2\t120.0\t1.0078930557631323\t16.227065858702087\tphospho\nobs_phospho_B_Y_4\t120.0\t1.0000112256377078\t49.28025044374349\tphospho\nobs_phospho_K1_T_3\t120.0\t1.0\t239.52008694337422\tphospho\nobs_phospho_A_S_1\t240.0\t1.0\t16.50177499998195\tphospho\nobs_phospho_A_S_2\t240.0\t1.0000087310515506\t16.50177499998195\tphospho\nobs_phospho_B_Y_4\t240.0\t1.0000000000068678\t49.570195554455545\tphospho\nobs_phospho_K1_T_3\t240.0\t1.0\t240.76029451524084\tphospho\nobs_phospho_A_S_1\t480.0\t1.0\t16.50296445340508\tphospho\nobs_phospho_A_S_2\t480.0\t1.0000000000053417\t16.50296445340508\tphospho\nobs_phospho_B_Y_4\t480.0\t1.0\t49.57079173741867\tphospho\nobs_phospho_K1_T_3\t480.0\t1.0\t240.7635137838842\tphospho\nobs_phospho_A_S_1\t960.0\t1.0\t16.502964043233874\tphospho\nobs_phospho_A_S_2\t960.0\t1.0\t16.502964043233874\tphospho\nobs_phospho_B_Y_4\t960.0\t1.0\t49.570791483766705\tphospho\nobs_phospho_K1_T_3\t960.0\t1.0\t240.763512775994\tphospho\n",
+  "observables.tsv": "observableId\tobservableFormula\tobservableTransformation\tnoiseFormula\tnoiseDistribution\nobs_protein_A\tmax((P_A + X_A_S_1 + X_A_S_2), 9.9999999999999998e-13) / 1\tlin\t4.5825756949558398\tnormal\nobs_protein_B\tmax((P_B + X_B_Y_4), 9.9999999999999998e-13) / 1\tlin\t4.5825756949558398\tnormal\nobs_protein_K1\tmax((P_K1 + X_K1_T_3), 9.9999999999999998e-13) / 1\tlin\t4.5825756949558398\tnormal\nobs_mrna_A\tmax(R_A, 9.9999999999999998e-13) / max(R4_A, 9.9999999999999998e-13)\tlin\t3.6742346141747673\tnormal\nobs_mrna_B\tmax(R_B, 9.9999999999999998e-13) / max(R4_B, 9.9999999999999998e-13)\tlin\t3.6742346141747673\tnormal\nobs_mrna_K1\tmax(R_K1, 9.9999999999999998e-13) / max(R4_K1, 9.9999999999999998e-13)\tlin\t3.6742346141747673\tnormal\nobs_phospho_A_S_1\tmax((X_A_S_1), 9.9999999999999998e-13) / 0.14999999999999999\tlin\t5.2915026221291814\tnormal\nobs_phospho_A_S_2\tmax((X_A_S_2), 9.9999999999999998e-13) / 0.14999999999999999\tlin\t5.2915026221291814\tnormal\nobs_phospho_B_Y_4\tmax((X_B_Y_4), 9.9999999999999998e-13) / 0.29999999999999999\tlin\t5.2915026221291814\tnormal\nobs_phospho_K1_T_3\tmax((X_K1_T_3), 9.9999999999999998e-13) / 0.29999999999999999\tlin\t5.2915026221291814\tnormal\n",
+  "parameters.tsv": "parameterId\tparameterName\tparameterScale\tlowerBound\tupperBound\testimate\tinitializationPriorType\tinitializationPriorParameters\tobjectivePriorType\tobjectivePriorParameters\tnominalValue\nA_A\tA_i[A]\tlog\t1.6240011079962564e-05\t7.523976028969871\t1\tparameterScaleUniform\t-11.02803254096727;2.0180947254913737\tparameterScaleNormal\t-4.504968907737949;142.38677838933418\t0.9999999999999999\nA_B\tA_i[B]\tlog\t1.6240011079962564e-05\t7.523976028969871\t1\tparameterScaleUniform\t-11.02803254096727;2.0180947254913737\tparameterScaleNormal\t-4.504968907737949;142.38677838933418\t0.9999999999999999\nA_K1\tA_i[K1]\tlog\t1.6240011079962564e-05\t7.523976028969871\t1\tparameterScaleUniform\t-11.02803254096727;2.0180947254913737\tparameterScaleNormal\t-4.504968907737949;142.38677838933418\t0.9999999999999999\nA_T1\tA_i[T1]\tlog\t0.9999999999999999\t0.9999999999999999\t0\t\t\t\t\t0.9999999999999999\nB_A\tB_i[A]\tlog\t0.0001102097444119523\t0.5756462732485114\t1\tparameterScaleUniform\t-9.113125240363846;-0.552261915871935\tparameterScaleNormal\t-4.83269357811789;93.43414517653193\t0.05000000000000001\nB_B\tB_i[B]\tlog\t0.0001102097444119523\t0.5756462732485114\t1\tparameterScaleUniform\t-9.113125240363846;-0.552261915871935\tparameterScaleNormal\t-4.83269357811789;93.43414517653193\t0.05000000000000001\nB_K1\tB_i[K1]\tlog\t0.0001102097444119523\t0.5756462732485114\t1\tparameterScaleUniform\t-9.113125240363846;-0.552261915871935\tparameterScaleNormal\t-4.83269357811789;93.43414517653193\t0.05000000000000001\nB_T1\tB_i[T1]\tlog\t0.05000000000000001\t0.05000000000000001\t0\t\t\t\t\t0.05000000000000001\nC_A\tC_i[A]\tlog\t2.6869830504706787e-05\t80.36257118387799\t1\tparameterScaleUniform\t-10.524506443331955;4.386548535252175\tparameterScaleNormal\t-3.0689789540398893;162.74079176319117\t0.5\nC_B\tC_i[B]\tlog\t2.6869830504706787e-05\t80.36257118387799\t1\tparameterScaleUniform\t-10.524506443331955;4.386548535252175\tparameterScaleNormal\t-3.0689789540398893;162.74079176319117\t0.5\nC_K1\tC_i[K1]\tlog\t2.6869830504706787e-05\t80.36257118387799\t1\tparameterScaleUniform\t-10.524506443331955;4.386548535252175\tparameterScaleNormal\t-3.0689789540398893;162.74079176319117\t0.5\nC_T1\tC_i[T1]\tlog\t0.5\t0.5\t0\t\t\t\t\t0.5\nD_A\tD_i[A]\tlog\t0.000109750537143569\t9.210340371976182\t1\tparameterScaleUniform\t-9.117300611774327;2.2203268063678463\tparameterScaleNormal\t-3.4484869027032405;123.740034852968\t0.05000000000000001\nD_B\tD_i[B]\tlog\t0.000109750537143569\t9.210340371976182\t1\tparameterScaleUniform\t-9.117300611774327;2.2203268063678463\tparameterScaleNormal\t-3.4484869027032405;123.740034852968\t0.05000000000000001\nD_K1\tD_i[K1]\tlog\t0.000109750537143569\t9.210340371976182\t1\tparameterScaleUniform\t-9.117300611774327;2.2203268063678463\tparameterScaleNormal\t-3.4484869027032405;123.740034852968\t0.05000000000000001\nD_T1\tD_i[T1]\tlog\t0.05000000000000001\t0.05000000000000001\t0\t\t\t\t\t0.05000000000000001\nE_A\tE_i[A]\tlog\t0.000109750537143569\t9.210340371976182\t1\tparameterScaleUniform\t-9.117300611774327;2.2203268063678463\tparameterScaleNormal\t-3.4484869027032405;123.740034852968\t0.9999999999999999\nE_B\tE_i[B]\tlog\t0.000109750537143569\t9.210340371976182\t1\tparameterScaleUniform\t-9.117300611774327;2.2203268063678463\tparameterScaleNormal\t-3.4484869027032405;123.740034852968\t0.9999999999999999\nE_K1\tE_i[K1]\tlog\t0.000109750537143569\t9.210340371976182\t1\tparameterScaleUniform\t-9.117300611774327;2.2203268063678463\tparameterScaleNormal\t-3.4484869027032405;123.740034852968\t0.9999999999999999\nE_T1\tE_i[T1]\tlog\t0.9999999999999999\t0.9999999999999999\t0\t\t\t\t\t0.9999999999999999\nck_K1\tc_k[K1]\tlog\t0.000109750537143569\t4.999999999999999\t1\tparameterScaleUniform\t-9.117300611774327;1.6094379124341003\tparameterScaleNormal\t-3.753931349670114;117.07273046565912\t0.009999999999999998\nck_K2\tc_k[K2]\tlog\t0.000109750537143569\t4.999999999999999\t1\tparameterScaleUniform\t-9.117300611774327;1.6094379124341003\tparameterScaleNormal\t0.0;35.848104800452845\t0.9999999999999999\ntf_scale\ttf_scale\tlog\t0.5\t4.999999999999999\t1\tparameterScaleUniform\t-0.6931471805599453;1.6094379124341003\tuniform\t0.5;4.999999999999999\t0.9999999999999999\nDp_A_S_1\tDp_i[A_S_1]\tlog\t0.000109750537143569\t9.210340371976182\t1\tparameterScaleUniform\t-9.117300611774327;2.2203268063678463\tparameterScaleNormal\t-3.4484869027032405;123.740034852968\t0.10000000000000002\nDp_A_S_2\tDp_i[A_S_2]\tlog\t0.000109750537143569\t9.210340371976182\t1\tparameterScaleUniform\t-9.117300611774327;2.2203268063678463\tparameterScaleNormal\t-3.4484869027032405;123.740034852968\t0.10000000000000002\nDp_B_Y_4\tDp_i[B_Y_4]\tlog\t0.000109750537143569\t9.210340371976182\t1\tparameterScaleUniform\t-9.117300611774327;2.2203268063678463\tparameterScaleNormal\t-3.4484869027032405;123.740034852968\t0.10000000000000002\nDp_K1_T_3\tDp_i[K1_T_3]\tlog\t0.000109750537143569\t9.210340371976182\t1\tparameterScaleUniform\t-9.117300611774327;2.2203268063678463\tparameterScaleNormal\t-3.4484869027032405;123.740034852968\t0.10000000000000002\n",
+  "phoskintime_reference.json": "{\n  \"run\": \"golden\",\n  \"model_code\": 0,\n  \"observation_model\": \"linear_fc_mse\",\n  \"objective_at_theta_hat\": 12168.134605738675,\n  \"breakdown\": {\n    \"protein\": 9495.811257842228,\n    \"mrna\": 5.901440194240689,\n    \"phospho\": 2666.418123637245,\n    \"prior\": 0.003784064962287656\n  },\n  \"data_term\": 12168.130821673712,\n  \"prior_term\": 0.003784064962287656,\n  \"n_measurements\": 115,\n  \"rhs_check\": {\n    \"tested_times\": [\n      0.0,\n      0.25,\n      0.5\n    ],\n    \"max_abs_rhs_error\": 0.0,\n    \"reference\": \"roadrunner on the written SBML\"\n  },\n  \"observable_self_check_max_rel\": 0.0,\n  \"rna_reference_time\": 4.0,\n  \"parameterisation\": \"softplus\",\n  \"constant_offset_note\": \"PEtab \\u2212llh = data_term_factor \\u00d7 data term + \\u03a3_rows [ln \\u03c3_m + \\u00bd ln 2\\u03c0] (linear model; data_term_factor = 1/(2 noise_variance), 1 at the default \\u00bd)\",\n  \"noise_variance\": 0.5,\n  \"data_term_factor\": 1.0,\n  \"constant_offset\": 282.915712344032\n}\n",
+  "phoskintime_reference.tsv": "observableId\ttime\tmeasurement\tprediction\tmodality\nobs_protein_A\t0.5\t1.0133667629086576\t1.28966362885894\tprotein\nobs_protein_B\t0.5\t0.9955071273282673\t1.2606413663186542\tprotein\nobs_protein_K1\t0.5\t1.0797996705644666\t1.26125966824742\tprotein\nobs_protein_A\t0.75\t1.0198837540823695\t1.4921050092394612\tprotein\nobs_protein_B\t0.75\t0.9932887130268199\t1.4250577564772895\tprotein\nobs_protein_K1\t0.75\t1.1160167392170168\t1.429069012670195\tprotein\nobs_protein_A\t1.0\t1.0262916595013325\t1.731223332807865\tprotein\nobs_protein_B\t1.0\t0.9910888247275617\t1.6090205149231536\tprotein\nobs_protein_K1\t1.0\t1.1499297058729436\t1.620471271403672\tprotein\nobs_protein_A\t2.0\t1.0508594327561591\t3.0320784878711975\tprotein\nobs_protein_B\t2.0\t0.9824722269991116\t2.5027588213967693\tprotein\nobs_protein_K1\t2.0\t1.2646250020765843\t2.6033581937220287\tprotein\nobs_protein_A\t4.0\t1.0951587091962653\t7.089072702555167\tprotein\nobs_protein_B\t4.0\t0.966093711495894\t4.799925938949565\tprotein\nobs_protein_K1\t4.0\t1.412180317675032\t5.432401762406441\tprotein\nobs_protein_A\t8.0\t1.1665607267262765\t19.660749634660284\tprotein\nobs_protein_B\t8.0\t0.9365608605358231\t10.434107256980468\tprotein\nobs_protein_K1\t8.0\t1.5\t13.35396342825615\tprotein\nobs_protein_A\t16.0\t1.2551471613165304\t54.82820609345579\tprotein\nobs_protein_B\t16.0\t0.8889595155158156\t22.983676966048172\tprotein\nobs_protein_K1\t16.0\t1.3678794411714423\t32.788188853721365\tprotein\nobs_protein_A\t30.0\t1.3\t121.50190159204558\tprotein\nobs_protein_B\t30.0\t0.8351278729299871\t42.36399421295671\tprotein\nobs_protein_K1\t30.0\t1.1198647397625767\t63.39397427318974\tprotein\nobs_protein_A\t60.0\t1.2207276647028653\t215.21809711786284\tprotein\nobs_protein_B\t60.0\t0.8\t63.132814854674045\tprotein\nobs_protein_K1\t60.0\t1.005637896973666\t93.88026989894135\tprotein\nobs_protein_A\t120.0\t1.0597444820414368\t256.2392451112257\tprotein\nobs_protein_B\t120.0\t0.8528482235314231\t70.20379283727523\tprotein\nobs_protein_K1\t120.0\t1.0000062364653932\t103.120462479791\tprotein\nobs_protein_A\t240.0\t1.0021885167173308\t252.58633697622787\tprotein\nobs_protein_B\t240.0\t0.9601703453057089\t70.60868615685399\tprotein\nobs_protein_K1\t240.0\t1.0000000000038154\t103.61323154444932\tprotein\nobs_protein_A\t480.0\t1.0000014683311385\t251.69319087069098\tprotein\nobs_protein_B\t480.0\t0.9985409888551128\t70.61173961603386\tprotein\nobs_protein_K1\t480.0\t1.0\t103.61445781889441\tprotein\nobs_protein_A\t960.0\t1.0000000000003304\t251.68716126057484\tprotein\nobs_protein_B\t960.0\t0.9999990211125744\t70.61175807291264\tprotein\nobs_protein_K1\t960.0\t1.0\t103.6144578313244\tprotein\nobs_mrna_A\t8.0\t1.080418476667378\t1.6803549838621459\tmrna\nobs_mrna_B\t8.0\t1.0316476068680271\t1.413885715681656\tmrna\nobs_mrna_K1\t8.0\t0.9210889044789419\t1.6345027083603743\tmrna\nobs_mrna_A\t15.0\t1.1959040039486095\t2.6062778008392864\tmrna\nobs_mrna_B\t15.0\t1.0820132011508807\t1.9225683519190528\tmrna\nobs_mrna_K1\t15.0\t0.8318495376425566\t2.4808164864698794\tmrna\nobs_mrna_A\t30.0\t1.3566222999322208\t3.7954239183879914\tmrna\nobs_mrna_B\t30.0\t1.170661812635887\t2.534768316335023\tmrna\nobs_mrna_K1\t30.0\t0.7736163315206556\t3.5463808623708983\tmrna\nobs_mrna_A\t60.0\t1.4522761206017587\t4.609369056748691\tmrna\nobs_mrna_B\t60.0\t1.2847081098947546\t2.9468214083965147\tmrna\nobs_mrna_K1\t60.0\t0.8612254361258622\t4.287477411883357\tmrna\nobs_mrna_A\t120.0\t1.308369471131303\t4.7098725742962415\tmrna\nobs_mrna_B\t120.0\t1.352584414824822\t3.055176640959889\tmrna\nobs_mrna_K1\t120.0\t1.039138606421654\t4.48973541484298\tmrna\nobs_mrna_A\t240.0\t1.016129431134223\t4.6128759164520075\tmrna\nobs_mrna_B\t240.0\t1.2504677241108488\t3.0607529623674528\tmrna\nobs_mrna_K1\t240.0\t1.1027475132090323\t4.500306623654031\tmrna\nobs_mrna_A\t480.0\t0.9116454885862457\t4.604874062291574\tmrna\nobs_mrna_B\t480.0\t1.0430931108568051\t3.060833534952027\tmrna\nobs_mrna_K1\t480.0\t1.1051645651367241\t4.500332902987652\tmrna\nobs_mrna_A\t960.0\t0.9076752409039109\t4.604835388319063\tmrna\nobs_mrna_B\t960.0\t0.9689509187829161\t3.060834085868672\tmrna\nobs_mrna_K1\t960.0\t1.1051661878862857\t4.500332903254031\tmrna\nobs_phospho_A_S_1\t0.5\t1.3598312940950648\t0.5871244861708961\tphospho\nobs_phospho_A_S_2\t0.5\t1.057632948817842\t0.5871244861708961\tphospho\nobs_phospho_B_Y_4\t0.5\t1.1436394070160396\t0.9405787508622403\tphospho\nobs_phospho_K1_T_3\t0.5\t1.793875006229753\t1.6220434626971916\tphospho\nobs_phospho_A_S_1\t0.75\t1.507045327122972\t0.4601334438401176\tphospho\nobs_phospho_A_S_2\t0.75\t1.0851091491479206\t0.4601334438401176\tphospho\nobs_phospho_B_Y_4\t0.75\t1.2088301305906302\t1.0076164040244011\tphospho\nobs_phospho_K1_T_3\t0.75\t2.050888351055625\t1.9720106527856485\tphospho\nobs_phospho_A_S_1\t1.0\t1.6351000049838023\t0.3696721125919051\tphospho\nobs_phospho_A_S_2\t1.0\t1.111719538790253\t0.3696721125919051\tphospho\nobs_phospho_B_Y_4\t1.0\t1.2698734705712986\t1.1240529739081773\tphospho\nobs_phospho_K1_T_3\t1.0\t2.236540953025096\t2.3580584007763514\tphospho\nobs_phospho_A_S_1\t2.0\t1.9892327624200767\t0.2326657177851621\tphospho\nobs_phospho_A_S_2\t2.0\t1.2099015882221211\t0.2326657177851621\tphospho\nobs_phospho_B_Y_4\t2.0\t1.476325003737852\t1.9389907596041178\tphospho\nobs_phospho_K1_T_3\t2.0\t2.5\t4.31690964354424\tphospho\nobs_phospho_A_S_1\t4.0\t2.2\t0.42231080075999955\tphospho\nobs_phospho_A_S_2\t4.0\t1.3704750029072181\t0.42231080075999955\tphospho\nobs_phospho_B_Y_4\t4.0\t1.7419245718150576\t4.379413795809416\tphospho\nobs_phospho_K1_T_3\t4.0\t2.103638323514327\t9.941741019262137\tphospho\nobs_phospho_A_S_1\t8.0\t1.8829106588114617\t1.4094810477571216\tphospho\nobs_phospho_A_S_2\t8.0\t1.577052444745045\t1.4094810477571216\tphospho\nobs_phospho_B_Y_4\t8.0\t1.9\t9.59198607257058\tphospho\nobs_phospho_K1_T_3\t8.0\t1.2987224102071837\t24.4112727562906\tphospho\nobs_phospho_A_S_1\t16.0\t1.238977928165747\t3.9758893785231626\tphospho\nobs_phospho_A_S_2\t16.0\t1.7\t3.9758893785231626\tphospho\nobs_phospho_B_Y_4\t16.0\t1.6621829941085964\t17.540816630126873\tphospho\nobs_phospho_K1_T_3\t16.0\t1.0109425835866541\t53.30703505660949\tphospho\nobs_phospho_A_S_1\t30.0\t1.0135309527367982\t7.543297867488201\tphospho\nobs_phospho_A_S_2\t30.0\t1.5471314008280421\t7.543297867488201\tphospho\nobs_phospho_B_Y_4\t30.0\t1.215756531572638\t29.483160814269326\tphospho\nobs_phospho_K1_T_3\t30.0\t1.0000187093961799\t97.48060130698119\tphospho\nobs_phospho_A_S_1\t60.0\t1.0000149675169439\t12.239628178116122\tphospho\nobs_phospho_A_S_2\t60.0\t1.1678106356676075\t12.239628178116122\tphospho\nobs_phospho_B_Y_4\t60.0\t1.0101482145525986\t44.173205510865785\tphospho\nobs_phospho_K1_T_3\t60.0\t1.0000000000114464\t145.2000596189376\tphospho\nobs_phospho_A_S_1\t120.0\t1.0000000000091571\t14.597321330710251\tphospho\nobs_phospho_A_S_2\t120.0\t1.0078930557631323\t14.597321330710251\tphospho\nobs_phospho_B_Y_4\t120.0\t1.0000112256377078\t49.29810414151343\tphospho\nobs_phospho_K1_T_3\t120.0\t1.0\t159.8584702780928\tphospho\nobs_phospho_A_S_1\t240.0\t1.0\t14.393565209505095\tphospho\nobs_phospho_A_S_2\t240.0\t1.0000087310515506\t14.393565209505095\tphospho\nobs_phospho_B_Y_4\t240.0\t1.0000000000068678\t49.592422753929135\tphospho\nobs_phospho_K1_T_3\t240.0\t1.0\t160.64062379416083\tphospho\nobs_phospho_A_S_1\t480.0\t1.0\t14.341502457459637\tphospho\nobs_phospho_A_S_2\t480.0\t1.0000000000053417\t14.341502457459637\tphospho\nobs_phospho_B_Y_4\t480.0\t1.0\t49.594609868987696\tphospho\nobs_phospho_K1_T_3\t480.0\t1.0\t160.64257026139293\tphospho\nobs_phospho_A_S_1\t960.0\t1.0\t14.341148793985887\tphospho\nobs_phospho_A_S_2\t960.0\t1.0\t14.341148793985887\tphospho\nobs_phospho_B_Y_4\t960.0\t1.0\t49.5946230342642\tphospho\nobs_phospho_K1_T_3\t960.0\t1.0\t160.64257028112306\tphospho\n",
   "problem.yaml": "format_version: 1\nparameter_file: parameters.tsv\nproblems:\n- condition_files: [conditions.tsv]\n  measurement_files: [measurements.tsv]\n  observable_files: [observables.tsv]\n  sbml_files: [model.xml]\n"
  },
  "log": {
   "conditions.tsv": "conditionId\nc0\n",
-  "measurements.tsv": "observableId\tsimulationConditionId\ttime\tmeasurement\nobs_protein_A\tc0\t0.5\t1.0133667629086576\nobs_protein_B\tc0\t0.5\t0.9955071273282673\nobs_protein_K1\tc0\t0.5\t1.0797996705644666\nobs_protein_T3\tc0\t0.5\t1.0045116320293863\nobs_protein_A\tc0\t0.75\t1.0198837540823695\nobs_protein_B\tc0\t0.75\t0.9932887130268199\nobs_protein_K1\tc0\t0.75\t1.1160167392170168\nobs_protein_T3\tc0\t0.75\t1.0067533638700965\nobs_protein_A\tc0\t1.0\t1.0262916595013325\nobs_protein_B\tc0\t1.0\t0.9910888247275617\nobs_protein_K1\tc0\t1.0\t1.1499297058729436\nobs_protein_T3\tc0\t1.0\t1.0089857453434654\nobs_protein_A\tc0\t2.0\t1.0508594327561591\nobs_protein_B\tc0\t2.0\t0.9824722269991116\nobs_protein_K1\tc0\t2.0\t1.2646250020765843\nobs_protein_T3\tc0\t2.0\t1.0178223505448767\nobs_protein_A\tc0\t4.0\t1.0951587091962653\nobs_protein_B\tc0\t4.0\t0.966093711495894\nobs_protein_K1\tc0\t4.0\t1.412180317675032\nobs_protein_T3\tc0\t4.0\t1.0350555460017767\nobs_protein_A\tc0\t8.0\t1.1665607267262765\nobs_protein_B\tc0\t8.0\t0.9365608605358231\nobs_protein_K1\tc0\t8.0\t1.5\nobs_protein_T3\tc0\t8.0\t1.067812577008212\nobs_protein_A\tc0\t16.0\t1.2551471613165304\nobs_protein_B\tc0\t16.0\t0.8889595155158156\nobs_protein_K1\tc0\t16.0\t1.3678794411714423\nobs_protein_T3\tc0\t16.0\t1.1268782789283538\nobs_protein_A\tc0\t30.0\t1.3\nobs_protein_B\tc0\t30.0\t0.8351278729299871\nobs_protein_K1\tc0\t30.0\t1.1198647397625767\nobs_protein_T3\tc0\t30.0\t1.2117000016612676\nobs_protein_A\tc0\t60.0\t1.2207276647028653\nobs_protein_B\tc0\t60.0\t0.8\nobs_protein_K1\tc0\t60.0\t1.005637896973666\nobs_protein_T3\tc0\t60.0\t1.3297442541400257\nobs_protein_A\tc0\t120.0\t1.0597444820414368\nobs_protein_B\tc0\t120.0\t0.8528482235314231\nobs_protein_K1\tc0\t120.0\t1.0000062364653932\nobs_protein_T3\tc0\t120.0\t1.4\nobs_protein_A\tc0\t240.0\t1.0021885167173308\nobs_protein_B\tc0\t240.0\t0.9601703453057089\nobs_protein_K1\tc0\t240.0\t1.0000000000038154\nobs_protein_T3\tc0\t240.0\t1.2943035529371538\nobs_protein_A\tc0\t480.0\t1.0000014683311385\nobs_protein_B\tc0\t480.0\t0.9985409888551128\nobs_protein_K1\tc0\t480.0\t1.0\nobs_protein_T3\tc0\t480.0\t1.0796593093885822\nobs_protein_A\tc0\t960.0\t1.0000000000003304\nobs_protein_B\tc0\t960.0\t0.9999990211125744\nobs_protein_K1\tc0\t960.0\t1.0\nobs_protein_T3\tc0\t960.0\t1.0029180222897744\nobs_mrna_A\tc0\t8.0\t1.080418476667378\nobs_mrna_B\tc0\t8.0\t1.0316476068680271\nobs_mrna_K1\tc0\t8.0\t0.9210889044789419\nobs_mrna_A\tc0\t15.0\t1.1959040039486095\nobs_mrna_B\tc0\t15.0\t1.0820132011508807\nobs_mrna_K1\tc0\t15.0\t0.8318495376425566\nobs_mrna_A\tc0\t30.0\t1.3566222999322208\nobs_mrna_B\tc0\t30.0\t1.170661812635887\nobs_mrna_K1\tc0\t30.0\t0.7736163315206556\nobs_mrna_A\tc0\t60.0\t1.4522761206017587\nobs_mrna_B\tc0\t60.0\t1.2847081098947546\nobs_mrna_K1\tc0\t60.0\t0.8612254361258622\nobs_mrna_A\tc0\t120.0\t1.308369471131303\nobs_mrna_B\tc0\t120.0\t1.352584414824822\nobs_mrna_K1\tc0\t120.0\t1.039138606421654\nobs_mrna_A\tc0\t240.0\t1.016129431134223\nobs_mrna_B\tc0\t240.0\t1.2504677241108488\nobs_mrna_K1\tc0\t240.0\t1.1027475132090323\nobs_mrna_A\tc0\t480.0\t0.9116454885862457\nobs_mrna_B\tc0\t480.0\t1.0430931108568051\nobs_mrna_K1\tc0\t480.0\t1.1051645651367241\nobs_mrna_A\tc0\t960.0\t0.9076752409039109\nobs_mrna_B\tc0\t960.0\t0.9689509187829161\nobs_mrna_K1\tc0\t960.0\t1.1051661878862857\nobs_phospho_A_S_1\tc0\t0.5\t1.3598312940950648\nobs_phospho_A_S_2\tc0\t0.5\t1.057632948817842\nobs_phospho_B_Y_4\tc0\t0.5\t1.1436394070160396\nobs_phospho_K1_T_3\tc0\t0.5\t1.793875006229753\nobs_phospho_A_S_1\tc0\t0.75\t1.507045327122972\nobs_phospho_A_S_2\tc0\t0.75\t1.0851091491479206\nobs_phospho_B_Y_4\tc0\t0.75\t1.2088301305906302\nobs_phospho_K1_T_3\tc0\t0.75\t2.050888351055625\nobs_phospho_A_S_1\tc0\t1.0\t1.6351000049838023\nobs_phospho_A_S_2\tc0\t1.0\t1.111719538790253\nobs_phospho_B_Y_4\tc0\t1.0\t1.2698734705712986\nobs_phospho_K1_T_3\tc0\t1.0\t2.236540953025096\nobs_phospho_A_S_1\tc0\t2.0\t1.9892327624200767\nobs_phospho_A_S_2\tc0\t2.0\t1.2099015882221211\nobs_phospho_B_Y_4\tc0\t2.0\t1.476325003737852\nobs_phospho_K1_T_3\tc0\t2.0\t2.5\nobs_phospho_A_S_1\tc0\t4.0\t2.2\nobs_phospho_A_S_2\tc0\t4.0\t1.3704750029072181\nobs_phospho_B_Y_4\tc0\t4.0\t1.7419245718150576\nobs_phospho_K1_T_3\tc0\t4.0\t2.103638323514327\nobs_phospho_A_S_1\tc0\t8.0\t1.8829106588114617\nobs_phospho_A_S_2\tc0\t8.0\t1.577052444745045\nobs_phospho_B_Y_4\tc0\t8.0\t1.9\nobs_phospho_K1_T_3\tc0\t8.0\t1.2987224102071837\nobs_phospho_A_S_1\tc0\t16.0\t1.238977928165747\nobs_phospho_A_S_2\tc0\t16.0\t1.7\nobs_phospho_B_Y_4\tc0\t16.0\t1.6621829941085964\nobs_phospho_K1_T_3\tc0\t16.0\t1.0109425835866541\nobs_phospho_A_S_1\tc0\t30.0\t1.0135309527367982\nobs_phospho_A_S_2\tc0\t30.0\t1.5471314008280421\nobs_phospho_B_Y_4\tc0\t30.0\t1.215756531572638\nobs_phospho_K1_T_3\tc0\t30.0\t1.0000187093961799\nobs_phospho_A_S_1\tc0\t60.0\t1.0000149675169439\nobs_phospho_A_S_2\tc0\t60.0\t1.1678106356676075\nobs_phospho_B_Y_4\tc0\t60.0\t1.0101482145525986\nobs_phospho_K1_T_3\tc0\t60.0\t1.0000000000114464\nobs_phospho_A_S_1\tc0\t120.0\t1.0000000000091571\nobs_phospho_A_S_2\tc0\t120.0\t1.0078930557631323\nobs_phospho_B_Y_4\tc0\t120.0\t1.0000112256377078\nobs_phospho_K1_T_3\tc0\t120.0\t1.0\nobs_phospho_A_S_1\tc0\t240.0\t1.0\nobs_phospho_A_S_2\tc0\t240.0\t1.0000087310515506\nobs_phospho_B_Y_4\tc0\t240.0\t1.0000000000068678\nobs_phospho_K1_T_3\tc0\t240.0\t1.0\nobs_phospho_A_S_1\tc0\t480.0\t1.0\nobs_phospho_A_S_2\tc0\t480.0\t1.0000000000053417\nobs_phospho_B_Y_4\tc0\t480.0\t1.0\nobs_phospho_K1_T_3\tc0\t480.0\t1.0\nobs_phospho_A_S_1\tc0\t960.0\t1.0\nobs_phospho_A_S_2\tc0\t960.0\t1.0\nobs_phospho_B_Y_4\tc0\t960.0\t1.0\nobs_phospho_K1_T_3\tc0\t960.0\t1.0\n",
+  "measurements.tsv": "observableId\tsimulationConditionId\ttime\tmeasurement\nobs_protein_A\tc0\t0.5\t1.0133667629086576\nobs_protein_B\tc0\t0.5\t0.9955071273282673\nobs_protein_K1\tc0\t0.5\t1.0797996705644666\nobs_protein_A\tc0\t0.75\t1.0198837540823695\nobs_protein_B\tc0\t0.75\t0.9932887130268199\nobs_protein_K1\tc0\t0.75\t1.1160167392170168\nobs_protein_A\tc0\t1.0\t1.0262916595013325\nobs_protein_B\tc0\t1.0\t0.9910888247275617\nobs_protein_K1\tc0\t1.0\t1.1499297058729436\nobs_protein_A\tc0\t2.0\t1.0508594327561591\nobs_protein_B\tc0\t2.0\t0.9824722269991116\nobs_protein_K1\tc0\t2.0\t1.2646250020765843\nobs_protein_A\tc0\t4.0\t1.0951587091962653\nobs_protein_B\tc0\t4.0\t0.966093711495894\nobs_protein_K1\tc0\t4.0\t1.412180317675032\nobs_protein_A\tc0\t8.0\t1.1665607267262765\nobs_protein_B\tc0\t8.0\t0.9365608605358231\nobs_protein_K1\tc0\t8.0\t1.5\nobs_protein_A\tc0\t16.0\t1.2551471613165304\nobs_protein_B\tc0\t16.0\t0.8889595155158156\nobs_protein_K1\tc0\t16.0\t1.3678794411714423\nobs_protein_A\tc0\t30.0\t1.3\nobs_protein_B\tc0\t30.0\t0.8351278729299871\nobs_protein_K1\tc0\t30.0\t1.1198647397625767\nobs_protein_A\tc0\t60.0\t1.2207276647028653\nobs_protein_B\tc0\t60.0\t0.8\nobs_protein_K1\tc0\t60.0\t1.005637896973666\nobs_protein_A\tc0\t120.0\t1.0597444820414368\nobs_protein_B\tc0\t120.0\t0.8528482235314231\nobs_protein_K1\tc0\t120.0\t1.0000062364653932\nobs_protein_A\tc0\t240.0\t1.0021885167173308\nobs_protein_B\tc0\t240.0\t0.9601703453057089\nobs_protein_K1\tc0\t240.0\t1.0000000000038154\nobs_protein_A\tc0\t480.0\t1.0000014683311385\nobs_protein_B\tc0\t480.0\t0.9985409888551128\nobs_protein_K1\tc0\t480.0\t1.0\nobs_protein_A\tc0\t960.0\t1.0000000000003304\nobs_protein_B\tc0\t960.0\t0.9999990211125744\nobs_protein_K1\tc0\t960.0\t1.0\nobs_mrna_A\tc0\t8.0\t1.080418476667378\nobs_mrna_B\tc0\t8.0\t1.0316476068680271\nobs_mrna_K1\tc0\t8.0\t0.9210889044789419\nobs_mrna_A\tc0\t15.0\t1.1959040039486095\nobs_mrna_B\tc0\t15.0\t1.0820132011508807\nobs_mrna_K1\tc0\t15.0\t0.8318495376425566\nobs_mrna_A\tc0\t30.0\t1.3566222999322208\nobs_mrna_B\tc0\t30.0\t1.170661812635887\nobs_mrna_K1\tc0\t30.0\t0.7736163315206556\nobs_mrna_A\tc0\t60.0\t1.4522761206017587\nobs_mrna_B\tc0\t60.0\t1.2847081098947546\nobs_mrna_K1\tc0\t60.0\t0.8612254361258622\nobs_mrna_A\tc0\t120.0\t1.308369471131303\nobs_mrna_B\tc0\t120.0\t1.352584414824822\nobs_mrna_K1\tc0\t120.0\t1.039138606421654\nobs_mrna_A\tc0\t240.0\t1.016129431134223\nobs_mrna_B\tc0\t240.0\t1.2504677241108488\nobs_mrna_K1\tc0\t240.0\t1.1027475132090323\nobs_mrna_A\tc0\t480.0\t0.9116454885862457\nobs_mrna_B\tc0\t480.0\t1.0430931108568051\nobs_mrna_K1\tc0\t480.0\t1.1051645651367241\nobs_mrna_A\tc0\t960.0\t0.9076752409039109\nobs_mrna_B\tc0\t960.0\t0.9689509187829161\nobs_mrna_K1\tc0\t960.0\t1.1051661878862857\nobs_phospho_A_S_1\tc0\t0.5\t1.3598312940950648\nobs_phospho_A_S_2\tc0\t0.5\t1.057632948817842\nobs_phospho_B_Y_4\tc0\t0.5\t1.1436394070160396\nobs_phospho_K1_T_3\tc0\t0.5\t1.793875006229753\nobs_phospho_A_S_1\tc0\t0.75\t1.507045327122972\nobs_phospho_A_S_2\tc0\t0.75\t1.0851091491479206\nobs_phospho_B_Y_4\tc0\t0.75\t1.2088301305906302\nobs_phospho_K1_T_3\tc0\t0.75\t2.050888351055625\nobs_phospho_A_S_1\tc0\t1.0\t1.6351000049838023\nobs_phospho_A_S_2\tc0\t1.0\t1.111719538790253\nobs_phospho_B_Y_4\tc0\t1.0\t1.2698734705712986\nobs_phospho_K1_T_3\tc0\t1.0\t2.236540953025096\nobs_phospho_A_S_1\tc0\t2.0\t1.9892327624200767\nobs_phospho_A_S_2\tc0\t2.0\t1.2099015882221211\nobs_phospho_B_Y_4\tc0\t2.0\t1.476325003737852\nobs_phospho_K1_T_3\tc0\t2.0\t2.5\nobs_phospho_A_S_1\tc0\t4.0\t2.2\nobs_phospho_A_S_2\tc0\t4.0\t1.3704750029072181\nobs_phospho_B_Y_4\tc0\t4.0\t1.7419245718150576\nobs_phospho_K1_T_3\tc0\t4.0\t2.103638323514327\nobs_phospho_A_S_1\tc0\t8.0\t1.8829106588114617\nobs_phospho_A_S_2\tc0\t8.0\t1.577052444745045\nobs_phospho_B_Y_4\tc0\t8.0\t1.9\nobs_phospho_K1_T_3\tc0\t8.0\t1.2987224102071837\nobs_phospho_A_S_1\tc0\t16.0\t1.238977928165747\nobs_phospho_A_S_2\tc0\t16.0\t1.7\nobs_phospho_B_Y_4\tc0\t16.0\t1.6621829941085964\nobs_phospho_K1_T_3\tc0\t16.0\t1.0109425835866541\nobs_phospho_A_S_1\tc0\t30.0\t1.0135309527367982\nobs_phospho_A_S_2\tc0\t30.0\t1.5471314008280421\nobs_phospho_B_Y_4\tc0\t30.0\t1.215756531572638\nobs_phospho_K1_T_3\tc0\t30.0\t1.0000187093961799\nobs_phospho_A_S_1\tc0\t60.0\t1.0000149675169439\nobs_phospho_A_S_2\tc0\t60.0\t1.1678106356676075\nobs_phospho_B_Y_4\tc0\t60.0\t1.0101482145525986\nobs_phospho_K1_T_3\tc0\t60.0\t1.0000000000114464\nobs_phospho_A_S_1\tc0\t120.0\t1.0000000000091571\nobs_phospho_A_S_2\tc0\t120.0\t1.0078930557631323\nobs_phospho_B_Y_4\tc0\t120.0\t1.0000112256377078\nobs_phospho_K1_T_3\tc0\t120.0\t1.0\nobs_phospho_A_S_1\tc0\t240.0\t1.0\nobs_phospho_A_S_2\tc0\t240.0\t1.0000087310515506\nobs_phospho_B_Y_4\tc0\t240.0\t1.0000000000068678\nobs_phospho_K1_T_3\tc0\t240.0\t1.0\nobs_phospho_A_S_1\tc0\t480.0\t1.0\nobs_phospho_A_S_2\tc0\t480.0\t1.0000000000053417\nobs_phospho_B_Y_4\tc0\t480.0\t1.0\nobs_phospho_K1_T_3\tc0\t480.0\t1.0\nobs_phospho_A_S_1\tc0\t960.0\t1.0\nobs_phospho_A_S_2\tc0\t960.0\t1.0\nobs_phospho_B_Y_4\tc0\t960.0\t1.0\nobs_phospho_K1_T_3\tc0\t960.0\t1.0\n",
   "model.xml": {
    "compartments": {
     "cell": 1.0
@@ -1129,14 +882,6 @@
      "constant": true,
      "value": 1.0
     },
-    "A_T2": {
-     "constant": false,
-     "value": null
-    },
-    "A_T3": {
-     "constant": false,
-     "value": null
-    },
     "B_A": {
      "constant": false,
      "value": null
@@ -1152,14 +897,6 @@
     "B_T1": {
      "constant": true,
      "value": 0.05000000000000001
-    },
-    "B_T2": {
-     "constant": false,
-     "value": null
-    },
-    "B_T3": {
-     "constant": false,
-     "value": null
     },
     "C_A": {
      "constant": false,
@@ -1177,14 +914,6 @@
      "constant": true,
      "value": 0.5
     },
-    "C_T2": {
-     "constant": false,
-     "value": null
-    },
-    "C_T3": {
-     "constant": false,
-     "value": null
-    },
     "D_A": {
      "constant": false,
      "value": null
@@ -1200,14 +929,6 @@
     "D_T1": {
      "constant": true,
      "value": 0.05000000000000001
-    },
-    "D_T2": {
-     "constant": false,
-     "value": null
-    },
-    "D_T3": {
-     "constant": false,
-     "value": null
     },
     "Dp_A_S_1": {
      "constant": false,
@@ -1241,14 +962,6 @@
      "constant": true,
      "value": 1.0
     },
-    "E_T2": {
-     "constant": true,
-     "value": 1.0
-    },
-    "E_T3": {
-     "constant": true,
-     "value": 1.0
-    },
     "Kt_K1": {
      "constant": false,
      "value": null
@@ -1273,14 +986,6 @@
      "constant": false,
      "value": null
     },
-    "Ptotal_T2": {
-     "constant": false,
-     "value": null
-    },
-    "Ptotal_T3": {
-     "constant": false,
-     "value": null
-    },
     "R4_A": {
      "constant": false,
      "value": 1.0
@@ -1294,14 +999,6 @@
      "value": 1.0
     },
     "R4_T1": {
-     "constant": false,
-     "value": 1.0
-    },
-    "R4_T2": {
-     "constant": false,
-     "value": 1.0
-    },
-    "R4_T3": {
      "constant": false,
      "value": 1.0
     },
@@ -1337,14 +1034,6 @@
      "constant": false,
      "value": null
     },
-    "TFinput_T2": {
-     "constant": false,
-     "value": null
-    },
-    "TFinput_T3": {
-     "constant": false,
-     "value": null
-    },
     "ck_K1": {
      "constant": false,
      "value": null
@@ -1355,23 +1044,15 @@
     },
     "ln_A_A": {
      "constant": true,
-     "value": 0.0
+     "value": -1.1102230246251565e-16
     },
     "ln_A_B": {
      "constant": true,
-     "value": 0.0
+     "value": -1.1102230246251565e-16
     },
     "ln_A_K1": {
      "constant": true,
-     "value": 0.0
-    },
-    "ln_A_T2": {
-     "constant": true,
-     "value": 0.0
-    },
-    "ln_A_T3": {
-     "constant": true,
-     "value": 0.0
+     "value": -1.1102230246251565e-16
     },
     "ln_B_A": {
      "constant": true,
@@ -1382,14 +1063,6 @@
      "value": -2.995732273553991
     },
     "ln_B_K1": {
-     "constant": true,
-     "value": -2.995732273553991
-    },
-    "ln_B_T2": {
-     "constant": true,
-     "value": -2.995732273553991
-    },
-    "ln_B_T3": {
      "constant": true,
      "value": -2.995732273553991
     },
@@ -1405,14 +1078,6 @@
      "constant": true,
      "value": -0.6931471805599453
     },
-    "ln_C_T2": {
-     "constant": true,
-     "value": -0.6931471805599453
-    },
-    "ln_C_T3": {
-     "constant": true,
-     "value": -0.6931471805599453
-    },
     "ln_D_A": {
      "constant": true,
      "value": -2.995732273553991
@@ -1422,14 +1087,6 @@
      "value": -2.995732273553991
     },
     "ln_D_K1": {
-     "constant": true,
-     "value": -2.995732273553991
-    },
-    "ln_D_T2": {
-     "constant": true,
-     "value": -2.995732273553991
-    },
-    "ln_D_T3": {
      "constant": true,
      "value": -2.995732273553991
     },
@@ -1451,15 +1108,15 @@
     },
     "ln_E_A": {
      "constant": true,
-     "value": 0.0
+     "value": -1.1102230246251565e-16
     },
     "ln_E_B": {
      "constant": true,
-     "value": 0.0
+     "value": -1.1102230246251565e-16
     },
     "ln_E_K1": {
      "constant": true,
-     "value": 0.0
+     "value": -1.1102230246251565e-16
     },
     "ln_ck_K1": {
      "constant": true,
@@ -1467,11 +1124,11 @@
     },
     "ln_ck_K2": {
      "constant": true,
-     "value": 0.0
+     "value": -1.1102230246251565e-16
     },
     "ln_tf_scale": {
      "constant": true,
-     "value": 0.0
+     "value": -1.1102230246251565e-16
     },
     "q_A": {
      "constant": false,
@@ -1489,14 +1146,6 @@
      "constant": false,
      "value": null
     },
-    "q_T2": {
-     "constant": false,
-     "value": null
-    },
-    "q_T3": {
-     "constant": false,
-     "value": null
-    },
     "synth_A": {
      "constant": false,
      "value": null
@@ -1510,14 +1159,6 @@
      "value": null
     },
     "synth_T1": {
-     "constant": false,
-     "value": null
-    },
-    "synth_T2": {
-     "constant": false,
-     "value": null
-    },
-    "synth_T3": {
      "constant": false,
      "value": null
     },
@@ -1646,32 +1287,6 @@
      "reactants": [
       [
        "R_T1",
-       1.0
-      ]
-     ],
-     "reversible": false
-    },
-    "rx_mrna_decay_T2": {
-     "law": "B_T2 * R_T2",
-     "local": {},
-     "modifiers": [],
-     "products": [],
-     "reactants": [
-      [
-       "R_T2",
-       1.0
-      ]
-     ],
-     "reversible": false
-    },
-    "rx_mrna_decay_T3": {
-     "law": "B_T3 * R_T3",
-     "local": {},
-     "modifiers": [],
-     "products": [],
-     "reactants": [
-      [
-       "R_T3",
        1.0
       ]
      ],
@@ -1863,37 +1478,10 @@
      ],
      "reversible": false
     },
-    "rx_protein_decay_T2": {
-     "law": "D_T2 * P_T2",
-     "local": {},
-     "modifiers": [],
-     "products": [],
-     "reactants": [
-      [
-       "P_T2",
-       1.0
-      ]
-     ],
-     "reversible": false
-    },
-    "rx_protein_decay_T3": {
-     "law": "D_T3 * P_T3",
-     "local": {},
-     "modifiers": [],
-     "products": [],
-     "reactants": [
-      [
-       "P_T3",
-       1.0
-      ]
-     ],
-     "reversible": false
-    },
     "rx_transcription_A": {
      "law": "synth_A",
      "local": {},
      "modifiers": [
-      "P_T2",
       "TFD_T1"
      ],
      "products": [
@@ -1926,9 +1514,7 @@
     "rx_transcription_K1": {
      "law": "synth_K1",
      "local": {},
-     "modifiers": [
-      "P_T3"
-     ],
+     "modifiers": [],
      "products": [
       [
        "R_K1",
@@ -1945,32 +1531,6 @@
      "products": [
       [
        "R_T1",
-       1.0
-      ]
-     ],
-     "reactants": [],
-     "reversible": false
-    },
-    "rx_transcription_T2": {
-     "law": "synth_T2",
-     "local": {},
-     "modifiers": [],
-     "products": [
-      [
-       "R_T2",
-       1.0
-      ]
-     ],
-     "reactants": [],
-     "reversible": false
-    },
-    "rx_transcription_T3": {
-     "law": "synth_T3",
-     "local": {},
-     "modifiers": [],
-     "products": [
-      [
-       "R_T3",
        1.0
       ]
      ],
@@ -2036,36 +1596,6 @@
      ],
      "reactants": [],
      "reversible": false
-    },
-    "rx_translation_T2": {
-     "law": "C_T2 * R_T2",
-     "local": {},
-     "modifiers": [
-      "R_T2"
-     ],
-     "products": [
-      [
-       "P_T2",
-       1.0
-      ]
-     ],
-     "reactants": [],
-     "reversible": false
-    },
-    "rx_translation_T3": {
-     "law": "C_T3 * R_T3",
-     "local": {},
-     "modifiers": [
-      "R_T3"
-     ],
-     "products": [
-      [
-       "P_T3",
-       1.0
-      ]
-     ],
-     "reactants": [],
-     "reversible": false
     }
    },
    "rules": {
@@ -2081,14 +1611,6 @@
      "math": "exp(ln_A_K1) * 1 per_min",
      "type": "assignmentRule"
     },
-    "A_T2": {
-     "math": "exp(ln_A_T2) * 1 per_min",
-     "type": "assignmentRule"
-    },
-    "A_T3": {
-     "math": "exp(ln_A_T3) * 1 per_min",
-     "type": "assignmentRule"
-    },
     "B_A": {
      "math": "exp(ln_B_A) * 1 per_min",
      "type": "assignmentRule"
@@ -2099,14 +1621,6 @@
     },
     "B_K1": {
      "math": "exp(ln_B_K1) * 1 per_min",
-     "type": "assignmentRule"
-    },
-    "B_T2": {
-     "math": "exp(ln_B_T2) * 1 per_min",
-     "type": "assignmentRule"
-    },
-    "B_T3": {
-     "math": "exp(ln_B_T3) * 1 per_min",
      "type": "assignmentRule"
     },
     "C_A": {
@@ -2121,14 +1635,6 @@
      "math": "exp(ln_C_K1) * 1 per_min",
      "type": "assignmentRule"
     },
-    "C_T2": {
-     "math": "exp(ln_C_T2) * 1 per_min",
-     "type": "assignmentRule"
-    },
-    "C_T3": {
-     "math": "exp(ln_C_T3) * 1 per_min",
-     "type": "assignmentRule"
-    },
     "D_A": {
      "math": "exp(ln_D_A) * 1 per_min",
      "type": "assignmentRule"
@@ -2139,14 +1645,6 @@
     },
     "D_K1": {
      "math": "exp(ln_D_K1) * 1 per_min",
-     "type": "assignmentRule"
-    },
-    "D_T2": {
-     "math": "exp(ln_D_T2) * 1 per_min",
-     "type": "assignmentRule"
-    },
-    "D_T3": {
-     "math": "exp(ln_D_T3) * 1 per_min",
      "type": "assignmentRule"
     },
     "Dp_A_S_1": {
@@ -2209,14 +1707,6 @@
      "math": "P_T1",
      "type": "assignmentRule"
     },
-    "Ptotal_T2": {
-     "math": "P_T2",
-     "type": "assignmentRule"
-    },
-    "Ptotal_T3": {
-     "math": "P_T3",
-     "type": "assignmentRule"
-    },
     "S_A_S_1": {
      "math": "1 dimensionless * Kt_K1",
      "type": "assignmentRule"
@@ -2238,7 +1728,7 @@
      "type": "assignmentRule"
     },
     "TFinput_A": {
-     "math": "(0.36 dimensionless * TFD_T1 + 0.4 dimensionless * Ptotal_T2) / 0.76 dimensionless",
+     "math": "0.36 dimensionless * TFD_T1 / 0.36 dimensionless",
      "type": "assignmentRule"
     },
     "TFinput_B": {
@@ -2246,18 +1736,10 @@
      "type": "assignmentRule"
     },
     "TFinput_K1": {
-     "math": "1 dimensionless * Ptotal_T3 / 1 dimensionless",
+     "math": "0 dimensionless / 1 dimensionless",
      "type": "assignmentRule"
     },
     "TFinput_T1": {
-     "math": "0 dimensionless / 1 dimensionless",
-     "type": "assignmentRule"
-    },
-    "TFinput_T2": {
-     "math": "0 dimensionless / 1 dimensionless",
-     "type": "assignmentRule"
-    },
-    "TFinput_T3": {
      "math": "0 dimensionless / 1 dimensionless",
      "type": "assignmentRule"
     },
@@ -2285,14 +1767,6 @@
      "math": "TFinput_T1 / (1 dimensionless + abs(TFinput_T1))",
      "type": "assignmentRule"
     },
-    "q_T2": {
-     "math": "TFinput_T2 / (1 dimensionless + abs(TFinput_T2))",
-     "type": "assignmentRule"
-    },
-    "q_T3": {
-     "math": "TFinput_T3 / (1 dimensionless + abs(TFinput_T3))",
-     "type": "assignmentRule"
-    },
     "synth_A": {
      "math": "piecewise(A_A * (1 dimensionless + tf_scale * q_A / (1 dimensionless + q_A + 1e-6 dimensionless)), q_A >= 0 dimensionless, A_A / (1 dimensionless + tf_scale * abs(q_A)))",
      "type": "assignmentRule"
@@ -2307,14 +1781,6 @@
     },
     "synth_T1": {
      "math": "piecewise(A_T1 * (1 dimensionless + tf_scale * q_T1 / (1 dimensionless + q_T1 + 1e-6 dimensionless)), q_T1 >= 0 dimensionless, A_T1 / (1 dimensionless + tf_scale * abs(q_T1)))",
-     "type": "assignmentRule"
-    },
-    "synth_T2": {
-     "math": "piecewise(A_T2 * (1 dimensionless + tf_scale * q_T2 / (1 dimensionless + q_T2 + 1e-6 dimensionless)), q_T2 >= 0 dimensionless, A_T2 / (1 dimensionless + tf_scale * abs(q_T2)))",
-     "type": "assignmentRule"
-    },
-    "synth_T3": {
-     "math": "piecewise(A_T3 * (1 dimensionless + tf_scale * q_T3 / (1 dimensionless + q_T3 + 1e-6 dimensionless)), q_T3 >= 0 dimensionless, A_T3 / (1 dimensionless + tf_scale * abs(q_T3)))",
      "type": "assignmentRule"
     },
     "tf_scale": {
@@ -2359,18 +1825,6 @@
      "initial_amount": 1.0,
      "initial_concentration": null
     },
-    "P_T2": {
-     "boundary": false,
-     "constant": false,
-     "initial_amount": 1.0,
-     "initial_concentration": null
-    },
-    "P_T3": {
-     "boundary": false,
-     "constant": false,
-     "initial_amount": 1.0,
-     "initial_concentration": null
-    },
     "R_A": {
      "boundary": false,
      "constant": false,
@@ -2390,18 +1844,6 @@
      "initial_concentration": null
     },
     "R_T1": {
-     "boundary": false,
-     "constant": false,
-     "initial_amount": 1.0,
-     "initial_concentration": null
-    },
-    "R_T2": {
-     "boundary": false,
-     "constant": false,
-     "initial_amount": 1.0,
-     "initial_concentration": null
-    },
-    "R_T3": {
      "boundary": false,
      "constant": false,
      "initial_amount": 1.0,
@@ -2439,10 +1881,10 @@
     }
    }
   },
-  "observables.tsv": "observableId\tobservableFormula\tobservableTransformation\tnoiseFormula\tnoiseDistribution\nobs_protein_A\tmax((P_A + X_A_S_1 + X_A_S_2), 9.9999999999999998e-13) / 1\tlin\t5.2915026221291814\tnormal\nobs_protein_B\tmax((P_B + X_B_Y_4), 9.9999999999999998e-13) / 1\tlin\t5.2915026221291814\tnormal\nobs_protein_K1\tmax((P_K1 + X_K1_T_3), 9.9999999999999998e-13) / 1\tlin\t5.2915026221291814\tnormal\nobs_protein_T3\tmax((P_T3), 9.9999999999999998e-13) / 1\tlin\t5.2915026221291814\tnormal\nobs_mrna_A\tmax(R_A, 9.9999999999999998e-13) / max(R4_A, 9.9999999999999998e-13)\tlin\t3.6742346141747673\tnormal\nobs_mrna_B\tmax(R_B, 9.9999999999999998e-13) / max(R4_B, 9.9999999999999998e-13)\tlin\t3.6742346141747673\tnormal\nobs_mrna_K1\tmax(R_K1, 9.9999999999999998e-13) / max(R4_K1, 9.9999999999999998e-13)\tlin\t3.6742346141747673\tnormal\nobs_phospho_A_S_1\tmax((X_A_S_1), 9.9999999999999998e-13) / 0.14999999999999999\tlin\t5.2915026221291814\tnormal\nobs_phospho_A_S_2\tmax((X_A_S_2), 9.9999999999999998e-13) / 0.14999999999999999\tlin\t5.2915026221291814\tnormal\nobs_phospho_B_Y_4\tmax((X_B_Y_4), 9.9999999999999998e-13) / 0.29999999999999999\tlin\t5.2915026221291814\tnormal\nobs_phospho_K1_T_3\tmax((X_K1_T_3), 9.9999999999999998e-13) / 0.29999999999999999\tlin\t5.2915026221291814\tnormal\n",
-  "parameters.tsv": "parameterId\tparameterName\tparameterScale\tlowerBound\tupperBound\testimate\tinitializationPriorType\tinitializationPriorParameters\tobjectivePriorType\tobjectivePriorParameters\tnominalValue\nln_A_A\tln A_i[A]\tlin\t-11.02803254096727\t2.0180947254913737\t1\tuniform\t-11.02803254096727;2.0180947254913737\tnormal\t-4.504968907737949;148.09718444782712\t0.0\nln_A_B\tln A_i[B]\tlin\t-11.02803254096727\t2.0180947254913737\t1\tuniform\t-11.02803254096727;2.0180947254913737\tnormal\t-4.504968907737949;148.09718444782712\t0.0\nln_A_K1\tln A_i[K1]\tlin\t-11.02803254096727\t2.0180947254913737\t1\tuniform\t-11.02803254096727;2.0180947254913737\tnormal\t-4.504968907737949;148.09718444782712\t0.0\nA_T1\tA_i[T1]\tlog\t1.0\t1.0\t0\t\t\t\t\t1.0\nln_A_T2\tln A_i[T2]\tlin\t-11.02803254096727\t2.0180947254913737\t1\tuniform\t-11.02803254096727;2.0180947254913737\tnormal\t-4.504968907737949;148.09718444782712\t0.0\nln_A_T3\tln A_i[T3]\tlin\t-11.02803254096727\t2.0180947254913737\t1\tuniform\t-11.02803254096727;2.0180947254913737\tnormal\t-4.504968907737949;148.09718444782712\t0.0\nln_B_A\tln B_i[A]\tlin\t-9.113125240363846\t-0.552261915871935\t1\tuniform\t-9.113125240363846;-0.552261915871935\tnormal\t-4.83269357811789;97.18131127384524\t-2.995732273553991\nln_B_B\tln B_i[B]\tlin\t-9.113125240363846\t-0.552261915871935\t1\tuniform\t-9.113125240363846;-0.552261915871935\tnormal\t-4.83269357811789;97.18131127384524\t-2.995732273553991\nln_B_K1\tln B_i[K1]\tlin\t-9.113125240363846\t-0.552261915871935\t1\tuniform\t-9.113125240363846;-0.552261915871935\tnormal\t-4.83269357811789;97.18131127384524\t-2.995732273553991\nB_T1\tB_i[T1]\tlog\t0.05000000000000001\t0.05000000000000001\t0\t\t\t\t\t0.05000000000000001\nln_B_T2\tln B_i[T2]\tlin\t-9.113125240363846\t-0.552261915871935\t1\tuniform\t-9.113125240363846;-0.552261915871935\tnormal\t-4.83269357811789;97.18131127384524\t-2.995732273553991\nln_B_T3\tln B_i[T3]\tlin\t-9.113125240363846\t-0.552261915871935\t1\tuniform\t-9.113125240363846;-0.552261915871935\tnormal\t-4.83269357811789;97.18131127384524\t-2.995732273553991\nln_C_A\tln C_i[A]\tlin\t-10.524506443331955\t4.386548535252175\t1\tuniform\t-10.524506443331955;4.386548535252175\tnormal\t-3.0689789540398893;169.26749328534655\t-0.6931471805599453\nln_C_B\tln C_i[B]\tlin\t-10.524506443331955\t4.386548535252175\t1\tuniform\t-10.524506443331955;4.386548535252175\tnormal\t-3.0689789540398893;169.26749328534655\t-0.6931471805599453\nln_C_K1\tln C_i[K1]\tlin\t-10.524506443331955\t4.386548535252175\t1\tuniform\t-10.524506443331955;4.386548535252175\tnormal\t-3.0689789540398893;169.26749328534655\t-0.6931471805599453\nC_T1\tC_i[T1]\tlog\t0.5\t0.5\t0\t\t\t\t\t0.5\nln_C_T2\tln C_i[T2]\tlin\t-10.524506443331955\t4.386548535252175\t1\tuniform\t-10.524506443331955;4.386548535252175\tnormal\t-3.0689789540398893;169.26749328534655\t-0.6931471805599453\nln_C_T3\tln C_i[T3]\tlin\t-10.524506443331955\t4.386548535252175\t1\tuniform\t-10.524506443331955;4.386548535252175\tnormal\t-3.0689789540398893;169.26749328534655\t-0.6931471805599453\nln_D_A\tln D_i[A]\tlin\t-9.117300611774327\t2.2203268063678463\t1\tuniform\t-9.117300611774327;2.2203268063678463\tnormal\t-3.4484869027032405;128.70261531651647\t-2.995732273553991\nln_D_B\tln D_i[B]\tlin\t-9.117300611774327\t2.2203268063678463\t1\tuniform\t-9.117300611774327;2.2203268063678463\tnormal\t-3.4484869027032405;128.70261531651647\t-2.995732273553991\nln_D_K1\tln D_i[K1]\tlin\t-9.117300611774327\t2.2203268063678463\t1\tuniform\t-9.117300611774327;2.2203268063678463\tnormal\t-3.4484869027032405;128.70261531651647\t-2.995732273553991\nD_T1\tD_i[T1]\tlog\t0.05000000000000001\t0.05000000000000001\t0\t\t\t\t\t0.05000000000000001\nln_D_T2\tln D_i[T2]\tlin\t-9.117300611774327\t2.2203268063678463\t1\tuniform\t-9.117300611774327;2.2203268063678463\tnormal\t-3.4484869027032405;128.70261531651647\t-2.995732273553991\nln_D_T3\tln D_i[T3]\tlin\t-9.117300611774327\t2.2203268063678463\t1\tuniform\t-9.117300611774327;2.2203268063678463\tnormal\t-3.4484869027032405;128.70261531651647\t-2.995732273553991\nln_E_A\tln E_i[A]\tlin\t-9.117300611774327\t2.2203268063678463\t1\tuniform\t-9.117300611774327;2.2203268063678463\tnormal\t-3.4484869027032405;128.70261531651647\t0.0\nln_E_B\tln E_i[B]\tlin\t-9.117300611774327\t2.2203268063678463\t1\tuniform\t-9.117300611774327;2.2203268063678463\tnormal\t-3.4484869027032405;128.70261531651647\t0.0\nln_E_K1\tln E_i[K1]\tlin\t-9.117300611774327\t2.2203268063678463\t1\tuniform\t-9.117300611774327;2.2203268063678463\tnormal\t-3.4484869027032405;128.70261531651647\t0.0\nE_T1\tE_i[T1]\tlog\t1.0\t1.0\t0\t\t\t\t\t1.0\nE_T2\tE_i[T2]\tlog\t1.0\t1.0\t0\t\t\t\t\t1.0\nE_T3\tE_i[T3]\tlog\t1.0\t1.0\t0\t\t\t\t\t1.0\nln_ck_K1\tln c_k[K1]\tlin\t-9.117300611774327\t1.6094379124341003\t1\tuniform\t-9.117300611774327;1.6094379124341003\tnormal\t-3.753931349670114;121.76791942138796\t-4.605170185988092\nln_ck_K2\tln c_k[K2]\tlin\t-9.117300611774327\t1.6094379124341003\t1\tuniform\t-9.117300611774327;1.6094379124341003\tnormal\t0.0;121.76791942138796\t0.0\nln_tf_scale\tln tf_scale\tlin\t-0.6931471805599453\t1.6094379124341003\t1\tuniform\t-0.6931471805599453;1.6094379124341003\tuniform\t-0.6931471805599453;1.6094379124341003\t0.0\nln_Dp_A_S_1\tln Dp_i[A_S_1]\tlin\t-9.117300611774327\t2.2203268063678463\t1\tuniform\t-9.117300611774327;2.2203268063678463\tnormal\t-3.4484869027032405;128.70261531651647\t-2.3025850929940455\nln_Dp_A_S_2\tln Dp_i[A_S_2]\tlin\t-9.117300611774327\t2.2203268063678463\t1\tuniform\t-9.117300611774327;2.2203268063678463\tnormal\t-3.4484869027032405;128.70261531651647\t-2.3025850929940455\nln_Dp_B_Y_4\tln Dp_i[B_Y_4]\tlin\t-9.117300611774327\t2.2203268063678463\t1\tuniform\t-9.117300611774327;2.2203268063678463\tnormal\t-3.4484869027032405;128.70261531651647\t-2.3025850929940455\nln_Dp_K1_T_3\tln Dp_i[K1_T_3]\tlin\t-9.117300611774327\t2.2203268063678463\t1\tuniform\t-9.117300611774327;2.2203268063678463\tnormal\t-3.4484869027032405;128.70261531651647\t-2.3025850929940455\n",
-  "phoskintime_reference.json": "{\n  \"run\": \"golden\",\n  \"model_code\": 0,\n  \"observation_model\": \"linear_fc_mse\",\n  \"objective_at_theta_hat\": 19042.840921448445,\n  \"breakdown\": {\n    \"protein\": 13367.406475879501,\n    \"mrna\": 7.362628917085082,\n    \"phospho\": 5668.066826776288,\n    \"prior\": 0.004989875572184045\n  },\n  \"data_term\": 19042.835931572874,\n  \"prior_term\": 0.004989875572184045,\n  \"n_measurements\": 128,\n  \"rhs_check\": {\n    \"tested_times\": [\n      0.0,\n      0.25,\n      0.5\n    ],\n    \"max_abs_rhs_error\": 0.0,\n    \"reference\": \"roadrunner on the written SBML\"\n  },\n  \"observable_self_check_max_rel\": 0.0,\n  \"rna_reference_time\": 4.0,\n  \"parameterisation\": \"softplus\",\n  \"constant_offset_note\": \"PEtab \\u2212llh = data_term_factor \\u00d7 data term + \\u03a3_rows [ln \\u03c3_m + \\u00bd ln 2\\u03c0] (linear model; data_term_factor = 1/(2 noise_variance), 1 at the default \\u00bd)\",\n  \"noise_variance\": 0.5,\n  \"data_term_factor\": 1.0,\n  \"constant_offset\": 322.1310430046413\n}\n",
-  "phoskintime_reference.tsv": "observableId\ttime\tmeasurement\tprediction\tmodality\nobs_protein_A\t0.5\t1.0133667629086576\t1.2899546950415668\tprotein\nobs_protein_B\t0.5\t0.9955071273282673\t1.2606408356014283\tprotein\nobs_protein_K1\t0.5\t1.0797996705644666\t1.2822409064136033\tprotein\nobs_protein_T3\t0.5\t1.0045116320293863\t1.2806054425088196\tprotein\nobs_protein_A\t0.75\t1.0198837540823695\t1.4931080023237155\tprotein\nobs_protein_B\t0.75\t0.9932887130268199\t1.4250543238320144\tprotein\nobs_protein_K1\t0.75\t1.1160167392170168\t1.4763905215533337\tprotein\nobs_protein_T3\t0.75\t1.0067533638700965\t1.461550687750825\tprotein\nobs_protein_A\t1.0\t1.0262916595013325\t1.7336382319117056\tprotein\nobs_protein_B\t1.0\t0.9910888247275617\t1.609008283094127\tprotein\nobs_protein_K1\t1.0\t1.1499297058729436\t1.7047310570486762\tprotein\nobs_protein_T3\t1.0\t1.0089857453434654\t1.668665058459888\tprotein\nobs_protein_A\t2.0\t1.0508594327561591\t3.051834457306388\tprotein\nobs_protein_B\t2.0\t0.9824722269991116\t2.5025606552181876\tprotein\nobs_protein_K1\t2.0\t1.2646250020765843\t2.9398198501016766\tprotein\nobs_protein_T3\t2.0\t1.0178223505448767\t2.745442957381855\tprotein\nobs_protein_A\t4.0\t1.0951587091962653\t7.237023066230096\tprotein\nobs_protein_B\t4.0\t0.966093711495894\t4.7980231217962235\tprotein\nobs_protein_K1\t4.0\t1.412180317675032\t6.735278262422826\tprotein\nobs_protein_T3\t4.0\t1.0350555460017767\t5.9608116372298\tprotein\nobs_protein_A\t8.0\t1.1665607267262765\t20.54157843901016\tprotein\nobs_protein_B\t8.0\t0.9365608605358231\t10.423828254831207\tprotein\nobs_protein_K1\t8.0\t1.5\t17.979032696481447\tprotein\nobs_protein_T3\t8.0\t1.067812577008212\t15.661987290701633\tprotein\nobs_protein_A\t16.0\t1.2551471613165304\t58.511475638062166\tprotein\nobs_protein_B\t16.0\t0.8889595155158156\t22.952176596514892\tprotein\nobs_protein_K1\t16.0\t1.3678794411714423\t46.70279388248975\tprotein\nobs_protein_T3\t16.0\t1.1268782789283538\t42.285534018538854\tprotein\nobs_protein_A\t30.0\t1.3\t131.12522651604627\tprotein\nobs_protein_B\t30.0\t0.8351278729299871\t42.312858252199575\tprotein\nobs_protein_K1\t30.0\t1.1198647397625767\t93.06809862301655\tprotein\nobs_protein_T3\t30.0\t1.2117000016612676\t92.00500199634008\tprotein\nobs_protein_A\t60.0\t1.2207276647028653\t233.967858843058\tprotein\nobs_protein_B\t60.0\t0.8\t63.09027764353878\tprotein\nobs_protein_K1\t60.0\t1.005637896973666\t140.07147148545283\tprotein\nobs_protein_T3\t60.0\t1.3297442541400257\t161.71374439067495\tprotein\nobs_protein_A\t120.0\t1.0597444820414368\t284.96267480688874\tprotein\nobs_protein_B\t120.0\t0.8528482235314231\t70.17840012329869\tprotein\nobs_protein_K1\t120.0\t1.0000062364653932\t154.50899396487767\tprotein\nobs_protein_T3\t120.0\t1.4\t196.6809469901381\tprotein\nobs_protein_A\t240.0\t1.0021885167173308\t289.6069833246147\tprotein\nobs_protein_B\t240.0\t0.9601703453057089\t70.5770095854666\tprotein\nobs_protein_K1\t240.0\t1.0000000000038154\t155.29043780078905\tprotein\nobs_protein_T3\t240.0\t1.2943035529371538\t199.98476637023572\tprotein\nobs_protein_A\t480.0\t1.0000014683311385\t289.627025882312\tprotein\nobs_protein_B\t480.0\t0.9985409888551128\t70.57782757272486\tprotein\nobs_protein_K1\t480.0\t1.0\t155.29246637605473\tprotein\nobs_protein_T3\t480.0\t1.0796593093885822\t200.00000482751238\tprotein\nobs_protein_A\t960.0\t1.0000000000003304\t289.6270189667987\tprotein\nobs_protein_B\t960.0\t0.9999990211125744\t70.57782722365606\tprotein\nobs_protein_K1\t960.0\t1.0\t155.29246574094125\tprotein\nobs_protein_T3\t960.0\t1.0029180222897744\t199.999999858878\tprotein\nobs_mrna_A\t8.0\t1.080418476667378\t1.7199699640938335\tmrna\nobs_mrna_B\t8.0\t1.0316476068680271\t1.4131076071956867\tmrna\nobs_mrna_K1\t8.0\t0.9210889044789419\t1.7178265143293936\tmrna\nobs_mrna_A\t15.0\t1.1959040039486095\t2.7032004131333616\tmrna\nobs_mrna_B\t15.0\t1.0820132011508807\t1.9215024762406467\tmrna\nobs_mrna_K1\t15.0\t0.8318495376425566\t2.6896118512330593\tmrna\nobs_mrna_A\t30.0\t1.3566222999322208\t3.9591045404161163\tmrna\nobs_mrna_B\t30.0\t1.170661812635887\t2.5345326554967036\tmrna\nobs_mrna_K1\t30.0\t0.7736163315206556\t3.9233187298084196\tmrna\nobs_mrna_A\t60.0\t1.4522761206017587\t4.842117445783304\tmrna\nobs_mrna_B\t60.0\t1.2847081098947546\t2.9479943328967226\tmrna\nobs_mrna_K1\t60.0\t0.8612254361258622\t4.78652450834173\tmrna\nobs_mrna_A\t120.0\t1.308369471131303\t5.0861915653970735\tmrna\nobs_mrna_B\t120.0\t1.352584414824822\t3.0568742885465614\tmrna\nobs_mrna_K1\t120.0\t1.039138606421654\t5.023755136757518\tmrna\nobs_mrna_A\t240.0\t1.016129431134223\t5.099287685990204\tmrna\nobs_mrna_B\t240.0\t1.2504677241108488\t3.0621356825662556\tmrna\nobs_mrna_K1\t240.0\t1.1027475132090323\t5.036337417754203\tmrna\nobs_mrna_A\t480.0\t0.9116454885862457\t5.099322550059651\tmrna\nobs_mrna_B\t480.0\t1.0430931108568051\t3.062145120373614\tmrna\nobs_mrna_K1\t480.0\t1.1051645651367241\t5.036370179889856\tmrna\nobs_mrna_A\t960.0\t0.9076752409039109\t5.099322536475812\tmrna\nobs_mrna_B\t960.0\t0.9689509187829161\t3.0621451154645283\tmrna\nobs_mrna_K1\t960.0\t1.1051661878862857\t5.036370169628332\tmrna\nobs_phospho_A_S_1\t0.5\t1.3598312940950648\t0.5871267767252648\tphospho\nobs_phospho_A_S_2\t0.5\t1.057632948817842\t0.5871267767252648\tphospho\nobs_phospho_B_Y_4\t0.5\t1.1436394070160396\t0.9405787266752107\tphospho\nobs_phospho_K1_T_3\t0.5\t1.793875006229753\t1.6326504279115588\tphospho\nobs_phospho_A_S_1\t0.75\t1.507045327122972\t0.46014491199674074\tphospho\nobs_phospho_A_S_2\t0.75\t1.0851091491479206\t0.46014491199674074\tphospho\nobs_phospho_B_Y_4\t0.75\t1.2088301305906302\t1.0076157881885857\tphospho\nobs_phospho_K1_T_3\t0.75\t2.050888351055625\t2.0058092158153653\tphospho\nobs_phospho_A_S_1\t1.0\t1.6351000049838023\t0.36970816461445727\tphospho\nobs_phospho_A_S_2\t1.0\t1.111719538790253\t0.36970816461445727\tphospho\nobs_phospho_B_Y_4\t1.0\t1.2698734705712986\t1.1240503967160607\tphospho\nobs_phospho_K1_T_3\t1.0\t2.236540953025096\t2.4333031882568497\tphospho\nobs_phospho_A_S_1\t2.0\t1.9892327624200767\t0.23320559693748646\tphospho\nobs_phospho_A_S_2\t2.0\t1.2099015882221211\t0.23320559693748646\tphospho\nobs_phospho_B_Y_4\t2.0\t1.476325003737852\t1.9389062023352277\tphospho\nobs_phospho_K1_T_3\t2.0\t2.5\t4.777906252527054\tphospho\nobs_phospho_A_S_1\t4.0\t2.2\t0.4291489009362349\tphospho\nobs_phospho_A_S_2\t4.0\t1.3704750029072181\t0.4291489009362349\tphospho\nobs_phospho_B_Y_4\t4.0\t1.7419245718150576\t4.378044293275178\tphospho\nobs_phospho_K1_T_3\t4.0\t2.103638323514327\t12.189926835670295\tphospho\nobs_phospho_A_S_1\t8.0\t1.8829106588114617\t1.467638411258036\tphospho\nobs_phospho_A_S_2\t8.0\t1.577052444745045\t1.467638411258036\tphospho\nobs_phospho_B_Y_4\t8.0\t1.9\t9.583171953828998\tphospho\nobs_phospho_K1_T_3\t8.0\t1.2987224102071837\t32.71457023171086\tphospho\nobs_phospho_A_S_1\t16.0\t1.238977928165747\t4.237367272513254\tphospho\nobs_phospho_A_S_2\t16.0\t1.7\t4.237367272513254\tphospho\nobs_phospho_B_Y_4\t16.0\t1.6621829941085964\t17.516926448572768\tphospho\nobs_phospho_K1_T_3\t16.0\t1.0109425835866541\t75.79917607207332\tphospho\nobs_phospho_A_S_1\t30.0\t1.0135309527367982\t8.137914598680485\tphospho\nobs_phospho_A_S_2\t30.0\t1.5471314008280421\t8.137914598680485\tphospho\nobs_phospho_B_Y_4\t30.0\t1.215756531572638\t29.447171637726147\tphospho\nobs_phospho_K1_T_3\t30.0\t1.0000187093961799\t143.03152824463604\tphospho\nobs_phospho_A_S_1\t60.0\t1.0000149675169439\t13.303147115396193\tphospho\nobs_phospho_A_S_2\t60.0\t1.1678106356676075\t13.30314711539619\tphospho\nobs_phospho_B_Y_4\t60.0\t1.0101482145525986\t44.1430530808693\tphospho\nobs_phospho_K1_T_3\t60.0\t1.0000000000114464\t216.61959901067817\tphospho\nobs_phospho_A_S_1\t120.0\t1.0000000000091571\t16.227065858702087\tphospho\nobs_phospho_A_S_2\t120.0\t1.0078930557631323\t16.227065858702087\tphospho\nobs_phospho_B_Y_4\t120.0\t1.0000112256377078\t49.28025044374349\tphospho\nobs_phospho_K1_T_3\t120.0\t1.0\t239.52008694337422\tphospho\nobs_phospho_A_S_1\t240.0\t1.0\t16.50177499998195\tphospho\nobs_phospho_A_S_2\t240.0\t1.0000087310515506\t16.50177499998195\tphospho\nobs_phospho_B_Y_4\t240.0\t1.0000000000068678\t49.570195554455545\tphospho\nobs_phospho_K1_T_3\t240.0\t1.0\t240.76029451524084\tphospho\nobs_phospho_A_S_1\t480.0\t1.0\t16.50296445340508\tphospho\nobs_phospho_A_S_2\t480.0\t1.0000000000053417\t16.50296445340508\tphospho\nobs_phospho_B_Y_4\t480.0\t1.0\t49.57079173741867\tphospho\nobs_phospho_K1_T_3\t480.0\t1.0\t240.7635137838842\tphospho\nobs_phospho_A_S_1\t960.0\t1.0\t16.502964043233874\tphospho\nobs_phospho_A_S_2\t960.0\t1.0\t16.502964043233874\tphospho\nobs_phospho_B_Y_4\t960.0\t1.0\t49.570791483766705\tphospho\nobs_phospho_K1_T_3\t960.0\t1.0\t240.763512775994\tphospho\n",
+  "observables.tsv": "observableId\tobservableFormula\tobservableTransformation\tnoiseFormula\tnoiseDistribution\nobs_protein_A\tmax((P_A + X_A_S_1 + X_A_S_2), 9.9999999999999998e-13) / 1\tlin\t4.5825756949558398\tnormal\nobs_protein_B\tmax((P_B + X_B_Y_4), 9.9999999999999998e-13) / 1\tlin\t4.5825756949558398\tnormal\nobs_protein_K1\tmax((P_K1 + X_K1_T_3), 9.9999999999999998e-13) / 1\tlin\t4.5825756949558398\tnormal\nobs_mrna_A\tmax(R_A, 9.9999999999999998e-13) / max(R4_A, 9.9999999999999998e-13)\tlin\t3.6742346141747673\tnormal\nobs_mrna_B\tmax(R_B, 9.9999999999999998e-13) / max(R4_B, 9.9999999999999998e-13)\tlin\t3.6742346141747673\tnormal\nobs_mrna_K1\tmax(R_K1, 9.9999999999999998e-13) / max(R4_K1, 9.9999999999999998e-13)\tlin\t3.6742346141747673\tnormal\nobs_phospho_A_S_1\tmax((X_A_S_1), 9.9999999999999998e-13) / 0.14999999999999999\tlin\t5.2915026221291814\tnormal\nobs_phospho_A_S_2\tmax((X_A_S_2), 9.9999999999999998e-13) / 0.14999999999999999\tlin\t5.2915026221291814\tnormal\nobs_phospho_B_Y_4\tmax((X_B_Y_4), 9.9999999999999998e-13) / 0.29999999999999999\tlin\t5.2915026221291814\tnormal\nobs_phospho_K1_T_3\tmax((X_K1_T_3), 9.9999999999999998e-13) / 0.29999999999999999\tlin\t5.2915026221291814\tnormal\n",
+  "parameters.tsv": "parameterId\tparameterName\tparameterScale\tlowerBound\tupperBound\testimate\tinitializationPriorType\tinitializationPriorParameters\tobjectivePriorType\tobjectivePriorParameters\tnominalValue\nln_A_A\tln A_i[A]\tlin\t-11.02803254096727\t2.0180947254913737\t1\tuniform\t-11.02803254096727;2.0180947254913737\tnormal\t-4.504968907737949;142.38677838933418\t-1.1102230246251565e-16\nln_A_B\tln A_i[B]\tlin\t-11.02803254096727\t2.0180947254913737\t1\tuniform\t-11.02803254096727;2.0180947254913737\tnormal\t-4.504968907737949;142.38677838933418\t-1.1102230246251565e-16\nln_A_K1\tln A_i[K1]\tlin\t-11.02803254096727\t2.0180947254913737\t1\tuniform\t-11.02803254096727;2.0180947254913737\tnormal\t-4.504968907737949;142.38677838933418\t-1.1102230246251565e-16\nA_T1\tA_i[T1]\tlog\t0.9999999999999999\t0.9999999999999999\t0\t\t\t\t\t0.9999999999999999\nln_B_A\tln B_i[A]\tlin\t-9.113125240363846\t-0.552261915871935\t1\tuniform\t-9.113125240363846;-0.552261915871935\tnormal\t-4.83269357811789;93.43414517653193\t-2.995732273553991\nln_B_B\tln B_i[B]\tlin\t-9.113125240363846\t-0.552261915871935\t1\tuniform\t-9.113125240363846;-0.552261915871935\tnormal\t-4.83269357811789;93.43414517653193\t-2.995732273553991\nln_B_K1\tln B_i[K1]\tlin\t-9.113125240363846\t-0.552261915871935\t1\tuniform\t-9.113125240363846;-0.552261915871935\tnormal\t-4.83269357811789;93.43414517653193\t-2.995732273553991\nB_T1\tB_i[T1]\tlog\t0.05000000000000001\t0.05000000000000001\t0\t\t\t\t\t0.05000000000000001\nln_C_A\tln C_i[A]\tlin\t-10.524506443331955\t4.386548535252175\t1\tuniform\t-10.524506443331955;4.386548535252175\tnormal\t-3.0689789540398893;162.74079176319117\t-0.6931471805599453\nln_C_B\tln C_i[B]\tlin\t-10.524506443331955\t4.386548535252175\t1\tuniform\t-10.524506443331955;4.386548535252175\tnormal\t-3.0689789540398893;162.74079176319117\t-0.6931471805599453\nln_C_K1\tln C_i[K1]\tlin\t-10.524506443331955\t4.386548535252175\t1\tuniform\t-10.524506443331955;4.386548535252175\tnormal\t-3.0689789540398893;162.74079176319117\t-0.6931471805599453\nC_T1\tC_i[T1]\tlog\t0.5\t0.5\t0\t\t\t\t\t0.5\nln_D_A\tln D_i[A]\tlin\t-9.117300611774327\t2.2203268063678463\t1\tuniform\t-9.117300611774327;2.2203268063678463\tnormal\t-3.4484869027032405;123.740034852968\t-2.995732273553991\nln_D_B\tln D_i[B]\tlin\t-9.117300611774327\t2.2203268063678463\t1\tuniform\t-9.117300611774327;2.2203268063678463\tnormal\t-3.4484869027032405;123.740034852968\t-2.995732273553991\nln_D_K1\tln D_i[K1]\tlin\t-9.117300611774327\t2.2203268063678463\t1\tuniform\t-9.117300611774327;2.2203268063678463\tnormal\t-3.4484869027032405;123.740034852968\t-2.995732273553991\nD_T1\tD_i[T1]\tlog\t0.05000000000000001\t0.05000000000000001\t0\t\t\t\t\t0.05000000000000001\nln_E_A\tln E_i[A]\tlin\t-9.117300611774327\t2.2203268063678463\t1\tuniform\t-9.117300611774327;2.2203268063678463\tnormal\t-3.4484869027032405;123.740034852968\t-1.1102230246251565e-16\nln_E_B\tln E_i[B]\tlin\t-9.117300611774327\t2.2203268063678463\t1\tuniform\t-9.117300611774327;2.2203268063678463\tnormal\t-3.4484869027032405;123.740034852968\t-1.1102230246251565e-16\nln_E_K1\tln E_i[K1]\tlin\t-9.117300611774327\t2.2203268063678463\t1\tuniform\t-9.117300611774327;2.2203268063678463\tnormal\t-3.4484869027032405;123.740034852968\t-1.1102230246251565e-16\nE_T1\tE_i[T1]\tlog\t0.9999999999999999\t0.9999999999999999\t0\t\t\t\t\t0.9999999999999999\nln_ck_K1\tln c_k[K1]\tlin\t-9.117300611774327\t1.6094379124341003\t1\tuniform\t-9.117300611774327;1.6094379124341003\tnormal\t-3.753931349670114;117.07273046565912\t-4.605170185988092\nln_ck_K2\tln c_k[K2]\tlin\t-9.117300611774327\t1.6094379124341003\t1\tuniform\t-9.117300611774327;1.6094379124341003\tnormal\t0.0;35.848104800452845\t-1.1102230246251565e-16\nln_tf_scale\tln tf_scale\tlin\t-0.6931471805599453\t1.6094379124341003\t1\tuniform\t-0.6931471805599453;1.6094379124341003\tuniform\t-0.6931471805599453;1.6094379124341003\t-1.1102230246251565e-16\nln_Dp_A_S_1\tln Dp_i[A_S_1]\tlin\t-9.117300611774327\t2.2203268063678463\t1\tuniform\t-9.117300611774327;2.2203268063678463\tnormal\t-3.4484869027032405;123.740034852968\t-2.3025850929940455\nln_Dp_A_S_2\tln Dp_i[A_S_2]\tlin\t-9.117300611774327\t2.2203268063678463\t1\tuniform\t-9.117300611774327;2.2203268063678463\tnormal\t-3.4484869027032405;123.740034852968\t-2.3025850929940455\nln_Dp_B_Y_4\tln Dp_i[B_Y_4]\tlin\t-9.117300611774327\t2.2203268063678463\t1\tuniform\t-9.117300611774327;2.2203268063678463\tnormal\t-3.4484869027032405;123.740034852968\t-2.3025850929940455\nln_Dp_K1_T_3\tln Dp_i[K1_T_3]\tlin\t-9.117300611774327\t2.2203268063678463\t1\tuniform\t-9.117300611774327;2.2203268063678463\tnormal\t-3.4484869027032405;123.740034852968\t-2.3025850929940455\n",
+  "phoskintime_reference.json": "{\n  \"run\": \"golden\",\n  \"model_code\": 0,\n  \"observation_model\": \"linear_fc_mse\",\n  \"objective_at_theta_hat\": 12168.134605738675,\n  \"breakdown\": {\n    \"protein\": 9495.811257842228,\n    \"mrna\": 5.901440194240689,\n    \"phospho\": 2666.418123637245,\n    \"prior\": 0.003784064962287656\n  },\n  \"data_term\": 12168.130821673712,\n  \"prior_term\": 0.003784064962287656,\n  \"n_measurements\": 115,\n  \"rhs_check\": {\n    \"tested_times\": [\n      0.0,\n      0.25,\n      0.5\n    ],\n    \"max_abs_rhs_error\": 0.0,\n    \"reference\": \"roadrunner on the written SBML\"\n  },\n  \"observable_self_check_max_rel\": 0.0,\n  \"rna_reference_time\": 4.0,\n  \"parameterisation\": \"softplus\",\n  \"constant_offset_note\": \"PEtab \\u2212llh = data_term_factor \\u00d7 data term + \\u03a3_rows [ln \\u03c3_m + \\u00bd ln 2\\u03c0] (linear model; data_term_factor = 1/(2 noise_variance), 1 at the default \\u00bd)\",\n  \"noise_variance\": 0.5,\n  \"data_term_factor\": 1.0,\n  \"constant_offset\": 282.915712344032\n}\n",
+  "phoskintime_reference.tsv": "observableId\ttime\tmeasurement\tprediction\tmodality\nobs_protein_A\t0.5\t1.0133667629086576\t1.28966362885894\tprotein\nobs_protein_B\t0.5\t0.9955071273282673\t1.2606413663186542\tprotein\nobs_protein_K1\t0.5\t1.0797996705644666\t1.26125966824742\tprotein\nobs_protein_A\t0.75\t1.0198837540823695\t1.4921050092394612\tprotein\nobs_protein_B\t0.75\t0.9932887130268199\t1.4250577564772895\tprotein\nobs_protein_K1\t0.75\t1.1160167392170168\t1.429069012670195\tprotein\nobs_protein_A\t1.0\t1.0262916595013325\t1.731223332807865\tprotein\nobs_protein_B\t1.0\t0.9910888247275617\t1.6090205149231536\tprotein\nobs_protein_K1\t1.0\t1.1499297058729436\t1.620471271403672\tprotein\nobs_protein_A\t2.0\t1.0508594327561591\t3.0320784878711975\tprotein\nobs_protein_B\t2.0\t0.9824722269991116\t2.5027588213967693\tprotein\nobs_protein_K1\t2.0\t1.2646250020765843\t2.6033581937220287\tprotein\nobs_protein_A\t4.0\t1.0951587091962653\t7.089072702555167\tprotein\nobs_protein_B\t4.0\t0.966093711495894\t4.799925938949565\tprotein\nobs_protein_K1\t4.0\t1.412180317675032\t5.432401762406441\tprotein\nobs_protein_A\t8.0\t1.1665607267262765\t19.660749634660284\tprotein\nobs_protein_B\t8.0\t0.9365608605358231\t10.434107256980468\tprotein\nobs_protein_K1\t8.0\t1.5\t13.35396342825615\tprotein\nobs_protein_A\t16.0\t1.2551471613165304\t54.82820609345579\tprotein\nobs_protein_B\t16.0\t0.8889595155158156\t22.983676966048172\tprotein\nobs_protein_K1\t16.0\t1.3678794411714423\t32.788188853721365\tprotein\nobs_protein_A\t30.0\t1.3\t121.50190159204558\tprotein\nobs_protein_B\t30.0\t0.8351278729299871\t42.36399421295671\tprotein\nobs_protein_K1\t30.0\t1.1198647397625767\t63.39397427318974\tprotein\nobs_protein_A\t60.0\t1.2207276647028653\t215.21809711786284\tprotein\nobs_protein_B\t60.0\t0.8\t63.132814854674045\tprotein\nobs_protein_K1\t60.0\t1.005637896973666\t93.88026989894135\tprotein\nobs_protein_A\t120.0\t1.0597444820414368\t256.2392451112257\tprotein\nobs_protein_B\t120.0\t0.8528482235314231\t70.20379283727523\tprotein\nobs_protein_K1\t120.0\t1.0000062364653932\t103.120462479791\tprotein\nobs_protein_A\t240.0\t1.0021885167173308\t252.58633697622787\tprotein\nobs_protein_B\t240.0\t0.9601703453057089\t70.60868615685399\tprotein\nobs_protein_K1\t240.0\t1.0000000000038154\t103.61323154444932\tprotein\nobs_protein_A\t480.0\t1.0000014683311385\t251.69319087069098\tprotein\nobs_protein_B\t480.0\t0.9985409888551128\t70.61173961603386\tprotein\nobs_protein_K1\t480.0\t1.0\t103.61445781889441\tprotein\nobs_protein_A\t960.0\t1.0000000000003304\t251.68716126057484\tprotein\nobs_protein_B\t960.0\t0.9999990211125744\t70.61175807291264\tprotein\nobs_protein_K1\t960.0\t1.0\t103.6144578313244\tprotein\nobs_mrna_A\t8.0\t1.080418476667378\t1.6803549838621459\tmrna\nobs_mrna_B\t8.0\t1.0316476068680271\t1.413885715681656\tmrna\nobs_mrna_K1\t8.0\t0.9210889044789419\t1.6345027083603743\tmrna\nobs_mrna_A\t15.0\t1.1959040039486095\t2.6062778008392864\tmrna\nobs_mrna_B\t15.0\t1.0820132011508807\t1.9225683519190528\tmrna\nobs_mrna_K1\t15.0\t0.8318495376425566\t2.4808164864698794\tmrna\nobs_mrna_A\t30.0\t1.3566222999322208\t3.7954239183879914\tmrna\nobs_mrna_B\t30.0\t1.170661812635887\t2.534768316335023\tmrna\nobs_mrna_K1\t30.0\t0.7736163315206556\t3.5463808623708983\tmrna\nobs_mrna_A\t60.0\t1.4522761206017587\t4.609369056748691\tmrna\nobs_mrna_B\t60.0\t1.2847081098947546\t2.9468214083965147\tmrna\nobs_mrna_K1\t60.0\t0.8612254361258622\t4.287477411883357\tmrna\nobs_mrna_A\t120.0\t1.308369471131303\t4.7098725742962415\tmrna\nobs_mrna_B\t120.0\t1.352584414824822\t3.055176640959889\tmrna\nobs_mrna_K1\t120.0\t1.039138606421654\t4.48973541484298\tmrna\nobs_mrna_A\t240.0\t1.016129431134223\t4.6128759164520075\tmrna\nobs_mrna_B\t240.0\t1.2504677241108488\t3.0607529623674528\tmrna\nobs_mrna_K1\t240.0\t1.1027475132090323\t4.500306623654031\tmrna\nobs_mrna_A\t480.0\t0.9116454885862457\t4.604874062291574\tmrna\nobs_mrna_B\t480.0\t1.0430931108568051\t3.060833534952027\tmrna\nobs_mrna_K1\t480.0\t1.1051645651367241\t4.500332902987652\tmrna\nobs_mrna_A\t960.0\t0.9076752409039109\t4.604835388319063\tmrna\nobs_mrna_B\t960.0\t0.9689509187829161\t3.060834085868672\tmrna\nobs_mrna_K1\t960.0\t1.1051661878862857\t4.500332903254031\tmrna\nobs_phospho_A_S_1\t0.5\t1.3598312940950648\t0.5871244861708961\tphospho\nobs_phospho_A_S_2\t0.5\t1.057632948817842\t0.5871244861708961\tphospho\nobs_phospho_B_Y_4\t0.5\t1.1436394070160396\t0.9405787508622403\tphospho\nobs_phospho_K1_T_3\t0.5\t1.793875006229753\t1.6220434626971916\tphospho\nobs_phospho_A_S_1\t0.75\t1.507045327122972\t0.4601334438401176\tphospho\nobs_phospho_A_S_2\t0.75\t1.0851091491479206\t0.4601334438401176\tphospho\nobs_phospho_B_Y_4\t0.75\t1.2088301305906302\t1.0076164040244011\tphospho\nobs_phospho_K1_T_3\t0.75\t2.050888351055625\t1.9720106527856485\tphospho\nobs_phospho_A_S_1\t1.0\t1.6351000049838023\t0.3696721125919051\tphospho\nobs_phospho_A_S_2\t1.0\t1.111719538790253\t0.3696721125919051\tphospho\nobs_phospho_B_Y_4\t1.0\t1.2698734705712986\t1.1240529739081773\tphospho\nobs_phospho_K1_T_3\t1.0\t2.236540953025096\t2.3580584007763514\tphospho\nobs_phospho_A_S_1\t2.0\t1.9892327624200767\t0.2326657177851621\tphospho\nobs_phospho_A_S_2\t2.0\t1.2099015882221211\t0.2326657177851621\tphospho\nobs_phospho_B_Y_4\t2.0\t1.476325003737852\t1.9389907596041178\tphospho\nobs_phospho_K1_T_3\t2.0\t2.5\t4.31690964354424\tphospho\nobs_phospho_A_S_1\t4.0\t2.2\t0.42231080075999955\tphospho\nobs_phospho_A_S_2\t4.0\t1.3704750029072181\t0.42231080075999955\tphospho\nobs_phospho_B_Y_4\t4.0\t1.7419245718150576\t4.379413795809416\tphospho\nobs_phospho_K1_T_3\t4.0\t2.103638323514327\t9.941741019262137\tphospho\nobs_phospho_A_S_1\t8.0\t1.8829106588114617\t1.4094810477571216\tphospho\nobs_phospho_A_S_2\t8.0\t1.577052444745045\t1.4094810477571216\tphospho\nobs_phospho_B_Y_4\t8.0\t1.9\t9.59198607257058\tphospho\nobs_phospho_K1_T_3\t8.0\t1.2987224102071837\t24.4112727562906\tphospho\nobs_phospho_A_S_1\t16.0\t1.238977928165747\t3.9758893785231626\tphospho\nobs_phospho_A_S_2\t16.0\t1.7\t3.9758893785231626\tphospho\nobs_phospho_B_Y_4\t16.0\t1.6621829941085964\t17.540816630126873\tphospho\nobs_phospho_K1_T_3\t16.0\t1.0109425835866541\t53.30703505660949\tphospho\nobs_phospho_A_S_1\t30.0\t1.0135309527367982\t7.543297867488201\tphospho\nobs_phospho_A_S_2\t30.0\t1.5471314008280421\t7.543297867488201\tphospho\nobs_phospho_B_Y_4\t30.0\t1.215756531572638\t29.483160814269326\tphospho\nobs_phospho_K1_T_3\t30.0\t1.0000187093961799\t97.48060130698119\tphospho\nobs_phospho_A_S_1\t60.0\t1.0000149675169439\t12.239628178116122\tphospho\nobs_phospho_A_S_2\t60.0\t1.1678106356676075\t12.239628178116122\tphospho\nobs_phospho_B_Y_4\t60.0\t1.0101482145525986\t44.173205510865785\tphospho\nobs_phospho_K1_T_3\t60.0\t1.0000000000114464\t145.2000596189376\tphospho\nobs_phospho_A_S_1\t120.0\t1.0000000000091571\t14.597321330710251\tphospho\nobs_phospho_A_S_2\t120.0\t1.0078930557631323\t14.597321330710251\tphospho\nobs_phospho_B_Y_4\t120.0\t1.0000112256377078\t49.29810414151343\tphospho\nobs_phospho_K1_T_3\t120.0\t1.0\t159.8584702780928\tphospho\nobs_phospho_A_S_1\t240.0\t1.0\t14.393565209505095\tphospho\nobs_phospho_A_S_2\t240.0\t1.0000087310515506\t14.393565209505095\tphospho\nobs_phospho_B_Y_4\t240.0\t1.0000000000068678\t49.592422753929135\tphospho\nobs_phospho_K1_T_3\t240.0\t1.0\t160.64062379416083\tphospho\nobs_phospho_A_S_1\t480.0\t1.0\t14.341502457459637\tphospho\nobs_phospho_A_S_2\t480.0\t1.0000000000053417\t14.341502457459637\tphospho\nobs_phospho_B_Y_4\t480.0\t1.0\t49.594609868987696\tphospho\nobs_phospho_K1_T_3\t480.0\t1.0\t160.64257026139293\tphospho\nobs_phospho_A_S_1\t960.0\t1.0\t14.341148793985887\tphospho\nobs_phospho_A_S_2\t960.0\t1.0\t14.341148793985887\tphospho\nobs_phospho_B_Y_4\t960.0\t1.0\t49.5946230342642\tphospho\nobs_phospho_K1_T_3\t960.0\t1.0\t160.64257028112306\tphospho\n",
   "problem.yaml": "format_version: 1\nparameter_file: parameters.tsv\nproblems:\n- condition_files: [conditions.tsv]\n  measurement_files: [measurements.tsv]\n  observable_files: [observables.tsv]\n  sbml_files: [model.xml]\n"
  }
 }

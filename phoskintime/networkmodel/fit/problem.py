@@ -181,12 +181,17 @@ SHIPPED_FILE_SHA256 = {
     # the fitted_mrna_start example gains the basal-rate group k_basal (N32), as the family files did
     "14229763e0ca239838885aa53178ac66530fcfa58322e4bbac6d7ba07f436b1a":
         "0aad199451ba7956453a004358303f0d609b4861267da85ae05a36b3af2940e0",  # models/examples/fitted_mrna_start.toml
-    # V73 (3), owner decision 2026-12-22: the shipped priors files without c_k's waiver (every prior is truncated to its
-    # bounds; the mass check is for priors a user writes). A rebuild reads the run's own priors_resolved.csv.
+    # V73 (3), owner decision 2026-12-22: the shipped priors files without c_k's waiver, and c_k's width
+    # "design_range/4_within_bounds" (every prior is truncated to its bounds and passes the mass check, the shipped
+    # ones too). A rebuild reads the run's own priors_resolved.csv, so its prior term is the one it was fitted with.
     "b043607cc940593368a0edd8a73baaaef075d2f2de8e158b58128b14b824e98b":
-        "e92aac5896150e7ee934d8fc74de601c8cbab400be142eabf1936430284d00b2",  # configs/priors_lognormal.toml
+        "3717444967d913974ea832841b21c4c86e0e4ce8cc29215ca1f1f8d75c95d3e2",  # configs/priors_lognormal.toml
     "59ba1dab2b404cf3b5ece19972c8bcdc290834cd7ba166e6161294deea268a14":
-        "42c74145fc7794acf91ec329e65fda029dd874b67f2059c1b46f33d6b6c85543",  # configs/priors_likelihood.toml
+        "0584f9bb73a05343424ac7995462067603e8505a5ad5f95494207678be25fdbe",  # configs/priors_likelihood.toml
+    "e92aac5896150e7ee934d8fc74de601c8cbab400be142eabf1936430284d00b2":  # the waiver-free files of d2ad0a9
+        "3717444967d913974ea832841b21c4c86e0e4ce8cc29215ca1f1f8d75c95d3e2",  # configs/priors_lognormal.toml
+    "42c74145fc7794acf91ec329e65fda029dd874b67f2059c1b46f33d6b6c85543":
+        "0584f9bb73a05343424ac7995462067603e8505a5ad5f95494207678be25fdbe",  # configs/priors_likelihood.toml
     # v0.7.x -> the current file
     "a699ca3954533e35f0a1cd974466510da940a06375ccdd6a416fcccfbb30f540":
         "887f2fa1df6d0fdaa2f51342d5fb4b425f22a9b9649662709ff77986bd2b32f8",  # models/distributive.toml

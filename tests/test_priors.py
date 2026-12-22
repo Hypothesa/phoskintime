@@ -282,26 +282,40 @@ def test_hierarchical_hyper_residual_uses_the_mean_log_centre(tmp_path):
     assert np.any(np.isclose(r, hyper, rtol=0, atol=1e-15))
 
 
-def test_the_mass_check_is_for_priors_a_user_writes(tmp_path):
-    """V73 (3): every prior is truncated to its bounds; a copy of a prior the package ships (k_basal's, in the
-    shipped mechanism files) is not checked; the same prior written with another width is."""
+def test_every_prior_passes_the_mass_check_shipped_ones_too(tmp_path):
+    """V73 (3), owner decision 2026-12-22: every prior is truncated to its bounds and must keep MIN_MASS of its mass
+    inside them; a copy of a prior the package ships gets no exemption."""
+    import json
     import tomllib
 
-    from phoskintime.networkmodel.fit.priors import PriorSpecError, load_spec, resolve, shipped_entries, _canonical
+    from phoskintime.networkmodel.fit.priors import PriorSpecError, load_spec, resolve
     from phoskintime.networkmodel.model.mechanism import MODELS_DIR
 
     shipped = next(p["prior"] for p in tomllib.loads((MODELS_DIR / "distributive.toml").read_text())["parameters"]
                    if p["id"] == "k_basal")
-    assert _canonical(shipped) in shipped_entries()
 
     def text(entry):
-        import json
-
         body = "".join(f"{k} = {json.dumps(v)}\n" for k, v in entry.items())
         return ('[global]\nmode = "penalty"\nstrength = 1.0\naggregation = "sum"\nsource = "s"\n'
                 f'[group.k_basal]\n{body}')
 
-    names, lo, hi = ["k_basal[P0_S1]"], np.array([0.02]), np.array([0.5])  # a coarse grid's narrow box
-    resolve(load_spec(_spec(tmp_path, text(shipped))), names, lo, hi)
+    names, lo, hi = ["k_basal[P0_S1]"], np.array([0.02]), np.array([0.5])  # a box too narrow for the shipped width
     with pytest.raises(PriorSpecError, match="prior mass"):
-        resolve(load_spec(_spec(tmp_path, text({**shipped, "width": 2.5}))), names, lo, hi)
+        resolve(load_spec(_spec(tmp_path, text(shipped))), names, lo, hi)
+
+
+def test_within_bounds_width_keeps_95_percent_of_the_mass_inside(tmp_path):
+    """c_k's shipped width (owner decision 2026-12-22): range/4, narrowed to d/1.96 for a centre a distance d from the
+    nearer bound, so the mass check passes for any centre strictly inside the box; at the middle it is range/4."""
+    import math
+
+    from phoskintime.networkmodel.fit.priors import MIN_MASS, _mass_inside, _resolve_width
+
+    lo, hi = 1.0975e-4, 5.0
+    entry = {"width": "design_range/4_within_bounds"}
+    quarter = (math.log(hi) - math.log(lo)) / 4.0
+    assert _resolve_width("p", entry, lo, hi, "log", math.sqrt(lo * hi)) == quarter
+    for c in (1.0, 4.9, 2e-4, 0.01):
+        w = _resolve_width("p", entry, lo, hi, "log", c)
+        assert 0.0 < w <= quarter and _mass_inside("lognormal", "log", c, w, lo, hi) >= MIN_MASS, c
+    assert _resolve_width("p", {"width": "design_range/4"}, lo, hi, "log", 1.0) == quarter

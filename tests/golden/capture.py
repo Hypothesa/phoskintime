@@ -42,10 +42,13 @@ def _floats(a) -> list:
     return [float(x) for x in np.asarray(a, dtype=float).ravel()]
 
 
-def _config(tmp: Path, family: str) -> Path:
+def _config(tmp: Path, family: str, *, pre_v29: bool = False) -> Path:
     text = (ROOT / "configs" / "config.toml").read_text(encoding="utf-8")
     text, n = re.subn(r'(?m)^default_model\s*=.*$', f'default_model = "{family}"', text, count=1)
     assert n == 1
+    if pre_v29:  # the behaviour before V29: a TF without data becomes its own state (tests/golden/pre_v29)
+        text, n = re.subn(r'(?m)^\[networkmodel\]\n', '[networkmodel]\ndata_drive_fallback = "state"\n', text, count=1)
+        assert n == 1
     path = tmp / "config.toml"
     path.write_text(text, encoding="utf-8")
     return path
@@ -176,12 +179,21 @@ def capture(family: str, out: Path) -> None:
         (out / name).write_text(json.dumps(rec, indent=1, sort_keys=True) + "\n", encoding="utf-8")
 
 
-def run_family(family: str, out: Path, *, timeout: int = 1800) -> None:
-    """Capture ``family`` in a fresh process (the family is fixed per process)."""
+def run_family(family: str, out: Path, *, timeout: int = 1800, pre_v29: bool = False) -> None:
+    """Capture ``family`` in a fresh process (the family is fixed per process).
+
+    ``pre_v29``: capture as before V29 (``tests/golden/pre_v29``): ``data_drive_fallback = "state"`` and the V29
+    refusal of an unregulated TF in its own state lifted by the test-only environment variable
+    ``tf_orphans.PRE_V29_ENV`` (owner decision 2026-12-22: the old behaviour stays checkable; no config key)."""
     import subprocess
 
+    from phoskintime.networkmodel.data.tf_orphans import PRE_V29_ENV
+
     with tempfile.TemporaryDirectory(prefix="pkt_golden_cfg_") as tmp:
-        env = dict(os.environ, PHOSKINTIME_NETWORKMODEL_CONFIG=str(_config(Path(tmp), family)))
+        env = dict(os.environ, PHOSKINTIME_NETWORKMODEL_CONFIG=str(_config(Path(tmp), family, pre_v29=pre_v29)))
+        env.pop(PRE_V29_ENV, None)
+        if pre_v29:
+            env[PRE_V29_ENV] = "1"
         res = subprocess.run([sys.executable, "-m", "tests.golden.capture", "--family", family, "--out", str(out),
                               "--in-process"], cwd=ROOT, env=env, capture_output=True, text=True, timeout=timeout)
     if res.returncode:

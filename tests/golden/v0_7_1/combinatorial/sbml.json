@@ -22,14 +22,6 @@
    "constant": true,
    "value": 1.0
   },
-  "A_T2": {
-   "constant": true,
-   "value": 1.0
-  },
-  "A_T3": {
-   "constant": true,
-   "value": 1.0
-  },
   "B_A": {
    "constant": true,
    "value": 0.05000000000000001
@@ -43,14 +35,6 @@
    "value": 0.05000000000000001
   },
   "B_T1": {
-   "constant": true,
-   "value": 0.05000000000000001
-  },
-  "B_T2": {
-   "constant": true,
-   "value": 0.05000000000000001
-  },
-  "B_T3": {
    "constant": true,
    "value": 0.05000000000000001
   },
@@ -70,14 +54,6 @@
    "constant": true,
    "value": 0.5
   },
-  "C_T2": {
-   "constant": true,
-   "value": 0.5
-  },
-  "C_T3": {
-   "constant": true,
-   "value": 0.5
-  },
   "D_A": {
    "constant": true,
    "value": 0.05000000000000001
@@ -91,14 +67,6 @@
    "value": 0.05000000000000001
   },
   "D_T1": {
-   "constant": true,
-   "value": 0.05000000000000001
-  },
-  "D_T2": {
-   "constant": true,
-   "value": 0.05000000000000001
-  },
-  "D_T3": {
    "constant": true,
    "value": 0.05000000000000001
   },
@@ -134,14 +102,6 @@
    "constant": true,
    "value": 1.0
   },
-  "E_T2": {
-   "constant": true,
-   "value": 1.0
-  },
-  "E_T3": {
-   "constant": true,
-   "value": 1.0
-  },
   "Kt_K1": {
    "constant": false,
    "value": null
@@ -163,14 +123,6 @@
    "value": null
   },
   "Ptotal_T1": {
-   "constant": false,
-   "value": null
-  },
-  "Ptotal_T2": {
-   "constant": false,
-   "value": null
-  },
-  "Ptotal_T3": {
    "constant": false,
    "value": null
   },
@@ -206,14 +158,6 @@
    "constant": false,
    "value": null
   },
-  "TFinput_T2": {
-   "constant": false,
-   "value": null
-  },
-  "TFinput_T3": {
-   "constant": false,
-   "value": null
-  },
   "ck_K1": {
    "constant": true,
    "value": 0.009999999999999998
@@ -238,14 +182,6 @@
    "constant": false,
    "value": null
   },
-  "q_T2": {
-   "constant": false,
-   "value": null
-  },
-  "q_T3": {
-   "constant": false,
-   "value": null
-  },
   "synth_A": {
    "constant": false,
    "value": null
@@ -259,14 +195,6 @@
    "value": null
   },
   "synth_T1": {
-   "constant": false,
-   "value": null
-  },
-  "synth_T2": {
-   "constant": false,
-   "value": null
-  },
-  "synth_T3": {
    "constant": false,
    "value": null
   },
@@ -388,32 +316,6 @@
    "reactants": [
     [
      "M_T1_0",
-     1.0
-    ]
-   ],
-   "reversible": false
-  },
-  "rx_decay_T2_m0": {
-   "law": "D_T2 * M_T2_0",
-   "local": {},
-   "modifiers": [],
-   "products": [],
-   "reactants": [
-    [
-     "M_T2_0",
-     1.0
-    ]
-   ],
-   "reversible": false
-  },
-  "rx_decay_T3_m0": {
-   "law": "D_T3 * M_T3_0",
-   "local": {},
-   "modifiers": [],
-   "products": [],
-   "reactants": [
-    [
-     "M_T3_0",
      1.0
     ]
    ],
@@ -579,32 +481,6 @@
    ],
    "reversible": false
   },
-  "rx_mrna_decay_T2": {
-   "law": "B_T2 * R_T2",
-   "local": {},
-   "modifiers": [],
-   "products": [],
-   "reactants": [
-    [
-     "R_T2",
-     1.0
-    ]
-   ],
-   "reversible": false
-  },
-  "rx_mrna_decay_T3": {
-   "law": "B_T3 * R_T3",
-   "local": {},
-   "modifiers": [],
-   "products": [],
-   "reactants": [
-    [
-     "R_T3",
-     1.0
-    ]
-   ],
-   "reversible": false
-  },
   "rx_phosphorylation_A_S_1_m0": {
    "law": "S_A_S_1 * M_A_0",
    "local": {},
@@ -732,7 +608,6 @@
    "law": "synth_A",
    "local": {},
    "modifiers": [
-    "M_T2_0",
     "TFD_T1"
    ],
    "products": [
@@ -766,9 +641,7 @@
   "rx_transcription_K1": {
    "law": "synth_K1",
    "local": {},
-   "modifiers": [
-    "M_T3_0"
-   ],
+   "modifiers": [],
    "products": [
     [
      "R_K1",
@@ -785,32 +658,6 @@
    "products": [
     [
      "R_T1",
-     1.0
-    ]
-   ],
-   "reactants": [],
-   "reversible": false
-  },
-  "rx_transcription_T2": {
-   "law": "synth_T2",
-   "local": {},
-   "modifiers": [],
-   "products": [
-    [
-     "R_T2",
-     1.0
-    ]
-   ],
-   "reactants": [],
-   "reversible": false
-  },
-  "rx_transcription_T3": {
-   "law": "synth_T3",
-   "local": {},
-   "modifiers": [],
-   "products": [
-    [
-     "R_T3",
      1.0
     ]
    ],
@@ -876,36 +723,6 @@
    ],
    "reactants": [],
    "reversible": false
-  },
-  "rx_translation_T2": {
-   "law": "C_T2 * R_T2",
-   "local": {},
-   "modifiers": [
-    "R_T2"
-   ],
-   "products": [
-    [
-     "M_T2_0",
-     1.0
-    ]
-   ],
-   "reactants": [],
-   "reversible": false
-  },
-  "rx_translation_T3": {
-   "law": "C_T3 * R_T3",
-   "local": {},
-   "modifiers": [
-    "R_T3"
-   ],
-   "products": [
-    [
-     "M_T3_0",
-     1.0
-    ]
-   ],
-   "reactants": [],
-   "reversible": false
   }
  },
  "rules": {
@@ -941,14 +758,6 @@
    "math": "M_T1_0",
    "type": "assignmentRule"
   },
-  "Ptotal_T2": {
-   "math": "M_T2_0",
-   "type": "assignmentRule"
-  },
-  "Ptotal_T3": {
-   "math": "M_T3_0",
-   "type": "assignmentRule"
-  },
   "S_A_S_1": {
    "math": "1 dimensionless * Kt_K1",
    "type": "assignmentRule"
@@ -970,7 +779,7 @@
    "type": "assignmentRule"
   },
   "TFinput_A": {
-   "math": "(0.36 dimensionless * TFD_T1 + 0.4 dimensionless * Ptotal_T2) / 0.76 dimensionless",
+   "math": "0.36 dimensionless * TFD_T1 / 0.36 dimensionless",
    "type": "assignmentRule"
   },
   "TFinput_B": {
@@ -978,18 +787,10 @@
    "type": "assignmentRule"
   },
   "TFinput_K1": {
-   "math": "1 dimensionless * Ptotal_T3 / 1 dimensionless",
+   "math": "0 dimensionless / 1 dimensionless",
    "type": "assignmentRule"
   },
   "TFinput_T1": {
-   "math": "0 dimensionless / 1 dimensionless",
-   "type": "assignmentRule"
-  },
-  "TFinput_T2": {
-   "math": "0 dimensionless / 1 dimensionless",
-   "type": "assignmentRule"
-  },
-  "TFinput_T3": {
    "math": "0 dimensionless / 1 dimensionless",
    "type": "assignmentRule"
   },
@@ -1009,14 +810,6 @@
    "math": "TFinput_T1 / (1 dimensionless + abs(TFinput_T1))",
    "type": "assignmentRule"
   },
-  "q_T2": {
-   "math": "TFinput_T2 / (1 dimensionless + abs(TFinput_T2))",
-   "type": "assignmentRule"
-  },
-  "q_T3": {
-   "math": "TFinput_T3 / (1 dimensionless + abs(TFinput_T3))",
-   "type": "assignmentRule"
-  },
   "synth_A": {
    "math": "piecewise(A_A * (1 dimensionless + tf_scale * q_A / (1 dimensionless + q_A + 1e-6 dimensionless)), q_A >= 0 dimensionless, A_A / (1 dimensionless + tf_scale * abs(q_A)))",
    "type": "assignmentRule"
@@ -1031,14 +824,6 @@
   },
   "synth_T1": {
    "math": "piecewise(A_T1 * (1 dimensionless + tf_scale * q_T1 / (1 dimensionless + q_T1 + 1e-6 dimensionless)), q_T1 >= 0 dimensionless, A_T1 / (1 dimensionless + tf_scale * abs(q_T1)))",
-   "type": "assignmentRule"
-  },
-  "synth_T2": {
-   "math": "piecewise(A_T2 * (1 dimensionless + tf_scale * q_T2 / (1 dimensionless + q_T2 + 1e-6 dimensionless)), q_T2 >= 0 dimensionless, A_T2 / (1 dimensionless + tf_scale * abs(q_T2)))",
-   "type": "assignmentRule"
-  },
-  "synth_T3": {
-   "math": "piecewise(A_T3 * (1 dimensionless + tf_scale * q_T3 / (1 dimensionless + q_T3 + 1e-6 dimensionless)), q_T3 >= 0 dimensionless, A_T3 / (1 dimensionless + tf_scale * abs(q_T3)))",
    "type": "assignmentRule"
   }
  },
@@ -1109,18 +894,6 @@
    "initial_amount": 1.0,
    "initial_concentration": null
   },
-  "M_T2_0": {
-   "boundary": false,
-   "constant": false,
-   "initial_amount": 1.0,
-   "initial_concentration": null
-  },
-  "M_T3_0": {
-   "boundary": false,
-   "constant": false,
-   "initial_amount": 1.0,
-   "initial_concentration": null
-  },
   "R_A": {
    "boundary": false,
    "constant": false,
@@ -1140,18 +913,6 @@
    "initial_concentration": null
   },
   "R_T1": {
-   "boundary": false,
-   "constant": false,
-   "initial_amount": 1.0,
-   "initial_concentration": null
-  },
-  "R_T2": {
-   "boundary": false,
-   "constant": false,
-   "initial_amount": 1.0,
-   "initial_concentration": null
-  },
-  "R_T3": {
    "boundary": false,
    "constant": false,
    "initial_amount": 1.0,

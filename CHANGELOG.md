@@ -9,6 +9,21 @@ All notable changes to this project are documented here.
   in `kinases_dropped_edges.csv` and `regulators.kinases_without_data`. Its sites without any kinase left take the
   N32 basal rate. `error` gives the former V52 error, and runs made before the option rebuild with it.
 - **V29 merged:** `data_drive_fallback` defaults to `drop`.
+- **Golden records regenerated (owner approval 2026-12-22, accepted only because V29's default changes the example on
+  purpose).** Records changed:
+  - mechanism records `tests/golden/v0_7_1/<family>/`: `sbml.json`, `rhs.json`, `objective.json`, `observables.json`,
+    `bounds.json`, `s_rates.json`, for each of combinatorial, distributive, saturation and sequential;
+  - exports `tests/golden/exports/<family>/petab.json`;
+  - likelihood `tests/golden/likelihood/<family>/likelihood_{estimated,fixed}.json`;
+  - refactor records `tests/golden/objective_rows/*.json` and `tests/golden/prior_groups/distributive.json`.
+
+  The only model difference is that the example's TFs T2 and T3 leave the model. They have no data and no
+  regulator. In the SBML record, 66 references to T2/T3 are gone, and the only lines added are the TF inputs
+  rewritten without them (for example `TFinput_T1`). The second change in the same records is c_k's prior width
+  (V73 (3), below), which moves only the prior term. The old behaviour stays checkable:
+  `tests/golden/pre_v29/` holds the records as committed at 04aa93f, and
+  `test_state_fallback_reproduces_the_pre_v29_record` captures with `data_drive_fallback = "state"` and the V29
+  refusal lifted by the test-only `PHOSKINTIME_TEST_PRE_V29`. It compares every number except the prior term.
 - **Study folders:** `[study] network_storage = "reference"` with `network_build`, for networks that may not be
   redistributed. `study run --rebuild-network` builds such a network and checks it against the reference.
   `[study] kinopt`, `tfopt` and `kinopt_run_dir` are optional study inputs.
@@ -18,9 +33,12 @@ All notable changes to this project are documented here.
 - **V73, owner decisions 2026-12-22.** Parameter groups with no parameter in the network are removed before the
   bound rules are evaluated (no evaluation after a failure). A group with no structural effect is not estimated and
   is listed as `removed_parameters` in metadata.json and the bundle manifest (`c_k` without kinases; `tf_scale`
-  without TF edges, kept as a constant). Every prior is truncated to its bounds; the 95 % mass check applies to
-  priors a user writes, and `waiver` is now an error (breaking for priors files with a waiver; the shipped files lost
-  c_k's waiver, old runs rebuild). New opt-in option `noise = "data"` (with `noise_sd_file`, written by a study):
+  without TF edges, kept as a constant). Every prior is truncated to its bounds and must keep 95 % of its mass
+  inside them, the shipped priors included (no exemption), and `waiver` is now an error (breaking for priors files
+  with a waiver). The shipped c_k prior failed that check for any KinOpt β away from the box's middle
+  (`design_range/4` makes the box ±2 sd). Its width is now `"design_range/4_within_bounds"`:
+  `min(range/4, distance to the nearer bound / 1.96)`. The prior files' sha256s are mapped, so old runs rebuild
+  from their own `priors_resolved.csv`. New opt-in option `noise = "data"` (with `noise_sd_file`, written by a study):
   observations weighed by 1/sd² from the data's own sd; the default `uniform` is unchanged.
 - **Study folders** (`phoskintime.study`; `phoskintime study init|check|run`; owner decisions 2026-12-21). One
   folder holds `config.toml` (with a `[study]` table), `mechanism.toml`, `data.xlsx` (and/or ptmcurve bundles) and a
@@ -128,8 +146,10 @@ All notable changes to this project are documented here.
   | `models/saturation.toml` | `aea966a8a8ecbf6eb9dd5a91ac07826c6fd204f79080d3146d432c0c8b18f5ba` | `e1de9828128776f16649edbd3b49e473d0efb81240bfb6b011a99f3074dc069d` |
   | `models/saturation.toml` | `88e88e7136f75926b9b60f8cbfde57ce0d6d86cc2d763b83c899f1482e17e39c` | `e1de9828128776f16649edbd3b49e473d0efb81240bfb6b011a99f3074dc069d` |
   | `models/examples/fitted_mrna_start.toml` | `14229763e0ca239838885aa53178ac66530fcfa58322e4bbac6d7ba07f436b1a` | `0aad199451ba7956453a004358303f0d609b4861267da85ae05a36b3af2940e0` |
-  | `configs/priors_lognormal.toml` | `b043607cc940593368a0edd8a73baaaef075d2f2de8e158b58128b14b824e98b` | `e92aac5896150e7ee934d8fc74de601c8cbab400be142eabf1936430284d00b2` |
-  | `configs/priors_likelihood.toml` | `59ba1dab2b404cf3b5ece19972c8bcdc290834cd7ba166e6161294deea268a14` | `42c74145fc7794acf91ec329e65fda029dd874b67f2059c1b46f33d6b6c85543` |
+  | `configs/priors_lognormal.toml` (d2ad0a9) | `e92aac5896150e7ee934d8fc74de601c8cbab400be142eabf1936430284d00b2` | `3717444967d913974ea832841b21c4c86e0e4ce8cc29215ca1f1f8d75c95d3e2` |
+  | `configs/priors_likelihood.toml` (d2ad0a9) | `42c74145fc7794acf91ec329e65fda029dd874b67f2059c1b46f33d6b6c85543` | `0584f9bb73a05343424ac7995462067603e8505a5ad5f95494207678be25fdbe` |
+  | `configs/priors_lognormal.toml` | `b043607cc940593368a0edd8a73baaaef075d2f2de8e158b58128b14b824e98b` | `3717444967d913974ea832841b21c4c86e0e4ce8cc29215ca1f1f8d75c95d3e2` |
+  | `configs/priors_likelihood.toml` | `59ba1dab2b404cf3b5ece19972c8bcdc290834cd7ba166e6161294deea268a14` | `0584f9bb73a05343424ac7995462067603e8505a5ad5f95494207678be25fdbe` |
 - **Input handling, owner decision N37 (2026-12-21); breaking, see "Migrating from v0.7.2" below.**
   - **Time columns are named by their time** (`0`, `0.5`, `4`, `960`) in the MS and RNA files, in the unit of the new
     key `[networkmodel] time_unit` (`min`, the default, `h` or `s`; also `--time-unit`). Each header is matched to a
