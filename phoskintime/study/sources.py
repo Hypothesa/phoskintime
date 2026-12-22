@@ -15,8 +15,18 @@ unit) and ``value`` (the source's value type). ``study.convert`` then makes minu
 The ``meta`` sheet (optional) declares per sheet ``time_unit``, ``value_type`` and ``baseline``; the ``conditions``
 sheet (optional) holds the per-condition metadata (the engine's conditions table).
 
-**ptmcurve bundle** (raw data only): the rows of ``observations.csv`` with ``used = true``. ``site_id`` must be a
-canonical id. ``metadata.json``'s ``dataset.time_unit`` and ``dataset.value_type`` declare the bundle. A technical
+**ptmcurve bundle** (raw data only; ``format_version`` 2 or 3, ptmcurve 0.4.0–0.5.x): the rows of ``observations.csv``
+with ``used = true``. Each row's canonical id comes from (``BUNDLE_IDS``):
+
+- format 3: its ``ptm_id`` (a site layer) or ``protein`` (a protein or mRNA layer; else ``site_id``, if it is an
+  accession). A row with an empty id is left out and listed (``ids.unmapped``, reason from the bundle's
+  ``metadata.json`` ``identifiers.unresolved``); two ``site_id``s with one ``ptm_id`` are an error;
+- format 2 (no ``ptm_id``): ``ids.csv`` in the bundle folder, ``ptmweave map --key site_id`` output (ptmweave >= 0.2.1)
+  for an entity table with one row per ``site_id`` (``ptmcurve entities`` writes it); a status other than ``ok``
+  leaves the row out, listed; every ``site_id`` exactly once;
+- format 2 without ``ids.csv``: ``site_id`` itself, which must be a canonical id.
+
+``metadata.json``'s ``dataset.time_unit`` and ``dataset.value_type`` declare the bundle. A technical
 replicate becomes the replicate ``<replicate>.<tech_replicate>``. ``sigma`` is read and recorded, not used (the noise
 weight from sigma is an opt-in of a later version). The smooth curves (``curves.csv``) are not read.
 """
@@ -228,13 +238,82 @@ def reference_time(bundle: Path, meta: dict):
     return None, None
 
 
-def read_ptmcurve(bundle: Path, *, site: bool, where: dict | None = None) -> tuple[pd.DataFrame, dict, dict]:
+#: ptmcurve bundle formats this reader knows (0.4.0 writes 2, 0.5.0 writes 3)
+BUNDLE_FORMATS = (2, 3)
+#: where a bundle row's canonical id was read (the record's ``ids_from``)
+BUNDLE_IDS = ("ptm_id", "ids.csv", "site_id")
+
+
+def _is_protein_id(text) -> bool:
+    try:
+        return ids.parse(text)["kind"] == "protein"
+    except ids.IdError:
+        return False
+
+
+def _bundle_ids(bundle: Path, obs: pd.DataFrame, meta: dict, *, site: bool, label: str):
+    """``({site_id: canonical id or None}, {site_id: (status, reason)} for those without one, where read)``."""
+    sids = list(pd.unique(obs["site_id"]))
+    missing = {}
+    if "ptm_id" in obs.columns:  # format 3
+        col = "ptm_id" if site else "protein"
+        per = obs.groupby("site_id", sort=False)[col].agg(lambda v: sorted({_clean(x) for x in v}))
+        unresolved = (meta.get("identifiers") or {}).get("unresolved") or {}
+        why = ", ".join(f"{k} {v}" for k, v in sorted(unresolved.items())) or "not stated"
+        out = {}
+        for sid in sids:
+            vals = [v for v in per[sid] if v]
+            if len(vals) > 1:
+                raise SourceError(f"{label}: site_id {sid!r} has several {col} values {vals}")
+            if not vals and not site and _is_protein_id(sid):
+                vals = [sid]  # a protein layer keyed on its accession
+            out[sid] = vals[0] if vals else None
+            if out[sid] is None:
+                missing[sid] = ("unresolved", f"no {col} in the bundle (metadata.json identifiers.unresolved: {why})")
+        seen = {}
+        for sid, cid in out.items():
+            if cid is not None and cid in seen:
+                raise SourceError(f"{label}: site_ids {seen[cid]!r} and {sid!r} share {col} {cid!r} (multiplicity "
+                                  "variants); keep one of them in ptmcurve's input")
+            seen.setdefault(cid, sid)
+        return out, missing, "ptm_id"
+    idf = bundle / mapping.IDS
+    if idf.is_file():  # format 2 with ptmweave map --key site_id
+        t = pd.read_csv(idf, dtype=str, keep_default_na=False)
+        need = {"site_id", "id", "status", "reason"}
+        if need - set(t.columns):
+            raise SourceError(f"{label}: {mapping.IDS} lacks {sorted(need - set(t.columns))}; it is ptmweave map "
+                              "--key site_id output (ptmweave >= 0.2.1)")
+        try:
+            mapping.check_statuses(t["status"], f"{label} {mapping.IDS}")
+        except mapping.MappingError as err:
+            raise SourceError(str(err)) from None
+        dup = sorted(t.loc[t["site_id"].duplicated(), "site_id"])
+        absent, extra = sorted(set(sids) - set(t["site_id"])), sorted(set(t["site_id"]) - set(sids))
+        if dup or absent or extra:
+            raise SourceError(f"{label}: {mapping.IDS} must list every site_id of observations.csv once "
+                              f"({len(absent)} missing, {len(extra)} not in the data, {len(dup)} repeated; e.g. "
+                              f"{(absent or extra or dup)[0]!r})")
+        out = {}
+        for r in t.itertuples(index=False):
+            ok = r.status == "ok" and _clean(r.id)
+            out[r.site_id] = _clean(r.id) if ok else None
+            if not ok:
+                missing[r.site_id] = (r.status, _clean(r.reason) or None)
+        return out, missing, "ids.csv"
+    return {sid: sid for sid in sids}, missing, "site_id"
+
+
+def read_ptmcurve(bundle: Path, *, site: bool, where: dict | None = None,
+                  unmapped: list | None = None) -> tuple[pd.DataFrame, dict, dict]:
     """The raw observations of a ptmcurve bundle (``used = true``) for one layer.
 
     Args:
-        bundle (Path): The bundle folder (``observations.csv``, ``metadata.json``).
-        site (bool): The layer is per site: rows whose ``site_id`` is a site id (else a protein id).
+        bundle (Path): The bundle folder (``observations.csv``, ``metadata.json``; ``ids.csv`` for format 2).
+        site (bool): The layer is per site: rows whose id is a site id (else a protein id).
         where (dict | None): The observable's row filter (``ptm``, ``condition``).
+        unmapped (list | None): Filled with the rows left out for want of an id (entity, status, reason, sheet,
+            row), as ``read_xlsx_sheet`` fills it.
 
     Returns:
         tuple: (the long table, the bundle's declaration ``{time_unit, value_type}``, the record).
@@ -248,6 +327,9 @@ def read_ptmcurve(bundle: Path, *, site: bool, where: dict | None = None) -> tup
         if not f.is_file():
             raise SourceError(f"{label}: {f.name} not found")
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    if meta.get("format_version") not in BUNDLE_FORMATS:
+        raise SourceError(f"{label}: format_version {meta.get('format_version')!r}; PhosKinTime reads ptmcurve bundle "
+                          f"formats {', '.join(map(str, BUNDLE_FORMATS))} (ptmcurve 0.4.0–0.5.x)")
     ds = meta.get("dataset") or {}
     decl = {"time_unit": ds.get("time_unit"), "value_type": ds.get("value_type")}
     ref, ref_from = reference_time(bundle, meta)
@@ -261,6 +343,16 @@ def read_ptmcurve(bundle: Path, *, site: bool, where: dict | None = None) -> tup
     n_all = len(obs)
     used = obs["used"].astype(str).str.strip().str.lower().isin(["true", "1", "yes"])
     obs = obs.loc[used].reset_index(drop=True)
+    id_of, missing, ids_from = _bundle_ids(bundle, obs, meta, site=site, label=label)
+    gone = obs["site_id"].isin(list(missing)).to_numpy()
+    if missing:
+        if unmapped is not None:
+            for i in np.flatnonzero(gone):
+                st, why = missing[obs["site_id"].iat[i]]
+                unmapped.append({"entity": str(obs["site_id"].iat[i]), "status": st, "reason": why,
+                                 "sheet": f"bundle {bundle.name}", "row": int(i) + 2})
+        obs = obs.loc[~gone].reset_index(drop=True)
+    obs["site_id"] = obs["site_id"].map(id_of)
     bad = []
     parsed = {}
     for sid in pd.unique(obs["site_id"]):
@@ -269,13 +361,19 @@ def read_ptmcurve(bundle: Path, *, site: bool, where: dict | None = None) -> tup
         except ids.IdError:
             bad.append(sid)
     if bad:
-        raise SourceError(f"{label}: {len(bad)} site_id(s) are not canonical ids (e.g. {bad[0]!r}); PhosKinTime "
-                          "joins only on PROTEIN-RESIDUE-POSITION-PTM (docs: decisions/study/ptmcurve_ids.md)")
+        hint = {"site_id": "a format 2 bundle has no ptm_id: put ids.csv (ptmweave map --key site_id) in the bundle "
+                           "folder, or smooth again with ptmcurve >= 0.5.0 (format 3)",
+                "ids.csv": "fix ids.csv", "ptm_id": "fix the bundle's ptm_id"}[ids_from]
+        raise SourceError(f"{label}: {len(bad)} id(s) from {ids_from} are not canonical ids (e.g. {bad[0]!r}); "
+                          f"PhosKinTime joins only on PROTEIN-RESIDUE-POSITION-PTM; {hint} "
+                          "(docs: decisions/study/ptmcurve_ids.md)")
     kind = obs["site_id"].map(lambda s: parsed[s]["kind"])
     other = sorted(set(obs.loc[kind.ne("site" if site else "protein").to_numpy(), "site_id"]))
     if other:  # a bundle feeds one layer: rows of the other kind would be lost without a word
+        hint = ("; a format 2 bundle has no ptm_id: put ids.csv (ptmweave map --key site_id) in the bundle folder, "
+                "or smooth again with ptmcurve >= 0.5.0 (format 3)") if ids_from == "site_id" else ""
         raise SourceError(f"{label}: {len(other)} {'protein ids' if site else 'site ids'} in a bundle of a "
-                          f"{'site' if site else 'protein'} layer (e.g. {other[0]!r}); a bundle holds one kind")
+                          f"{'site' if site else 'protein'} layer (e.g. {other[0]!r}); a bundle holds one kind{hint}")
     obs = obs.loc[kind.eq("site" if site else "protein").to_numpy()].reset_index(drop=True)
     obs["ptm"] = obs["site_id"].map(lambda s: parsed[s]["ptm"] or "")
     obs = obs.loc[_where_mask(obs, where, label)].reset_index(drop=True)
@@ -294,5 +392,7 @@ def read_ptmcurve(bundle: Path, *, site: bool, where: dict | None = None) -> tup
     rec = {"bundle": bundle.name, "package_version": meta.get("version"), "format_version": meta.get("format_version"),
            "rows": int(n_all), "rows_used": int(used.sum()), "rows_layer": int(len(out)),
            "tech_replicates": bool(any(tech)), "sigma_present": bool(np.isfinite(sigma).any()),
-           "sigma_used": False, "noise_sd_present": bool("noise_sd" in obs.columns), "curves_read": False, "series_baseline_read": False, "reference_time_from": ref_from}
+           "sigma_used": False, "noise_sd_present": bool("noise_sd" in obs.columns), "curves_read": False, "series_baseline_read": False, "reference_time_from": ref_from,
+           "ids_from": ids_from, "rows_without_id": int(gone.sum()), "site_ids_without_id": sorted(missing),
+           "identifiers": meta.get("identifiers")}
     return out, decl, rec

@@ -22,10 +22,26 @@ import pandas as pd
 
 IDS_INPUT, IDS = "ids_input.csv", "ids.csv"
 INPUT_COLUMNS = ["protein", "gene", "residue", "position", "ptm"]
+#: ``ptmweave map``'s statuses (ptmweave 0.2.0 and 0.2.1, ``ptmweave.idmap.STATUSES``). Another status is a change of
+#: the contract (docs/ecosystem/CONTRACTS.md) and is refused until it is added here, with what it means for a row.
+STATUSES = ("ok", "unknown", "isoform", "ambiguous_gene", "residue_mismatch")
 
 
 class MappingError(ValueError):
     """An id table that is missing, stale or not ptmweave's."""
+
+
+def check_statuses(statuses, where: str) -> None:
+    """Refuse a ``status`` that ``STATUSES`` does not list (a newer ptmweave's contract change).
+
+    Raises:
+        MappingError: The first unknown status, with ``where``.
+    """
+    unknown = sorted({str(x) for x in statuses} - set(STATUSES))
+    if unknown:
+        raise MappingError(f"{where}: ptmweave status {unknown[0]!r} is not part of the id contract (known: "
+                           f"{', '.join(STATUSES)}); a new status is a contract change (docs/ecosystem/CONTRACTS.md), "
+                           "refused until PhosKinTime adds it")
 
 
 def key(rec: dict, *, site: bool) -> tuple:
@@ -101,6 +117,7 @@ def read(root: Path, entities: list[tuple]) -> dict | None:
     if need - set(ids.columns) or len(ids) != len(listed):
         raise MappingError(f"{out}: not ptmweave map's output for {IDS_INPUT} (columns {list(ids.columns)}, "
                            f"{len(ids)} rows for {len(listed)})")
+    check_statuses(ids["status"], str(out))
     rows = ids.assign(input_row=pd.to_numeric(ids["input_row"])).sort_values("input_row")
     first = int(rows["input_row"].iloc[0]) if len(rows) else 0
     if list(rows["input_row"] - first) != list(range(len(listed))):

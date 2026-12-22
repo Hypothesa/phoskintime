@@ -23,9 +23,16 @@ it goes into the CHANGELOG, and for the bundle it needs a new schema version.
   PhosKinTime never imports ptmweave.
   - Input `ids_input.csv`: `protein, gene, residue, position, ptm`.
   - Output `ids.csv`: `input_row` (from 1), `input`, `id`, `accession`, `gene`, `residue`, `position`, `ptm`,
-    `status`, `reason`.
-  - `status` is `ok`, `unknown`, `isoform`, `ambiguous_gene` or `residue_mismatch`. A row that is not `ok` is left
-    out and listed with ptmweave's reason. Two entities that reach one id are an error.
+    `status`, `reason`. These columns are the same in ptmweave 0.2.0 and 0.2.1. ptmweave 0.2.1's `map --key <col>`
+    adds the key column first, under its own name. `study map` joins on `input_row` and reads either form.
+  - `status` is `ok`, `unknown`, `isoform`, `ambiguous_gene` or `residue_mismatch` (ptmweave 0.2.1
+    `idmap.STATUSES`; `study.mapping.STATUSES`). A row that is not `ok` is left out and listed with ptmweave's
+    reason. Two entities that reach one id are an error.
+  - **A new status is a contract change.** An `ids.csv` with a status not in that list is refused, in a study
+    folder and next to a ptmcurve bundle alike, until PhosKinTime adds the status along with what it means for a row.
+  - **Isoforms.** In one public dataset about 39 % of the sites are on non-canonical isoforms. They get `isoform`
+    and drop out. ptmweave may add a status for a site carried over to the canonical sequence, such as
+    `mapped_from_isoform`. Until both sides add it, it is refused as above; it is not added in 0.7.2.
 - Inside the engine a site is `RESIDUE_POSITION` (`S_15`). That name is internal and not part of the contract.
 
 ## 2. Time
@@ -52,6 +59,23 @@ it goes into the CHANGELOG, and for the bundle it needs a new schema version.
   from ptmcurve's `contrasts.csv` `ref_time`, else `metadata.json` `statistics.ref_time` (`null`: the series'
   earliest time), else a declared `baseline`. `series.csv` `baseline` is never used. A series without a finite,
   non-zero reference is dropped and listed.
+- **ptmcurve bundles: formats 2 and 3** (ptmcurve 0.4.0 writes 2, 0.5.0 writes 3; any other `format_version` is
+  refused). The canonical id of a row comes from:
+
+  | bundle | id from | needs |
+  |---|---|---|
+  | format 3 | `ptm_id` (site layer), `protein` (protein or mRNA layer; else `site_id` if it is an accession) | nothing |
+  | format 2 | `ids.csv` in the bundle folder | `ptmweave map --key site_id` output (ptmweave ≥ 0.2.1) for an entity table with one row per `site_id` (`ptmcurve entities` writes it) |
+  | format 2 without `ids.csv` | `site_id` | every `site_id` is a canonical id |
+
+  - Format 2 has no readable id columns (`protein`, `residue`, `position`, `ptm`), so one of those two is needed.
+  - A format 3 row with an empty id, or an `ids.csv` status other than `ok`, is left out. It is listed in the study
+    record (`ids.unmapped`, with `identifiers.unresolved` from the bundle).
+  - Two `site_id`s with one `ptm_id` (multiplicity variants) are an error.
+  - `ids.csv` must list every `site_id` of `observations.csv` exactly once.
+  - Tested on files the tools wrote (`tests/test_ptmcurve_bundle_contract.py`): a 0.4.0 format 2 bundle, a 0.5.0
+    format 3 bundle, and ptmweave 0.2.1 `map --key site_id` output. Format 2 with `ids.csv` reads the same rows,
+    ids and values as format 3.
 - **Raw data only.**
   - The fit reads every replicate and every condition.
   - From a ptmcurve bundle it reads `observations.csv` rows with `used = true`.
@@ -95,7 +119,8 @@ A study is one folder (`phoskintime/study/`):
 ## 5. Networks
 
 A network is the format `ptmweave-network/1`: `manifest.json`, `nodes` and `edges` (parquet or csv), read by
-`study/ptmweave.py`.
+`study/ptmweave.py`. It is tested on a copy of ptmweave's invented `tests/fixtures/example_network/`
+(`tests/fixtures/ptmweave_example_network/`), which is byte-identical in ptmweave 0.2.0 and 0.2.1.
 
 - **Edges used:**
   - `enzyme->site` edges with sign +1 to a phospho site, as kinase → site;
@@ -122,7 +147,7 @@ A network is the format `ptmweave-network/1`: `manifest.json`, `nodes` and `edge
 
 - **`strict`** (the default): a rule of level error stops the run.
 - **`lenient`**: the rows an error-level rule names are dropped and counted.
-- **`legacy`**: count only. It is refused for a new run; runs made with v0.7.2 or earlier rebuild with it.
+- **`legacy`**: count only. It is refused for a new run; runs made with v0.7.1 or earlier rebuild with it.
 
 Every finding goes to `inputs/validation_report.json`. In a study, the study's own checks are always errors:
 declarations, ids, sources and the network's `score_kind`.

@@ -230,7 +230,7 @@ def load(path, *, rebuild_network: bool = False) -> Study:
                 raise StudyError(f"layer {layer!r}: bundle {e['bundle']!r} and a sheet {layer!r} in {data.name}; "
                                  "one source per layer (rename or remove the sheet)")
             try:
-                rows, bdecl, brec = sources.read_ptmcurve(bpath, site=site, where=where)
+                rows, bdecl, brec = sources.read_ptmcurve(bpath, site=site, where=where, unmapped=unmapped)
                 decl = convert.resolve(f"bundle {e['bundle']}", metadata=bdecl,
                                        config=declared.get(str(e["bundle"])))
                 rows, crec = convert.apply(rows, decl, f"bundle {e['bundle']}")
@@ -263,7 +263,8 @@ def load(path, *, rebuild_network: bool = False) -> Study:
     if not layers:
         raise StudyError(f"{root}: no data (no layer has a sheet or a bundle)")
     if unmapped:
-        warnings.append(f"{len(_unmapped_summary(unmapped))} entities ptmweave map did not map: their "
+        warnings.append(f"{len(_unmapped_summary(unmapped))} entities without a canonical id (ptmweave map, or a "
+                        "ptmcurve bundle's ptm_id or ids.csv): their "
                         f"{len(unmapped)} rows are left out (listed in the study record, ids.unmapped)")
     for k in declared:
         if k not in used_sheets and k not in {v.where_from for v in layers.values()}:
