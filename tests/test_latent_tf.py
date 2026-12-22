@@ -274,3 +274,28 @@ def test_a_run_with_latent_tfs_is_bundled_as_1_7_and_its_record_matches_the_sche
     assert validate_manifest({**study, "files_sha256": {"x": "nope"}}, schema["properties"]["study"], schema)
     removed = {"c_k": {"reason": "no kinase", "estimated": False, "value": None}}
     assert validate_manifest(removed, schema["properties"]["removed_parameters"], schema) == []
+
+
+def test_the_parameter_diagnostics_label_the_latent_knots(tmp_path):
+    """vis found it (2026-12-22): run_parameter_diagnostics stopped with KeyError 'knot' after the fit of a latent run.
+    The knots are now labelled by their entities (<tf>|k<i>) with entity type latent_tf_knot, and their raw names
+    are the parameter table's."""
+    from phoskintime.networkmodel.insights import build_parameter_names, run_parameter_diagnostics
+    from phoskintime.networkmodel.run import api
+    from phoskintime.networkmodel.model.params import unpack_params
+
+    conf = api.write_example(tmp_path / "project", n_starts=2, cores=1)
+    p = api.problem(conf, ["--data-drive-fallback", "latent"], work_dir=tmp_path / "w")
+    theta = np.asarray(p.theta_start, float)
+    n = max(sl.stop for sl in p.slices.values())
+    params = unpack_params(theta[:n], p.slices)
+    run_parameter_diagnostics(params=params, idx=p.idx, slices=p.slices, theta=theta[:n],
+                              lower=np.asarray(p.lower)[:n], upper=np.asarray(p.upper)[:n],
+                              output_dir=tmp_path / "run")
+    tidy = pd.read_csv(tmp_path / "run" / "insights" / "parameters" / "physical_parameters_tidy.csv")
+    knots = tidy[tidy["parameter_group"] == L.GROUP]
+    assert set(knots["entity_type"]) == {"latent_tf_knot"}
+    assert list(knots["entity"]) == L.entities(p.sys.tf_latent_spec)
+    names = build_parameter_names(p.idx, p.slices)
+    assert [x for x in names if x.startswith(f"{L.GROUP}[")] == [f"{L.GROUP}[{e}]" for e in
+                                                                 L.entities(p.sys.tf_latent_spec)]

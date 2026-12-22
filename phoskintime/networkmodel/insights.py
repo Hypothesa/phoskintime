@@ -344,8 +344,16 @@ def _per_of(group: str, layout=None) -> str:
     return g.per if g is not None else _PER_BY_NAME.get(group, "protein")
 
 
-def _labels(per: str, idx) -> tuple[list[str], list[str]]:
-    """(name entities, report labels) of a group's entries: kinases, ``P_S`` / ``P:S`` sites, one global, proteins."""
+def _labels(per: str, idx, group=None) -> tuple[list[str], list[str]]:
+    """(name entities, report labels) of a group's entries: kinases, ``P_S`` / ``P:S`` sites, one global, proteins;
+    the entities of a per-edge group (``row|source``) and of the latent TFs' knots (V71, ``<tf>|[<condition>|]k<i>``)
+    are the parameter table's (``ParameterTable.entities``), which needs the layout's ``group``."""
+    if per in ("knot", "edge"):
+        from phoskintime.networkmodel.model.parameter_table import ParameterTable
+
+        ents = ParameterTable.entities(group, idx) if group is not None else []
+        ents = [f"{e[0]}|{e[1]}" if isinstance(e, tuple) else str(e) for e in ents]
+        return ents, ents
     if per == "kinase":
         ks = list(getattr(idx, "kinases", []))
         return ks, ks
@@ -377,12 +385,14 @@ def build_parameter_names(idx, slices: Mapping[str, slice]) -> list[str]:
     for group, sl in slices.items():
         size = int(sl.stop - sl.start)
         per = _per_of(group, slices)
-        labels = [group] if per == "global" else [f"{group}[{e}]" for e in _labels(per, idx)[0]]
+        g = (getattr(slices, "groups", None) or {}).get(group)
+        labels = [group] if per == "global" else [f"{group}[{e}]" for e in _labels(per, idx, g)[0]]
         names[sl] = labels if len(labels) == size else [f"{group}[{i}]" for i in range(size)]
     return [str(x) for x in names]
 
 
-_ENTITY_TYPE = {"kinase": "kinase", "site": "phosphosite", "global": "global", "protein": "protein"}
+_ENTITY_TYPE = {"kinase": "kinase", "site": "phosphosite", "global": "global", "protein": "protein", "edge": "edge",
+                "knot": "latent_tf_knot"}
 
 
 def _parameter_labels(group: str, values, idx, layout=None) -> tuple[np.ndarray, list[str], str]:
@@ -391,7 +401,11 @@ def _parameter_labels(group: str, values, idx, layout=None) -> tuple[np.ndarray,
     Labels fall back to indices on a size mismatch."""
     arr = np.ravel(np.asarray(values, dtype=float))
     per = _per_of(group, layout)
-    labels, entity_type = _labels(per, idx)[1], _ENTITY_TYPE[per]
+    if per not in _ENTITY_TYPE:
+        raise ValueError(f"parameter group {group!r}: per = {per!r} has no entity type in the diagnostics "
+                         f"(known: {sorted(_ENTITY_TYPE)})")
+    g = (getattr(layout, "groups", None) or {}).get(group)
+    labels, entity_type = _labels(per, idx, g)[1], _ENTITY_TYPE[per]
     if len(labels) != arr.size:
         labels, entity_type = [str(i) for i in range(arr.size)], "index"
     return arr, labels, entity_type

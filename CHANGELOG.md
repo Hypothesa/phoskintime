@@ -22,6 +22,8 @@ Release notes: `release-notes/v0.7.2.md` (breaking changes and the migration fro
   - The prior: an RW2 smoothness prior on the ln knots (`latent_tf_smoothness`, 10, recorded in the manifest),
     truncated to `latent_tf_knot_lower`/`upper` (0.01, 100). These defaults are owner-approved (2026-12-22).
   - Conditions: one curve per condition, or one shared (`latent_shared_across_conditions`).
+  - The parameter diagnostics label the knots (`<tf>|k<i>`, entity type `latent_tf_knot`) and the per-edge groups
+    (`row|source`); a latent run no longer stops there after its fit (`KeyError: 'knot'`, found by phoskintime-vis).
   - In the SBML model the Fritsch–Carlson slopes are assignment rules of the knot parameters.
   - Refused: no target with data, and identical target sets (named).
   - Outputs: `latent_tfs/knots.csv` and `latent_tfs/curves.csv` (posterior or profile bands, per-knot
