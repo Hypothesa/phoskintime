@@ -2047,6 +2047,24 @@ def main():
         os.makedirs(os.path.join(args.output_dir, "profiles"), exist_ok=True)
         _ident_rep["table"].to_csv(os.path.join(args.output_dir, "profiles", "identifiability_report.csv"),
                                    index=False)
+    if getattr(problem_def.sys, "tf_latent_spec", None):  # V71: the latent TFs' curves, bands and knot labels
+        from phoskintime.networkmodel.model import parameterisation as _Pl
+        from phoskintime.networkmodel.run import latent_outputs as _lat_out
+        from phoskintime.networkmodel.run.config import DRIVE_BASELINE_TAU, DRIVE_EXTRAPOLATION
+
+        try:
+            _lat_rec = _lat_out.write(args.output_dir, problem_def.sys, parameter_names,
+                                      _Pl.to_physical_np(np.asarray(theta_best, float), "logaddexp"),
+                                      labels=_ident, profile_info=_profile_info,
+                                      extrapolation=DRIVE_EXTRAPOLATION, tau=float(DRIVE_BASELINE_TAU))
+            if _lat_rec:
+                _upd_meta(args.output_dir, {"latent_tfs": {**problem_def.sys.tf_latent_spec_record, **_lat_rec}
+                                            if getattr(problem_def.sys, "tf_latent_spec_record", None)
+                                            else _lat_rec})
+                logger.info("[TF] latent TFs (unobserved): curves and knots in latent_tfs/ (band: %s)",
+                            ", ".join(_lat_rec["bands"]) or "none")
+        except Exception:
+            logger.exception("[TF] latent TF outputs failed.")
     from phoskintime.networkmodel.fit import unobserved as _U
 
     _unobs_tfs = set(_U.unobserved_tfs(getattr(net, "tf_info", None), list(idx.proteins)))

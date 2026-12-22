@@ -540,6 +540,10 @@ def condition_system(net, condition: Condition, *, frames, times, log=None):
         from phoskintime.networkmodel.data.tf_orphans import attach_tf_drive
 
         attach_tf_drive(sys_obj, idx, drives[condition.id])
+    if getattr(net.sys, "tf_latent_spec", None):  # V71: this condition's latent curves (or the shared one)
+        from phoskintime.networkmodel.model.latent_tf import for_condition
+
+        sys_obj.tf_latent_drive = for_condition(net.sys.tf_latent_spec, condition.id)
     report = structural_setup(sys_obj, condition.perturbations)
     report["pulses"] = pulse_drive(sys_obj, condition.perturbations)
     sys_obj._ic_data = None  # a private System carries the fit's; this condition attaches its own rows

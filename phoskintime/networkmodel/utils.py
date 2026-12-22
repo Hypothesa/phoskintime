@@ -522,6 +522,14 @@ def mechanism_bounds(mech, idx, df_prot, df_rna, tf_mat, kin_in, *, time_points=
             groups[gid] = {"lower": bounds[gid][0], "upper": bounds[gid][1], "data": "no data",
                            "lower_rule": f"[[edges]] {es.id}", "upper_rule": f"[[edges]] {es.id}",
                            "doc": f"λ option 4 on {es.id}"}
+    lat = getattr(idx, "latent_entities", None)
+    if getattr(mech, "latent_tf", False) and lat:  # V71: the latent TFs' knots (latent_tf_knot_lower/upper)
+        from phoskintime.networkmodel.model.latent_tf import GROUP
+
+        bounds[GROUP] = tuple(float(b) for b in idx.latent_bounds)
+        groups[GROUP] = {"lower": bounds[GROUP][0], "upper": bounds[GROUP][1], "data": "no data",
+                         "lower_rule": "latent_tf_knot_lower", "upper_rule": "latent_tf_knot_upper",
+                         "doc": "V71: a latent TF's knot value (fold change; t0 fixed at 1)"}
     from phoskintime.networkmodel.model.mechanism import MODELS_DIR
 
     def shown(path):  # a built-in file relative to the code root: no absolute path of this machine in a run

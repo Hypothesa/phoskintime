@@ -207,6 +207,22 @@ def with_edges(spec: dict, mechanism) -> dict:
     return {**spec, "group": groups}
 
 
+def with_latent(spec: dict, mechanism) -> dict:
+    """The spec with the latent TFs' knot group flat (V71: their prior is the RW2 term, ``Prior.with_rw2``). A
+    priors file that names the group is refused."""
+    from phoskintime.networkmodel.model.latent_tf import GROUP
+
+    if not getattr(mechanism, "latent_tf", False):
+        return spec
+    groups = dict(spec.get("group") or {})
+    if GROUP in groups or any(str(k).split(":", 1)[0] == GROUP for k in (spec.get("entity") or {})):
+        raise PriorSpecError(f"the priors file names {GROUP!r}, the latent TFs' knots (data_drive_fallback = "
+                             "\"latent\"); their prior is the RW2 smoothness term (latent_tf_smoothness)")
+    groups[GROUP] = {"family": "flat", "source": "latent TF knot (V71): the RW2 smoothness term on ln y "
+                                                 "(model.latent_tf)"}
+    return {**spec, "group": groups}
+
+
 def load_spec(path) -> dict:
     """Read and validate a priors file (TOML; schema in the module docstring).
 
@@ -796,6 +812,8 @@ class Prior:
     laplacian: list = field(default_factory=list)
     #: λ option 4 terms: {edge_set, kappa, rows: [{members, centre}]} (fit.dirichlet; set by ``with_dirichlet``)
     dirichlet: list = field(default_factory=list)
+    #: latent TFs' smoothness terms (V71, model.latent_tf): {tf, condition, members, strength}; set by ``with_rw2``
+    rw2: list = field(default_factory=list)
 
     @property
     def n(self) -> int:
@@ -863,7 +881,67 @@ class Prior:
         return Prior(rows=self.rows, mode="none", strength=self.strength, aggregation=self.aggregation,
                      source=self.source, initialization=self.initialization, spec_path=self.spec_path,
                      hyper_rows=self.hyper_rows, pool_rows=self.pool_rows, laplacian=self.laplacian,
-                     dirichlet=self.dirichlet)
+                     dirichlet=self.dirichlet, rw2=self.rw2)
+
+    def with_rw2(self, terms: list) -> "Prior":
+        """This prior with the latent TFs' RW2 smoothness terms (``model.latent_tf.rw2_blocks``; V71, owner decision
+        2026-12-22). Each is N(0, (s DᵀD)⁻¹) on the ln knot values, the same in both modes (its strength s is its
+        own, not the priors file's); mode "none" or strength 0 is refused: the smoothness prior is part of the latent
+        model. The members' own rows are flat; their ``mass_inside_bounds`` is the RW2 marginal's."""
+        if not terms:
+            return self
+        if self.mode == "none" or self.strength == 0.0:
+            raise PriorSpecError("data_drive_fallback = \"latent\": the latent TFs' smoothness prior (RW2) is part of "
+                                 "their model; it needs a priors file in mode \"penalty\" or \"likelihood\" with "
+                                 f"strength > 0, got mode {self.mode!r}, strength {self.strength:g}")
+        from phoskintime.networkmodel.model.latent_tf import rw2_marginal_mass
+
+        rows = [dict(r) for r in self.rows]
+        pos = {r["parameter"]: k for k, r in enumerate(rows)}
+        for t in terms:
+            for name in t["members"]:
+                if rows[pos[name]]["family"] != "flat":
+                    raise PriorSpecError(f"{name}: a latent TF's knot takes the RW2 prior only; its row has family "
+                                         f"{rows[pos[name]]['family']!r}")
+            ks = [pos[m] for m in t["members"]]
+            mass = rw2_marginal_mass(len(ks), t["strength"], (rows[ks[0]]["lower"], rows[ks[0]]["upper"]))
+            for k, m in zip(ks, mass):
+                rows[k]["mass_inside_bounds"] = m
+        return replace(self, rows=rows, rw2=[dict(t) for t in terms])
+
+    def _rw2_index(self):
+        """Per RW2 term: (member row indices, D, sqrt(c)) with c the factor that makes the term ½ s ‖Dℓ‖² in this
+        prior's units (penalty: s / (2κ); likelihood: s / strength), cached."""
+        from phoskintime.networkmodel.model.latent_tf import rw2_matrix
+
+        key = id(self.rw2), len(self.rw2), self.mode, self.strength, self.aggregation, self.n
+        cache = self.__dict__.get("_rw2_cache")
+        if cache is None or cache[0] != key:
+            pos = {r["parameter"]: k for k, r in enumerate(self.rows)}
+            out = []
+            for t in self.rw2:
+                ks = np.asarray([pos[m] for m in t["members"]], dtype=int)
+                base = 2.0 * self._kappa() if self.mode == "penalty" else float(self.strength)
+                out.append((ks, rw2_matrix(ks.size), math.sqrt(float(t["strength"]) / base)))
+            cache = (key, out)
+            self.__dict__["_rw2_cache"] = cache
+        return cache[1]
+
+    def _rw2_gaussian(self):
+        """Per RW2 term: (member row indices, mean 0, covariance (s DᵀD)⁻¹) on ln θ (PEtab marginals, correlation)."""
+        from phoskintime.networkmodel.model.latent_tf import rw2_matrix
+
+        pos = {r["parameter"]: k for k, r in enumerate(self.rows)}
+        out = []
+        for t in self.rw2:
+            ks = [pos[m] for m in t["members"]]
+            D = rw2_matrix(len(ks))
+            out.append((ks, np.zeros(len(ks)), np.linalg.inv(float(t["strength"]) * D.T @ D)))
+        return out
+
+    def _gaussian_blocks(self):
+        """The multivariate normal terms on ln θ: the [[laplacian]] terms, then the latent TFs' RW2 terms."""
+        return list(self._laplacian_gaussian()) + list(self._rw2_gaussian())
 
     def with_dirichlet(self, terms: list) -> "Prior":
         """This prior with the λ option 4 terms (``fit.dirichlet.blocks``). Only mode "likelihood" with strength 1
@@ -887,7 +965,8 @@ class Prior:
     def active(self) -> bool:
         """True when the prior contributes a term: mode not "none", strength not 0 and some family not flat."""
         return self.mode != "none" and self.strength != 0.0 and (any(r["family"] != "flat" for r in self.rows)
-                                                                 or bool(self.laplacian) or bool(self.dirichlet))
+                                                                 or bool(self.laplacian) or bool(self.dirichlet)
+                                                                 or bool(self.rw2))
 
     def _laplacian_index(self):
         """Per edge of every [[laplacian]] term: (row index a, row index b, sqrt(lam·w)), cached."""
@@ -982,6 +1061,9 @@ class Prior:
         if self.laplacian and self.mode != "none":  # √(λw)(ln θ_a − ln θ_b) per edge (fit.graph_prior)
             ia, ib, sw = self._laplacian_index()
             parts.append(sw * (np.log(th[ia]) - np.log(th[ib])))
+        if self.rw2 and self.mode != "none":  # V71: sqrt(c) · D ln y per latent TF curve (model.latent_tf)
+            for ks, D, c in self._rw2_index():
+                parts.append(c * (D @ np.log(th[ks])))
         if not parts:
             return np.zeros((0,), dtype=th.dtype)
         return parts[0] if len(parts) == 1 else np.concatenate(parts)
@@ -991,7 +1073,7 @@ class Prior:
         the [[laplacian]] terms. Computed once per strength and set of rows (V64), by the same additions in the same
         order as at every evaluation before."""
         plan = self._plan()
-        key = (float(strength), id(self.laplacian), len(self.laplacian))
+        key = (float(strength), id(self.laplacian), len(self.laplacian), id(self.rw2), len(self.rw2))
         if key in plan.consts:
             return plan.consts[key]
         const = 0.0
@@ -1010,6 +1092,9 @@ class Prior:
             m = np.linalg.solve(Q, D @ mu)
             const -= 0.5 * (np.linalg.slogdet(Q)[1] - np.linalg.slogdet(D)[1])
             const -= 0.5 * float(strength) * float(mu @ D @ mu - m @ Q @ m)  # completing the square
+        for t in self.rw2:  # N(0, (s DᵀD)⁻¹) on ln y, det DᵀD = 1: (n/2)(ln 2π − ln s); its truncation's normaliser
+            n_k = len(t["members"])  # is a constant (nothing in it is fitted) and left out, as for every fixed prior
+            const += 0.5 * n_k * (math.log(2.0 * math.pi) - math.log(float(t["strength"])))
         plan.consts[key] = const
         return const
 
@@ -1135,10 +1220,11 @@ class Prior:
                              "strength": repr(float(self.strength)), "aggregation": self.aggregation, **cal_cols,
                              **({"pool_id": r.get("pool", "")} if pooled else {})})
         side = p.with_name(LAPLACIAN_FILE)
-        if self.laplacian:  # the graph terms do not fit the per-parameter rows: a sidecar next to the CSV
+        if self.laplacian or self.rw2:  # the graph and RW2 terms do not fit the per-parameter rows: a sidecar
             import json
 
-            side.write_text(json.dumps({"laplacian": self.laplacian}, indent=1) + "\n", encoding="utf-8")
+            side.write_text(json.dumps({"laplacian": self.laplacian, **({"rw2": self.rw2} if self.rw2 else {})},
+                                       indent=1) + "\n", encoding="utf-8")
         else:
             side.unlink(missing_ok=True)
         return hashlib.sha256(p.read_bytes()).hexdigest()
@@ -1178,10 +1264,13 @@ class Prior:
         if side.is_file():
             import json
 
-            lap = json.loads(side.read_text(encoding="utf-8"))["laplacian"]
+            got = json.loads(side.read_text(encoding="utf-8"))
+            lap, rw2 = got.get("laplacian", []), got.get("rw2", [])
+        else:
+            rw2 = []
         return cls(rows=rows, mode=raw[0]["mode"], strength=float(raw[0]["strength"]),
                    aggregation=raw[0]["aggregation"], source="priors_resolved.csv", initialization={},
-                   spec_path=str(path), hyper_rows=hyper, pool_rows=pool_rows, laplacian=lap)
+                   spec_path=str(path), hyper_rows=hyper, pool_rows=pool_rows, laplacian=lap, rw2=rw2)
 
     def metadata(self, csv_sha256=None) -> dict:
         """Provenance record for metadata.json: spec file and its SHA-256, resolved file and ``csv_sha256``, mode,
@@ -1198,7 +1287,10 @@ class Prior:
                                                        "source")} for h in self.hyper_rows],
                 **({"laplacian": [{"group": t["group"], "graph": t["graph"], "lam": t["lam"], "source": t["source"],
                                    "n_edges": len(t["edges"]), "file": LAPLACIAN_FILE} for t in self.laplacian]}
-                   if self.laplacian else {})}
+                   if self.laplacian else {}),
+                **({"latent_tf_rw2": [{"tf": t["tf"], "condition": t["condition"], "strength": t["strength"],
+                                       "n_knots": len(t["members"]), "file": LAPLACIAN_FILE} for t in self.rw2]}
+                   if self.rw2 else {})}
 
     # ---- adapters (no new dependencies) ----
     def _sigma_eff(self, w):
@@ -1230,8 +1322,8 @@ class Prior:
         if self.n_hyper and self.mode != "penalty":
             raise ValueError("pooling fixed_tau (fitted hyperparameter mu) is defined in mode 'penalty' only")
         pooled = self.fixed_tau_marginals()
-        if self.mode != "none":  # [[laplacian]] members: the marginals of their multivariate normal on ln θ
-            for ks, mean, cov in self._laplacian_gaussian():
+        if self.mode != "none":  # [[laplacian]] and RW2 members: the marginals of their multivariate normal on ln θ
+            for ks, mean, cov in self._gaussian_blocks():
                 for j, k in enumerate(ks):
                     pooled[self.rows[k]["parameter"]] = (float(mean[j]), float(math.sqrt(cov[j, j])))
         out = []
@@ -1288,8 +1380,8 @@ class Prior:
             for i, a in enumerate(names):
                 for b in names[i + 1:]:
                     pairs[(a, b)] = rho
-        if self.mode != "none":  # [[laplacian]]: the correlation of the members' multivariate normal on ln θ
-            for ks, _mean, cov in self._laplacian_gaussian():
+        if self.mode != "none":  # [[laplacian]], RW2: the correlation of the members' multivariate normal on ln θ
+            for ks, _mean, cov in self._gaussian_blocks():
                 sd = np.sqrt(np.diag(cov))
                 corr = cov / np.outer(sd, sd)
                 names = [self.rows[k]["parameter"] for k in ks]

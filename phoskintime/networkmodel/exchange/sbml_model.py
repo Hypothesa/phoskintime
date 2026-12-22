@@ -164,6 +164,8 @@ def _kinase_drives(plan, sys_obj) -> dict[str, str]:
                          **(getattr(plan, "input_formulas", None) or {})}.items():  # global inputs U_<id>
         # numbers dimensionless, time in minutes as a dimensionless number (as in drive_formula)
         out[key] = _with_units(re.sub(r"\btime\b", "__t__", formula)).replace("__t__", "(time / 1 min)")
+    for key, formula in (getattr(plan, "latent_drives", None) or {}).items():  # V71: latent TFs' curves
+        out[key] = _with_units(re.sub(r"\btime\b", "__t__", formula)).replace("__t__", "(time / 1 min)")
     for key, (g, v, extrap, tau) in getattr(plan, "tf_drives", {}).items():  # data_drive TF activities (N31)
         tdrive = KinaseDrive(np.asarray(g, float), np.atleast_2d(np.asarray(v, float)), extrapolation=extrap, tau=tau)
         out[key] = drive_formula(g, v, tdrive.slopes[0], tdrive.extrapolation, tdrive.tau)
@@ -242,7 +244,8 @@ def build_model(plan, sys_obj, *, model_id: str | None = None, notes: str | None
     species = []
     for key, initial in plan.species.items():
         if key in kinase_species:
-            label = f"TF data drive {key[4:]}" if key.startswith("TFD_") else (
+            label = (f"TF {key[4:]}, unobserved (latent)" if key in (getattr(plan, "latent_drives", None) or {})
+                     else f"TF data drive {key[4:]}") if key.startswith("TFD_") else (
                 f"input {key[2:]}" if key in (getattr(plan, "input_formulas", None) or {}) else f"kinase drive {key[2:]}")
             species.append(Species(key, compartment=home, initialAmount=None, hasOnlySubstanceUnits=True,
                                    substanceUnit=U.dimensionless, boundaryCondition=True, constant=False,

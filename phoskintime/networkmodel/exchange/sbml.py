@@ -127,6 +127,8 @@ class ExportPlan:
     # tf_orphan_policy "data_drive" (N31): species id -> (grid, values, extrapolation, tau) of a driven protein's
     # activity, the PCHIP drive through its own data that replaces its activity in the TF input
     tf_drives: dict = field(default_factory=dict)
+    #: V71: TFD_<tf> -> the latent TF's curve (model.latent_tf.symbolic_pchip; no units, time in min as a number)
+    latent_drives: dict = field(default_factory=dict)
     # initial_condition_policy steady_state_all in PEtab (PHASE_FINAL_ADD7 item 10): rate rules {target: formula},
     # explicit parameter units {id: "dimensionless" | "per_min" | "min"}, and the symbol the drives read instead of
     # ``time`` (t_drive = t0 + (time - t0)(1 - preeq_flag): the drive held at t0 during pre-equilibration)
@@ -557,6 +559,31 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
                                                 t_drive.tau))
             plan.tf_drives[key] = (t_grid.tolist(), t_vals[j].tolist(), str(t_drive.extrapolation),
                                    float(t_drive.tau))
+            driven[str(name)] = key
+    # V71 (owner decision 2026-12-22): a latent TF's activity is the PCHIP curve through its fitted knots
+    # (model.latent_tf): the knots are the table's tf_latent parameters (t0's fixed at 1), the Fritsch-Carlson slopes
+    # assignment rules of them, the curve the TFD_ species' assignment -- the same curve at every value of the knots
+    lat = getattr(sys_obj, "tf_latent_drive", None)
+    if lat is not None:
+        from phoskintime.networkmodel.model import latent_tf as _latent
+
+        lgroup = ptable.group(_latent.GROUP)
+        values = dict(zip(_latent.entities(sys_obj.tf_latent_spec),
+                          np.asarray(fitted[_latent.GROUP], dtype=float).reshape(-1)))
+        for ent, value in values.items():  # every condition's knots: the conditions' plans have the same ids
+            add_group_param(lgroup, _latent.sbml_id(ent), float(value))
+        for name in lat.names:
+            key = sid("TFD", name)
+            levels = ["1"] + [_latent.sbml_id(e) for e in lat.entities[name]]
+            slopes, formula = _latent.symbolic_pchip(lat.knots[name], levels, sid("TFLd", name),
+                                                     plan.drive_extrapolation, plan.drive_tau)
+            for sk, sexpr in slopes.items():
+                add_param(sk, None)
+                plan.parameter_units[sk] = "dimensionless"
+                add_assignment(sk, sexpr)
+            add_species(key, None)
+            add_assignment(key, formula)
+            plan.latent_drives[key] = formula
             driven[str(name)] = key
 
     # Create all dynamic species/parameters first to make cross-references explicit.
@@ -1679,6 +1706,8 @@ def smoothing_expressions(plan, sys_obj, fitted: dict, assignments=None) -> None
         TF0, TF1 = T["TF0"].tocsr(), T["TF1"].tocsr()
         kinase_set = set(kinases)
         driven = {str(n): sid("TFD", n) for n in (getattr(getattr(sys_obj, "tf_drive", None), "names", None) or [])}
+        driven.update({str(n): sid("TFD", n)  # V71: the latent TFs
+                       for n in (getattr(getattr(sys_obj, "tf_latent_drive", None), "names", None) or [])})
         for i, gene in enumerate(genes if "TFinput" not in own else []):
             r0, r1 = TF0.getrow(i).toarray().ravel(), TF1.getrow(i).toarray().ravel()
             cols = np.flatnonzero((r0 != 0) | (r1 != 0))

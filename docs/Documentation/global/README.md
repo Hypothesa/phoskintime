@@ -80,7 +80,8 @@ decision 2026-12-02); the runner and every rebuild share one implementation (`ph
   identifiable: no data influence") and left out of the prior term. Once interaction data for those TFs are fed into
   the network, they enter the model as modelled proteins.
 - An orphan without the chosen data falls back (`data_drive_fallback`): `"drop"` (default since round 4: its edges
-  are removed, each listed with its reason in `regulators_dropped_edges.csv`) or `"state"` (it keeps its name and is
+  are removed, each listed with its reason in `regulators_dropped_edges.csv`), `"latent"` (opt-in: a fitted curve,
+  [Latent TFs](#latent-tfs)) or `"state"` (it keeps its name and is
   its own mRNA and protein state, its activity the simulated protein). `"state"` is accepted only for a TF that at
   least one TF edge regulates: an unregulated TF without data starts at rest and stays there, a constant whose rates
   no data can see, so the run is refused. Parameters of such a TF that are flat from the start are fixed at their
@@ -95,6 +96,69 @@ decision 2026-12-02); the runner and every rebuild share one implementation (`ph
     bundle's parameter tables.
 - Every TF edge uses its own TF's β. Every fallback and every dropped edge is a warning, and the run records the
   policy, the driven TFs, the fallbacks and the dropped edges (`metadata.json` `regulators`).
+
+### Latent TFs
+
+`data_drive_fallback = "latent"` (opt-in, KNOWN_ISSUES V71, owner decision 2026-12-22; the default stays `"drop"`)
+keeps an orphan TF without data in the model. Its edges stay, and its activity is a fitted time course, labelled
+**"unobserved (latent)"** in the log, the SBML model (the `TFD_<tf>` species' name), the outputs and the manifest.
+
+**The model.**
+
+- **The curve.** The TF's activity is a PCHIP (Fritsch–Carlson) curve through K knots, the interpolation of the kinase
+  drive. After the last knot it follows `drive_extrapolation`, as the drive does.
+- **The knots.** From the data: t₀ and the distinct measured times of the TF's targets (every layer with data), at
+  most `latent_tf_max_knots` (default 6). When there are more times, the first, the last and evenly spaced times
+  between are kept. No time is built into the engine.
+- **The values.** The value at t₀ is fixed at fold change 1, so the TF starts at rest. The others are fitted on the
+  log scale, as the parameters `tf_latent[<tf>|k<i>]` (SBML `TFL_<tf>_k<i>`), within `latent_tf_knot_lower`
+  and `latent_tf_knot_upper` (default 0.01 and 100), starting at 1.
+- **The slopes.** In the SBML model the Fritsch–Carlson slopes are assignment rules of the knot parameters, so the
+  model's curve is the PCHIP curve at every value of the knots (`tests/test_latent_tf.py`).
+- **The prior.** A second-order random walk on ℓ_k = ln y_k: ℓ_k − 2ℓ_{k−1} + ℓ_{k−2} ~ N(0, 1/s), with
+  ℓ_{−1} = ℓ_0 = 0 (a flat history before the stimulus) and s = `latent_tf_smoothness` (default 10).
+  - The precision s·DᵀD has full rank, so this is a proper multivariate normal on ℓ, in both prior modes.
+  - It is truncated to the knots' bounds like every prior. Nothing in it is fitted, so its normaliser is a constant.
+  - The knots' own rows in `priors_resolved.csv` are flat, with the marginal's mass inside the bounds.
+  - PEtab gets its marginals and correlations, like a `[[laplacian]]` term.
+  - Mode `"none"` is refused, because the prior is part of the model.
+- **Conditions.** One curve per condition by default (`tf_latent[<tf>|<condition>|k<i>]`).
+  `latent_shared_across_conditions = true` uses one curve for all conditions.
+
+**Refusals.**
+
+- A latent TF without a target with data is refused: nothing informs its curve.
+- Two latent TFs with identical target sets are refused and named: the data inform only their sum.
+
+**Outputs.**
+
+- `latent_tfs/knots.csv` has one row per knot: time, value, interval, band and identifiability label. The t₀ knot is
+  "fixed at rest".
+- `latent_tfs/curves.csv` has the curve on a fine grid, with its band:
+  - **posterior** (when the run has posterior draws): the pointwise 2.5 and 97.5 % quantiles of the draws' curves,
+    and the contraction labels;
+  - **profile**: the curves through the knots' profile bounds, with the profiles' labels. This is approximate, because
+    a profile interval is per knot;
+  - **none**: neither was run.
+- `metadata.json` `latent_tfs` and `regulators.latent_tfs` record the targets, the knots, the bounds, the smoothness
+  and the bands.
+
+**Assumptions and limits.**
+
+- **Identifiable only through its targets.** A latent TF has no data of its own. Its curve is what its targets' data
+  need, given the edges, their weights and the other inputs of those targets. Anything else that moves the same
+  targets (another regulator, a mis-specified weight, the targets' own rates) trades off against it. The band says
+  how much the data pin it down.
+- **One target.** With a single target, the curve and that target's synthesis rate share one signal. Expect wide
+  bands, and estimates pulled toward 1 by the prior.
+- **Smoothness is an assumption.** The RW2 prior prefers curves whose log changes linearly between knots. A sharp
+  pulse between two knots is smoothed. The strength sets how much, and it is recorded.
+- **The knots are the measurement times.** The curve has no knot where its targets have no data, so it cannot show
+  a change between measurements.
+- **A new option.** Old runs rebuild exactly as they ran: the option only affects new runs.
+
+Tested on synthetic data (`tests/test_latent_tf.py`): a hidden TF drives its target, and the fitted curve recovers it
+within its band.
 
 **History (N31).** Until v0.7.0 the default policy `"proxy"` replaced each orphan TF by one of its own targets (a
 kinase first) and renamed its edges. That reversed causality, created self-feedback that is not in the input network

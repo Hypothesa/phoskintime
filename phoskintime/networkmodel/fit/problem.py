@@ -861,6 +861,9 @@ def fit_prior(problem: Problem, args, *, output_dir, log) -> Any:
     from phoskintime.networkmodel.fit.priors import with_edges
 
     spec = with_edges(spec, getattr(getattr(problem, "sys", None), "mechanism", None))  # λ option 4's groups
+    from phoskintime.networkmodel.fit.priors import with_latent
+
+    spec = with_latent(spec, getattr(getattr(problem, "sys", None), "mechanism", None))  # V71: latent TF knots
     # PRIOR-B: one pseudo-observation weighs what one data point weighs (kappa_1 = mean_m noise_var_m / N_m).
     n_obs = {"protein": int(np.sum(loss_data.get("w_prot", []))) if mode.fit_protein else 0,
              "mrna": int(np.sum(loss_data.get("w_rna", []))) if mode.fit_mrna else 0,
@@ -886,6 +889,15 @@ def fit_prior(problem: Problem, args, *, output_dir, log) -> Any:
                     regularization_lambda=float(lambdas["prior"]), pseudo_observation_weight=pow_,
                     spec_path=prior_path, calibration=calib, graphs=graphs, scopes=scopes)
     prior = prior.with_dirichlet(dirichlet_terms(problem))  # λ option 4 (fit.dirichlet)
+    _spec = getattr(getattr(problem, "sys", None), "tf_latent_spec", None)
+    if _spec:  # V71: the latent TFs' RW2 smoothness terms (model.latent_tf)
+        from phoskintime.networkmodel.model.latent_tf import rw2_blocks
+
+        prior = prior.with_rw2(rw2_blocks(_spec, [str(n) for n in problem.parameter_names]))
+        for t in prior.rw2:
+            log.warning("[Prior] latent TF %s%s: RW2 smoothness prior on its %d ln knot values (strength %g); the "
+                        "TF is unobserved (latent), identifiable only through its targets", t["tf"],
+                        "" if t["condition"] is None else f" ({t['condition']})", len(t["members"]), t["strength"])
     for t in prior.dirichlet:
         log.warning("[Prior] Dirichlet term on the weights of %s (%d rows; κ = %s fitted): λ option 4",
                     t["edge_set"], len(t["rows"]), t["kappa"])

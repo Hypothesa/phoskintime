@@ -180,8 +180,23 @@ OPTIONS: tuple[Option, ...] = (
     _opt("data_drive_fallback", "choice", "drop",
          "data_drive: a TF without the chosen data loses its edges (drop, the default since round 4; every dropped "
          "edge is listed in regulators_dropped_edges.csv) or becomes its own state (state: only for a TF with at "
-         "least one regulating edge, else the run is refused; KNOWN_ISSUES V29).",
-         choices=("state", "drop"), run_default="drop"),  # runs before DECISIONS_S6 3b dropped them
+         "least one regulating edge, else the run is refused; KNOWN_ISSUES V29) or a fitted curve (latent, opt-in, "
+         "V71: PCHIP through knots at its targets' measured times, labelled unobserved (latent)).",
+         choices=("state", "drop", "latent"), run_default="drop"),  # runs before DECISIONS_S6 3b dropped them
+    # V71 (owner decision 2026-12-22): the latent curve of data_drive_fallback = "latent" (model.latent_tf). Read only
+    # with "latent"; a run before V71 never had one, so the defaults are what it assumes.
+    _opt("latent_tf_max_knots", "int", 6,
+         "latent: the most knots of a latent TF's curve (t0, fixed at 1, included); from its targets' measured times.",
+         low=2, high=50),
+    _opt("latent_tf_smoothness", "float", 10.0,
+         "latent: s, the precision of the second-order random walk on the ln knot values (RW2, truncated to the "
+         "knot bounds); recorded in the manifest.", low=1e-9),
+    _opt("latent_tf_knot_lower", "float", 0.01, "latent: lower bound of a knot value (fold change, < 1).",
+         low=1e-12, high=1.0),
+    _opt("latent_tf_knot_upper", "float", 100.0, "latent: upper bound of a knot value (fold change, > 1).",
+         low=1.0),
+    _opt("latent_shared_across_conditions", "bool", False,
+         "latent: one curve for all conditions (true) instead of one per condition (false, the default)."),
     _opt("weight_smoothing_kin", "float", 0.0,
          "λ in [0, 1]: smoothing of the kinase-site weights over each site's edges (N32).", low=0.0, high=1.0),
     _opt("weight_smoothing_tf", "float", 0.0,

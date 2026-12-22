@@ -247,7 +247,7 @@ def drive_panel(kinases, tf_drives, end: float, *, start: float = 0.0, points: i
     from sbmlsim.panel import MAX_CURVES, Panel, PanelSimulation
 
     curves = ([_curve(f"K_{k}", f"{k} kinase activity", base) for k in kinases]
-              + [_curve(f"TFD_{t}", f"{t} TF drive", base) for t in tf_drives])
+              + [_curve(f"TFD_{t}", f"{t} {_drive_word(t, tf_drives)}", base) for t in tf_drives])
     return Panel(id="drives", title="Kinase and TF drives", curves=curves[:MAX_CURVES],
                  simulation=PanelSimulation(start=float(start), end=float(end), points=int(points),
                                             uncertainty=uncertainty),
@@ -295,7 +295,7 @@ def drive_panels(kinases, tf_drives, end: float, *, start: float = 0.0, points: 
                      x_label="time (min)", y_label=y)
 
     out = [one(f"K_{k}", k, "kinase activity", Y_LABELS["drive"]) for k in kinases]
-    out += [one(f"TFD_{t}", t, "TF drive", Y_LABELS["drive"]) for t in tf_drives]
+    out += [one(f"TFD_{t}", t, _drive_word(t, tf_drives), Y_LABELS["drive"]) for t in tf_drives]
     return out[:max(1, int(limit))]
 
 
@@ -631,13 +631,28 @@ def build(run_dir, *, genes=None, end: float | None = None, points: int = 300, d
     return app, panels
 
 
+class TFDrives(list):
+    """The TF drives of a model (names), with ``latent``: those that are latent TFs (V71: the species' name says
+    "unobserved (latent)")."""
+
+    latent: frozenset = frozenset()
+
+
+def _drive_word(tf: str, tf_drives) -> str:
+    """How a TF drive is labelled: "TF drive", or "TF, unobserved (latent)" for a latent TF (V71)."""
+    return "TF, unobserved (latent)" if tf in getattr(tf_drives, "latent", ()) else "TF drive"
+
+
 def _tf_drives(model) -> list:
-    """The TF data drives ``TFD_<tf>`` of a model, from its species ids."""
+    """The TF drives ``TFD_<tf>`` of a model, from its species ids (``TFDrives``: the latent ones marked)."""
     import libsbml
 
     m = libsbml.readSBMLFromString(model.sbml).getModel()
-    ids = [s.getId() for s in m.getListOfSpecies()] if m is not None else []
-    return [i[4:] for i in ids if i.startswith("TFD_")]
+    species = list(m.getListOfSpecies()) if m is not None else []
+    out = TFDrives(s.getId()[4:] for s in species if s.getId().startswith("TFD_"))
+    out.latent = frozenset(s.getId()[4:] for s in species
+                           if s.getId().startswith("TFD_") and "unobserved (latent)" in (s.getName() or ""))
+    return out
 
 
 def _last_time(run_dir, condition: str | None = None) -> float:

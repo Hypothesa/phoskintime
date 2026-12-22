@@ -392,6 +392,34 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
     log.info(f"[Data] Observation filtering by model index | Protein: {n_counts[0]} → {len(df_prot)}, "
              f"RNA: {n_counts[1]} → {len(df_rna)}, Phospho: {n_counts[2]} → {len(df_pho)}")
 
+    # V71 (owner decision 2026-12-22): data_drive_fallback = "latent": the knots of each latent TF from the measured
+    # times of its targets in the data the fit reads, after the refusals (model.latent_tf.plan)
+    latent_spec = None
+    if tf_info.get("latent"):
+        import dataclasses
+
+        from phoskintime.networkmodel.model import latent_tf as _latent
+
+        t_start = float(min(np.min(args.time_points_protein), np.min(args.time_points_rna),
+                            np.min(args.time_points_phospho)))
+        try:
+            latent_spec = _latent.plan(
+                df_tf_model, tf_info["latent"], {"protein": df_prot, "mrna": df_rna, "phospho": df_pho}, t0=t_start,
+                cap=int(opts["latent_tf_max_knots"]), conditions=[c.id for c in conditions],
+                shared=bool(opts["latent_shared_across_conditions"]), smoothness=float(opts["latent_tf_smoothness"]),
+                bounds=(float(opts["latent_tf_knot_lower"]), float(opts["latent_tf_knot_upper"])))
+        except _latent.LatentTFError as err:
+            raise _options.OptionError(f"[networkmodel] {err}") from None
+        tf_info["latent_spec"] = _latent.manifest_record(latent_spec)
+        idx.latent_entities = _latent.entities(latent_spec)
+        idx.latent_bounds = tuple(latent_spec["bounds"])
+        mechanism = dataclasses.replace(mechanism, latent_tf=True)  # the run's copy: its table has tf_latent
+        report["latent_tfs"] = tf_info["latent_spec"]
+        for tf, v in latent_spec["tfs"].items():
+            log.warning("[TF] %s is %s: a fitted PCHIP curve through %d knots at %s (t0 fixed at 1), informed only "
+                        "by its %d target(s) with data (%s)", tf, _latent.LABEL, len(v["knots"]), v["knots"],
+                        len(v["targets"]), ", ".join(v["targets"][:10]))
+
     # The shared System's drive is the first condition's (with one condition: all of the data, as before); every
     # condition builds its own drive from its own rows (phoskintime.networkmodel.data.conditions.condition_system).
     df_prot_kin = _conditions.split(df_prot_raw, conditions[0].id)
@@ -469,6 +497,10 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
     if removed:
         log.info("[Model] parameters without a structural effect, not estimated: %s",
                  ", ".join(f"{k} ({v})" for k, v in removed.items()))
+    if latent_spec is not None:  # V71: every knot starts at rest (fold change 1)
+        from phoskintime.networkmodel.model.latent_tf import GROUP as _LGROUP
+
+        defaults[_LGROUP] = np.ones(len(idx.latent_entities))
     if opts["weight_smoothing_estimate"]:
         defaults["lambda_kin"] = max(float(opts["weight_smoothing_kin"]), LAMBDA_START_MIN)
         defaults["lambda_tf"] = max(float(opts["weight_smoothing_tf"]), LAMBDA_START_MIN)
@@ -497,6 +529,12 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
         setattr(sys_obj, gid, vals)
     # the shared System's drives are the first condition's (kinase and TF alike); with one condition all of the data
     attach_tf_drive(sys_obj, idx, tf_drives.get(conditions[0].id, tf_info))
+    if latent_spec is not None:  # V71: the latent curves; the first condition's on the shared System
+        from phoskintime.networkmodel.model.latent_tf import for_condition as _latent_for
+
+        sys_obj.tf_latent_spec = latent_spec
+        sys_obj.tf_latent_drive = _latent_for(latent_spec, conditions[0].id)
+        sys_obj.tf_latent_spec_record = tf_info["latent_spec"]  # model.latent_tf.manifest_record
     if opts["weight_smoothing_estimate"]:  # LK-1: W(λ), TF(λ) blended in the RHS
         tg = tf_info["smoothing"]["targets"]
         sys_obj.smoothing_targets = {

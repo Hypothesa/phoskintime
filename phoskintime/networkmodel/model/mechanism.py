@@ -236,6 +236,9 @@ class Mechanism:
     #: the skeleton preset the file uses (``skeleton = "<name>"``): {"preset", "path", "sha256", "without"}; empty when
     #: the file lists every reaction itself
     skeleton: dict = field(default_factory=dict)
+    #: V71: the run fits latent TF curves (data_drive_fallback = "latent"); set by the run on its own copy
+    #: (``dataclasses.replace``), never by a file. The parameter table then has the group ``tf_latent``.
+    latent_tf: bool = False
 
     def scope(self, per: str) -> list[Reaction]:
         """The reactions of one scope, in file order."""

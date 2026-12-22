@@ -35,6 +35,8 @@ from functools import lru_cache
 PER = ("protein", "kinase", "site", "global")
 #: the scope of the per-edge weight groups of λ option 4 (not declared in [[parameters]]; ``edge_groups``)
 EDGE = "edge"
+#: V71: a latent TF's knot (``idx.latent_entities``: "<tf>|[<condition>|]k<i>")
+KNOT = "knot"
 UNITS = ("per_min", "dimensionless")
 #: The smoothing strengths of the weight matrices (not mechanism parameters; params.AUX_SCALAR_GROUPS).
 AUX = ("lambda_kin", "lambda_tf")
@@ -74,7 +76,7 @@ class ParameterTable:
         """The table of a Mechanism (its own groups, or the built-in file of its family's)."""
         from phoskintime.networkmodel.model.mechanism import parameter_groups_of
 
-        return ParameterTable(groups=tuple(parameter_groups_of(mech)) + edge_groups(mech))
+        return ParameterTable(groups=tuple(parameter_groups_of(mech)) + edge_groups(mech) + latent_groups(mech))
 
     @staticmethod
     def default() -> "ParameterTable":
@@ -117,6 +119,8 @@ class ParameterTable:
         where = getattr(g, "where", "")
         if g.per == "edge":  # λ option 4: the edges of the set ``where`` (row, source), set with the network
             return list((getattr(idx, "edge_entities", None) or {}).get(where, []))
+        if g.per == KNOT:  # V71: the latent TFs' fitted knots (model.latent_tf.entities), set with the network
+            return list(getattr(idx, "latent_entities", None) or [])
         keep = set(map(str, idx.kinases)) if where == "kinase" else set(getattr(idx, "tfs", None) or ()) \
             if where == "tf" else None
         if g.per == "protein":
@@ -157,6 +161,8 @@ class ParameterTable:
         for e in self.entities(g, idx):
             if e is None:
                 out.append(g.sbml)
+            elif g.per == KNOT:  # <tf>|[<condition>|]k<i> -> TFL_<tf>[_<condition>]_k<i>
+                out.append(sid(g.sbml, *str(e).split("|")))
             elif isinstance(e, tuple):
                 out.append(sid(g.sbml, e[0], e[1]))
             else:
@@ -201,6 +207,8 @@ class ParameterTable:
             out["protein"], out["psite"] = ent.split("_", 1)
         elif g.per == "protein":
             out["protein"] = ent
+        elif g.per == KNOT and ent:  # V71: <tf>|[<condition>|]k<i>, the latent TF
+            out["protein"] = ent.split("|", 1)[0]
         elif g.per == EDGE and ent and "|" in ent and g.where == "regulators":  # λ option 4: <target>|<TF>
             out["protein"] = ent.split("|", 1)[0]  # the target; the TF is the name's second part
         elif g.per == EDGE and ent and "|" in ent:  # λ option 4: <protein>_<site>|<kinase> of site_kinases
@@ -222,6 +230,17 @@ def edge_groups(mech) -> tuple:
         out.append(Group(id=e.kappa_group, per="global", sbml=e.kappa_group, unit="dimensionless",
                          tags=("concentration", "nonnegative"), label=f"Dirichlet concentration ({e.id})"))
     return tuple(out)
+
+
+def latent_groups(mech) -> tuple:
+    """V71: the latent TFs' knot values (``data_drive_fallback = "latent"``, ``model.latent_tf``): one positive,
+    dimensionless parameter per fitted knot, on the log coordinate. Only on a run's copy of its mechanism."""
+    if not getattr(mech, "latent_tf", False):
+        return ()
+    from phoskintime.networkmodel.model import latent_tf as L
+
+    return (Group(id=L.GROUP, per=KNOT, sbml=L.SBML, unit="dimensionless", tags=("latent_tf", "nonnegative"),
+                  label=f"latent TF knot value, {L.LABEL}", parameterisation="log"),)
 
 
 @lru_cache(maxsize=1)

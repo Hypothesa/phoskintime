@@ -10,8 +10,9 @@ is the mean over the TF's measured sites (choosing a site per TF: "Later"). An o
 back (data_drive_fallback): "drop" (default since round 4; it loses its edges, each listed in the run's
 regulators_dropped_edges.csv and metadata ``regulators.dropped_edges``) or "state" (it keeps its name and becomes its own
 mRNA + protein state, its activity the simulated protein; only for a TF with at least one regulating edge, else the
-run is refused: an unregulated state starts at rest and stays a constant, KNOWN_ISSUES V29); one warning per
-fallback. A driven TF's data leave the loss and
+run is refused: an unregulated state starts at rest and stays a constant, KNOWN_ISSUES V29) or "latent" (opt-in, V71,
+owner decision 2026-12-22: it keeps its edges and its activity is a fitted PCHIP curve through knots at its targets'
+measured times, ``model.latent_tf``; labelled "unobserved (latent)"); one warning per fallback. A driven TF's data leave the loss and
 its own rates are fixed (no circular use of data) and outside the prior term; once interaction data for those TFs are
 fed into the network they enter the model as modelled proteins.
 
@@ -47,7 +48,7 @@ import pandas as pd
 logger = logging.getLogger(__name__)
 
 POLICIES = ("data_drive",)
-FALLBACKS = ("state", "drop")
+FALLBACKS = ("state", "drop", "latent")
 #: Test-only (tests/golden/capture.py, pre_v29): set to "1", the V29 refusal below is lifted so that the golden
 #: record of the behaviour before V29 stays checkable (owner decision 2026-12-22). Not a setting: no config key reads
 #: it, and it is not documented for users.
@@ -142,7 +143,8 @@ def apply_orphan_policy(df_tf, df_kin, df_prot, df_pho, df_rna, *, policy: str =
             if sub.empty:
                 fell_back[tf] = fallback
                 log.warning("[TF] orphan TF %s has no %s data to drive it: fallback %s (data_drive_fallback)", tf,
-                            measurement, "its own state" if fallback == "state" else "its edges are dropped")
+                            measurement, {"state": "its own state", "drop": "its edges are dropped",
+                                          "latent": "a fitted latent curve, unobserved (latent)"}[fallback])
                 continue
             series[tf] = sub.groupby("time")["fc"].mean().sort_index()
             driven[tf] = {"measurement": measurement,
@@ -172,7 +174,10 @@ def apply_orphan_policy(df_tf, df_kin, df_prot, df_pho, df_rna, *, policy: str =
     keep = [c for c in model.columns if c in ("tf", "target", "alpha", "sign")]  # sign: tf_sign_source network/none
     model = model[keep].drop_duplicates()
     info = {"policy": policy, "orphans": orphans, "proxy_map": proxy_map, "dropped_edges": dropped, "driven": driven,
-            "drive_grid": grid, "drive_values": values, "fallback": fell_back}
+            "drive_grid": grid, "drive_values": values, "fallback": fell_back,
+            # V71: the orphans whose activity is a fitted latent curve (model.latent_tf; the knots come later, from
+            # the data the fit reads)
+            "latent": sorted(tf for tf, how in fell_back.items() if how == "latent" and tf in set(model["tf"]))}
     log.info("[TF] tf_orphan_policy %s: %d edges in, %d in the model; %d orphan TFs %s; %d edges dropped", policy,
              len(df_tf), len(model), len(orphans), orphans, len(dropped))
     return model, info
@@ -789,7 +794,7 @@ def prepare_regulators(df_kin, df_tf, df_prot, df_pho, df_rna, *, kin_beta_map=N
     if df_tf is None or df_tf.empty:
         df_tf_model = df_tf
         info = {"policy": policy, "orphans": [], "proxy_map": {}, "dropped_edges": [], "driven": {},
-                "drive_grid": np.zeros(0), "drive_values": {}, "fallback": {}}
+                "drive_grid": np.zeros(0), "drive_values": {}, "fallback": {}, "latent": []}
         log.info("[TF] TF net empty; building Index without TF edges.")
     else:
         df_tf_model, info = apply_orphan_policy(df_tf, df_kin, df_prot, df_pho, df_rna, policy=policy,
@@ -960,6 +965,8 @@ def run_record(info) -> dict:
     return {"policy": info["policy"], "orphan_tfs": info["orphans"], "proxy_map": info["proxy_map"],
             "dropped_edges": [list(e) for e in info["dropped_edges"]], "data_driven": info["driven"],
             "data_drive_fallback": info.get("fallback", {}),
+            # V71 (owner decision 2026-12-22): only when a TF has a latent curve (model.latent_tf.manifest_record)
+            **({"latent_tfs": info["latent_spec"]} if info.get("latent_spec") else {}),
             "weight_smoothing": {k: v for k, v in info["smoothing"].items() if k != "targets"},
             # N32 (owner decision 2026-12-21)
             **{k: info[k] for k in ("negative_kinase_weights", "sites_without_kinase", "zero_weight_edges")
