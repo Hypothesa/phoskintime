@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.7.3] - 2026-12-22 - TF edge comparison with TFOpt; faster CI
+
 - **A TFOpt run bundle must fit the same TF edges as the run** (issue #107, owner decision 2026-12-22). On the
   targets in its `edge_weights`, the network's TF edges TFOpt left out must be the ones the run drops; a difference
   is refused unless `allow_network_mismatch = true` (recorded in `inputs_report.tfopt_tf_edges`, bundle warning

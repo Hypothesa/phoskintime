@@ -1,6 +1,6 @@
 [workspace]
 name = "phoskintime"
-version = "0.7.2"
+version = "0.7.3"
 description = "PhosKinTime: ODE-based modeling of phosphorylation kinetics and transcriptional time-series."
 authors = ["Abhinav Mishra <mishraabhinav36@gmail.com>"]
 channels = ["conda-forge", "bioconda"]
@@ -159,7 +159,7 @@ networkmodel = "python -m phoskintime.networkmodel.run.runner"
 # Run bundles (<run>.pkt / .pkt.zip) for phoskintime-vis: create / verify / inspect.
 bundle = "python -m phoskintime.config.cli bundle"
 
-# Write .zenodo.json from CITATION.cff; before tagging: pixi run check-release v0.7.2 (versions, Zenodo metadata, notes).
+# Write .zenodo.json from CITATION.cff; before tagging: pixi run check-release v0.7.3 (versions, Zenodo metadata, notes).
 build-zenodo = "python tools/build_zenodo.py"
 check-release = "python tools/check_release.py"
 
