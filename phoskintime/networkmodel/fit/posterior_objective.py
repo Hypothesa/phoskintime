@@ -490,6 +490,15 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
         defaults["c_k"] = np.full(len(idx.kinases), float(np.sqrt(lo * hi)))
     held = {}  # estimate = false: model constants, not in θ (signed values allowed: KinOpt's β)
     empty = {}  # a where = "no_kinase" group without a flagged site (N32): an empty attribute of the System
+    _design = {}  # value = "design_geomean": the groups' design bounds, evaluated once (as for c_k above)
+
+    def _geomean(gid):
+        if not _design:
+            _design.update(mechanism_bounds(mechanism, idx, df_prot, df_rna, tf_mat, kin_in, time_points={
+                "protein": args.time_points_protein, "rna": args.time_points_rna,
+                "phospho": args.time_points_phospho}, log=log, check=False)[0])
+        lo, hi = _design[gid]
+        return float(np.sqrt(lo * hi))
     for gid, d in (getattr(mechanism, "declared", None) or {}).items():  # the file's own groups: its start value
         g = next(x for x in _table.groups if x.id == gid)
         ents = _table.entities(g, idx)
@@ -499,6 +508,8 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
         if d.get("source") == "kinopt_beta":
             vals = declared_from_kinopt(g, ents, kinase_beta, weights.site_beta("site_kinases"),
                                         held=not d["estimate"], log=log)
+        elif d.get("source") == "design_geomean":
+            vals = np.full(len(ents), _geomean(gid))
         else:
             vals = np.full(len(ents), float(d["value"]))
         if d.get("estimate", True):

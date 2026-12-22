@@ -116,7 +116,10 @@ _CROSSTALK = {"site", "move", "to_state", "requires", "forbid", "kind", "rate", 
 _PARAMETER = {"id", "per", "sbml", "unit", "tags", "label", "bounds", "bounds_without_data", "doc", "value", "prior",
               "where", "estimate", "initial", "value_source", "parameterisation", "interval"}
 #: the values a file's own group can take from an external tool (``value = "<source>"``; fit.posterior_objective)
-VALUE_SOURCES = ("kinopt_beta",)
+#: "design_geomean": the geometric middle of the group's design bounds, sqrt(lower * upper), the centre of its
+#: "design_geomean" prior, so the start lies inside the bounds on every observation grid (k_basal, owner decision
+#: 2026-12-22)
+VALUE_SOURCES = ("kinopt_beta", "design_geomean")
 #: a value from a tool below this is written as it (θ is log / softplus; KinOpt's simplex β can be exactly 0, N32)
 VALUE_FLOOR = 1e-12
 #: the tag of the group whose value is a site's basal rate of an unknown kinase (sites_without_kinase = "basal", N32):

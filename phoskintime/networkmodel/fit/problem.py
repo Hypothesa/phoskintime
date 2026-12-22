@@ -174,13 +174,15 @@ def _file_record(path, run_dir) -> dict:
 #: The shipped family files switched to the mrna_protein skeleton preset (no-hardcoding run, round 2), and then gained
 #: the basal-rate group k_basal (N32, owner decision 2026-12-21; per site with where = "no_kinase", so a network without
 #: a site lacking kinase weight -- every run made before N32, which rebuilds with sites_without_kinase = "keep" -- has no
-#: parameter of it): sha256 of an earlier shipped file -> sha256 of the file that replaced it. They compile to the same
+#: parameter of it), and then took k_basal's prior centre, width and start from its design bounds (owner decision
+#: 2026-12-22; a run rebuilds with the prior of its own priors_resolved.csv): sha256 of an earlier shipped file -> sha256
+#: of the file that replaced it. They compile to the same
 #: model (tests/test_skeleton_equivalence.py, the goldens), so a run that recorded an earlier file rebuilds from the
 #: current one; the rebuild still checks the objective at theta_hat against fit.json. Table in CHANGELOG.md.
 SHIPPED_FILE_SHA256 = {
     # the fitted_mrna_start example gains the basal-rate group k_basal (N32), as the family files did
     "14229763e0ca239838885aa53178ac66530fcfa58322e4bbac6d7ba07f436b1a":
-        "0aad199451ba7956453a004358303f0d609b4861267da85ae05a36b3af2940e0",  # models/examples/fitted_mrna_start.toml
+        "f2117d8a21a7a8eb6be25fd3db716fe73ee576c5765c7bb5d7dd3b94ac845a10",  # models/examples/fitted_mrna_start.toml
     # V73 (3), owner decision 2026-12-22: the shipped priors files without c_k's waiver, and c_k's width
     # "design_range/4_within_bounds" (every prior is truncated to its bounds and passes the mass check, the shipped
     # ones too). A rebuild reads the run's own priors_resolved.csv, so its prior term is the one it was fitted with.
@@ -194,28 +196,38 @@ SHIPPED_FILE_SHA256 = {
         "0584f9bb73a05343424ac7995462067603e8505a5ad5f95494207678be25fdbe",  # configs/priors_likelihood.toml
     # v0.7.x -> the current file
     "a699ca3954533e35f0a1cd974466510da940a06375ccdd6a416fcccfbb30f540":
-        "887f2fa1df6d0fdaa2f51342d5fb4b425f22a9b9649662709ff77986bd2b32f8",  # models/distributive.toml
+        "e9af5d5729500f0d4228967c8741cc83eb4e3f4c1066000a1165be37392e45fe",  # models/distributive.toml
     "9cc6fc7b7359ea38f60f326f5e438e348aab2d034f9793b7ae7ba7557e101d56":
-        "36fad44ac4b3ffc1d4a9a5a9a4e01ff8702ecf366f082ed15fcc825dfbada0ed",  # models/sequential.toml
+        "b41aa9117f4ba55d4dc7b1cb06357a7dcb2f0fb71a16fa425650de60447ed7d8",  # models/sequential.toml
     "e78a8f227e3fe3d6043b47555355e76b62619a7ee57b1e31bacefea0db05147e":
-        "19a2f0a64c9be1f81303527f1b889c5e55208f6660b3a4f07994e30fd47db340",  # models/combinatorial.toml
+        "d919c6806cd1f6fe2fc7db00a1c2ad0214d47241db39acdd3a19be53c53b6157",  # models/combinatorial.toml
     "aea966a8a8ecbf6eb9dd5a91ac07826c6fd204f79080d3146d432c0c8b18f5ba":
-        "e1de9828128776f16649edbd3b49e473d0efb81240bfb6b011a99f3074dc069d",  # models/saturation.toml
+        "532c84ebf6df12086bc6ca4b168a73c26910294810707707ff5579bf4e553c79",  # models/saturation.toml
     # the skeleton-preset files (v0.7.2) -> the current file
     "bf5d1ffd59f7d872ace660796da460f5ef772c1a76e372f23e6768b74714cb30":
-        "887f2fa1df6d0fdaa2f51342d5fb4b425f22a9b9649662709ff77986bd2b32f8",  # models/distributive.toml
+        "e9af5d5729500f0d4228967c8741cc83eb4e3f4c1066000a1165be37392e45fe",  # models/distributive.toml
     "54985d4e4261ffa8f6d97a2099df75fb293c3371e77897f0d4c328add19b7154":
-        "36fad44ac4b3ffc1d4a9a5a9a4e01ff8702ecf366f082ed15fcc825dfbada0ed",  # models/sequential.toml
+        "b41aa9117f4ba55d4dc7b1cb06357a7dcb2f0fb71a16fa425650de60447ed7d8",  # models/sequential.toml
     "45dfc31aab2b5a1da5be56e8d05efdfbfb871bc868c68d7ea6da9c4a9ef8b994":
-        "19a2f0a64c9be1f81303527f1b889c5e55208f6660b3a4f07994e30fd47db340",  # models/combinatorial.toml
+        "d919c6806cd1f6fe2fc7db00a1c2ad0214d47241db39acdd3a19be53c53b6157",  # models/combinatorial.toml
     "88e88e7136f75926b9b60f8cbfde57ce0d6d86cc2d763b83c899f1482e17e39c":
-        "e1de9828128776f16649edbd3b49e473d0efb81240bfb6b011a99f3074dc069d",  # models/saturation.toml
+        "532c84ebf6df12086bc6ca4b168a73c26910294810707707ff5579bf4e553c79",  # models/saturation.toml
     # round 4: the examples declare [mechanism] initial_condition_policy = "data" (read when a run starts, not by
     # the compiled model; a rebuild uses the run's recorded policy)
     "a7db6224992fb2015f02a2a2b88b95b767cb16280bfba5ec7233fc67767774b4":
         "9b1956fe2776b62b6d206e43d3bfdf7cda8c8c9777f7d5c44e265c9c98f98c27",  # models/examples/activator_repressor.toml
     "5f373f3043a6f37649b1a78a9617c519079e2d7cac0460382f69fa2be5661ca3":
         "477988c1e872c7deaa16876f382edba47e50bd943ac889cedb293f37f0bd587e",  # models/examples/activator_repressor_n2.toml
+    "887f2fa1df6d0fdaa2f51342d5fb4b425f22a9b9649662709ff77986bd2b32f8":
+        "e9af5d5729500f0d4228967c8741cc83eb4e3f4c1066000a1165be37392e45fe",  # models/distributive.toml (k_basal prior and start from the design bounds, 2026-12-22)
+    "36fad44ac4b3ffc1d4a9a5a9a4e01ff8702ecf366f082ed15fcc825dfbada0ed":
+        "b41aa9117f4ba55d4dc7b1cb06357a7dcb2f0fb71a16fa425650de60447ed7d8",  # models/sequential.toml (k_basal prior and start from the design bounds, 2026-12-22)
+    "e1de9828128776f16649edbd3b49e473d0efb81240bfb6b011a99f3074dc069d":
+        "532c84ebf6df12086bc6ca4b168a73c26910294810707707ff5579bf4e553c79",  # models/saturation.toml (k_basal prior and start from the design bounds, 2026-12-22)
+    "19a2f0a64c9be1f81303527f1b889c5e55208f6660b3a4f07994e30fd47db340":
+        "d919c6806cd1f6fe2fc7db00a1c2ad0214d47241db39acdd3a19be53c53b6157",  # models/combinatorial.toml (k_basal prior and start from the design bounds, 2026-12-22)
+    "0aad199451ba7956453a004358303f0d609b4861267da85ae05a36b3af2940e0":
+        "f2117d8a21a7a8eb6be25fd3db716fe73ee576c5765c7bb5d7dd3b94ac845a10",  # models/examples/fitted_mrna_start.toml (k_basal prior and start from the design bounds, 2026-12-22)
 }
 
 

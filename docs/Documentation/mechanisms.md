@@ -724,6 +724,9 @@ Three more keys of a file's own group:
   `where = "no_kinase"` (per site): only for the sites whose kinase weights are all zero, under
   `sites_without_kinase = "basal"` (KNOWN_ISSUES N32). A network without such a site has no parameter of the group
   (not in θ, no bounds, no prior entry).
+- `value = "design_geomean"`: every entity starts at the geometric middle of the group's design bounds,
+  sqrt(lower · upper), the centre of a `center = "design_geomean"` prior, so the start lies inside the bounds on every
+  observation grid (the shipped `k_basal`, owner decision 2026-12-22).
 - `value = "kinopt_beta"`: the values come from the run's KinOpt workbook ("Beta Values"): per protein or kinase the
   kinase-level row (empty Psite), per site the row of the kinase's own phosphosite (0 without one). The run needs the
   workbook.

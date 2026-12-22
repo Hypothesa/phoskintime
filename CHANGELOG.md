@@ -29,6 +29,16 @@ Release notes: `release-notes/v0.7.2.md` (breaking changes and the migration fro
   data only" drop is an expected difference; a kinase with a declared `kinase_drive` is exempt and listed.
 - **A site whose KinOpt α leave out a kinase with a declared drive** takes the default weights (α = 1.0), listed;
   `use_kinopt_weights_with_declared_drives = true` keeps KinOpt's α (owner decision 2026-12-22).
+- **The shipped `k_basal` prior and start come from the design bounds** (owner decision 2026-12-22, finding D of
+  the second shared study): `center = "design_geomean"`, `width = "design_range/4"` and `value = "design_geomean"`
+  (new value source: the geometric middle of the group's bounds) in the four family files and
+  `models/examples/fitted_mrna_start.toml` (the study template copies `distributive.toml`). The former prior
+  (centre 0.1, width 2.0) held too little mass inside the bounds of grids such as 0-240 min, and its start 0.1
+  lay outside the bounds of any grid whose shortest step exceeds about 23 min. The bounds and the 0.95 mass check are
+  unchanged. Runs that recorded the former files rebuild (table above). `tests/test_shipped_priors_grids.py` checks
+  every shipped prior on nine grids.
+- **`study check` and `phoskintime validate` build the problem and resolve its prior**, so a prior that a run would
+  refuse (too little mass inside the bounds, a start outside them) is reported by the check.
 - **A run bundle built outside git is valid**: `known_issues_source.commit` is left out, not written as null.
 - **A KinOpt or TFOpt result fitted on another network is refused** (owner decision 2026-12-22,
   `phoskintime/study/tool_network.py`): `edges_sha256` (bundle `network_provenance`, workbook Metadata
@@ -232,15 +242,20 @@ Release notes: `release-notes/v0.7.2.md` (breaking changes and the migration fro
 
   | File | sha256 recorded by the run | sha256 now |
   |---|---|---|
-  | `models/distributive.toml` | `a699ca3954533e35f0a1cd974466510da940a06375ccdd6a416fcccfbb30f540` | `887f2fa1df6d0fdaa2f51342d5fb4b425f22a9b9649662709ff77986bd2b32f8` |
-  | `models/distributive.toml` | `bf5d1ffd59f7d872ace660796da460f5ef772c1a76e372f23e6768b74714cb30` | `887f2fa1df6d0fdaa2f51342d5fb4b425f22a9b9649662709ff77986bd2b32f8` |
-  | `models/sequential.toml` | `9cc6fc7b7359ea38f60f326f5e438e348aab2d034f9793b7ae7ba7557e101d56` | `36fad44ac4b3ffc1d4a9a5a9a4e01ff8702ecf366f082ed15fcc825dfbada0ed` |
-  | `models/sequential.toml` | `54985d4e4261ffa8f6d97a2099df75fb293c3371e77897f0d4c328add19b7154` | `36fad44ac4b3ffc1d4a9a5a9a4e01ff8702ecf366f082ed15fcc825dfbada0ed` |
-  | `models/combinatorial.toml` | `e78a8f227e3fe3d6043b47555355e76b62619a7ee57b1e31bacefea0db05147e` | `19a2f0a64c9be1f81303527f1b889c5e55208f6660b3a4f07994e30fd47db340` |
-  | `models/combinatorial.toml` | `45dfc31aab2b5a1da5be56e8d05efdfbfb871bc868c68d7ea6da9c4a9ef8b994` | `19a2f0a64c9be1f81303527f1b889c5e55208f6660b3a4f07994e30fd47db340` |
-  | `models/saturation.toml` | `aea966a8a8ecbf6eb9dd5a91ac07826c6fd204f79080d3146d432c0c8b18f5ba` | `e1de9828128776f16649edbd3b49e473d0efb81240bfb6b011a99f3074dc069d` |
-  | `models/saturation.toml` | `88e88e7136f75926b9b60f8cbfde57ce0d6d86cc2d763b83c899f1482e17e39c` | `e1de9828128776f16649edbd3b49e473d0efb81240bfb6b011a99f3074dc069d` |
-  | `models/examples/fitted_mrna_start.toml` | `14229763e0ca239838885aa53178ac66530fcfa58322e4bbac6d7ba07f436b1a` | `0aad199451ba7956453a004358303f0d609b4861267da85ae05a36b3af2940e0` |
+  | `models/distributive.toml` | `a699ca3954533e35f0a1cd974466510da940a06375ccdd6a416fcccfbb30f540` | `e9af5d5729500f0d4228967c8741cc83eb4e3f4c1066000a1165be37392e45fe` |
+  | `models/distributive.toml` | `bf5d1ffd59f7d872ace660796da460f5ef772c1a76e372f23e6768b74714cb30` | `e9af5d5729500f0d4228967c8741cc83eb4e3f4c1066000a1165be37392e45fe` |
+  | `models/sequential.toml` | `9cc6fc7b7359ea38f60f326f5e438e348aab2d034f9793b7ae7ba7557e101d56` | `b41aa9117f4ba55d4dc7b1cb06357a7dcb2f0fb71a16fa425650de60447ed7d8` |
+  | `models/sequential.toml` | `54985d4e4261ffa8f6d97a2099df75fb293c3371e77897f0d4c328add19b7154` | `b41aa9117f4ba55d4dc7b1cb06357a7dcb2f0fb71a16fa425650de60447ed7d8` |
+  | `models/combinatorial.toml` | `e78a8f227e3fe3d6043b47555355e76b62619a7ee57b1e31bacefea0db05147e` | `d919c6806cd1f6fe2fc7db00a1c2ad0214d47241db39acdd3a19be53c53b6157` |
+  | `models/combinatorial.toml` | `45dfc31aab2b5a1da5be56e8d05efdfbfb871bc868c68d7ea6da9c4a9ef8b994` | `d919c6806cd1f6fe2fc7db00a1c2ad0214d47241db39acdd3a19be53c53b6157` |
+  | `models/saturation.toml` | `aea966a8a8ecbf6eb9dd5a91ac07826c6fd204f79080d3146d432c0c8b18f5ba` | `532c84ebf6df12086bc6ca4b168a73c26910294810707707ff5579bf4e553c79` |
+  | `models/saturation.toml` | `88e88e7136f75926b9b60f8cbfde57ce0d6d86cc2d763b83c899f1482e17e39c` | `532c84ebf6df12086bc6ca4b168a73c26910294810707707ff5579bf4e553c79` |
+  | `models/examples/fitted_mrna_start.toml` | `14229763e0ca239838885aa53178ac66530fcfa58322e4bbac6d7ba07f436b1a` | `f2117d8a21a7a8eb6be25fd3db716fe73ee576c5765c7bb5d7dd3b94ac845a10` |
+  | `models/distributive.toml` (k_basal prior, 2026-12-22) | `887f2fa1df6d0fdaa2f51342d5fb4b425f22a9b9649662709ff77986bd2b32f8` | `e9af5d5729500f0d4228967c8741cc83eb4e3f4c1066000a1165be37392e45fe` |
+  | `models/sequential.toml` (k_basal prior, 2026-12-22) | `36fad44ac4b3ffc1d4a9a5a9a4e01ff8702ecf366f082ed15fcc825dfbada0ed` | `b41aa9117f4ba55d4dc7b1cb06357a7dcb2f0fb71a16fa425650de60447ed7d8` |
+  | `models/saturation.toml` (k_basal prior, 2026-12-22) | `e1de9828128776f16649edbd3b49e473d0efb81240bfb6b011a99f3074dc069d` | `532c84ebf6df12086bc6ca4b168a73c26910294810707707ff5579bf4e553c79` |
+  | `models/combinatorial.toml` (k_basal prior, 2026-12-22) | `19a2f0a64c9be1f81303527f1b889c5e55208f6660b3a4f07994e30fd47db340` | `d919c6806cd1f6fe2fc7db00a1c2ad0214d47241db39acdd3a19be53c53b6157` |
+  | `models/examples/fitted_mrna_start.toml` (k_basal prior, 2026-12-22) | `0aad199451ba7956453a004358303f0d609b4861267da85ae05a36b3af2940e0` | `f2117d8a21a7a8eb6be25fd3db716fe73ee576c5765c7bb5d7dd3b94ac845a10` |
   | `configs/priors_lognormal.toml` (d2ad0a9) | `e92aac5896150e7ee934d8fc74de601c8cbab400be142eabf1936430284d00b2` | `3717444967d913974ea832841b21c4c86e0e4ce8cc29215ca1f1f8d75c95d3e2` |
   | `configs/priors_likelihood.toml` (d2ad0a9) | `42c74145fc7794acf91ec329e65fda029dd874b67f2059c1b46f33d6b6c85543` | `0584f9bb73a05343424ac7995462067603e8505a5ad5f95494207678be25fdbe` |
   | `configs/priors_lognormal.toml` | `b043607cc940593368a0edd8a73baaaef075d2f2de8e158b58128b14b824e98b` | `3717444967d913974ea832841b21c4c86e0e4ce8cc29215ca1f1f8d75c95d3e2` |

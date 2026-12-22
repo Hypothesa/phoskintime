@@ -299,9 +299,14 @@ def test_every_prior_passes_the_mass_check_shipped_ones_too(tmp_path):
         return ('[global]\nmode = "penalty"\nstrength = 1.0\naggregation = "sum"\nsource = "s"\n'
                 f'[group.k_basal]\n{body}')
 
-    names, lo, hi = ["k_basal[P0_S1]"], np.array([0.02]), np.array([0.5])  # a box too narrow for the shipped width
+    names, lo, hi = ["k_basal[P0_S1]"], np.array([0.02]), np.array([0.5])
+    # the former shipped k_basal prior (centre 0.1, width 2.0) on a box too narrow for its width: refused, no exemption
+    former = {**shipped, "center": 0.1, "width": 2.0}
     with pytest.raises(PriorSpecError, match="prior mass"):
-        resolve(load_spec(_spec(tmp_path, text(shipped))), names, lo, hi)
+        resolve(load_spec(_spec(tmp_path, text(former))), names, lo, hi)
+    # the shipped one takes its centre and width from the bounds (owner decision 2026-12-22): it passes on any box
+    assert shipped["center"] == "design_geomean" and shipped["width"] == "design_range/4"
+    resolve(load_spec(_spec(tmp_path, text(shipped))), names, lo, hi)
 
 
 def test_within_bounds_width_keeps_95_percent_of_the_mass_inside(tmp_path):

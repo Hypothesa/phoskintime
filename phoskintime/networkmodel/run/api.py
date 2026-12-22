@@ -37,6 +37,7 @@ output.
 """
 from __future__ import annotations
 
+import logging
 import os
 import subprocess
 import sys
@@ -241,6 +242,20 @@ def validate_inputs(config=None, extra_args=()) -> ValidationReport:
                                     "points have no data")
         except Exception as exc:  # noqa: BLE001
             return ValidationReport(False, [f"the network cannot be built: {exc}"], warnings)
+        # the problem and its prior, as a run builds them (owner decision 2026-12-22): a prior that cannot be resolved
+        # for these bounds (PriorSpecError, e.g. too little mass inside them) stops the check, not the run
+        try:
+            from phoskintime.networkmodel.fit import problem as pm
+
+            lambdas = {"protein": args.lambda_protein, "rna": args.lambda_rna, "phospho": args.lambda_phospho,
+                       "prior": args.lambda_prior}
+            log = logging.getLogger("phoskintime.networkmodel.run.api")
+            prob = pm.build_problem(net, live_settings(args), lambdas=lambdas, optimizer="sbmlsim least_squares",
+                                    max_iter=0, tol=1e-6, seed=args.seed, log=log)
+            with tempfile.TemporaryDirectory(prefix="phoskintime-validate-") as work:
+                pm.fit_prior(prob, args, output_dir=work, log=log)
+        except Exception as exc:  # noqa: BLE001
+            return ValidationReport(False, [f"the problem or its prior cannot be built: {exc}"], warnings, counts)
     return ValidationReport(True, [], warnings, counts)
 
 
