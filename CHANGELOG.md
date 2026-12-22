@@ -19,8 +19,8 @@ Release notes: `release-notes/v0.7.2.md` (breaking changes and the migration fro
 - **V71: a time course for TFs without data** (opt-in, `data_drive_fallback = "latent"`; the default stays `"drop"`).
   - The model: a PCHIP curve through knots at the TF's targets' measured times (at most `latent_tf_max_knots`, 6).
     Its value at t₀ is fixed at 1, and the others are fitted on the log scale (`tf_latent[...]`).
-  - The prior: an RW2 smoothness prior on the ln knots (`latent_tf_smoothness`, recorded in the manifest), truncated
-    to `latent_tf_knot_lower`/`upper`.
+  - The prior: an RW2 smoothness prior on the ln knots (`latent_tf_smoothness`, 10, recorded in the manifest),
+    truncated to `latent_tf_knot_lower`/`upper` (0.01, 100). These defaults are owner-approved (2026-12-22).
   - Conditions: one curve per condition, or one shared (`latent_shared_across_conditions`).
   - In the SBML model the Fritsch–Carlson slopes are assignment rules of the knot parameters.
   - Refused: no target with data, and identical target sets (named).
