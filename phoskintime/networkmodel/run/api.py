@@ -165,10 +165,19 @@ def validate_inputs(config=None, extra_args=()) -> ValidationReport:
             return ValidationReport(False, [f"invalid options ({exc})"])
         except Exception as exc:  # noqa: BLE001
             return ValidationReport(False, [f"{config}: {exc}"])
-        for key in ("kinase_net", "tf_net", "ms"):
-            p = getattr(args, key, None)
-            if not p or not Path(p).is_file():
-                errors.append(f"{key}: file not found ({p!r})")
+        manifest = getattr(args, "dataset_manifest", "") or ""
+        if manifest:  # the input set comes from the manifest: its files and their sha256 are what a run reads
+            from phoskintime.networkmodel.data.dataset import spec_from_manifest
+
+            try:
+                spec_from_manifest(manifest, verify=True)
+            except Exception as exc:  # noqa: BLE001  (InputError, a manifest that does not parse)
+                errors.append(f"dataset_manifest: {exc}")
+        else:
+            for key in ("kinase_net", "tf_net", "ms"):
+                p = getattr(args, key, None)
+                if not p or not Path(p).is_file():
+                    errors.append(f"{key}: file not found ({p!r})")
         if str(getattr(args, "fit_engine", "sbmlsim")) == "pypesto":
             from phoskintime.networkmodel.fit.fit_pypesto import available
 
@@ -196,7 +205,7 @@ def validate_inputs(config=None, extra_args=()) -> ValidationReport:
             except (_mechanism.MechanismError, _bs.BoundSelectError) as exc:
                 errors.append(f"bounds_table: {exc}")
         rna = getattr(args, "rna", None)
-        if rna and not Path(rna).is_file():
+        if rna and not manifest and not Path(rna).is_file():
             errors.append(f"rna: file not found ({rna!r})")
         for key, contract, sheets in (("kinopt", KINOPT, ("Alpha Values", "Beta Values")),
                                       ("tfopt", TFOPT, ("Alpha Values", "Beta Values"))):

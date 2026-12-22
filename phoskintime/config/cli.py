@@ -589,12 +589,16 @@ def study_check(folder: Path = typer.Argument(..., exists=True, help="The study 
 
 @study_app.command("run")
 def study_run(folder: Path = typer.Argument(..., exists=True, help="The study folder."),
-              output_dir: Path = typer.Option(None, help="The run folder (default: <study>/results).")):
+              output_dir: Path = typer.Option(None, help="The run folder (default: <study>/results)."),
+              rebuild_network: bool = typer.Option(False, "--rebuild-network",
+                                                   help="Build a network stored by reference with its recorded "
+                                                        "command (network_reference.json) when its tables are absent.")):
     """Run a study folder; the run's bundle carries the folder with the sha256 of each file.\f
 
     Args:
         folder (Path): The study folder.
         output_dir (Path | None): The run folder.
+        rebuild_network (bool): Run the network's recorded build command.
 
     Raises:
         typer.Exit: With code 1 if the study cannot be read.
@@ -602,7 +606,7 @@ def study_run(folder: Path = typer.Argument(..., exists=True, help="The study fo
     from phoskintime.study import StudyError, run
 
     try:
-        out = run(folder, output_dir=output_dir)
+        out = run(folder, output_dir=output_dir, rebuild_network=rebuild_network)
     except StudyError as err:
         typer.echo(f"error: {err}", err=True)
         raise typer.Exit(code=1) from None

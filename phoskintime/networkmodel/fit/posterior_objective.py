@@ -333,7 +333,11 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
         lambda_kin=float(opts["weight_smoothing_kin"]), lambda_tf=float(opts["weight_smoothing_tf"]),
         signed=str(opts["weight_smoothing_signed"]), estimate=bool(opts["weight_smoothing_estimate"]), log=log,
         forms=mechanism.forms, negative_kinase=negative_kinase, no_kinase=no_kinase, kin_starts=kin_starts,
-        entities=data_entities)
+        entities=data_entities, kinase_fallback=str(opts["kinase_data_fallback"]),
+        kinase_input=mechanism.inputs.get("kinase_drive"))
+    _kwd = tf_info.get("kinases_without_data") or {}
+    if _kwd.get("kinases"):  # owner decision 2026-12-22: the rule of V29 for kinases (metadata regulators)
+        report["kinases_without_data"] = _kwd
     if data_entities is not None and tf_info.get("entities_from_data", {}).get("sites_without_kinase_edge"):
         from phoskintime.networkmodel.model.parameter_table import ParameterTable
 

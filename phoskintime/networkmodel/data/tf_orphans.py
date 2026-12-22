@@ -662,11 +662,71 @@ def check_inhibit_mechanism(mechanism) -> None:
                          "negative_kinase_weights = 'drop'.")
 
 
+def kinases_without_data(df_kin, df_prot, mode: str = "error", *, kinase_input=None, log=None):
+    """The kinases of the network with neither protein data nor a declared drive (owner decision 2026-12-22, the
+    rule of V29 for kinases).
+
+    "drop" (default of a run): their edges leave the network, each listed with its reason (metadata
+    ``regulators.kinases_without_data``, ``kinases_dropped_edges.csv``); a site that loses all its kinases falls back
+    to the basal "unknown kinase" rate (N32, ``sites_without_kinase``). "error": the run stops (V52, the former
+    behaviour). A kinase that the mechanism file's ``[[inputs]] kinase_drive`` covers keeps its edges: its drive is
+    declared.
+
+    Args:
+        df_kin (pd.DataFrame): Kinase edges (``protein``, ``psite``, ``kinase``, ...).
+        df_prot (pd.DataFrame): Protein data (``protein``).
+        mode (str): kinase_data_fallback: ``drop`` or ``error``.
+        kinase_input: The mechanism file's ``kinase_drive`` input (``covers(kinase)``), or None.
+        log (logging.Logger | None): Logger.
+
+    Returns:
+        tuple: (the edges kept, the record ``{mode, kinases, dropped_edges: [[protein, psite, kinase]],
+            sites_without_any_kinase: [[protein, psite]]}``).
+
+    Raises:
+        ValueError: ``mode`` "error" and a kinase without data, or an unknown mode.
+    """
+    import pandas as pd
+
+    log = log or logger
+    if mode not in ("drop", "error"):
+        raise ValueError(f"kinase_data_fallback must be 'drop' or 'error', got {mode!r}")
+    rec = {"mode": mode, "kinases": [], "dropped_edges": [], "sites_without_any_kinase": []}
+    if df_kin is None or df_kin.empty:
+        return df_kin, rec
+    measured = set(df_prot["protein"].astype(str)) if df_prot is not None and len(df_prot) else set()
+    from phoskintime.networkmodel.model.inputs import FROM_DATA
+
+    declared = kinase_input if kinase_input is not None and kinase_input.kind not in FROM_DATA else None
+    # kinopt_activity may build a drive from the kinase's own sites (KinaseInput); the other data inputs need its protein
+    data_input = kinase_input if kinase_input is not None and kinase_input.kind == "kinopt_activity" else None
+    missing = sorted(k for k in set(df_kin["kinase"].astype(str))
+                     if k not in measured and not (declared is not None and declared.covers(k))
+                     and not (data_input is not None and data_input.covers(k)))
+    if not missing:
+        return df_kin, rec
+    if mode == "error":
+        return df_kin, rec  # KinaseInput raises KinaseDataError, with its message (V52)
+    gone = df_kin["kinase"].astype(str).isin(missing)
+    before = set(zip(df_kin["protein"].astype(str), df_kin["psite"].astype(str)))
+    kept = df_kin.loc[~gone].reset_index(drop=True)
+    after = set(zip(kept["protein"].astype(str), kept["psite"].astype(str)))
+    rec["kinases"] = missing
+    rec["dropped_edges"] = [[str(p), str(s), str(k)] for p, s, k in
+                            df_kin.loc[gone, ["protein", "psite", "kinase"]].itertuples(index=False)]
+    rec["sites_without_any_kinase"] = [list(x) for x in sorted(before - after)]
+    log.warning("[Kinase] %d kinase(s) without protein data or a declared drive lose their %d edge(s) "
+                "(kinase_data_fallback = \"drop\"): %s; %d site(s) without any kinase left (kinases_dropped_edges.csv)",
+                len(missing), int(gone.sum()), ", ".join(missing[:10]), len(rec["sites_without_any_kinase"]))
+    return kept, rec
+
+
 def prepare_regulators(df_kin, df_tf, df_prot, df_pho, df_rna, *, kin_beta_map=None, tf_beta_map=None,
                        policy: str = "data_drive", measurement: str = "mrna", fallback: str = "drop",
                        lambda_kin=0.0, lambda_tf: float = 0.0, drive_pho=None, log=None,
                        signed: str = "exclude", estimate: bool = False, forms=None,
-                       negative_kinase: str = "keep", no_kinase: str = "keep", kin_starts=None, entities=None):
+                       negative_kinase: str = "keep", no_kinase: str = "keep", kin_starts=None, entities=None,
+                       kinase_fallback: str = "error", kinase_input=None):
     """Build the model's regulators for a run: (kinase edges, TF edges, Index, info).
 
     ``forms``: the mechanism file's ``[forms]`` (model.forms) for the Index; None: the run's configured mechanism's.
@@ -700,6 +760,9 @@ def prepare_regulators(df_kin, df_tf, df_prot, df_pho, df_rna, *, kin_beta_map=N
         estimate (bool): weight_smoothing_estimate.
         negative_kinase (str): negative_kinase_weights.
         no_kinase (str): sites_without_kinase.
+        kinase_fallback (str): kinase_data_fallback (``kinases_without_data``; "error", the default here, is the
+            former behaviour).
+        kinase_input: The mechanism file's ``[[inputs]] kinase_drive``, or None.
         kin_starts (tuple | None): (edges ``[protein, psite, kinase]``, per-start α ``[n_starts, n_edges]``) of the
             KinOpt run (``weight_smoothing_kin_source = "data"``): λ_r per row from ``row_lambdas`` over the model's
             edges that the starts cover.
@@ -720,6 +783,9 @@ def prepare_regulators(df_kin, df_tf, df_prot, df_pho, df_rna, *, kin_beta_map=N
                                                 kin_beta_map=kin_beta_map, tf_beta_map=tf_beta_map,
                                                 measurement=measurement, fallback=fallback, drive_pho=drive_pho,
                                                 log=log)
+    df_kin, info["kinases_without_data"] = kinases_without_data(df_kin, df_prot, kinase_fallback,
+                                                                kinase_input=kinase_input, log=log)
+    orphaned = [tuple(x) for x in info["kinases_without_data"]["sites_without_any_kinase"]]
     df_kin, info["negative_kinase_weights"] = negative_kinase_weights(df_kin, negative_kinase, log=log)
     df_kin, info["sites_without_kinase"] = sites_without_kinase(df_kin, no_kinase, df_pho=df_pho, log=log)
     if kin_starts is not None:
@@ -735,10 +801,19 @@ def prepare_regulators(df_kin, df_tf, df_prot, df_pho, df_rna, *, kin_beta_map=N
         log.info("[Weights] %d zero-weight edges in the model (kinase %s; TF %s): listed in metadata.json "
                  "regulators.zero_weight_edges", n_zero, info["zero_weight_edges"]["kinase"][:10],
                  info["zero_weight_edges"]["tf"][:10])
+    if orphaned and no_kinase == "basal":  # sites that lost all their kinases: the basal rate (N32), in the model
+        ent = dict(entities or {})
+        ent["sites"] = list(dict.fromkeys([*map(tuple, ent.get("sites", ())), *orphaned]))
+        ent.setdefault("proteins", [])
+        entities_idx = ent
+    else:  # "exclude" (and the former "keep"): they leave the model, listed in kinases_without_data
+        entities_idx = entities
     idx = Index(df_kin, tf_interactions=df_tf_model, kin_beta_map=kin_beta_map, tf_beta_map=tf_beta_map,
-                forms=forms, entities=entities)
+                forms=forms, entities=entities_idx)
     idx.no_kinase_sites = tuple((p, s) for p, s in info["sites_without_kinase"]["pairs"]) if no_kinase == "basal" \
         else ()
+    if orphaned and no_kinase == "basal":
+        idx.no_kinase_sites = tuple(dict.fromkeys([*idx.no_kinase_sites, *orphaned]))
     if entities is not None:  # entities_from = "data": the data's sites without a kinase edge (no silent fallback)
         edged = set(zip(df_kin["protein"].astype(str), df_kin["psite"].astype(str))) if not df_kin.empty else set()
         bare = sorted({(str(p), str(s)) for p, s in entities.get("sites", ())} - edged)
@@ -875,4 +950,7 @@ def run_record(info) -> dict:
             "weight_smoothing": {k: v for k, v in info["smoothing"].items() if k != "targets"},
             # N32 (owner decision 2026-12-21)
             **{k: info[k] for k in ("negative_kinase_weights", "sites_without_kinase", "zero_weight_edges")
-               if k in info}}
+               if k in info},
+            # kinases without data (owner decision 2026-12-22): only when some were dropped
+            **({"kinases_without_data": info["kinases_without_data"]}
+               if (info.get("kinases_without_data") or {}).get("kinases") else {})}

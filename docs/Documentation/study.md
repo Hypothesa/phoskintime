@@ -39,9 +39,14 @@ Paths are relative to the study folder.
 | `data` | `data.xlsx` (when the file exists) | the xlsx with the layer sheets |
 | `network` | `network` (when the folder exists), else `"none"` | a ptmweave network folder, or `"none"` |
 | `sources.<sheet or bundle>` | — | `time_unit`, `value_type`, `baseline` of a source (see below) |
+| `network_storage` | `"copy"` | `"reference"`: the run's copy of the folder and the bundle hold the network's manifest and `network_reference.json` (every file's sha256 and the build command), not its tables. Required for a network whose manifest says `licences.no_redistribution = true` |
+| `network_build` | — | the command that builds the network folder (for example `ptmweave build entities.csv -o network ...`); required with `network_storage = "reference"` |
+| `kinopt`, `tfopt` | — | KinOpt / TFOpt result workbook or run bundle in the folder (optional; External tools page) |
+| `kinopt_run_dir` | — | KinOpt's run folder, for the per-start options (needs `kinopt`) |
+| `ptmweave` | `$PTMWEAVE` or `ptmweave` | the ptmweave command that `study map` runs |
 
 The study decides the input keys of `[networkmodel]` (`kinase_net`, `tf_net`, `ms`, `rna`, `kinopt`, `tfopt`,
-`conditions`, `collectri`, `mechanism`, `time_unit`, `output_dir`, `dataset_manifest`) and
+`conditions`, `collectri`, `mechanism`, `time_unit`, `output_dir`, `dataset_manifest`, `noise_sd_file`) and
 `[networkmodel.timepoints]`. A study config that sets any of them is an error. Every other key is PhosKinTime's
 config as usual.
 
@@ -155,6 +160,25 @@ error, and so is a `score` column without `source_db`. The record lists, per sou
 score_range, the licence and the edges used and left out. Scores are not weights: every edge used has weight 1.
 The readers are tested against ptmweave 0.2.0's `tests/fixtures/example_network` (a copy in
 `tests/fixtures/ptmweave_example_network`).
+
+**A network by reference.** With `network_storage = "reference"`, `study run` on a folder whose network has only
+`manifest.json` and `network_reference.json`, such as a bundle's copy, stops and prints the build command. With
+`--rebuild-network` (`study.run(path, rebuild_network=True)`), it runs that command in the folder and checks every
+file against the reference's sha256. A folder that has the tables is checked too. The command is not run by default,
+because it comes with the folder. The engine's own copies of the edges (`study/inputs/kinase_net.csv`, `tf_net.csv`,
+`tf_signs.csv`) stay out of the bundle; their sha256 are in `study.json`. Other run outputs are still derived from the
+network and stay in the bundle: the SBML model, `network_*.csv` and the parameter tables.
+
+**A kinase without data.** A kinase of the network with neither protein data nor a declared
+`[[inputs]] kinase_drive` loses its edges by default (`kinase_data_fallback = "drop"`). They are listed in
+`kinases_dropped_edges.csv` and in `metadata.json` under `regulators.kinases_without_data`. A site that loses all its
+kinases takes the basal rate of an unknown kinase (`k_basal`, `sites_without_kinase = "basal"`).
+`kinase_data_fallback = "error"` stops the run instead.
+
+**Noise weights.** `noise = "data"` (opt-in) weighs each observation by 1/sd², using an xlsx `sd` column or ptmcurve's
+`noise_sd`. The sd is carried to the fitted scale with the first-order delta method, recorded in the conversion
+record. The weights are normalised to mean 1 per layer, and a row without an sd is an error. The default
+`noise = "uniform"` is unchanged.
 
 ## A study without a network
 

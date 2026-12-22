@@ -1157,8 +1157,12 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
     study_dir, study_rec = run / "study", None
     if (study_dir / "study.json").is_file():
         study_rec = json.loads((study_dir / "study.json").read_text(encoding="utf-8"))
+        # network by reference (owner decision 2026-12-22): the engine's own copies of its edges stay out too; their
+        # sha256 are in study.json (inputs_sha256), the folder copy holds network_reference.json
+        by_ref = ((study_rec.get("network_record") or {}).get("storage") == "reference")
+        edge_inputs = {"inputs/kinase_net.csv", "inputs/tf_net.csv", "inputs/tf_signs.csv"}
         for p in sorted(study_dir.rglob("*")):
-            if p.is_file():
+            if p.is_file() and not (by_ref and p.relative_to(study_dir).as_posix() in edge_inputs):
                 files[f"provenance/study/{p.relative_to(study_dir).as_posix()}"] = (p.read_bytes(),
                                                                                     {"kind": "provenance"})
     cfg = run / "config_resolved.yaml"
@@ -1266,8 +1270,11 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
         **(_forms_field(built) if schema != BUNDLE_SCHEMA else {}),
         # a run of a study folder: its name, label ("network" / "no network") and the sha256 of each file of the
         # folder (the files are in provenance/study/); absent otherwise
-        **({"study": {k: study_rec.get(k) for k in ("name", "label", "mechanism", "data", "network",
-                                                    "files_sha256")}} if study_rec else {}),
+        **({"study": {**{k: study_rec.get(k) for k in ("name", "label", "mechanism", "data", "network",
+                                                       "files_sha256")},
+                      **({"network_storage": "reference"}
+                         if (study_rec.get("network_record") or {}).get("storage") == "reference" else {})}}
+           if study_rec else {}),
         # V73 (2): parameter groups with no structural effect in this network (not estimated); absent otherwise
         **({"removed_parameters": metadata["removed_parameters"]}
            if isinstance(metadata.get("removed_parameters"), dict) else {}),

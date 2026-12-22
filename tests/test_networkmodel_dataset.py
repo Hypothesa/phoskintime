@@ -424,3 +424,36 @@ def test_the_new_options_are_registered():
     assert BY_KEY["time_unit"].default == "unset" and BY_KEY["time_unit"].choices == ("unset", "min", "h", "s")
     assert BY_KEY["time_unit"].assumed_for_old_runs() == "min"
     assert BY_KEY["dataset_manifest"].default == ""
+
+
+def test_validate_reads_the_dataset_manifest(tmp_path):
+    """`phoskintime validate` (api.validate_inputs) checks a config's dataset_manifest -- its files and their sha256
+    -- instead of reporting the empty input keys as missing."""
+    import re
+
+    from phoskintime.networkmodel.data.dataset import DatasetSpec, load_dataset, write_manifest
+    from phoskintime.networkmodel.run import api
+
+    proj = api.write_example(tmp_path / "p", n_starts=1, cores=1)
+    cfg = Path(proj) / "config.toml" if Path(proj).is_dir() else Path(proj)
+    folder = cfg.parent
+    import tomllib
+
+    nm = tomllib.loads(cfg.read_text())["networkmodel"]
+    spec = DatasetSpec(kinase_net=str(folder / nm["kinase_net"]), tf_net=str(folder / nm["tf_net"]),
+                       ms=str(folder / nm["ms"]), rna=str(folder / nm["rna"]), kinopt=str(folder / nm["kinopt"]),
+                       tfopt=str(folder / nm["tfopt"]), collectri="", conditions="",
+                       time_points={k: tuple(float(x) for x in nm["timepoints"][g])
+                                    for k, g in (("protein", "protein"), ("rna", "rna"))},
+                       options={"time_unit": nm.get("time_unit", "min")})
+    man = write_manifest(tmp_path / "dataset_manifest.json", load_dataset(spec).manifest())
+    text = cfg.read_text()
+    for k in ("kinase_net", "tf_net", "ms", "rna"):
+        text = re.sub(rf'(?m)^{k}\s*=.*$', f'{k} = ""', text, count=1)
+    text = text.replace("[networkmodel]\n", f'[networkmodel]\ndataset_manifest = "{man}"\n', 1)
+    cfg.write_text(text)
+    rep = api.validate_inputs(cfg)
+    assert not any("file not found" in e for e in rep.errors), rep.errors
+    Path(spec.rna).write_text(Path(spec.rna).read_text() + "\n", encoding="utf-8")
+    rep = api.validate_inputs(cfg)
+    assert not rep.ok and any(e.startswith("dataset_manifest:") and "sha256" in e for e in rep.errors), rep.errors

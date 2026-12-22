@@ -178,6 +178,9 @@ def _file_record(path, run_dir) -> dict:
 #: model (tests/test_skeleton_equivalence.py, the goldens), so a run that recorded an earlier file rebuilds from the
 #: current one; the rebuild still checks the objective at theta_hat against fit.json. Table in CHANGELOG.md.
 SHIPPED_FILE_SHA256 = {
+    # the fitted_mrna_start example gains the basal-rate group k_basal (N32), as the family files did
+    "14229763e0ca239838885aa53178ac66530fcfa58322e4bbac6d7ba07f436b1a":
+        "0aad199451ba7956453a004358303f0d609b4861267da85ae05a36b3af2940e0",  # models/examples/fitted_mrna_start.toml
     # V73 (3), owner decision 2026-12-22: the shipped priors files without c_k's waiver (every prior is truncated to its
     # bounds; the mass check is for priors a user writes). A rebuild reads the run's own priors_resolved.csv.
     "b043607cc940593368a0edd8a73baaaef075d2f2de8e158b58128b14b824e98b":

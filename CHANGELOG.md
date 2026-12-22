@@ -4,6 +4,17 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Kinases without data (owner decision 2026-12-22, the rule of V29).** New option `kinase_data_fallback`. The
+  default `drop` removes the edges of a kinase that has neither protein data nor a declared drive, and lists them
+  in `kinases_dropped_edges.csv` and `regulators.kinases_without_data`. Its sites without any kinase left take the
+  N32 basal rate. `error` gives the former V52 error, and runs made before the option rebuild with it.
+- **V29 merged:** `data_drive_fallback` defaults to `drop`.
+- **Study folders:** `[study] network_storage = "reference"` with `network_build`, for networks that may not be
+  redistributed. `study run --rebuild-network` builds such a network and checks it against the reference.
+  `[study] kinopt`, `tfopt` and `kinopt_run_dir` are optional study inputs.
+- `phoskintime validate` reads a config's `dataset_manifest` (its files and sha256s) instead of reporting the
+  empty input keys. `models/examples/fitted_mrna_start.toml` gains the `k_basal` group (N32); its sha256 is mapped
+  so that old runs rebuild.
 - **V73, owner decisions 2026-12-22.** Parameter groups with no parameter in the network are removed before the
   bound rules are evaluated (no evaluation after a failure). A group with no structural effect is not estimated and
   is listed as `removed_parameters` in metadata.json and the bundle manifest (`c_k` without kinases; `tf_scale`
@@ -116,6 +127,7 @@ All notable changes to this project are documented here.
   | `models/combinatorial.toml` | `45dfc31aab2b5a1da5be56e8d05efdfbfb871bc868c68d7ea6da9c4a9ef8b994` | `19a2f0a64c9be1f81303527f1b889c5e55208f6660b3a4f07994e30fd47db340` |
   | `models/saturation.toml` | `aea966a8a8ecbf6eb9dd5a91ac07826c6fd204f79080d3146d432c0c8b18f5ba` | `e1de9828128776f16649edbd3b49e473d0efb81240bfb6b011a99f3074dc069d` |
   | `models/saturation.toml` | `88e88e7136f75926b9b60f8cbfde57ce0d6d86cc2d763b83c899f1482e17e39c` | `e1de9828128776f16649edbd3b49e473d0efb81240bfb6b011a99f3074dc069d` |
+  | `models/examples/fitted_mrna_start.toml` | `14229763e0ca239838885aa53178ac66530fcfa58322e4bbac6d7ba07f436b1a` | `0aad199451ba7956453a004358303f0d609b4861267da85ae05a36b3af2940e0` |
   | `configs/priors_lognormal.toml` | `b043607cc940593368a0edd8a73baaaef075d2f2de8e158b58128b14b824e98b` | `e92aac5896150e7ee934d8fc74de601c8cbab400be142eabf1936430284d00b2` |
   | `configs/priors_likelihood.toml` | `59ba1dab2b404cf3b5ece19972c8bcdc290834cd7ba166e6161294deea268a14` | `42c74145fc7794acf91ec329e65fda029dd874b67f2059c1b46f33d6b6c85543` |
 - **Input handling, owner decision N37 (2026-12-21); breaking, see "Migrating from v0.7.2" below.**

@@ -1099,6 +1099,13 @@ def _write_dropped_edges(output_dir, tf_info: dict, model_proteins: set) -> None
     frame = pd.DataFrame(rows, columns=["tf", "target", "reason"])
     frame["tf_dropped"] = ~frame["tf"].isin(model_proteins) if len(frame) else pd.Series(dtype=bool)
     frame.to_csv(os.path.join(output_dir, "regulators_dropped_edges.csv"), index=False)
+    kwd = tf_info.get("kinases_without_data") or {}
+    if kwd.get("kinases"):  # the kinases without data and their lost edges (owner decision 2026-12-22)
+        k = pd.DataFrame(kwd["dropped_edges"], columns=["protein", "psite", "kinase"])
+        orphan = {tuple(x) for x in kwd.get("sites_without_any_kinase") or ()}
+        k["reason"] = "kinase without protein data or a declared drive (kinase_data_fallback = drop)"
+        k["site_without_any_kinase"] = [(p, s_) in orphan for p, s_ in zip(k["protein"], k["psite"])]
+        k.to_csv(os.path.join(output_dir, "kinases_dropped_edges.csv"), index=False)
     gone = sorted(set(frame.loc[frame["tf_dropped"], "tf"])) if len(frame) else []
     if len(frame):
         logger.warning("[TF] %d TF edge(s) dropped, %d TF(s) without any edge left%s (regulators_dropped_edges.csv)",

@@ -212,6 +212,13 @@ OPTIONS: tuple[Option, ...] = (
          "e.g. a study without a network: a site without a kinase edge then needs the mechanism file's group "
          "tagged basal_inflow and sites_without_kinase = \"basal\"; nothing is added silently).",
          choices=("network", "data"), run_default="network"),
+    _opt("kinase_data_fallback", "choice", "drop",
+         "A kinase of the network with neither protein data nor a declared [[inputs]] kinase_drive (owner decision "
+         "2026-12-22, the rule of V29 for kinases): drop (default: its edges leave the network, listed in "
+         "kinases_dropped_edges.csv and metadata.json regulators.kinases_without_data; a site that loses all its "
+         "kinases falls back to the basal rate of sites_without_kinase) | error (the run stops; runs made before the "
+         "option rebuild with it). A declared drive always keeps the kinase.",
+         choices=("drop", "error"), run_default="error"),
     _opt("sites_without_kinase", "choice", "basal",
          "A site whose kinase weights are all zero (N32): basal (default: a fitted basal rate of an unknown kinase, "
          "the mechanism file's group tagged basal_inflow, added to its S; flagged in metadata.json) | exclude (the "

@@ -31,7 +31,7 @@ import pandas as pd
 import tomlkit
 
 from phoskintime.networkmodel.data.time_columns import format_time
-from phoskintime.study.folder import Study, StudyError, folder_files
+from phoskintime.study.folder import REFERENCE, Study, StudyError, folder_files
 
 #: [networkmodel] keys the study sets (a study config must not set them)
 SET_KEYS = ("kinase_net", "tf_net", "ms", "rna", "kinopt", "tfopt", "conditions", "collectri", "mechanism",
@@ -133,8 +133,12 @@ def run_config(study: Study, inputs: dict, *, output_dir: Path) -> tuple[str, di
                          "without a network takes its proteins and sites from the data (entities_from = \"data\")")
     f = inputs["files"]
     setting = {k: (str(v) if v else "") for k, v in f.items()}
-    setting.update({"kinopt": "", "tfopt": "", "mechanism": str(study.mechanism), "time_unit": "min",
-                    "output_dir": str(output_dir)})
+    setting.update({"kinopt": str(study.tools.get("kinopt", "")), "tfopt": str(study.tools.get("tfopt", "")),
+                    "mechanism": str(study.mechanism), "time_unit": "min", "output_dir": str(output_dir)})
+    if "kinopt_run_dir" in study.tools:
+        if "kinopt_run_dir" in nm:
+            raise StudyError(f"{study.config_path}: kinopt_run_dir is set in [study] and in [networkmodel]; keep one")
+        setting["kinopt_run_dir"] = str(study.tools["kinopt_run_dir"])
     if study.no_network:
         setting["entities_from"] = "data"
     for k, v in setting.items():
@@ -166,13 +170,27 @@ def materialize(study: Study, run_dir) -> Path:
     text, setting = run_config(study, inputs, output_dir=run_dir)
     conf = sd / "config.toml"
     conf.write_text(text, encoding="utf-8")
+    by_ref = (study.network_record or {}).get("storage") == "reference"
+    net_dir = study.network.resolve() if study.network is not None else None
+
+    def _left_out(d, n):  # network by reference: only the manifest of the network folder is copied
+        return by_ref and Path(d).resolve() == net_dir and n not in ("manifest.json", REFERENCE)
+
     shutil.copytree(study.root, sd / "folder",
                     ignore=lambda d, names: [n for n in names if n.startswith(".") or
                                              (Path(d).resolve() == study.root and n.startswith("results"))
-                                             or (Path(d) / n).resolve() == run_dir])
+                                             or (Path(d) / n).resolve() == run_dir or _left_out(d, n)])
     copied = folder_files(sd / "folder")
-    if copied != study.files:
+    expected = study.files
+    if by_ref:
+        rel = net_dir.relative_to(study.root).as_posix()
+        expected = {k: v for k, v in study.files.items()
+                    if not (k.startswith(rel + "/") and k.rsplit("/", 1)[-1] not in ("manifest.json", REFERENCE))}
+    if copied != expected:
         raise StudyError(f"{study.root}: the folder changed while it was copied; run again")
+    if by_ref:  # the tables' sha256 and the command that builds them, in place of the tables
+        ref_file = sd / "folder" / net_dir.relative_to(study.root) / REFERENCE
+        ref_file.write_text(json.dumps(study.network_record["reference"], indent=1) + "\n", encoding="utf-8")
     rec = study.record()
     rec["config_set"] = {k: (Path(v).relative_to(sd).as_posix() if isinstance(v, str) and v.startswith(str(sd))
                              else v) for k, v in setting.items() if k != "output_dir"}

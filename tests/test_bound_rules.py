@@ -72,6 +72,41 @@ def test_a_cycle_an_unknown_group_or_name_is_an_error():
         br.rule("A", "B.middle", "1")
 
 
+def test_absent_groups_are_left_out_before_evaluation_with_no_retry():
+    """V73 (1), owner decision 2026-12-22: groups with no parameter in the network are removed before the rules run;
+    a rule may name their bounds in a branch it does not take, and a rule that uses them is an error at once (one
+    evaluation, no second pass without the failing group)."""
+    rules = {"A": br.rule("A", "if_else(tf_edges > 0, 1 + T.lower, 1)", "if_else(tf_edges > 0, 1 + T.upper, 2)")}
+    out, _ = br.evaluate(rules, _q(tf_edges=0.0), absent=frozenset({"T"}))
+    assert out == {"A": (1.0, 2.0)} and "T" not in out  # the branch not taken never reads T's NaN
+    with pytest.raises(br.BoundRuleError, match="nan"):
+        br.evaluate(rules, _q(tf_edges=1.0), absent=frozenset({"T"}))
+    with pytest.raises(br.BoundRuleError, match="have no rule"):  # without absent: an unknown group
+        br.evaluate(rules, _q(tf_edges=0.0))
+
+
+def test_mechanism_bounds_evaluates_once_without_the_empty_groups(monkeypatch):
+    """utils.mechanism_bounds: the groups with no entities are taken out before the single br.evaluate call."""
+    from phoskintime.networkmodel import utils
+
+    calls = []
+    real = br.evaluate
+
+    def spy(rules, q, *, absent=frozenset()):
+        calls.append((set(rules), set(absent)))
+        return real(rules, q, absent=absent)
+
+    monkeypatch.setattr(br, "evaluate", spy)
+    idx, df_prot, df_rna, tf, kin = _case(tf_density="none")
+    idx.tfs = []  # a network without TF edges: tf_scale has no parameter
+    got, _ = utils.mechanism_bounds(mech.builtin(CODES["distributive"]), idx, df_prot, df_rna, tf, kin,
+                                    time_points=GRIDS, check=False)
+    assert "tf_scale" not in got
+    assert len(calls) == 1, calls
+    rules, absent = calls[0]
+    assert "tf_scale" in absent and not (rules & absent)
+
+
 def test_without_data_a_data_rule_needs_bounds_without_data():
     r = br.rule("A", "R_lo", "R_hi")
     with pytest.raises(br.BoundRuleError, match="no data: give the group bounds_without_data"):

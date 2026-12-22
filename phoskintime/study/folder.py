@@ -30,6 +30,7 @@ raises ``StudyError`` on any ambiguity. Nothing here changes the engine's inputs
 from __future__ import annotations
 
 import hashlib
+import json
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -101,6 +102,7 @@ class Study:
     warnings: list[str] = field(default_factory=list)
     unmapped: list[dict] = field(default_factory=list)
     id_table: bool = False
+    tools: dict = field(default_factory=dict)  # kinopt / tfopt / kinopt_run_dir: paths in the folder ([study])
 
     @property
     def no_network(self) -> bool:
@@ -119,6 +121,7 @@ class Study:
                                "conversion": v.conversion, **({"bundle": v.record} if v.record else {})}
                            for k, v in self.layers.items()},
                 "network_record": self.network_record, "files_sha256": self.files, "warnings": self.warnings,
+                "tools": {k: Path(v).relative_to(self.root).as_posix() for k, v in self.tools.items()},
                 "ids": {"table": "ids.csv (ptmweave map)" if self.id_table else None,
                         "unmapped": _unmapped_summary(self.unmapped)}}
 
@@ -168,7 +171,7 @@ def _observables(mechanism: Path) -> list[dict]:
     return entries
 
 
-def load(path) -> Study:
+def load(path, *, rebuild_network: bool = False) -> Study:
     """Read a study folder.
 
     Args:
@@ -205,6 +208,10 @@ def load(path) -> Study:
     net_value = st.get("network", DEFAULT_NETWORK if (root / DEFAULT_NETWORK).is_dir() else NO_NETWORK)
     network = None if str(net_value).strip().lower() == NO_NETWORK else _rel(root, net_value, "network",
                                                                              must_exist=True)
+    # KinOpt and TFOpt results (optional; owner decision 2026-12-22): their workbooks or run bundles, in the folder
+    tools = {k: _rel(root, st[k], k, must_exist=True) for k in ("kinopt", "tfopt", "kinopt_run_dir") if st.get(k)}
+    if "kinopt_run_dir" in tools and "kinopt" not in tools:
+        raise StudyError("[study] kinopt_run_dir names KinOpt's run folder; it needs [study] kinopt (its workbook)")
     declared = st.get("sources", {}) or {}
     sheets = pd.ExcelFile(data).sheet_names if data else []
     meta = sources.read_meta(data) if data else {}
@@ -273,9 +280,12 @@ def load(path) -> Study:
         net_rec = {"label": "no network"}
     else:
         try:
-            kin, tf, net_rec = ptmweave.adapt(ptmweave.read(network), data_ids=data_ids)
+            net, storage, reference = _network(root, st, network, rebuild=rebuild_network)
+            kin, tf, net_rec = ptmweave.adapt(net, data_ids=data_ids)
         except ptmweave.NetworkError as err:
             raise StudyError(str(err)) from None
+        net_rec["storage"] = storage
+        net_rec["reference"] = reference
         n_un = len(net_rec["unmatched"]["data_only"])
         if n_un:
             warnings.append(f"{n_un} data entities are not in the network (listed in the study record, "
@@ -287,7 +297,73 @@ def load(path) -> Study:
     return Study(root=root, name=str(st.get("name") or root.name), config_path=conf, config=cfg, mechanism=mech,
                  data=data, network=network, layers=layers, conditions=conditions, kinase_edges=kin, tf_edges=tf,
                  network_record=net_rec, entities=ent, files=folder_files(root), warnings=warnings,
-                 unmapped=unmapped, id_table=id_map is not None)
+                 unmapped=unmapped, id_table=id_map is not None, tools=tools)
+
+
+REFERENCE = "network_reference.json"
+REFERENCE_FORMAT = "phoskintime-network-reference/1"
+STORAGE = ("copy", "reference")
+
+
+def _network(root: Path, st: dict, network: Path, *, rebuild: bool):
+    """The study's network, its storage and its reference (owner decision 2026-12-22: network by reference).
+
+    ``[study] network_storage = "reference"`` keeps the network's tables out of the run's copy of the folder and so
+    out of the bundle: the copy holds ``network/manifest.json`` and ``network_reference.json`` (the sha256 of every
+    file and the command that builds the network, ``[study] network_build``). A network whose manifest says
+    ``licences.no_redistribution = true`` must be stored so. A folder that has the reference but not the tables (a
+    bundle's copy) is rebuilt with the reference's command only when asked (``rebuild``; the command is not run by
+    default: it comes with the folder), and the result must match the reference's sha256s.
+
+    Returns:
+        tuple: (``ptmweave.read``'s network, storage, the reference record).
+
+    Raises:
+        StudyError: An unknown storage, a no_redistribution network stored as a copy, a reference without a build
+            command, missing tables without ``rebuild``, a build that fails, or files that differ from the reference.
+    """
+    import shlex
+    import subprocess
+
+    storage = str(st.get("network_storage", "copy"))
+    if storage not in STORAGE:
+        raise StudyError(f"[study] network_storage = {storage!r}: one of {list(STORAGE)}")
+    ref_path = network / REFERENCE
+    ref = json.loads(ref_path.read_text(encoding="utf-8")) if ref_path.is_file() else None
+    if ref is not None and ref.get("format") != REFERENCE_FORMAT:
+        raise StudyError(f"{ref_path}: format {ref.get('format')!r}, expected {REFERENCE_FORMAT!r}")
+    build = str(st.get("network_build") or (ref or {}).get("build") or "")
+    has_tables = any((network / f"edges.{ext}").is_file() for ext in ("parquet", "csv"))
+    if not has_tables:
+        if ref is None:
+            raise StudyError(f"{network}: no edges table and no {REFERENCE}")
+        if not build:
+            raise StudyError(f"{ref_path}: the network is stored by reference and no build command is given")
+        if not rebuild:
+            raise StudyError(f"{network}: the network is stored by reference (its tables are not in this folder). "
+                             f"Build it with: {build}  (in {root}), or pass rebuild_network=True "
+                             "(--rebuild-network) to run that command")
+        res = subprocess.run(shlex.split(build), cwd=root, capture_output=True, text=True)
+        if res.returncode != 0:
+            raise StudyError(f"network build failed ({res.returncode}): {build}: {res.stderr.strip()[-600:]}")
+    net = ptmweave.read(network)
+    if ref is not None:
+        diff = sorted(k for k, v in (ref.get("files_sha256") or {}).items() if net["files"].get(k) != v)
+        if diff:
+            raise StudyError(f"{network}: {diff} differ from {REFERENCE} (sha256); the network is not the one the "
+                             "study was run with")
+    licences = net["manifest"].get("licences") or {}
+    if licences.get("no_redistribution") and storage != "reference":
+        raise StudyError(f"{network}: the network's manifest says no_redistribution; set [study] network_storage = "
+                         "\"reference\" (with network_build, the command that builds it) so that the bundle holds "
+                         "its manifest, sha256s and build command, not its edges")
+    if storage == "reference" and not build:
+        raise StudyError("[study] network_storage = \"reference\" needs network_build: the command that builds "
+                         "the network folder (for example ptmweave build ... -o network)")
+    reference = {"format": REFERENCE_FORMAT, "files_sha256": dict(net["files"]), "build": build or None,
+                 "ptmweave_version": net["manifest"].get("ptmweave_version"),
+                 "input": net["manifest"].get("input"), "licences": licences}
+    return net, storage, reference
 
 
 def _xlsx_plan(mech: Path, sheets: list) -> list[tuple]:

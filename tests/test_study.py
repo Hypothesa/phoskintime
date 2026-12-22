@@ -302,7 +302,8 @@ def test_ptmweave_source_without_score_kind_is_refused(tmp_path):
 FAKE_PTMWEAVE = '''import sys, pandas as pd
 # stands in for `ptmweave map IN -o OUT`: GENE* symbols map to their table's accession, GENEX is unknown
 _, cmd, src, _o, out = sys.argv[:5]
-table = {"GENEA": "P10001", "GENEB": "P10002", "KINA": "K10001", "TFA": "T10001", "GENEA2": "P10001"}
+table = {"GENEA": "P10001", "GENEB": "P10002", "KINA": "K10001", "TFA": "T10001", "GENEA2": "P10001",
+         "NKX3-1": "Q99801", "HLA_A": "P04439", "ZNF 7": "P17097"}
 df = pd.read_csv(src, dtype=str, keep_default_na=False)
 rows = []
 for i, r in enumerate(df.to_dict("records"), 1):
@@ -433,3 +434,185 @@ def test_sd_of_log2_intensity_by_the_delta_method():
     out, rec = convert.apply(df, decl, "t")
     assert np.allclose(out["value"], [1.0, 2.0]) and np.allclose(out["sd"], np.log(2) * np.array([1.0, 2.0]) * 0.1)
     assert "delta method" in rec["sd"]["conversion"] and list(out["time"]) == [0.0, 60.0]
+
+
+def _without_kinase_data(root):
+    with pd.ExcelFile(root / "data.xlsx") as xf:
+        sheets = {s: pd.read_excel(xf, sheet_name=s) for s in xf.sheet_names}
+    sheets["protein"] = sheets["protein"][sheets["protein"]["protein"] != "K10001"]
+    with pd.ExcelWriter(root / "data.xlsx") as xw:
+        for s, df in sheets.items():
+            df.to_excel(xw, sheet_name=s, index=False)
+    return root
+
+
+def test_a_kinase_without_data_is_dropped_and_its_sites_go_basal(tmp_path):
+    """Owner decision 2026-12-22 (V29's rule for kinases): default drop with a report; its sites without any kinase
+    left fall back to the basal rate (N32); kinase_data_fallback = "error" stops."""
+    from phoskintime.networkmodel.run import api
+
+    root = _without_kinase_data(write_study(tmp_path / "s"))
+    p = api.problem(materialize(load(root), tmp_path / "run"), work_dir=tmp_path / "w")
+    rec = p.net.report["kinases_without_data"]
+    assert rec["kinases"] == ["K10001"] and rec["dropped_edges"] and rec["sites_without_any_kinase"]
+    idx = p.net.idx
+    assert "K10001" not in idx.kinases
+    assert {tuple(x) for x in rec["sites_without_any_kinase"]} <= set(idx.no_kinase_sites)
+    assert any(str(n).startswith("k_basal[") for n in p.parameter_names)
+    cfg = root / "config.toml"
+    cfg.write_text(cfg.read_text(encoding="utf-8").replace("[networkmodel]\n",
+                                                           '[networkmodel]\nkinase_data_fallback = "error"\n', 1),
+                   encoding="utf-8")
+    with pytest.raises(Exception, match="no protein data and no declared input"):
+        api.problem(materialize(load(root), tmp_path / "run2"), work_dir=tmp_path / "w2")
+
+
+def _no_redistribution(root, storage=None, build=None):
+    import re
+
+    man = root / "network" / "manifest.json"
+    m = json.loads(man.read_text())
+    m["licences"] = {"no_redistribution": True, "non_commercial": False}
+    man.write_text(json.dumps(m))
+    cfg = root / "config.toml"
+    text = cfg.read_text(encoding="utf-8")
+    extra = "".join(f"{k} = {json.dumps(v)}\n" for k, v in (("network_storage", storage), ("network_build", build))
+                    if v is not None)
+    cfg.write_text(re.sub(r"(?m)^\[study\]\n", "[study]\n" + extra, text, count=1), encoding="utf-8")
+    return root
+
+
+def test_a_no_redistribution_network_is_stored_by_reference(tmp_path):
+    """Owner decision 2026-12-22: the run's copy (and the bundle) holds the network's manifest, sha256s and build
+    command, not its edges; the copy runs again only after the command rebuilt the same files."""
+    import shutil
+    import sys
+
+    from tests.study_synthetic import write_network
+
+    root = write_study(tmp_path / "s", network=False)
+    shutil.rmtree(root / "network", ignore_errors=True)
+    write_network(root / "network", csv=True)
+    (root / "config.toml").write_text((root / "config.toml").read_text().replace('network = "none"\n', ""))
+    with pytest.raises(StudyError, match="no_redistribution"):
+        load(_no_redistribution(root))
+    script = tmp_path / "build_net.py"  # stands in for `ptmweave build ... -o network`
+    script.write_text("import json, sys\nsys.path.insert(0, sys.argv[1])\nfrom pathlib import Path\n"
+                      "from tests.study_synthetic import write_network\nwrite_network(Path('network'), csv=True)\n"
+                      "m = Path('network/manifest.json'); d = json.loads(m.read_text())\n"
+                      "d['licences'] = {'no_redistribution': True, 'non_commercial': False}\n"
+                      "m.write_text(json.dumps(d))\n")
+    from pathlib import Path as _P
+
+    repo = _P(__file__).resolve().parents[1]
+    build = f"{sys.executable} {script} {repo}"
+    cfg = root / "config.toml"
+    cfg.write_text(cfg.read_text().replace("[study]\n", f"[study]\nnetwork_storage = \"reference\"\n"
+                                                        f"network_build = {json.dumps(build)}\n", 1))
+    st = load(root)
+    assert st.network_record["storage"] == "reference"
+    materialize(st, tmp_path / "run")
+    copy = tmp_path / "run" / "study" / "folder"
+    assert sorted(p.name for p in (copy / "network").iterdir()) == ["manifest.json", "network_reference.json"]
+    ref = json.loads((copy / "network" / "network_reference.json").read_text())
+    assert set(ref["files_sha256"]) == {"manifest.json", "nodes.csv", "edges.csv"} and ref["build"] == build
+    # a recipient of the copy: no tables; the command runs only when asked, and must give the same files
+    got = tmp_path / "got"
+    shutil.copytree(copy, got)
+    with pytest.raises(StudyError, match="stored by reference"):
+        load(got)
+    again = load(got, rebuild_network=True)
+    assert again.network_record["reference"]["files_sha256"] == ref["files_sha256"]
+    (got / "network" / "edges.csv").write_text((got / "network" / "edges.csv").read_text() + "\n")
+    with pytest.raises(StudyError, match="differ from network_reference.json"):
+        load(got)
+
+
+def test_kinopt_and_tfopt_are_study_inputs(tmp_path):
+    """[study] kinopt / tfopt name the tools' workbooks (or run bundles) in the folder; the run config gets them."""
+    import shutil
+
+    from phoskintime.networkmodel.run import api
+
+    ex = api.write_example(tmp_path / "ex", n_starts=1, cores=1)
+    exdir = ex if ex.is_dir() else ex.parent
+    root = write_study(tmp_path / "s")
+    shutil.copy(exdir / "data" / "kinopt_results.xlsx", root / "kinopt_results.xlsx")
+    cfg = root / "config.toml"
+    cfg.write_text(cfg.read_text().replace("[study]\n", '[study]\nkinopt = "kinopt_results.xlsx"\n', 1))
+    st = load(root)
+    assert st.record()["tools"] == {"kinopt": "kinopt_results.xlsx"}
+    conf = materialize(st, tmp_path / "run")
+    nm = tomllib.loads(conf.read_text())["networkmodel"]
+    assert nm["kinopt"] == str(root / "kinopt_results.xlsx") and nm["tfopt"] == ""
+    cfg.write_text(cfg.read_text().replace('kinopt = "kinopt_results.xlsx"', 'kinopt = "missing.xlsx"'))
+    with pytest.raises(StudyError, match="kinopt"):
+        load(root)
+
+
+def test_a_bundle_of_a_network_by_reference_holds_no_edges(tmp_path):
+    import re
+    import sys
+
+    from phoskintime.common.bundle import check_bundle
+    from phoskintime.networkmodel.run.api import bundle_path
+    from phoskintime.study import run
+
+    root = write_study(tmp_path / "s")
+    cfg = root / "config.toml"
+    cfg.write_text(re.sub(r"(?m)^\[study\]\n", '[study]\nnetwork_storage = "reference"\n'
+                          f'network_build = {json.dumps(sys.executable + " -c pass")}\n', cfg.read_text(), count=1))
+    out = run(root, output_dir=tmp_path / "run", log=tmp_path / "run.log")
+    bundle = bundle_path(out)
+    assert check_bundle(bundle).ok
+    with zipfile.ZipFile(bundle) as z:
+        names = [n.split("/", 1)[1] for n in z.namelist()]
+        man = json.loads(z.read(next(n for n in z.namelist() if n.endswith("/manifest.json"))))
+    study_files = sorted(n for n in names if n.startswith("provenance/study/"))
+    assert "provenance/study/folder/network/network_reference.json" in study_files
+    assert "provenance/study/folder/network/manifest.json" in study_files
+    assert not any(re.search(r"network/(edges|nodes)\.|inputs/(kinase_net|tf_net|tf_signs)\.csv", n)
+                   for n in study_files), study_files
+    assert man["study"]["network_storage"] == "reference"
+
+
+def test_symbols_with_dash_underscore_or_blank_are_mapped_not_dropped(tmp_path):
+    """Owner decision 2026-12-22: gene symbols are display only; NKX3-1 and the other symbols with '-', '_' or a blank
+    go through ptmweave map unchanged and come back with canonical ids (before, they were left out as not ids)."""
+    from phoskintime.study import map_ids
+
+    odd = ("NKX3-1", "HLA_A", "ZNF 7")
+
+    def more(df):
+        x = df[df["gene"] == "GENEB"]
+        return pd.concat([x.assign(gene=g) for g in odd], ignore_index=True)
+
+    root, cmd = _symbol_study(tmp_path, more)
+    rec = map_ids(root, command=cmd)
+    ids = pd.read_csv(root / "ids.csv", dtype=str, keep_default_na=False)
+    assert set(ids.loc[ids["input"].isin(odd), "status"]) == {"ok"}
+    assert set(odd) <= set(ids["input"])
+    st = load(root)
+    assert not st.unmapped and st.record()["ids"]["unmapped"] == []
+    prot = set(st.layers["protein"].rows["id"])
+    assert {"Q99801", "P04439", "P17097"} <= prot
+    assert dict(zip(st.layers["protein"].rows["id"], st.layers["protein"].rows["gene"]))["Q99801"] == "NKX3-1"
+    assert rec is not None
+
+
+def test_no_effect_parameters_are_removed_and_recorded(tmp_path):
+    """V73 (2): a parameter with no structural effect (tf_scale without TF edges, c_k without kinases) is not in theta;
+    it is held at its start value and listed in metadata.json and the bundle manifest (removed_parameters)."""
+    from phoskintime.networkmodel.run.api import bundle_path
+    from phoskintime.study import run
+
+    root = write_study(tmp_path / "s", network=False)
+    out = run(root, output_dir=tmp_path / "run", log=tmp_path / "run.log")
+    meta = json.loads((out / "metadata.json").read_text(encoding="utf-8"))
+    removed = meta["removed_parameters"]
+    assert {"c_k", "tf_scale"} <= set(removed), removed
+    status = pd.read_csv(out / "parameter_status.csv")
+    assert not status["group"].isin(["c_k", "tf_scale"]).any()
+    with zipfile.ZipFile(bundle_path(out)) as z:
+        man = json.loads(z.read(next(n for n in z.namelist() if n.endswith("/manifest.json"))))
+    assert set(man["removed_parameters"]) == set(removed)

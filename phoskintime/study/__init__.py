@@ -26,11 +26,13 @@ from phoskintime.study.template import init
 __all__ = ["Study", "StudyError", "check", "init", "load", "map_ids", "run"]
 
 
-def check(path, *, work_dir=None) -> dict:
+def check(path, *, work_dir=None, rebuild_network: bool = False) -> dict:
     """Check a study folder: read it, write the engine's inputs and validate them as the run will.
 
     Args:
         path (str | Path): The study folder.
+        rebuild_network (bool): A network stored by reference and absent from the folder is built with the
+            reference's command (``folder._network``); off by default, since the command comes with the folder.
         work_dir (str | Path | None): Where to write the inputs (default: a temporary folder).
 
     Returns:
@@ -43,7 +45,7 @@ def check(path, *, work_dir=None) -> dict:
     from phoskintime.networkmodel.run import api
     from phoskintime.study.materialize import materialize
 
-    study = load(path)
+    study = load(path, rebuild_network=rebuild_network)
     work = Path(work_dir) if work_dir is not None else Path(tempfile.mkdtemp(prefix="phoskintime-study-"))
     conf = materialize(study, work)
     report = api.validate_inputs(conf)
@@ -53,11 +55,13 @@ def check(path, *, work_dir=None) -> dict:
             "run_config": str(conf)}
 
 
-def run(path, output_dir=None, extra_args=(), *, log=None) -> Path:
+def run(path, output_dir=None, extra_args=(), *, log=None, rebuild_network: bool = False) -> Path:
     """Run a study folder: write its inputs into ``<output_dir>/study/`` and run them as ``phoskintime run`` does.
 
     Args:
         path (str | Path): The study folder.
+        rebuild_network (bool): A network stored by reference and absent from the folder is built with the
+            reference's command (``folder._network``); off by default, since the command comes with the folder.
         output_dir (str | Path | None): The run folder (default: ``<study>/results``).
         extra_args (Iterable): Further runner options.
         log (str | Path | TextIO | None): The run's console output (``api.run``).
@@ -68,7 +72,7 @@ def run(path, output_dir=None, extra_args=(), *, log=None) -> Path:
     from phoskintime.networkmodel.run import api
     from phoskintime.study.materialize import materialize
 
-    study = load(path)
+    study = load(path, rebuild_network=rebuild_network)
     out = Path(output_dir).expanduser().resolve() if output_dir is not None else study.root / "results"
     conf = materialize(study, out)
     return api.run(conf, output_dir=out, extra_args=extra_args, log=log)

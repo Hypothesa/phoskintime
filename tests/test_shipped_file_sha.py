@@ -33,7 +33,7 @@ def test_the_table_is_the_changelogs():
         assert f"`{old}` | `{new}`" in text
 
 
-EXAMPLES = ("activator_repressor", "activator_repressor_n2")
+EXAMPLES = ("activator_repressor", "activator_repressor_n2", "fitted_mrna_start")
 
 
 @pytest.mark.parametrize("name", EXAMPLES)
