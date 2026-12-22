@@ -21,7 +21,7 @@ def test_the_plan_is_built_once_and_reused():
     assert p._plan() is plan
     lik = replace(p, mode="likelihood", strength=1.0)
     lik.neg_log_density(THETA)
-    assert set(lik._plan().consts) == {(1.0, id(lik.laplacian), 0)}
+    assert set(lik._plan().consts) == {(1.0, id(lik.laplacian), 0, id(lik.rw2), 0)}  # V71: the RW2 blocks too
 
 
 def test_new_rows_give_a_new_plan():
