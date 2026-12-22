@@ -1686,6 +1686,9 @@ def main():
     if _smooth:  # λ option 2: the λ chosen per kinase (GCV or fixed), its edf and number of points
         _upd_meta(args.output_dir, {"kinase_drive_smoothing": _smooth})
     # [[bounds]] / bounds_table (model.bound_select): what each entry matched, and the parameters it changed
+    _clamped = (problem_def.bound_record or {}).get("start_clamped")
+    if _clamped:  # owner decision 2026-12-22: starts outside their bounds, moved to the nearer edge
+        _upd_meta(args.output_dir, {"start_clamped": _clamped})
     _ov = (problem_def.bound_record or {}).get("overrides")
     if _ov is not None:
         _upd_meta(args.output_dir, {"bounds_overrides": _ov})

@@ -817,6 +817,26 @@ def build_problem(net, settings: dict, *, lambdas: dict, optimizer: str, max_ite
                      + (" (KinOpt's β)" if declared[g].get("source") == "kinopt_beta" else ""))
     zi["held_by_mechanism"] = held
     zi["names"] = list(zi_names)
+    # owner decision 2026-12-22: the shipped start values are constants while the bounds follow the time grid, so a
+    # start can lie outside its box; it is moved to the nearer edge, as _bound_overrides moves one into a narrowed box.
+    # The multistart (LHS) never starts from theta_start; least_squares from it and a PEtab nominal value need it inside.
+    # A fixed parameter (xl == xu == its start) keeps its value.
+    from phoskintime.networkmodel.model.params import _to_phys
+
+    theta0 = np.array(theta0, dtype=float, copy=True)
+    names_all = parameter_names(slices, idx, table_of(sys_obj))
+    clamped = []
+    for j in np.flatnonzero(~np.asarray(mask, dtype=bool) & ((theta0 < xl) | (theta0 > xu))):
+        old = float(_to_phys(np.array([theta0[j]]), [j])[0])
+        theta0[j] = min(max(theta0[j], xl[j]), xu[j])
+        clamped.append({"parameter": str(names_all[j]), "old": old,
+                        "new": float(_to_phys(np.array([theta0[j]]), [j])[0])})
+    if clamped:
+        bound_record = {**bound_record, "start_clamped": clamped}
+        if log is not None:
+            log.warning("[Bounds] %d start value(s) outside their bounds moved to the nearer edge: %s", len(clamped),
+                        ", ".join(f"{c['parameter']} ({c['old']:g} -> {c['new']:g})" for c in clamped[:20])
+                        + (" ..." if len(clamped) > 20 else ""))
     if "alpha" in slices or "beta" in slices:
         raise ValueError("alpha/beta are fixed network weights and must not be optimized")
     mode = detect_data_mode(loss_data=loss_data, logger_obj=log)

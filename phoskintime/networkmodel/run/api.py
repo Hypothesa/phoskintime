@@ -254,6 +254,12 @@ def validate_inputs(config=None, extra_args=()) -> ValidationReport:
                                     max_iter=0, tol=1e-6, seed=args.seed, log=log)
             with tempfile.TemporaryDirectory(prefix="phoskintime-validate-") as work:
                 pm.fit_prior(prob, args, output_dir=work, log=log)
+            clamped = (prob.bound_record or {}).get("start_clamped") or []
+            if clamped:  # owner decision 2026-12-22: moved, not refused
+                counts["start_clamped"] = clamped
+                warnings.append(f"start_values_clamped ({len(clamped)}): start values outside their bounds are moved "
+                                "to the nearer edge, e.g. " + ", ".join(
+                                    f"{c['parameter']} {c['old']:g} -> {c['new']:g}" for c in clamped[:5]))
         except Exception as exc:  # noqa: BLE001
             return ValidationReport(False, [f"the problem or its prior cannot be built: {exc}"], warnings, counts)
     return ValidationReport(True, [], warnings, counts)

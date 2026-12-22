@@ -1172,6 +1172,11 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
     for p in sorted((run / "mcmc").glob("*/*")) if (run / "mcmc").is_dir() else []:
         if p.is_file() and p.name in MCMC_FILES or (p.is_file() and p.name.startswith("corner") and p.suffix == ".png"):
             files[f"provenance/mcmc/{p.parent.name}/{p.name}"] = (p.read_bytes(), {"kind": "provenance"})
+    if metadata.get("start_clamped"):  # fit.problem.build_problem (owner decision 2026-12-22)
+        _c = metadata["start_clamped"]
+        warnings.append({"code": "start_values_clamped", "message": (
+            f"{len(_c)} start value(s) lay outside their bounds and were moved to the nearer edge (metadata.json "
+            f"start_clamped), e.g. {_c[0]['parameter']} {_c[0]['old']:g} -> {_c[0]['new']:g}")})
     # tf_orphans.compare_kinopt_fallback: KinOpt's kinase edges against this run's (owner decision 2026-12-22)
     _kf = (metadata.get("inputs_report") or {}).get("kinopt_kinase_fallback") or {}
     if _kf.get("status") == "mismatch_allowed":
