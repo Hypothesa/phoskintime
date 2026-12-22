@@ -97,6 +97,8 @@ Release notes: `release-notes/v0.7.2.md` (breaking changes and the migration fro
   refusal lifted by the test-only `PHOSKINTIME_TEST_PRE_V29`. It compares every number except the prior term.
 - **Study folders:** `[study] network_storage = "reference"` with `network_build`, for networks that may not be
   redistributed. `study run --rebuild-network` builds such a network and checks it against the reference.
+  The bundle copies none of the network's edge files: the run's edge inputs are listed by sha256 with
+  `copied: false` and the warning `input_by_reference` (ecosystem log conflict 4).
   `[study] kinopt`, `tfopt` and `kinopt_run_dir` are optional study inputs.
 - `phoskintime validate` reads a config's `dataset_manifest` (its files and sha256s) instead of reporting the
   empty input keys. `models/examples/fitted_mrna_start.toml` gains the `k_basal` group (N32); its sha256 is mapped

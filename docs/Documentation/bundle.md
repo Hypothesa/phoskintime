@@ -109,7 +109,7 @@ KinOpt and TFOpt. This page is the reference for developers of readers.
 | `inputs` | name, sha256, bytes, `source_path`, `copied`, `path` of the copy; 1.2 allows a `role` (`observed` \| `prescribed`), which PhosKinTime does not write: it marks the rows of `trajectories` instead |
 | `files` | every file except `manifest.json`: path, sha256, bytes, kind (`provenance`, `table`, `array`, since 1.3 `petab`); tables with rows and columns (name, dtype, unit, nullable), arrays with dtype, shape, axes |
 | `missing`, `skipped` | `{artifact, reason, workflow}` for every contract table or array not in the bundle |
-| `warnings` | `{code, message}`, e.g. `input_not_copied`, `posterior_fixed_parameters`, `synthetic`, `input_without_state` |
+| `warnings` | `{code, message}`, e.g. `input_not_copied`, `input_by_reference`, `posterior_fixed_parameters`, `synthetic`, `input_without_state` |
 | `provenance` | since 1.2: the top-level `[provenance]` table of the run's config.toml, copied unchanged; absent without one |
 | `portable_paths` | since 1.2: `true` when the provenance copies and `inputs[].source_path` had their absolute paths replaced (`.` project folder, `phoskintime==<version>` code root, `~` home); absent otherwise |
 | `initial_state` | since 1.2: `{policy, max_pho_frac}`, the run's `initial_condition_policy` (`data`, `steady_state_all`, `model_defaults`; since 1.6 also `per_layer`) and phosphorylated-fraction cap |

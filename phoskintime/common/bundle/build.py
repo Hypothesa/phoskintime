@@ -1172,13 +1172,15 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
             files[f"provenance/mcmc/{p.parent.name}/{p.name}"] = (p.read_bytes(), {"kind": "provenance"})
     # a run of a study folder (phoskintime.study): the folder as the run read it, every file with its sha256
     # (provenance/study/; study/study.json is the study's record, with the sha256 of each file of the folder)
-    study_dir, study_rec = run / "study", None
+    study_dir, study_rec, edge_sha = run / "study", None, set()
     if (study_dir / "study.json").is_file():
         study_rec = json.loads((study_dir / "study.json").read_text(encoding="utf-8"))
         # network by reference (owner decision 2026-12-22): the engine's own copies of its edges stay out too; their
         # sha256 are in study.json (inputs_sha256), the folder copy holds network_reference.json
         by_ref = ((study_rec.get("network_record") or {}).get("storage") == "reference")
         edge_inputs = {"inputs/kinase_net.csv", "inputs/tf_net.csv", "inputs/tf_signs.csv"}
+        if by_ref:
+            edge_sha = {v for k, v in (study_rec.get("inputs_sha256") or {}).items() if f"inputs/{k}" in edge_inputs}
         for p in sorted(study_dir.rglob("*")):
             if p.is_file() and not (by_ref and p.relative_to(study_dir).as_posix() in edge_inputs):
                 files[f"provenance/study/{p.relative_to(study_dir).as_posix()}"] = (p.read_bytes(),
@@ -1195,7 +1197,11 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
                  "bytes": int(item.get("size_bytes") or 0),
                  "source_path": portable_text(str(item.get("path") or src), roots),
                  "copied": False}
-        if src.is_file() and src.stat().st_size <= max_input_mb * 2 ** 20:
+        if item["sha256"] in edge_sha:
+            # network by reference (CONTRACTS.md §7): the run's edge inputs are listed by sha256, never copied
+            warnings.append({"code": "input_by_reference", "message": f"input {entry['name']} is the study's network, "
+                             "stored by reference; referenced by sha256, not copied"})
+        elif src.is_file() and src.stat().st_size <= max_input_mb * 2 ** 20:
             data = src.read_bytes()
             if _sha256(data) == item["sha256"]:
                 rel = f"provenance/inputs/{i:02d}_{src.name}"

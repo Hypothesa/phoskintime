@@ -177,7 +177,9 @@ A run of a study adds:
 
 **A network by reference.** The bundle holds the network folder's `manifest.json` and `network_reference.json`, at
 `provenance/study/folder/<network folder>/` (the study names the folder, usually `network/`), not the network's
-tables. `network_reference.json` has the format `phoskintime-network-reference/1` and records:
+tables. The engine's edge inputs (`kinase_net.csv`, `tf_net.csv`, `tf_signs.csv`) are not copied either, neither under
+`provenance/study/inputs/` nor under `provenance/inputs/`: the manifest's `inputs` lists them with their sha256 and
+`copied: false`, with the warning `input_by_reference`. `network_reference.json` has the format `phoskintime-network-reference/1` and records:
 
 - `files_sha256`, the sha256 of every network file;
 - `build`, the command that builds the network;

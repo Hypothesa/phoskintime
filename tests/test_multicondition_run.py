@@ -219,8 +219,8 @@ def test_the_bundle_verifies_and_carries_the_conditions(run, tmp_path):
     by = n_obs.dropna(subset=["condition"]).set_index("condition")["value"]
     assert set(by.index) == {"ctrl", "inh"}
     assert float(n_obs[n_obs["condition"].isna()]["value"].iloc[0]) == by.sum()
-    # contract 1.5 (KNOWN_ISSUES V58): both tables carry the condition of each row
-    assert m["bundle_schema"] == "1.5"
+    # contract 1.5 (KNOWN_ISSUES V58): both tables carry the condition of each row; later schemas keep them
+    assert tuple(int(x) for x in m["bundle_schema"].split(".")) >= (1, 5), m["bundle_schema"]
     missing = {e["artifact"] for e in m["missing"]}
     for table in ("kinase_activity", "steady_state"):
         assert table not in missing, table

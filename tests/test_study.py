@@ -587,6 +587,12 @@ def test_a_bundle_of_a_network_by_reference_holds_no_edges(tmp_path):
     assert "provenance/study/folder/network/manifest.json" in study_files
     assert not any(re.search(r"network/(edges|nodes)\.|inputs/(kinase_net|tf_net|tf_signs)\.csv", n)
                    for n in study_files), study_files
+    # nor under provenance/inputs/ (ecosystem log conflict 4): the run's edge inputs are listed by sha256, not copied
+    input_files = sorted(n for n in names if n.startswith("provenance/inputs/"))
+    assert not any(re.search(r"(kinase_net|tf_net|tf_signs)\.csv$", n) for n in input_files), input_files
+    edge = [e for e in man["inputs"] if re.search(r"(kinase_net|tf_net|tf_signs)\.csv$", e["name"])]
+    assert edge and all(not e["copied"] and e["sha256"] for e in edge), edge
+    assert any(w["code"] == "input_by_reference" for w in man["warnings"])
     assert man["study"]["network_storage"] == "reference"
 
 
