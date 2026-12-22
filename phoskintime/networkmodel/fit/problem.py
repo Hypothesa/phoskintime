@@ -1265,7 +1265,7 @@ def load_problem(run_dir, *, prior_off: bool = False, check: bool = True, cores:
     cfg = {}
     if spec.get("preprocessed_kinase_net"):
         cfg["preprocessed_kinase_net"] = str(resolve_in_run(spec["preprocessed_kinase_net"]["path"], run_dir))
-    net = build_run_system(args, cfg, settings, log=log)
+    net = build_run_system(args, cfg, settings, log=log, finished_run=True)
     problem = build_problem(net, settings, lambdas=spec["lambdas"], optimizer=spec["optimizer"],
                             max_iter=spec["max_iter"], tol=spec["tol"], seed=spec["seed"], log=log)
     resolved = (spec.get("prior") or {}).get("resolved")

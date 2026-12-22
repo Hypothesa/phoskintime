@@ -66,8 +66,13 @@ ZERO = 1e-12  # |weight| at or below this counts as no edge (the zero-influence 
 
 def apply_orphan_policy(df_tf, df_kin, df_prot, df_pho, df_rna, *, policy: str = "data_drive", kin_beta_map=None,
                         tf_beta_map=None, measurement: str = "mrna", fallback: str = "drop", drive_pho=None,
-                        log=None):
+                        log=None, finished_run: bool = False):
     """Apply ``tf_orphan_policy`` to the TF network.
+
+    ``finished_run``: the rebuild of a finished run (fit.problem.load_problem, posterior_objective.load_run_system).
+    The V29 refusal of "state" for an unregulated TF is a rule for new runs; a run made before it rebuilds as it ran,
+    with a warning (owner decision 2026-12-22, as for steady_state_method = "newton" and input_strictness =
+    "legacy").
 
     Returns (TF edges of the model: columns tf, target and, if present, alpha and sign; info). info: policy, orphans,
     proxy_map (always empty; kept in the run record), dropped_edges ``[(tf, target, reason)]``, driven {tf:
@@ -146,7 +151,10 @@ def apply_orphan_policy(df_tf, df_kin, df_prot, df_pho, df_rna, *, policy: str =
         # without a regulating edge starts at rest and stays there: a constant input whose rates the data cannot see.
         unregulated = sorted(tf for tf, how in fell_back.items() if how == "state"
                              and not _regulated(model, tf))
-        if unregulated and os.environ.get(PRE_V29_ENV) != "1":
+        if unregulated and finished_run:
+            log.warning("[TF] rebuild of a finished run: %s in its own state without a regulating edge (allowed for "
+                        "this run; a new run refuses it, KNOWN_ISSUES V29)", ", ".join(unregulated))
+        elif unregulated and os.environ.get(PRE_V29_ENV) != "1":
             raise ValueError(
                 f"data_drive_fallback = \"state\" needs each TF without {measurement} data to have at least one "
                 f"regulating edge (a TF-network edge that targets it); {', '.join(unregulated)} "
@@ -731,7 +739,7 @@ def prepare_regulators(df_kin, df_tf, df_prot, df_pho, df_rna, *, kin_beta_map=N
                        lambda_kin=0.0, lambda_tf: float = 0.0, drive_pho=None, log=None,
                        signed: str = "exclude", estimate: bool = False, forms=None,
                        negative_kinase: str = "keep", no_kinase: str = "keep", kin_starts=None, entities=None,
-                       kinase_fallback: str = "error", kinase_input=None):
+                       kinase_fallback: str = "error", kinase_input=None, finished_run: bool = False):
     """Build the model's regulators for a run: (kinase edges, TF edges, Index, info).
 
     ``forms``: the mechanism file's ``[forms]`` (model.forms) for the Index; None: the run's configured mechanism's.
@@ -787,7 +795,7 @@ def prepare_regulators(df_kin, df_tf, df_prot, df_pho, df_rna, *, kin_beta_map=N
         df_tf_model, info = apply_orphan_policy(df_tf, df_kin, df_prot, df_pho, df_rna, policy=policy,
                                                 kin_beta_map=kin_beta_map, tf_beta_map=tf_beta_map,
                                                 measurement=measurement, fallback=fallback, drive_pho=drive_pho,
-                                                log=log)
+                                                log=log, finished_run=finished_run)
     df_kin, info["kinases_without_data"] = kinases_without_data(df_kin, df_prot, kinase_fallback,
                                                                 kinase_input=kinase_input, log=log)
     orphaned = [tuple(x) for x in info["kinases_without_data"]["sites_without_any_kinase"]]

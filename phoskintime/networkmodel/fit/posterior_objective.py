@@ -169,7 +169,7 @@ def declared_from_kinopt(g, entities, kinase_beta: dict, site_beta: dict, *, hel
     return np.maximum(np.abs(arr), VALUE_FLOOR)
 
 
-def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=None):
+def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=None, finished_run: bool = False):
     """The run's network and System, built from its inputs and settings: the ONE path from the inputs to the model,
     used by the fit (runner), the posterior/profile/multistart-worker rebuild and the analysis scripts (DECISIONS_S6
     3c), so all of them use the same network.
@@ -194,6 +194,8 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
         run_eff (dict): The run's settings.
         preprocess (Callable | None): The runner's network preprocessing, or None.
         log (logging.Logger | None): Logger; None uses this module's logger.
+        finished_run (bool): The rebuild of a finished run (``load_run_system``, ``fit.problem.load_problem``):
+            rules for new runs only (V29's refusal of "state" for an unregulated TF) let it rebuild as it ran.
 
     Returns:
         SimpleNamespace: The fields listed above, plus weight_cfg.
@@ -334,7 +336,7 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
         signed=str(opts["weight_smoothing_signed"]), estimate=bool(opts["weight_smoothing_estimate"]), log=log,
         forms=mechanism.forms, negative_kinase=negative_kinase, no_kinase=no_kinase, kin_starts=kin_starts,
         entities=data_entities, kinase_fallback=str(opts["kinase_data_fallback"]),
-        kinase_input=mechanism.inputs.get("kinase_drive"))
+        kinase_input=mechanism.inputs.get("kinase_drive"), finished_run=finished_run)
     _kwd = tf_info.get("kinases_without_data") or {}
     if _kwd.get("kinases"):  # owner decision 2026-12-22: the rule of V29 for kinases (metadata regulators)
         report["kinases_without_data"] = _kwd
@@ -673,7 +675,7 @@ def load_run_system(run_dir, *, params_file: str = "fitted_params_picked.json", 
     pruned = run_dir / "networkpruning" / "pruned_network_for_workers.csv"
     if ca.get("enable_network_preprocessing") and pruned.is_file():
         cfg["preprocessed_kinase_net"] = str(pruned)
-    net = build_run_system(args, cfg, run_eff)
+    net = build_run_system(args, cfg, run_eff, finished_run=True)
     fitted = _json.loads((run_dir / params_file).read_text(encoding="utf-8"))
     # by group name: a group of the old run the model no longer has (a placeholder of v0.7.x, T3's tf_scale) is
     # dropped; the scalar groups are those of the System (tf_scale) and the fitted λ

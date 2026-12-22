@@ -217,3 +217,23 @@ def test_config_keys():
     assert (cfg.tf_orphan_policy, cfg.tf_data_drive_measurement, cfg.weight_smoothing_kin,
             cfg.weight_smoothing_tf, cfg.data_drive_fallback) == ("data_drive", "mrna", 0.0, 0.0, "drop")
     assert nm_config.TF_ORPHAN_POLICY == "data_drive"  # default since v0.7.0 (owner decision 2026-12-02)
+
+
+def test_a_finished_run_rebuilds_with_state_for_an_unregulated_tf(caplog):
+    """V29's refusal is a rule for new runs (owner decision 2026-12-22): the rebuild of a run made before it
+    (finished_run, from fit.problem.load_problem / load_run_system) keeps the unregulated TF in its own state, with a
+    warning, as the run did."""
+    from phoskintime.networkmodel.data.tf_orphans import apply_orphan_policy
+
+    prot = pd.DataFrame([{"protein": "NR1H3", "time": t, "fc": 1.0} for t in TIMES])
+
+    def _go(**kw):
+        return apply_orphan_policy(TF, KIN, prot, PHO, RNA, policy="data_drive", kin_beta_map={},
+                                   tf_beta_map={"TP53": 1.0}, measurement="mrna", fallback="state", **kw)
+
+    with pytest.raises(ValueError, match="NR1H3 has none"):
+        _go()
+    with caplog.at_level(logging.WARNING):
+        df, info = _go(finished_run=True)
+    assert info["fallback"] == {"NR1H3": "state"} and "NR1H3" in {t for t, _, _ in _edges(df)}
+    assert any("rebuild of a finished run" in r.message and "NR1H3" in r.message for r in caplog.records)

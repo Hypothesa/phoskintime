@@ -8,7 +8,9 @@ All notable changes to this project are documented here.
   default `drop` removes the edges of a kinase that has neither protein data nor a declared drive, and lists them
   in `kinases_dropped_edges.csv` and `regulators.kinases_without_data`. Its sites without any kinase left take the
   N32 basal rate. `error` gives the former V52 error, and runs made before the option rebuild with it.
-- **V29 merged:** `data_drive_fallback` defaults to `drop`.
+- **V29 merged:** `data_drive_fallback` defaults to `drop`. Its refusal of `"state"` for a TF without data and
+  without a regulator is a rule for new runs. A finished run made before it still rebuilds as it ran
+  (`load_problem`, `load_run_system`: `finished_run`), with a warning, as `steady_state_method = "newton"` does.
 - **Golden records regenerated (owner approval 2026-12-22, accepted only because V29's default changes the example on
   purpose).** Records changed:
   - mechanism records `tests/golden/v0_7_1/<family>/`: `sbml.json`, `rhs.json`, `objective.json`, `observables.json`,
