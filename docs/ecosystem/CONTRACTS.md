@@ -1,0 +1,165 @@
+# Ecosystem contracts (as built)
+
+This page states the contracts between PhosKinTime and the tools around it (ptmweave, ptmcurve, KinOpt, TFOpt), as
+PhosKinTime reads and writes them on `develop` (2026-12-22). It describes what the code does, not plans. Each item
+names the code that enforces it. Other tools may rely on these items. A change to one of them is a contract change:
+it goes into the CHANGELOG, and for the bundle it needs a new schema version.
+
+## 1. Identifiers
+
+| entity | canonical id | example |
+|---|---|---|
+| protein | UniProt accession | `P04637` |
+| site | `PROTEIN-RESIDUE-POSITION-PTM` | `P04637-S-15-phospho` |
+
+- The ids are ptmweave's. PhosKinTime joins data and network **only** on them (`phoskintime/study/ids.py`).
+- Gene symbols are display only. They are kept in the entity table and never matched, so no symbol needs to be an
+  id.
+- `RESIDUE` is one of the 20 amino-acid letters, and `POSITION` is a positive integer. `PTM` is one of ptmweave's
+  names (`phospho`, `acetyl`, `ubiquitin`, `methyl`, ...; `ids.PTM_ALIASES` lists the spellings accepted).
+- A data row may carry `ptm_id`. It wins over the readable columns (`protein`, `residue`, `position`, `ptm`), and a
+  disagreement between them is an error.
+- Ids from symbols come from `ptmweave map` (ptmweave ≥ 0.2.0), which `phoskintime study map` runs as a command.
+  PhosKinTime never imports ptmweave.
+  - Input `ids_input.csv`: `protein, gene, residue, position, ptm`.
+  - Output `ids.csv`: `input_row` (from 1), `input`, `id`, `accession`, `gene`, `residue`, `position`, `ptm`,
+    `status`, `reason`.
+  - `status` is `ok`, `unknown`, `isoform`, `ambiguous_gene` or `residue_mismatch`. A row that is not `ok` is left
+    out and listed with ptmweave's reason. Two entities that reach one id are an error.
+- Inside the engine a site is `RESIDUE_POSITION` (`S_15`). That name is internal and not part of the contract.
+
+## 2. Time
+
+- Every source declares its `time_unit`: `s`, `min` or `h` (`study/convert.py` `TIME_UNITS`; spellings like `minutes`
+  are accepted). No unit is assumed.
+- The engine works in **minutes**. `[networkmodel.timepoints]` is always in minutes.
+- A time column is named by its value in the source's unit (`0`, `0.5`, `4`, `960`). Outside a study,
+  `[networkmodel] time_unit` declares the unit of the `ms` and `rna` headers.
+- Under `input_strictness = "strict"`, an unset unit is an error (section 6).
+
+## 3. Values
+
+| `value_type` | the engine receives |
+|---|---|
+| `linear_fc` (also `fc`, `fold_change`) | the value |
+| `log2_fc` (also `log2_ratio`) | `2 ** v` |
+| `intensity` | `v / v(reference)` per series (entity, condition, replicate) |
+| `log2_intensity` | `2 ** v`, then as `intensity` |
+
+- The engine receives linear fold changes (`study/convert.py`). Every conversion is recorded in `metadata.json`
+  (`study.layers.<layer>.conversion`).
+- **The reference of an intensity** is the same replicate's observation at the reference time. That time comes
+  from ptmcurve's `contrasts.csv` `ref_time`, else `metadata.json` `statistics.ref_time` (`null`: the series'
+  earliest time), else a declared `baseline`. `series.csv` `baseline` is never used. A series without a finite,
+  non-zero reference is dropped and listed.
+- **Raw data only.**
+  - The fit reads every replicate and every condition.
+  - From a ptmcurve bundle it reads `observations.csv` rows with `used = true`.
+  - `curves.csv` and `series.csv` are not read.
+- **Noise (opt-in, `noise = "data"`).**
+  - The sd comes from an xlsx `sd` column or from ptmcurve's `noise_sd`.
+  - It is carried to the fold-change scale by the first-order delta method.
+  - Weights are `1/sd²`, normalised to mean 1 per layer. A row without an sd is an error.
+  - The default `noise = "uniform"` ignores sd.
+
+## 4. Study folder
+
+A study is one folder (`phoskintime/study/`):
+
+```
+<study>/
+  config.toml        # PhosKinTime's config with a [study] table
+  mechanism.toml     # the mechanism file
+  data.xlsx          # layer sheets (+ optional meta, conditions); and/or ptmcurve/<name>/ bundles
+  network/           # a ptmweave network (optional; network = "none": a "no network" study)
+  ids_input.csv, ids.csv   # written by `phoskintime study map`
+```
+
+- **Paths** are relative to the folder.
+- **The study decides the input keys** of `[networkmodel]`: `kinase_net`, `tf_net`, `ms`, `rna`, `kinopt`,
+  `tfopt`, `conditions`, `collectri`, `mechanism`, `time_unit`, `output_dir`, `dataset_manifest`, `noise_sd_file`.
+  It also decides `[networkmodel.timepoints]`. A study config that sets one of them is an error.
+- **`[study]` keys:**
+  - `name`, `mechanism`, `data`, `network`;
+  - `sources.<sheet or bundle>`, with `time_unit`, `value_type` and `baseline`;
+  - `ptmweave` (the command);
+  - `network_storage` (`copy` | `reference`) and `network_build`;
+  - `kinopt`, `tfopt` and `kinopt_run_dir` (section 8).
+- **Sources:**
+  - Each layer has one source: an xlsx sheet or a ptmcurve bundle, chosen by `[[observables]] sheet / bundle /
+    where`.
+  - Every source declares `time_unit` and `value_type`, in the `meta` sheet, the bundle's `metadata.json` or
+    `[study.sources]`. A missing or conflicting declaration is an error.
+- **Commands:** `phoskintime study init | map | check | run`, or `phoskintime.study.run(path)`.
+
+## 5. Networks
+
+A network is the format `ptmweave-network/1`: `manifest.json`, `nodes` and `edges` (parquet or csv), read by
+`study/ptmweave.py`.
+
+- **Edges used:**
+  - `enzyme->site` edges with sign +1 to a phospho site, as kinase → site;
+  - `tf->gene` edges, as TF → target, with their sign.
+- **Edges reported and not used:** phosphatase edges (sign −1), edges to sites of other PTM types, `ptm<->ptm`
+  edges and `protein-protein` edges.
+- **Scores carry their kind.** Each edge's `source_db` must have an entry in the manifest's `sources`, with
+  `score_kind` (`count`, `none`, ...) and `score_range`.
+  - An edge whose source the manifest does not describe is an error, and so is a `score` column without
+    `source_db`.
+  - Scores are recorded per source and are never weights: every edge used has weight 1.
+- **Licences.** `licences.no_redistribution = true` in the manifest requires `[study] network_storage =
+  "reference"` (section 7).
+- **A kinase without data** loses its edges by default (`kinase_data_fallback = "drop"`). A kinase is kept when it
+  has protein data, a declared `[[inputs]] kinase_drive`, or KinOpt activity.
+  - The dropped edges are listed in `kinases_dropped_edges.csv`.
+  - A site that loses all its kinases takes the basal rate `k_basal`.
+  - `"error"` stops the run instead.
+- **A TF without data** loses its edges by default (`data_drive_fallback = "drop"`, V29).
+
+## 6. Strictness
+
+`input_strictness` (`phoskintime/networkmodel/data/dataset.py`, the rules of `DATA_SCHEMA.md`):
+
+- **`strict`** (the default): a rule of level error stops the run.
+- **`lenient`**: the rows an error-level rule names are dropped and counted.
+- **`legacy`**: count only. It is refused for a new run; runs made with v0.7.2 or earlier rebuild with it.
+
+Every finding goes to `inputs/validation_report.json`. In a study, the study's own checks are always errors:
+declarations, ids, sources and the network's `score_kind`.
+
+## 7. Run bundle 1.6
+
+The bundle (`phoskintime bundle create | verify | inspect`) is described by its schema, published in
+`contracts/phoskintime/1.6/` (`manifest.schema.json`, `tables.json`) by `pixi run build-contract`. Every file is
+listed with its sha256.
+
+A run of a study adds:
+
+- **`provenance/study/`**: the folder as the run read it (`folder/`), the engine's inputs (`inputs/`), the run
+  config and `study.json` (the study's record, with the sha256 of every file of the folder);
+- **manifest `study`**: `name`, `label` (`"network"` / `"no network"`), `mechanism`, `data`, `network`,
+  `files_sha256`, and `network_storage = "reference"` when the network is stored by reference;
+- **manifest `removed_parameters`** (any run, written only when not empty): groups with no structural effect,
+  for example `c_k` without kinases or `tf_scale` without TF edges, each with `reason`, `estimated = false` and
+  its held `value`.
+
+**A network by reference.** The bundle holds `network/manifest.json` and `network/network_reference.json`, not the
+network's tables. `network_reference.json` has the format `phoskintime-network-reference/1` and records:
+
+- `files_sha256`, the sha256 of every network file;
+- `build`, the command that builds the network;
+- `ptmweave_version`, `input` and `licences`.
+
+The engine's copies of the edges (`inputs/kinase_net.csv`, `tf_net.csv`, `tf_signs.csv`) are left out too. Their
+sha256 stay in `study.json`. `study run --rebuild-network` runs the recorded command and refuses files that differ
+from the reference. Without the flag, the command is never run.
+
+**Open point.** The published 1.6 schema does not yet describe the `study`, `removed_parameters` and
+`network_storage` entries. It allows them, because the manifest's top level is open, but it does not specify them.
+
+## 8. KinOpt and TFOpt
+
+The interface is the result-workbook file contract in `phoskintime/common/external_results.py` (the External tools
+page). A study names the workbooks or run bundles in `[study] kinopt`, `tfopt` and `kinopt_run_dir`; they are
+optional and must lie in the folder. The run config receives them as `[networkmodel] kinopt` / `tfopt` /
+`kinopt_run_dir`.
