@@ -40,8 +40,9 @@ Release notes: `release-notes/v0.7.2.md` (breaking changes and the migration fro
 - **`study check` and `phoskintime validate` build the problem and resolve its prior**, so a prior that a run would
   refuse (too little mass inside the bounds, a start outside them) is reported by the check.
 - **A start value outside its bounds is moved to the nearer edge** (owner decision 2026-12-22, KNOWN_ISSUES V74):
-  the shipped starts are constants while the bounds follow the time grid (on 0-240 min `A_i` starts at 1.0, upper
-  bound ~0.15). `build_problem` clamps the free parameters' starts, as `_bound_overrides` does for narrowed boxes;
+  the shipped starts are constants while the bounds follow the time grids and the data (`A_i` starts at 1.0; its upper bound,
+  from the mRNA grid and the mRNA data's range, is about 0.15 in a synthetic study and 0.929 in the second shared
+  study). `build_problem` clamps the free parameters' starts, as `_bound_overrides` does for narrowed boxes;
   recorded in `metadata.json` `start_clamped` (parameter, old, new), the log and the bundle warning
   `start_values_clamped`; `study check` warns with the count. Nothing is refused. The multistart never starts there,
   so ordinary fits are unchanged (goldens and the 27 old-run rebuilds checked); `fit_once`, the PEtab export (its

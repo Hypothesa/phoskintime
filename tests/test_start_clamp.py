@@ -1,7 +1,8 @@
 """Starts outside their bounds are moved to the nearer edge (owner decision 2026-12-22).
 
-The shipped start values are constants while the bounds follow the time grid, so they can disagree: on the phospho
-grid 0, 5, ..., 240 min, A_i starts at 1.0 with an upper bound near 0.15. ``build_problem`` moves such a start to the
+The shipped start values are constants while the bounds follow the time grids and the data, so they can disagree. In
+this synthetic study A_i starts at 1.0 with an upper bound near 0.15: B_i.upper (from the mRNA grid 0, 30, ..., 240
+min, shortest step 30 min) times the mRNA data's R_hi. The phospho grid is 0, 5, ..., 240 min. ``build_problem`` moves such a start to the
 nearer edge, as ``_bound_overrides`` moves one into a narrowed box, records it (bound_record / metadata.json
 ``start_clamped``, the log, the bundle warning ``start_values_clamped``) and refuses nothing; ``study check`` reports
 the count. The multistart (LHS) never starts from theta_start, so an ordinary fit is unchanged (the goldens and the
