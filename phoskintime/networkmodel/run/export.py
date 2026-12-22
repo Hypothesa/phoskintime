@@ -13,15 +13,13 @@ See Also:
       [docs](https://docs.scipy.org/doc/scipy/), [tutorial](https://docs.scipy.org/doc/scipy/tutorial/index.html)
 """
 
-import json
 import math
 import os
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from matplotlib import pyplot as plt, animation
-import matplotlib.colors as mcolors
+from matplotlib import pyplot as plt
 import seaborn as sns
 from matplotlib.backends.backend_pdf import PdfPages
 
@@ -798,8 +796,6 @@ def plot_s_rates_report(
     auc_df = auc_df.sort_values(["AUC"], ascending=False)
 
     # early vs late means for global scatter
-    tmin = float(df[time_col].min())
-    tmax = float(df[time_col].max())
     # choose early/late cutoffs that match your grids
     early_cut = 2.0
     late_cut = 120.0

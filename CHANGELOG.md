@@ -4,6 +4,29 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.7.3] - 2026-12-23 - TF edge comparison with TFOpt; faster CI
+
+- **A TFOpt run bundle must fit the same TF edges as the run** (issue #107, owner decision 2026-12-22). On the
+  targets in its `edge_weights`, the network's TF edges TFOpt left out must be the ones the run drops; a difference
+  is refused unless `allow_network_mismatch = true` (recorded in `inputs_report.tfopt_tf_edges`, bundle warning
+  `tf_edges_mismatch_allowed`), as for KinOpt's kinase edges. Typical case: a TF with protein or site data only,
+  which TFOpt fits and the run drops by default. `tf_orphans.compare_tfopt_edges`; CONTRACTS §5. The bundle's
+  metadata warnings are built by one function, `bundle.build.metadata_warnings` (same warnings, same order).
+  Reported for the owner: KNOWN_ISSUES V77 (a TF without a TF-level β takes β = 1.0).
+- **CI runs the tests in parallel and no longer hangs.** Coverage's SIGTERM handler (`sigterm = true`) deadlocked in
+  process-pool workers ended while saving their data, so CI hung for hours in a different test each time; it is off
+  now (a child ended by SIGTERM loses its coverage data). `tests.yml` and `publish.yml` run pytest-xdist
+  (`-n auto --dist loadfile`) with pytest-timeout (15 min per test) and job limits (45 and 60 min); both plugins
+  are in the dev environment. Locally on 4 CPUs the coverage run takes 14.6 min instead of about 27.
+- **Cleanup without a change of result:** unused imports and variables removed; two broad `except` narrowed
+  (`package_version`, the runner's `set_start_method`); networkpruning logs when it writes outside the result
+  layout (tested) and imports its data classes by name; the Contributing and Roadmap pages include
+  `CONTRIBUTING.md` and `ROADMAP.md` instead of copies (the roadmap copy was the newer one and is now
+  `ROADMAP.md`). Reported, not changed (owner-only): KNOWN_ISSUES V75 and V76.
+- **Tests no longer depend on the tests before them in their process:** `tests/conftest.py` reloads
+  `networkmodel/run/config.py` after a test that selected another config (its ODE tolerances had stayed for
+  later tests). The library side of this is KNOWN_ISSUES V75 (owner's decision).
+
 ## [0.7.2] - 2026-12-22 - study folders and mechanism format 2
 
 Release notes: `release-notes/v0.7.2.md` (breaking changes and the migration from v0.7.1 are there).

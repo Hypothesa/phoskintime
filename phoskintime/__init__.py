@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-__version__ = "0.7.2"
+__version__ = "0.7.3"
 __author__ = "Abhinav Mishra"
 __email__ = "mishraabhinav36@gmail.com"
 __license__ = "BSD-3-Clause"

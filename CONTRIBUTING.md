@@ -43,6 +43,13 @@ To include a coverage report:
 pixi run -e dev test-cov
 ```
 
+In parallel, as CI runs them (pytest-xdist; `--dist loadfile` keeps a file's tests on one worker, and
+pytest-timeout ends a test that hangs after 15 min with the stacks of its threads):
+
+```bash
+pixi run -e dev test-cov -n 4 --dist loadfile --timeout 900
+```
+
 ### Verify project imports
 
 ```bash

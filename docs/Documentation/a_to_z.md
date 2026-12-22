@@ -13,7 +13,7 @@ The examples are tested (`tests/test_a_to_z.py`): a config key's line shows its 
 | term | kind | what it is | example | where |
 |---|---|---|---|---|
 | activity | concept | how strongly an enzyme works right now; here approximated from protein curves |  | [Glossary](../Learn/glossary.md) |
-| `allow_network_mismatch` | config key, `[networkmodel]` | Use a KinOpt run bundle whose recorded kinase_data_fallback dropped another set of kinases than this run (owner decision 2026-12-22: refused by default; recorded in metadata.json … | <code>allow&#95;network&#95;mismatch = false</code> | [Configuration reference: `[networkmodel]`](configuration.md#networkmodel) |
+| `allow_network_mismatch` | config key, `[networkmodel]` | Use a KinOpt run bundle whose recorded kinase_data_fallback dropped another set of kinases than this run, or a TFOpt run bundle that fitted other TF edges than this run keeps (owner decisions … | <code>allow&#95;network&#95;mismatch = false</code> | [Configuration reference: `[networkmodel]`](configuration.md#networkmodel) |
 | AMICI | concept | a tool that simulates SBML models with fast derivatives |  | [Glossary](../Learn/glossary.md) |
 | `phoskintime analyze` | command | Post-run analyses: phoskintime analyze &lt;name&gt; &lt;options&gt;; phoskintime analyze --list lists them and phoskintime analyze &lt;name&gt; --help shows an analysis's options. | <code>phoskintime analyze ensemble --run results --conf config.toml</code> | [Command line](cli.md) |
 | `phoskintime app` | command | A finished run in the browser: the Experiment Explorer (experiments on the fitted model, plots of any variable) and the run as a web app (sbmlsim-web). | <code>phoskintime app results</code> | [Command line](cli.md) |

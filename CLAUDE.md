@@ -59,6 +59,7 @@ The library is the package `phoskintime/` at the repository root (no `src/`).
 |---|---|
 | Unit tests | `pixi run -e dev test` |
 | Tests with coverage | `pixi run -e dev test-cov` |
+| Tests in parallel (as CI) | `pixi run -e dev test-cov -n 4 --dist loadfile --timeout 900` |
 | Notebook tests (executes notebooks) | `pixi run -e dev test-notebooks` |
 | Import smoke test | `pixi run check-import` |
 | Build docs | `pixi run -e docs docs-build` |

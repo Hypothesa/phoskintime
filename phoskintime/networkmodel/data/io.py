@@ -94,6 +94,8 @@ KINOPT_SITE_BETA: dict[tuple[str, str], float] = {}
 KINOPT_FITTED_SITES: set[tuple[str, str]] = set()
 #: (protein, psite, kinase) of the edges in the KinOpt result's α table (tf_orphans.declared_drive_sites)
 KINOPT_FITTED_EDGES: set[tuple[str, str, str]] = set()
+#: (target, tf) of the edges in the TFOpt result's α table: the edges it fitted (tf_orphans.compare_tfopt_edges)
+TFOPT_FITTED_EDGES: set[tuple[str, str]] = set()
 # The Dataset of the last load_data() call (S7; its manifest and validation report are written per run,
 # phoskintime.networkmodel.data.dataset.write_input_records). The three reports above are kept as they were: they are
 # read by the runner, the library (api.validate_inputs) and the notebooks, and the Dataset carries copies of them.
@@ -564,6 +566,7 @@ def read_tfopt(path, report: dict | None = None):
                        "priors (priors: none). See the 'External tools' docs page.")
         EXTERNAL_RESULTS_PROVENANCE.append(absent_provenance(TFOPT, path, role="TF priors (networkmodel)"))
         report["workbook"] = "absent"
+        TFOPT_FITTED_EDGES.clear()
         return None, {}
     contract = bundle_contract_for(path)
     if contract is not None:
@@ -578,6 +581,8 @@ def read_tfopt(path, report: dict | None = None):
     logger.info(f"[Data] Loading TF Alphas from: {res.path}")
     alpha = a_df.rename(columns={"mRNA": "target", "TF": "tf", "Value": "alpha"})
     alpha["target"], alpha["tf"] = _norm_upper(alpha["target"]), _norm_upper(alpha["tf"])
+    TFOPT_FITTED_EDGES.clear()
+    TFOPT_FITTED_EDGES.update(zip(alpha["target"].astype(str), alpha["tf"].astype(str)))
     b = b_df.rename(columns={"TF": "tf", "Value": "beta", "PSite": "psite"})
     b["tf"] = _norm_upper(b["tf"])
     level = b[_level_rows(b, "psite")]

@@ -33,7 +33,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import numpy as np
 
 #: the designs this module can build, by name
 DESIGNS = ("morris", "sobol", "fast", "lhs", "random", "local")

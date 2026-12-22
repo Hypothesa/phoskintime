@@ -8,7 +8,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "phoskintime"
-version = "0.7.2"
+version = "0.7.3"
 description = "PhosKinTime: ODE-based modeling of phosphorylation kinetics and transcriptional time-series."
 readme = "README.md"
 authors = [{ name = "Abhinav Mishra", email = "mishraabhinav36@gmail.com" }]
@@ -144,8 +144,10 @@ omit = [
 # phoskintime in one) and process pools. Without this their code counts as missed although the tests run it.
 patch = ["subprocess"]
 concurrency = ["thread", "multiprocessing"]
-# A long-lived child (the Explorer's simulation process) is ended with SIGTERM: save its data then, or it is lost.
-sigterm = true
+# No SIGTERM handler (sigterm = false, coverage's default). With it, a process-pool worker ended by SIGTERM while it was
+# saving its data saved again inside the save and deadlocked: CI hung for hours in a different test each time. A child
+# ended by SIGTERM (the Explorer's simulation process when Stop does not end it) loses its data instead.
+sigterm = false
 
 [tool.coverage.report]
 fail_under = 90

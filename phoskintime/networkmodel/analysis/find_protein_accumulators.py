@@ -96,7 +96,7 @@ def main(argv=None):
     accumulators = combined[combined['ratio'] > args.threshold].sort_values(by='ratio', ascending=False)
 
     print("\n" + "=" * 60)
-    print(f"🚨 Top 'Accumulator' Proteins (Massive Protein vs Flat mRNA)")
+    print("🚨 Top 'Accumulator' Proteins (Massive Protein vs Flat mRNA)")
     print(f"   Threshold: Ratio > {args.threshold}")
     print("=" * 60)
 

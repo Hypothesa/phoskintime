@@ -1562,7 +1562,7 @@ def main():
         update_metadata(args.output_dir, {"dataset": write_input_records(args.output_dir, _nm_io.LAST_DATASET)})
     idx, df_kin, df_tf_model = net.idx, net.df_kin, net.df_tf_model
     df_prot, df_rna, df_pho, kin_in = net.df_prot, net.df_rna, net.df_pho, net.kin_in
-    W_global, tf_mat, defaults, sys = net.W_global, net.tf_mat, net.defaults, net.sys
+    W_global, tf_mat, sys = net.W_global, net.tf_mat, net.sys
     weight_cfg = net.weight_cfg
     # Several experimental conditions (issue #82, V49): the shared System holds the first condition's drive and
     # initial state, so every output of one drive or one trajectory is written per condition instead
@@ -1735,7 +1735,7 @@ def main():
     from phoskintime.networkmodel.model import parameterisation as _param
 
     theta0, xl, xu = problem_def.theta_start, problem_def.lower, problem_def.upper
-    zero_influence_mask, parameter_names = problem_def.fixed_mask, problem_def.parameter_names
+    parameter_names = problem_def.parameter_names
     _n_obs = problem_def.prior_record["n_obs"]
 
     def _simulate_current(theta):
@@ -2339,6 +2339,6 @@ def main():
 if __name__ == "__main__":
     try:
         mp.set_start_method("fork", force=True)
-    except Exception:
+    except RuntimeError:  # the context is already in use: keep it
         pass
     main()

@@ -180,6 +180,17 @@ A network is the format `ptmweave-network/1`: `manifest.json`, `nodes` and `edge
   listed there too (`not_fitted`, warning `declared_drive_sites_not_fitted`). `use_kinopt_weights_with_declared_drives = true` keeps KinOpt's α
   (recorded there as `weights = "kinopt"`). This holds for a KinOpt workbook as for a bundle.
 - **A TF without data** loses its edges by default (`data_drive_fallback = "drop"`, V29).
+- **A TFOpt run bundle must fit the same TF edges** (issue #107, owner decision 2026-12-22). On the targets in the
+  bundle's `edge_weights` (contract 1.1: `source_id`, `target_id`), the network's TF edges TFOpt did not fit are the
+  ones it left out; they must be the TF edges the run drops on those targets.
+  - A difference is an error that lists the edges ([tf, target]) left out by only one side;
+    `allow_network_mismatch = true` uses the bundle anyway, recorded in `metadata.json` `inputs_report.tfopt_tf_edges`
+    (status `mismatch_allowed`, `only_tfopt`, `only_phoskintime`) and the bundle warning `tf_edges_mismatch_allowed`.
+  - Not compared: a target TFOpt did not fit, an edge whose target the run does not model ("target not in the
+    model"), an edge both leave out, a TFOpt workbook, and the rebuild of a finished run.
+  - The usual case: a TF with protein or phosphosite data only, which TFOpt fits (TFOpt 0.3.2 fits site-only TFs by
+    default) and the run drops by default (its TF drive is the mRNA, `tf_data_drive_measurement = "mrna"`).
+  - A TF without a TF-level β row (TFOpt 0.3.2's site-only TFs) that the run keeps takes β = 1.0 (KNOWN_ISSUES V77).
 
 ## 6. Strictness
 

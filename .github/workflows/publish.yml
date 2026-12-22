@@ -17,6 +17,7 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
 
     steps:
       - name: Checkout repository
@@ -39,7 +40,8 @@ jobs:
 
       # A test failure fails the workflow: no release is created.
       - name: Run tests
-        run: pixi run -e dev test
+        # In parallel on the runner's CPUs, as in tests.yml; a test that runs over 15 min fails with its stacks.
+        run: pixi run -e dev test -n auto --dist loadfile --timeout 900
 
       - name: Create release archive
         run: |

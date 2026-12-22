@@ -25,7 +25,7 @@ import re
 import shutil
 import pandas as pd
 import numpy as np
-import mygene, os, concurrent.futures
+import mygene, concurrent.futures
 import progressbar
 from pathlib import Path
 from phoskintime.config.logconf import setup_logger

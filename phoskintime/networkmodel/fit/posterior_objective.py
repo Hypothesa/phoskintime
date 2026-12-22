@@ -361,6 +361,16 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
                 declared=_declared)
         except ValueError as err:
             raise _options.OptionError(f"[networkmodel] kinopt = {getattr(args, 'kinopt', '')!r}: {err}") from None
+    _tf_in = _nm_io.INPUT_REPORT.get("tfopt") or {}
+    if _tf_in.get("form") == "bundle" and not finished_run:  # issue #107 (owner decision 2026-12-22): the same TF edges
+        from phoskintime.networkmodel.data.tf_orphans import compare_tfopt_edges
+
+        try:
+            report["tfopt_tf_edges"] = compare_tfopt_edges(
+                zip(df_tf["tf"], df_tf["target"]), set(_nm_io.TFOPT_FITTED_EDGES), tf_info.get("dropped_edges") or (),
+                allow=bool(opts["allow_network_mismatch"]), log=log)
+        except ValueError as err:
+            raise _options.OptionError(f"[networkmodel] tfopt = {getattr(args, 'tfopt', '')!r}: {err}") from None
     if data_entities is not None and tf_info.get("entities_from_data", {}).get("sites_without_kinase_edge"):
         from phoskintime.networkmodel.model.parameter_table import ParameterTable
 

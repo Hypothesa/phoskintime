@@ -28,6 +28,8 @@ jobs:
       }}
 
     runs-on: ubuntu-latest
+    # A hung run is ended here instead of after GitHub's 6 h limit (a test is ended after 15 min: pytest-timeout).
+    timeout-minutes: 45
 
     steps:
       - name: Checkout repository
@@ -43,7 +45,9 @@ jobs:
         run: pixi install -e dev
 
       - name: Run tests with coverage
-        run: pixi run -e dev test-cov
+        # In parallel on the runner's CPUs (pytest-xdist); --dist loadfile keeps a file's tests, and its module
+        # fixtures, on one worker. A test that runs over 15 min fails with the stacks of every thread.
+        run: pixi run -e dev test-cov -n auto --dist loadfile --timeout 900 --durations=25
 
       - name: Upload coverage reports
         uses: actions/upload-artifact@v4

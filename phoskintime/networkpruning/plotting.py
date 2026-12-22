@@ -1,7 +1,10 @@
 """Summary plots of a network-pruning result (``plot_preprocessing_result``)."""
 from __future__ import annotations
+import logging
 from pathlib import Path
 import numpy as np
+
+logger = logging.getLogger(__name__)
 
 
 def _plot_dir(output_dir, subdir="networkpruning"):
@@ -9,9 +12,10 @@ def _plot_dir(output_dir, subdir="networkpruning"):
     try:
         from phoskintime.common.results import ensure_result_dir
         root = ensure_result_dir(output_dir)["plots"] / subdir
-    except Exception:
+    except Exception as exc:  # noqa: BLE001 - the plots still go somewhere, said in the log
         root = Path(output_dir) / subdir / "plots"
-    root.mkdir(parents=True, exist_ok=True);
+        logger.warning("[networkpruning] no result-directory layout in %s (%s): plots go to %s", output_dir, exc, root)
+    root.mkdir(parents=True, exist_ok=True)
     return root
 
 
