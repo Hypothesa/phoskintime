@@ -9,6 +9,11 @@ All notable changes to this project are documented here.
   now (a child ended by SIGTERM loses its coverage data). `tests.yml` and `publish.yml` run pytest-xdist
   (`-n auto --dist loadfile`) with pytest-timeout (15 min per test) and job limits (45 and 60 min); both plugins
   are in the dev environment. Locally on 4 CPUs the coverage run takes 14.6 min instead of about 27.
+- **Cleanup without a change of result:** unused imports and variables removed; two broad `except` narrowed
+  (`package_version`, the runner's `set_start_method`); networkpruning logs when it writes outside the result
+  layout (tested) and imports its data classes by name; the Contributing and Roadmap pages include
+  `CONTRIBUTING.md` and `ROADMAP.md` instead of copies (the roadmap copy was the newer one and is now
+  `ROADMAP.md`). Reported, not changed (owner-only): KNOWN_ISSUES V75 and V76.
 - **Tests no longer depend on the tests before them in their process:** `tests/conftest.py` reloads
   `networkmodel/run/config.py` after a test that selected another config (its ODE tolerances had stayed for
   later tests). The library side of this is KNOWN_ISSUES V75 (owner's decision).
