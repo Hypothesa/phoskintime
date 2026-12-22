@@ -251,7 +251,7 @@ def test_every_rule_has_a_fixture():
 # --------------------------------------------------------------------------------------------------------------------
 def test_strict_raises_lenient_drops_legacy_counts(tmp_path):
     """DECISIONS_IO 3.9: strict (the default since N37) stops the run, lenient drops and counts; legacy, kept only
-    for the rebuild of a run made with v0.7.2 or earlier, only counts."""
+    for the rebuild of a run made with v0.7.1 or earlier, only counts."""
     from phoskintime.networkmodel.data.dataset import DatasetSpec, load_dataset
     from phoskintime.networkmodel.data.io import InputError
 
@@ -419,7 +419,7 @@ def test_the_new_options_are_registered():
 
     assert BY_KEY["input_strictness"].default == "strict"  # owner decision N37
     assert BY_KEY["input_strictness"].choices == ("strict", "lenient")
-    assert BY_KEY["input_strictness"].assumed_for_old_runs() == "legacy"  # a run made with v0.7.2 or earlier
+    assert BY_KEY["input_strictness"].assumed_for_old_runs() == "legacy"  # a run made with v0.7.1 or earlier
     # round 4: no unit is assumed; a run made before the option read minutes
     assert BY_KEY["time_unit"].default == "unset" and BY_KEY["time_unit"].choices == ("unset", "min", "h", "s")
     assert BY_KEY["time_unit"].assumed_for_old_runs() == "min"

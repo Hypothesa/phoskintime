@@ -82,9 +82,9 @@ time column when it reads as a number; the numbers are in `time_unit` and are co
 - Columns named `x1`, `x2`, ... (by position, the layout up to v0.7.2) are refused. The error names the command that
   converts the file once: `phoskintime convert-times old.csv --times 0,0.5,... --out new.csv` (or
   `--grid protein --conf config.toml` to take the config's list; [command line](cli.md)). The rebuild of a run made
-  with v0.7.2 or earlier still reads its original files by position.
+  with v0.7.1 or earlier still reads its original files by position.
 
-#### Migrating a config and its inputs from v0.7.2
+#### Migrating a config and its inputs from v0.7.1
 
 1. **Paths.** Rewrite every relative path of the keys above relative to the config file's folder. A config in
    `configs/` that named `data/input1.csv` (from the repository root) names `../data/input1.csv`; a config at the
@@ -175,7 +175,7 @@ successful ones is kept. Profiles, the posterior and empirical Bayes run in sbml
 |---|---|---|
 | `scaling_method` | `fc_start` | `fc_start` (each series divided by its value at the baseline time), `robust_fc`, `max_scale`, `mean_scale`, `l2_norm`, `raw` / `none` |
 | `normalize_fc_steady` | `false` | re-normalise protein and phospho series to t = 0 after loading |
-| `initial_condition_policy` | `per_layer` | the initial state: `per_layer` (a layer measured at the first time starts there, the others at their steady state under the current parameters; KNOWN_ISSUES N18) \| `data` (from the baseline observations, v0.7.2's default) \| `steady_state_all` (the pre-stimulus steady state of the parameters) \| `model_defaults` (the fixed default state: mRNA and the unmodified protein 1.0, every other state 0.01) |
+| `initial_condition_policy` | `per_layer` | the initial state: `per_layer` (a layer measured at the first time starts there, the others at their steady state under the current parameters; KNOWN_ISSUES N18) \| `data` (from the baseline observations, v0.7.1's default) \| `steady_state_all` (the pre-stimulus steady state of the parameters) \| `model_defaults` (the fixed default state: mRNA and the unmodified protein 1.0, every other state 0.01) |
 | `drive_extrapolation` | `hold` | kinase drive after the last measured time: `hold` \| `baseline` (decay to 1 with `drive_baseline_tau` minutes) |
 | `max_pho_frac` | `0.3` | v0.7.1. `initial_condition_policy = "data"`: the largest phosphorylated fraction of a protein's initial amount; the site masses at the baseline are scaled to at most this share of the total protein. In (0, 1]. Also the starting guess of the steady-state search under `steady_state_all` |
 | `prescribed` | `""` | v0.7.1. Series that are model inputs, not observations, comma-separated: `protein:<gene>`, `rna:<gene>`, `phospho:<gene>:<site>`. They are marked `prescribed` in the bundle and left out of its metrics and of the goodness-of-fit plot. The fit itself is not changed. The series of a data-driven regulator are marked so without being listed |

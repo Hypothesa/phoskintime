@@ -270,7 +270,7 @@ normalize_fc_steady = false
 #   "per_layer" (default; owner decision N18, 2026-12-21): per protein and layer, a measurement at the first time is
 #     the start; a layer without one (here mRNA, first measured at 4 min) starts at its steady state under the
 #     current parameters, the other states held. No later measurement is copied back to the first time.
-#   "data": the first measurement of each layer (v0.7.2's default: mRNA at its first time, protein and sites at t = 0);
+#   "data": the first measurement of each layer (v0.7.1's default: mRNA at its first time, protein and sites at t = 0);
 #   "steady_state_all": the pre-stimulus steady state of the parameters (every solve starts there);
 #   "model_defaults": the fixed default state (mRNA and the unmodified protein 1.0, every other state 0.01).
 initial_condition_policy = "per_layer"

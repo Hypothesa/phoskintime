@@ -58,7 +58,7 @@ def test_positional_columns_are_refused_with_the_conversion_command():
     msg = str(err.value)
     assert "phoskintime convert-times data/ms.csv --times 0,0.5 --out data/ms_times.csv" in msg
     assert "time_unit" in msg
-    # the rebuild of a run made with v0.7.2 or earlier reads them by position
+    # the rebuild of a run made with v0.7.1 or earlier reads them by position
     assert time_columns(["GeneID", "x2", "x1"], PT, positional_ok=True) == {"x1": 0.0, "x2": 0.5}
 
 
@@ -188,7 +188,7 @@ def test_legacy_strictness_is_refused_for_a_new_run(tmp_path):
     assert load_config_toml(_config(tmp_path / "c", 'time_unit = "h"')).options["time_unit"] == "h"
     with pytest.raises(ValueError, match="time_unit must be one of"):
         load_config_toml(_config(tmp_path / "d", 'time_unit = "days"'))
-    # a run made with v0.7.2 or earlier is rebuilt as it was read
+    # a run made with v0.7.1 or earlier is rebuilt as it was read
     assert from_run({})["input_strictness"] == "legacy" and from_run({})["time_unit"] == "min"
     assert BY_KEY["input_strictness"].default == "strict"
 

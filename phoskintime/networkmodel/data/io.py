@@ -841,7 +841,7 @@ def read_ms(path, *, time_points, scaling_method, report: dict | None = None, ti
         scaling_method (str): Scaling method passed to ``process_and_scale_raw_data``.
         report (dict | None): Filled with the counts.
         time_unit (str): Unit of the time headers ("min", "h", "s").
-        positional_ok (bool): Accept x1, x2, ... by position (the rebuild of a run made with v0.7.2 or earlier).
+        positional_ok (bool): Accept x1, x2, ... by position (the rebuild of a run made with v0.7.1 or earlier).
 
     Returns:
         tuple[pd.DataFrame, pd.DataFrame]: The protein and phospho observations.
@@ -919,7 +919,7 @@ def read_rna(path, *, time_points, scaling_method, report: dict | None = None, t
         scaling_method (str): Scaling method passed to ``process_and_scale_raw_data``.
         report (dict | None): Filled with the counts.
         time_unit (str): Unit of the time headers ("min", "h", "s").
-        positional_ok (bool): Accept x1, x2, ... by position (the rebuild of a run made with v0.7.2 or earlier).
+        positional_ok (bool): Accept x1, x2, ... by position (the rebuild of a run made with v0.7.1 or earlier).
 
     Returns:
         pd.DataFrame: The RNA observations (empty when the path is absent).

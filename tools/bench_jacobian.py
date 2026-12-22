@@ -680,7 +680,7 @@ def main(argv=None) -> dict:
     r.add_argument("--threads", type=int, nargs="+", help="Thread counts of way 2 (default 1 2 4 ... cores).")
     r.add_argument("--repeat", type=int, default=3, help="Timings per Jacobian (the median is recorded).")
     r.add_argument("--initial-condition-policy", default="data",
-                   help="The run's initial_condition_policy (default data: the recorded benchmarks' start, v0.7.2's "
+                   help="The run's initial_condition_policy (default data: the recorded benchmarks' start, v0.7.1's "
                         "default; per_layer is the shipped config's since N18).")
     r.add_argument("--start-index", type=int, default=0, help="Which start of the multistart (default 0).")
     r.add_argument("--start-seconds", type=float, default=600.0,

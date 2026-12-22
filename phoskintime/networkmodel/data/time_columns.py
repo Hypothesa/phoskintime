@@ -11,7 +11,7 @@ column for the grid's first time under a fold-change scaling are errors.
 
 Columns named ``x1``, ``x2``, ... (the positional layout up to v0.7.2: column i was the i-th time of the grid) are
 refused with an error that names the conversion command, ``phoskintime convert-times`` (``convert_file``). The only
-exception is the rebuild of a run made with v0.7.2 or earlier (``input_strictness = "legacy"``, a value no new run can
+exception is the rebuild of a run made with v0.7.1 or earlier (``input_strictness = "legacy"``, a value no new run can
 select), which reads its original files as it did.
 """
 from __future__ import annotations
@@ -28,7 +28,7 @@ import numpy as np
 TIME_UNITS: dict[str, float] = {"min": 1.0, "h": 60.0, "s": 1.0 / 60.0}
 #: Relative tolerance of the match between a header time (in minutes) and a grid point.
 MATCH_RTOL = 1e-9
-#: A positional time column of the layout with v0.7.2 or earlier: x1, x2, ... (optionally with a suffix, e.g. x3_std).
+#: A positional time column of the layout with v0.7.1 or earlier: x1, x2, ... (optionally with a suffix, e.g. x3_std).
 X_COLUMN = re.compile(r"^x(\d+)(_.*)?$", re.IGNORECASE)
 #: The command that converts a positional file (``phoskintime.config.cli``).
 CONVERT_COMMAND = "phoskintime convert-times"
@@ -127,7 +127,7 @@ def time_columns(columns: Sequence, grid: Sequence[float], *, time_unit: str = "
         path: The file, for messages.
         scale_method (str | None): The scaling; "fc_start" and "robust_fc" divide by the value at the grid's first
             time, so that time must have a column.
-        positional_ok (bool): Accept x1, x2, ... mapped by position (the rebuild of a run made with v0.7.2 or earlier only).
+        positional_ok (bool): Accept x1, x2, ... mapped by position (the rebuild of a run made with v0.7.1 or earlier only).
         header (Sequence[str] | None): The file's header line as written, to find repeated time headers.
 
     Returns:

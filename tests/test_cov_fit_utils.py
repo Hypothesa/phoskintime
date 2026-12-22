@@ -280,4 +280,4 @@ def test_more_time_columns_than_time_points_is_an_error():
     with pytest.raises(InputError, match="phoskintime convert-times"):
         U.process_and_scale_raw_data(positional, [0.0, 5.0], ["protein"])
     out = U.process_and_scale_raw_data(positional, [0.0, 5.0], ["protein"], scale_method="raw", positional_ok=True)
-    assert out["time"].tolist() == [0.0, 5.0]  # the rebuild of a run made with v0.7.2 or earlier
+    assert out["time"].tolist() == [0.0, 5.0]  # the rebuild of a run made with v0.7.1 or earlier

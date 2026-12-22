@@ -4,6 +4,30 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-22 - study folders and mechanism format 2
+
+Release notes: `release-notes/v0.7.2.md` (breaking changes and the migration from v0.7.1 are there).
+
+### Ecosystem contracts before the release (2026-12-22)
+
+- **ptmcurve bundles, formats 2 and 3.** The study reader takes a row's canonical id from `ptm_id` (format 3,
+  ptmcurve 0.5.0; `protein` for a protein or mRNA layer), from `ids.csv` in the bundle folder (format 2:
+  `ptmweave map --key site_id` output, ptmweave ≥ 0.2.1), or from a canonical `site_id`. A row without an id is left
+  out and listed under `ids.unmapped`, two `site_id`s with one `ptm_id` are an error, and any other
+  `format_version` is refused. It is tested on a format 2 bundle written by ptmcurve 0.4.0, a format 3 bundle
+  written by ptmcurve 0.5.0 (`feat/bundle-format-3`) and the output of ptmweave 0.2.1 `map --key site_id`
+  (`tests/fixtures/ptmcurve_bundles/`, `tests/test_ptmcurve_bundle_contract.py`).
+- **ptmweave statuses are part of the contract** (`study.mapping.STATUSES`, ptmweave 0.2.1's five). An `ids.csv`
+  with any other status is refused until it is added. This covers a possible `mapped_from_isoform` (CONTRACTS.md,
+  "Isoforms").
+- ptmweave 0.2.1's `example_network` is byte-identical to the copy in `tests/fixtures/ptmweave_example_network/`.
+  The `ids.csv` columns are unchanged: `map --key` only adds the key column first, and `study.mapping` reads it.
+- `docs/ecosystem/VIS_PROPOSAL.md`: what phoskintime-vis needs in order to read bundle schemas 1.3 to 1.6.
+- Texts that named "v0.7.2 or earlier" or "v0.7.3" for this round's changes now name v0.7.1 and v0.7.2, because the
+  changes ship in 0.7.2. Only wording changed: docstrings, messages, docs and a comment in `configs/config.toml`.
+
+### Study folders, inputs, priors and V29 (rounds 4 and 5, 2026-12-21 to 2026-12-22)
+
 - **Kinases without data (owner decision 2026-12-22, the rule of V29).** New option `kinase_data_fallback`. The
   default `drop` removes the edges of a kinase that has neither protein data nor a declared drive, and lists them
   in `kinases_dropped_edges.csv` and `regulators.kinases_without_data`. Its sites without any kinase left take the
@@ -115,7 +139,7 @@ All notable changes to this project are documented here.
   export and the simulator use the same start at every θ. A mechanism that computes a parameter from a free species'
   own initial amount (`models/examples/activator_repressor*.toml`) is refused under this policy, with an error naming
   `data` and `steady_state_all`. Opt-in: the per-protein group of SBML name `Rstart` fits R(0) of each gene without
-  an mRNA point at t₀ (`models/examples/fitted_mrna_start.toml`). `initial_condition_policy = "data"` gives v0.7.2's
+  an mRNA point at t₀ (`models/examples/fitted_mrna_start.toml`). `initial_condition_policy = "data"` gives v0.7.1's
   start; a finished run rebuilds with its own policy. Bundles of per-layer runs are schema **1.6** (1.5 with the
   value `per_layer` of `initial_state.policy`); other runs keep their schema.
 - **TFs without data in their own state get rate priors from the measured proteins** (`data_drive_fallback =
@@ -159,7 +183,7 @@ All notable changes to this project are documented here.
   | `configs/priors_likelihood.toml` (d2ad0a9) | `42c74145fc7794acf91ec329e65fda029dd874b67f2059c1b46f33d6b6c85543` | `0584f9bb73a05343424ac7995462067603e8505a5ad5f95494207678be25fdbe` |
   | `configs/priors_lognormal.toml` | `b043607cc940593368a0edd8a73baaaef075d2f2de8e158b58128b14b824e98b` | `3717444967d913974ea832841b21c4c86e0e4ce8cc29215ca1f1f8d75c95d3e2` |
   | `configs/priors_likelihood.toml` | `59ba1dab2b404cf3b5ece19972c8bcdc290834cd7ba166e6161294deea268a14` | `0584f9bb73a05343424ac7995462067603e8505a5ad5f95494207678be25fdbe` |
-- **Input handling, owner decision N37 (2026-12-21); breaking, see "Migrating from v0.7.2" below.**
+- **Input handling, owner decision N37 (2026-12-21); breaking, see "Migrating from v0.7.1" below.**
   - **Time columns are named by their time** (`0`, `0.5`, `4`, `960`) in the MS and RNA files, in the unit of the new
     key `[networkmodel] time_unit` (`min`, the default, `h` or `s`; also `--time-unit`). Each header is matched to a
     time of its layer's grid in `[networkmodel.timepoints]` (minutes); the grids stay the declaration of what is
@@ -171,7 +195,7 @@ All notable changes to this project are documented here.
     every value copied as written. Read back, the converted file gives the same tables as the old file read by
     position.
   - **`input_strictness` defaults to `strict`** and `legacy` is removed: the config key and the flag refuse it. The
-    rebuild of a run made with v0.7.2 or earlier still reads its inputs with `legacy` (positional `x` columns
+    rebuild of a run made with v0.7.1 or earlier still reads its inputs with `legacy` (positional `x` columns
     included), so old runs rebuild unchanged.
   - **Relative paths in `config.toml` resolve against the config file's folder**, `output_dir` included
     (`config_loader.CONFIG_RELATIVE_KEYS`; `[paths] data_dir` too). Paths on the command line stay relative to the
@@ -182,11 +206,11 @@ All notable changes to this project are documented here.
   - Results are unchanged: the tidy time of a value is the grid's own float, so the golden numbers are bit-identical.
     KinOpt reads `x1`..`x14` by name and does not read the new prep files yet; TFOpt reads by position and does
     (proposals in `docs/Documentation/decisions/N37_proposals.md`).
-- **Migrating from v0.7.2.** (1) Rewrite relative paths in your `config.toml` relative to its folder (a config in
+- **Migrating from v0.7.1.** (1) Rewrite relative paths in your `config.toml` relative to its folder (a config in
   `configs/` names `../data/input1.csv`); (2) convert each MS and RNA file once with
   `phoskintime convert-times data/input1.csv --grid protein --out data/input1_times.csv` (`--grid rna` for input3)
   and point `ms`/`rna` at the new files; (3) delete `input_strictness = "legacy"`. `phoskintime validate` reports
-  what is left. Details: Configuration reference, "Migrating a config and its inputs from v0.7.2".
+  what is left. Details: Configuration reference, "Migrating a config and its inputs from v0.7.1".
 - **A mechanism file declares species of its own** (`[[species]]`, KNOWN_ISSUES V51, owner decision 2026-12-21):
   a drug, a ligand, a scaffold, one state per model with an initial amount (SBML species `sp_<id>`). Reactions of
   every scope list them among their reactants, products and modifiers; the new scope `per = "global"` runs a
@@ -198,7 +222,7 @@ All notable changes to this project are documented here.
   2026-12-21): an `InputError`, as the readers raise, where the surplus columns were dropped silently. The readers
   already refused such files, so runs are unchanged.
 
-## [0.7.2] - 2026-12-20 - mechanism format 2
+### Mechanism format 2 and multi-condition fits (prepared as 0.7.2 on 2026-12-20, not released then)
 
 ### Multi-condition runs after the fit (no-hardcoding round 3)
 

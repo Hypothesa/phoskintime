@@ -28,7 +28,7 @@ abstract: >
   phosphorylation kinetics and transcriptional time-series. It provides
   tools for parameter estimation, multi-objective optimization, sensitivity
   analysis, and network-level modeling in a systems biology context.
-date-released: "2026-12-20"
+date-released: "2026-12-22"
 references:
   - type: software
     title: "sbmlutils: Python utilities for SBML"

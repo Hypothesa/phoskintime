@@ -129,7 +129,7 @@ Warnings and infos never stop a run. The readers' own errors (a missing column, 
 workbook) stop it whatever the strictness, as they did before.
 
 `legacy` (every rule counted, nothing raised or dropped), the default up to v0.7.2, is refused for a new run (config
-key and command-line flag). It remains the value of a run made with v0.7.2 or earlier, so that its rebuild reads the
+key and command-line flag). It remains the value of a run made with v0.7.1 or earlier, so that its rebuild reads the
 inputs as the run did, positional `x` columns included. On the example project (`phoskintime example`) and on the
 reference inputs no error-level rule fires, so `strict` changes nothing for them.
 

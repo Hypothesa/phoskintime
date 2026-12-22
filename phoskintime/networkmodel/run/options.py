@@ -103,7 +103,7 @@ OPTIONS: tuple[Option, ...] = (
     _opt("unobserved_rate_prior", "choice", "measured",
          "The A-D prior of a TF without data in its own state (data_drive_fallback = \"state\"; KNOWN_ISSUES V29): "
          "measured (default: lognormal from the measured proteins' fitted rates, via a pilot fit; recorded in "
-         "metadata unobserved) | file (the priors file's, as before v0.7.3).", choices=("measured", "file"),
+         "metadata unobserved) | file (the priors file's, as before v0.7.2).", choices=("measured", "file"),
          run_default="file"),
     _opt("empirical_bayes_acceleration", "choice", "none",
          "Acceleration of the empirical-Bayes outer loop (pooling = \"empirical_bayes\"): none (plain EM-style "
@@ -236,7 +236,7 @@ OPTIONS: tuple[Option, ...] = (
          "(default, owner decision N37: a rule of level error stops the run; DECISIONS_IO 3.9) | lenient (the rows "
          "an error-level rule names are dropped and counted). Every finding is written to "
          "inputs/validation_report.json. legacy (count only, the default up to v0.7.2) is refused for a new run; "
-         "runs made with v0.7.2 or earlier are rebuilt with it.",
+         "runs made with v0.7.1 or earlier are rebuilt with it.",
          choices=("strict", "lenient"), run_default="legacy"),
     _opt("time_unit", "choice", "unset",
          "Unit of the time headers of the MS and RNA files (ms, rna): min | h | s; no unit is assumed (round 4): "

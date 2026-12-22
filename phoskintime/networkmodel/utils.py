@@ -127,7 +127,7 @@ def process_and_scale_raw_data(df, time_points, id_cols, scale_method='fc_start'
     The time columns are named by their time (KNOWN_ISSUES N37; ``phoskintime.networkmodel.data.time_columns``): each
     header, in ``time_unit``, is matched to its point of ``time_points`` (minutes), and the value's time is that grid
     point. Columns x1, x2, ... (by position) raise ``InputError`` naming the conversion command, unless
-    ``positional_ok`` (the rebuild of a run made with v0.7.2 or earlier). The values are scaled per row and melted to one row
+    ``positional_ok`` (the rebuild of a run made with v0.7.1 or earlier). The values are scaled per row and melted to one row
     per value, in the order of the grid. Scale methods: "raw"/"none" (unchanged); "fc_start" (divided by the value at the first
     time; series with a zero, near-zero or non-finite first value are skipped and counted, N7); "robust_fc" (divided by
     the first value + ``epsilon``); "max_scale", "mean_scale", "l2_norm" (divided by the row's maximum, mean or L2 norm,

@@ -29,7 +29,7 @@ value       behaviour
 
 ``legacy`` (every rule counted, nothing raised or dropped, x1.. time columns read by position) was the default
 up to v0.7.2. It is removed for new runs: the config key and the command-line flag refuse it. It remains only as
-the value of a run made with v0.7.2 or earlier, so that the run's rebuild (profiles, posterior, analyses) reads its inputs
+the value of a run made with v0.7.1 or earlier, so that the run's rebuild (profiles, posterior, analyses) reads its inputs
 as the run did (``REBUILD_ONLY``).
 
 See Also:
@@ -53,12 +53,12 @@ from phoskintime.common.results import file_sha256
 
 SCHEMA = "phoskintime.dataset/1"
 STRICTNESS = ("strict", "lenient")
-#: The strictness of a run made with v0.7.2 or earlier: accepted by ``load_dataset`` for that run's rebuild, never for a new run.
+#: The strictness of a run made with v0.7.1 or earlier: accepted by ``load_dataset`` for that run's rebuild, never for a new run.
 REBUILD_ONLY = "legacy"
 #: Why a new run cannot select ``REBUILD_ONLY`` (the config key, the command-line flag; run.options).
 LEGACY_REFUSAL = ('input_strictness = "legacy" was removed after v0.7.2 (owner decision N37): use "strict" (the '
                   'default: an error-level input rule stops the run) or "lenient" (the rows such a rule names are '
-                  'dropped and counted). A run made with v0.7.2 or earlier is still rebuilt as it was read.')
+                  'dropped and counted). A run made with v0.7.1 or earlier is still rebuilt as it was read.')
 SITE_RE = re.compile(r"^[STY]_[0-9]+$")
 ALPHA_SUM_TOL = 1e-6
 
@@ -184,7 +184,7 @@ class ValidationReport:
     """The findings of one load.
 
     Attributes:
-        strictness (str): "strict" or "lenient" ("legacy" for the rebuild of a run made with v0.7.2 or earlier).
+        strictness (str): "strict" or "lenient" ("legacy" for the rebuild of a run made with v0.7.1 or earlier).
         findings (list[Finding]): One per rule that fired.
     """
 
@@ -241,7 +241,7 @@ class DatasetSpec:
         scaling_method (str): The scaling of the observation files.
         options (Mapping[str, Any]): The ingestion options (missing_alpha_policy, tf_sign_source, kinopt_*).
         strictness (str): "strict" (default) or "lenient" ("legacy" only for the rebuild of a run made
-            with v0.7.2 or earlier, ``REBUILD_ONLY``).
+            with v0.7.1 or earlier, ``REBUILD_ONLY``).
         manifest_path (str | None): The manifest this spec was read from, if any.
         manifest_sha256 (str | None): That manifest's hash.
         tf_drive_measurement (str): The layer that drives an orphan TF (``tf_data_drive_measurement``: "mrna",
@@ -391,7 +391,7 @@ def load_dataset(spec: DatasetSpec) -> Dataset:
                                    "input_strictness = \"strict\"")
         unit, assumed_unit = "min", spec.strictness != REBUILD_ONLY
     tcol = {"time_unit": unit,
-            "positional_ok": spec.strictness == REBUILD_ONLY}  # N37: x1.. only for a run made with v0.7.2 or earlier
+            "positional_ok": spec.strictness == REBUILD_ONLY}  # N37: x1.. only for a run made with v0.7.1 or earlier
     args = spec.to_namespace()
     nm_io.EXTERNAL_RESULTS_PROVENANCE.clear()
     nm_io.SCALING_REPORT.clear()
@@ -853,7 +853,7 @@ def spec_from_manifest(path, *, options=None, strictness: str = "strict", verify
     Args:
         path (str | Path): The manifest file.
         options (Mapping[str, Any] | None): Ingestion options overriding the manifest's.
-        strictness (str): "strict" or "lenient" ("legacy" for the rebuild of a run made with v0.7.2 or earlier).
+        strictness (str): "strict" or "lenient" ("legacy" for the rebuild of a run made with v0.7.1 or earlier).
         verify (bool): Check every file's sha256 against the manifest.
 
     Returns:

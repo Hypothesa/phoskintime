@@ -287,7 +287,7 @@ are in [decisions/round4](../decisions/round4/README.md).
 
 `[networkmodel] initial_condition_policy` (`--initial-condition-policy`) selects how a solve starts:
 
-- `"per_layer"` (default since v0.7.3; owner decision 2026-12-21, KNOWN_ISSUES N18): per protein and layer, data
+- `"per_layer"` (default since v0.7.2; owner decision 2026-12-21, KNOWN_ISSUES N18): per protein and layer, data
   agnostic. A layer with a measurement at the first time t₀ starts there; a layer without one starts at its steady
   state under the current parameters at t₀, the other states held at their initial values. No later measurement is
   copied back to t₀.
@@ -316,7 +316,7 @@ are in [decisions/round4](../decisions/round4/README.md).
     For the reference dataset (TNBC, mRNA from 4 min) the round-4 comparison is in
     [decisions/round4](../decisions/round4/README.md), and its recommended setting is recorded in the reference
     configuration, not in the engine (see [Reference-dataset settings](#reference-dataset-and-generic-settings)).
-- `"data"` (v0.7.2's default): the state built from the data: mRNA at its first observed
+- `"data"` (v0.7.1's default): the state built from the data: mRNA at its first observed
   value (also when that is later than t₀), protein and phosphosites from the t = 0 data. It does not depend on the
   parameters and is generally not a rest point of the model.
 - `"steady_state_all"`: pre-equilibration. Every state starts at the steady state of the current parameters under the

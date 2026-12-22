@@ -36,7 +36,7 @@ Proposal:
    fetched project can be moved or shared as one folder.
 3. **Version it.** Bump the registry's file-format version (a major step: older PhosKinTime versions cannot read
    the new tables, newer ones refuse the old) and record in each model's record the PhosKinTime version range it
-   is for: named columns need the PhosKinTime release after v0.7.2; `x1..` columns need v0.7.2 or earlier.
+   is for: named columns need PhosKinTime v0.7.2 or later; `x1..` columns need v0.7.1 or earlier.
 4. **Migrate the registry once.** For each stored table, run `phoskintime convert-times <table> --times <the
    model's grid> --out <table>` (or `convert_file` from the library) and compare the converted file's tables with
    the old ones (`load_data` of the old file with `input_strictness = "legacy"`, the rebuild-only value, equals
