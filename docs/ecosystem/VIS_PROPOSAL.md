@@ -1,5 +1,9 @@
 # phoskintime-vis: reading bundle schema 1.3–1.7 (proposal)
 
+**Status: done.** [phoskintime-vis 0.6.0](https://github.com/BioVisForge/phoskintime-vis/releases/tag/v0.6.0)
+(2026-12-22) reads bundle schemas 1.0 to 1.7, with the contracts of PhosKinTime v0.7.2 vendored unchanged. The
+proposal below is kept as it was written.
+
 This is a proposal for [phoskintime-vis](https://github.com/bibymaths/phoskintime-vis). Nothing in that repository
 has been changed. PhosKinTime 0.7.2 writes bundle schema 1.3 to 1.7. phoskintime-vis 0.5.0 vendors contracts 1.0 to
 1.2. It opens a newer minor against its 1.2 contract, with the notice "newer than this viewer knows (1.2)". That

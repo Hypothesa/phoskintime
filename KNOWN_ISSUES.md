@@ -24,7 +24,7 @@ closed, or history.
 | Kind | Entries |
 |---|---|
 | Owner decisions (scientific) | V74, next step: derive the shipped start values from the design box (they are clamped into it until then) |
-| Contracts | the published bundle 1.6 schema allows `study`, `removed_parameters` and `network_storage` without describing them; phoskintime-vis reads schemas 1.0–1.2 (proposal: docs/ecosystem/VIS_PROPOSAL.md); Sites on numbered isoforms, including ACC-1, get ptmweave's status isoform and are left out and listed. Mapping them to the canonical sequence is ptmweave issue #12. |
+| Contracts | the published bundle 1.6 schema allows `study`, `removed_parameters` and `network_storage` without describing them; phoskintime-vis 0.6.0 reads schemas 1.0–1.7 (docs/ecosystem/VIS_PROPOSAL.md, done); Sites on numbered isoforms, including ACC-1, get ptmweave's status isoform and are left out and listed. Mapping them to the canonical sequence is ptmweave issue #12. |
 | Closed as upstream or by decision | V48 (sbmlsim's panel band), V66 (Jacobian at 100 proteins not measured) |
 | KinOpt/TFOpt (external) | K3–K7, K10–K12, T1–T6: see "Applies to KinOpt/TFOpt"; fixed upstream where stated |
 
