@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.7.4] - 2026-12-23 - Data- and model-agnostic: no shipped dataset; assumptions in the mechanism file
+
 - **PhosKinTime ships no dataset** (owner decision 2026-12-23: data- and model-agnostic). `configs/config.toml` no
   longer names the files of the earlier TNBC study: the inputs (`kinase_net`, `tf_net`, `ms`, `rna`, `kinopt`, `tfopt`,
   `collectri`) are empty, the time grids `[networkmodel.timepoints]` are empty, `output_dir = "results"`, and the
