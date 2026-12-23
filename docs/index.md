@@ -118,7 +118,7 @@ the TF–gene weights. A TF without a modelled regulator can follow its own meas
 | | the run bundle `<run>/<run name>.pkt.zip` ([contract](Documentation/bundle.md)) |
 
 Layout of a run folder: [run folder layout](result_directory_contract.md). Preparing inputs:
-[processing](Documentation/processing/README.md) and [network pruning](Documentation/pruning/README.md).
+a [study folder](Documentation/study.md) (`phoskintime study init`) and [network pruning](Documentation/pruning/README.md).
 
 ## After the fit
 

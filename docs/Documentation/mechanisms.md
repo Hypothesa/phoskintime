@@ -825,6 +825,13 @@ sum from it (`phoskintime.networkmodel.model.observables`), and so does `model_t
 
 ### Which layers a model observes
 
+PhosKinTime has three kinds of data layer: `mrna` and `protein` (one row per protein) and `phospho`, the site layer
+(one row per site, or per site and `State`). The site layer is not only for phosphorylation: it is the layer of the
+file's `[ptm]` type, so a methylation or acetylation model observes its sites there (`models/examples/
+methylation_chain.toml`, `acetylation_mm.toml`); its name, `phospho`, is kept for the config keys (`lambda_phospho`,
+`phospho_protein`) and the bundle tables (owner decision 2026-12-23). A new kind of layer (metabolites, a reporter)
+is not a mechanism-file option.
+
 Each layer is optional: a file whose `[[observables]]` has no entry for a layer does not observe it. Its data are
 then not fitted (the run's data mode leaves the layer out), not in the PEtab problem and not in
 `model_trajectories.csv`; the model itself (its states, parameters and SBML) is unchanged. A file without
