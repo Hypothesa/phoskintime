@@ -6,6 +6,8 @@ All notable changes to this project are documented here.
 
 ## [0.7.4] - 2026-12-23 - Data- and model-agnostic: no shipped dataset; assumptions in the mechanism file
 
+- **A study whose network has no TF edges runs with `tf_sign_source = "network"`.** The study wrote no sign table
+  then, and the run asked for a CollecTRI file; it now writes the empty table (no edge to sign).
 - **PhosKinTime ships no dataset** (owner decision 2026-12-23: data- and model-agnostic). `configs/config.toml` no
   longer names the files of the earlier TNBC study: the inputs (`kinase_net`, `tf_net`, `ms`, `rna`, `kinopt`, `tfopt`,
   `collectri`) are empty, the time grids `[networkmodel.timepoints]` are empty, `output_dir = "results"`, and the
