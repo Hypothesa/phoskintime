@@ -20,8 +20,8 @@ posterior sample in a run folder. So an ensemble built here is an ensemble of **
 band from it says *how far the good fits that were found disagree*, not *where the parameters probably lie*.
 It is not a credible interval and must not be read or labelled as one.
 
-For the TNBC runs it is also wide for a reason worth knowing: all 64 starts of
-``results_tnbc_m0_distributive`` land within 1e-3 of the same objective while their vectors differ by over 4
+For the 206-gene benchmark runs (v0.7.x) it is also wide for a reason worth knowing: all 64 starts of
+a 206-gene distributive benchmark run (v0.7.x) land within 1e-3 of the same objective while their vectors differ by over 4
 in the fitted scale, which is practical non-identifiability. The flat directions dominate whatever band comes
 out of them. Recorded in ``KNOWN_ISSUES.md``; the fix is the owner's.
 
@@ -120,7 +120,7 @@ def multistart_draws(run_dir, *, converged_only: bool = True, n: int | None = No
     units of the model. The run's own coordinate is read with
     `phoskintime.networkmodel.model.parameterisation.set_mode_from_run` and undone with ``to_physical_np``, which for
     these runs is a softplus and not a logarithm. Checked against the model: the transform reproduces 1093 of
-    the 1094 SBML parameter values of `results_tnbc_m0_distributive` exactly, and disagrees with none.
+    the 1094 SBML parameter values of a 206-gene distributive benchmark run (v0.7.x) exactly, and disagrees with none.
 
     The frame carries the same ``attrs`` as `load_draws`, with ``source="multistart"`` so a reader can tell
     where a band came from -- which matters, because these are optimiser endpoints and not posterior draws.
@@ -346,7 +346,7 @@ def varying(values, *, tol: float = 0.0) -> np.ndarray:
 
     A fixed parameter has the same value in every member, so its variance is exactly zero and no amount of
     shrinking towards the diagonal lifts it: the covariance keeps a null space as wide as the fixed block. On a
-    TNBC run that is 786 of 1094 coordinates, and the delta method would differentiate every one of them for a
+    206-gene benchmark run that is 786 of 1094 coordinates, and the delta method would differentiate every one of them for a
     sensitivity that is structurally zero. Restricting to the movers makes the covariance positive definite and
     cuts the differences from ``2 * 1094`` solves to ``2 * 306``.
 

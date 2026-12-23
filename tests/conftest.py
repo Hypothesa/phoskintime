@@ -50,5 +50,9 @@ def _restore_phoskintime_env():
             del os.environ[k]
     os.environ.update(saved)
     module = sys.modules.get("phoskintime.networkmodel.run.config")
-    if changed and module is not None:
+    # also when the module holds another config than the restored one: a caller that set and restored the variable
+    # itself (api.problem) leaves it unchanged, but the module was imported or reloaded from the test's config
+    held = getattr(module, "CONFIG_PATH", None)
+    stale = held is not None and os.environ.get(key) and os.path.abspath(str(held)) != os.path.abspath(os.environ[key])
+    if module is not None and (changed or stale):
         importlib.reload(module)

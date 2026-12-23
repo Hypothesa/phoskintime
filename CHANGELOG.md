@@ -70,6 +70,12 @@ All notable changes to this project are documented here.
   | `models/sequential.toml` | `54985d4e4261ffa8f6d97a2099df75fb293c3371e77897f0d4c328add19b7154` | `de67c5586f2cf7f3cfcd3a79c72a07d7afb4dcbf0f2bf1c703ffddbca9ccbddc` |
   | `models/sequential.toml` | `9cc6fc7b7359ea38f60f326f5e438e348aab2d034f9793b7ae7ba7557e101d56` | `de67c5586f2cf7f3cfcd3a79c72a07d7afb4dcbf0f2bf1c703ffddbca9ccbddc` |
   | `models/sequential.toml` | `b41aa9117f4ba55d4dc7b1cb06357a7dcb2f0fb71a16fa425650de60447ed7d8` | `de67c5586f2cf7f3cfcd3a79c72a07d7afb4dcbf0f2bf1c703ffddbca9ccbddc` |
+- The comments and docstrings no longer name the earlier TNBC study; its benchmark numbers are kept as "the
+  206-gene benchmark run (v0.7.x)". `tools/build_kinase_tf_sites.py` (an archived one-off for #87 that read the
+  study's `data/input1-4.csv`) is removed; networks come from ptmweave. Tutorials 03 and 05 no longer import the
+  removed `config.constants` and `calculate_bio_bounds`.
+- Tests: the environment guard reloads `phoskintime.networkmodel.run.config` whenever it holds another config than
+  the session's (a caller that restored the variable itself left it stale, so a test depended on the order).
 
 ## [0.7.3] - 2026-12-23 - TF edge comparison with TFOpt; faster CI
 

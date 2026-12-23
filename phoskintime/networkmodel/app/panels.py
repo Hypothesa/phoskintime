@@ -510,7 +510,7 @@ def experiment_panels(gene: str, sites, end: float, model, *, start: float = 0.0
 def default_genes(all_genes, sites, cap: int | None = None) -> list:
     """The genes an app gives a page when none are named: those with phosphosites first, each group in order.
 
-    Only a gene with phosphosites has experiments. On the TNBC run 17 of 206 genes have sites, and the model's own
+    Only a gene with phosphosites has experiments. On the 206-gene benchmark run 17 of 206 genes have sites, and the model's own
     order put one of them among the first twelve, so the Experiment view offered almost nothing.
 
     Args:
@@ -602,7 +602,7 @@ def build(run_dir, *, genes=None, end: float | None = None, points: int = 300, d
         # diagram or in the page's gene list expects that gene's experiment. A page per experiment holds the panel
         # of each gene, ``experiment_<kind>__<gene slug>``, and the page shows the one of the gene chosen. The
         # knobs and derived targets are model-wide; only the curves (the gene's sites) differ, so a gene costs one
-        # more panel per experiment. Measured on the TNBC run, 12 genes with phosphosites: 60 experiment panels,
+        # more panel per experiment. Measured on the 206-gene benchmark run, 12 genes with phosphosites: 60 experiment panels,
         # 0.5 MB of the bundle's 10.1 MB of answers, and an export no slower (42.7 s against 44.5 s). A gene without
         # a phosphosite gets none: the experiments draw the gene's sites, and it has none to draw.
         exp_pages: dict = {}

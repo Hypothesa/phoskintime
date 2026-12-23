@@ -167,7 +167,7 @@ def plot_steady_state_all(t, Y, sys, idx, output_dir):
         output_dir (str): Output folder.
     """
     # The per-protein dynamics figures are not written any more. There was one per protein under
-    # steady_state_plots/ -- 206 of them on a TNBC run, beside the 206 that timeseries_plots/ already
+    # steady_state_plots/ -- 206 of them on a 206-gene run, beside the 206 that timeseries_plots/ already
     # held under the same <GENE>_dynamics.png name -- and nothing read either set: not the run bundle
     # (common/bundle/build.py takes only steady_state_protein_summary.csv from here), not the app, not
     # the result-directory contract, which names no figure at all. The same curves are drawn by the

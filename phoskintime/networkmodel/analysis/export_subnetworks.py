@@ -532,8 +532,8 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(
         description="Export per-shared-node subnetworks in the original input2/input4 layouts."
     )
-    ap.add_argument("--input2", required=True, help="Path to input2.csv (Kinase/GeneID table).")
-    ap.add_argument("--input4", required=True, help="Path to input4.csv (Source/Target edge list).")
+    ap.add_argument("--input2", required=True, help="Path to the kinase table (columns Kinase, GeneID).")
+    ap.add_argument("--input4", required=True, help="Path to the TF edge list (columns Source, Target).")
     ap.add_argument("--outdir", required=True, help="Output directory for subnetworks.")
     ap.add_argument(
         "--hops",
