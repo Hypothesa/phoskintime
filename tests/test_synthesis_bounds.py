@@ -12,6 +12,7 @@ import numpy as np
 import pytest
 
 from tests.test_design_bounds import GRIDS, _inputs
+from tests import reference_bounds as rb  # v0.7.1's bounds: the parity reference
 
 
 S = 1.5
@@ -19,11 +20,9 @@ S = 1.5
 
 @pytest.mark.parametrize("model", [0, 1, 2, 4])
 def test_synthesis_bounds_follow_rates_and_data(monkeypatch, model):
-    import phoskintime.networkmodel.utils as u
-
-    monkeypatch.setattr(u, "MODEL", model)
+    monkeypatch.setattr(rb, "MODEL", model)
     idx, df_prot, df_rna, tf_mat, kin = _inputs()
-    b = u.calculate_bio_bounds(idx, df_prot, df_rna, tf_mat, kin, time_points=GRIDS)
+    b = rb.calculate_bio_bounds(idx, df_prot, df_rna, tf_mat, kin, time_points=GRIDS)
     r_lo, r_hi = min(1.0, df_rna.fc.min()) / S, max(1.0, df_rna.fc.max()) * S
     p_lo, p_hi = min(1.0, df_prot.fc.min()) / S, max(1.0, df_prot.fc.max()) * S
     (b_lo, b_hi), (d_lo, d_hi) = b["B_i"], b["D_i"]
@@ -37,10 +36,8 @@ def test_synthesis_bounds_follow_rates_and_data(monkeypatch, model):
 
 
 def test_steady_state_of_every_rate_is_inside_the_box():
-    import phoskintime.networkmodel.utils as u
-
     idx, df_prot, df_rna, tf_mat, kin = _inputs()
-    b = u.calculate_bio_bounds(idx, df_prot, df_rna, tf_mat, kin, time_points=GRIDS)
+    b = rb.calculate_bio_bounds(idx, df_prot, df_rna, tf_mat, kin, time_points=GRIDS)
     rng = np.random.default_rng(0)
     for _ in range(200):
         B = np.exp(rng.uniform(*np.log(b["B_i"])))

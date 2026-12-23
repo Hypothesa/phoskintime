@@ -226,8 +226,8 @@ Every key: [Configuration reference](../Documentation/configuration.md). The key
 | `default_model` (in `[networkmodel.models]`) | `distributive`, `sequential`, `combinatorial` or `saturation` |
 | `[networkmodel.timepoints]` | measurement times in minutes |
 
-Starting from raw proteomics and transcriptomics tables? The project's own preprocessing is described under
-[Processing and mapping](../Documentation/processing/README.md). It is written for particular input formats; writing
-the four CSV files yourself is often simpler.
+Starting from raw proteomics and transcriptomics tables? PhosKinTime ships no preprocessing (v0.7.4): a study folder
+(`phoskintime study init`) takes one data file and a network built by ptmweave; writing the four CSV files yourself
+works too.
 
 Next: [Build the model](build_model.md).

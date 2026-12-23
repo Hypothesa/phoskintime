@@ -2,6 +2,10 @@
 
 Main entry points: ``setup_logger`` (configure a named logger), ``redirect_file_logs`` (move file logs into a run
 folder) and ``ColoredFormatter``.
+
+File logs have no folder of their own: a logger set up with the default ``log_dir`` writes its file only once a run
+has named its output folder (``redirect_file_logs``), or into ``$PHOSKINTIME_LOG_DIR`` when that is set. Before that
+its records reach the console only, so importing a module never writes into the repository or the working directory.
 """
 import logging
 import os
@@ -9,7 +13,10 @@ import sys
 from datetime import datetime
 from logging.handlers import RotatingFileHandler
 
-from phoskintime.config.constants import LOG_DIR
+#: environment variable naming a folder for file logs before (or without) a run folder
+LOG_DIR_ENV_VAR = "PHOSKINTIME_LOG_DIR"
+#: ``setup_logger``'s default ``log_dir``: the run's folder once known (see the module docstring)
+RUN_FOLDER = "<the run's output folder>"
 
 
 # Color mapping for console output
@@ -49,14 +56,35 @@ class LazyRotatingFileHandler(_LazyDirMixin, RotatingFileHandler):
     pass
 
 
-# Absolute default log directory -> directory used instead (set by redirect_file_logs).
+class PendingFileHandler(logging.Handler):
+    """The file handler of a logger whose folder is not known yet (``log_dir = RUN_FOLDER``): it writes nothing.
+
+    ``redirect_file_logs`` replaces it with a ``LazyFileHandler`` (or ``LazyRotatingFileHandler``) in the run's
+    folder, keeping the file name, level, formatter and rotation settings.
+    """
+
+    def __init__(self, filename: str, *, rotate: bool, max_bytes: int, backup_count: int):
+        super().__init__()
+        self.filename, self.rotate, self.max_bytes, self.backup_count = filename, rotate, max_bytes, backup_count
+
+    def emit(self, record):  # no folder yet: the console handler has the record
+        return
+
+
+# Absolute default log directory -> directory used instead (set by redirect_file_logs); RUN_FOLDER -> the run's.
 _LOG_DIR_REDIRECTS: dict[str, str] = {}
 
 
 def _resolve_log_dir(log_dir):
-    """The directory to use instead of ``log_dir`` after ``redirect_file_logs`` (``log_dir`` itself if none)."""
+    """The directory to use instead of ``log_dir`` after ``redirect_file_logs`` (``log_dir`` itself if none).
+
+    ``RUN_FOLDER`` resolves to the run's folder once ``redirect_file_logs`` named one, else to
+    ``$PHOSKINTIME_LOG_DIR`` when set, else stays ``RUN_FOLDER`` (a ``PendingFileHandler``).
+    """
     if not log_dir:
         return log_dir
+    if log_dir == RUN_FOLDER:
+        return _LOG_DIR_REDIRECTS.get(RUN_FOLDER) or os.environ.get(LOG_DIR_ENV_VAR) or RUN_FOLDER
     return _LOG_DIR_REDIRECTS.get(os.path.abspath(os.fspath(log_dir)), log_dir)
 
 
@@ -65,14 +93,15 @@ def redirect_file_logs(new_dir, from_dirs):
 
     Retargets the file handlers of loggers that already exist and applies to loggers set up
     later in this process. Runners call this with their run's output folder so that
-    concurrent runs do not share (or create) a hard-coded log folder.
+    concurrent runs do not share (or create) a hard-coded log folder. Every logger still waiting for a run folder
+    (``PendingFileHandler``, the default) is given ``new_dir`` too.
 
-    Only ``LazyFileHandler`` and ``LazyRotatingFileHandler`` handlers are replaced; the new handler keeps the file
-    name, formatter, level and rotation settings.
+    Only ``LazyFileHandler``, ``LazyRotatingFileHandler`` and ``PendingFileHandler`` handlers are replaced; the new
+    handler keeps the file name, formatter, level and rotation settings.
 
     Args:
         new_dir (str | os.PathLike): Directory for the file logs.
-        from_dirs (Iterable): Directories to redirect (empty entries are ignored).
+        from_dirs (Iterable): Further directories to redirect (empty entries are ignored).
 
     Returns:
         str: ``new_dir`` as a string.
@@ -81,18 +110,26 @@ def redirect_file_logs(new_dir, from_dirs):
     olds = {os.path.abspath(os.fspath(d)) for d in from_dirs if d}
     for d in olds:
         _LOG_DIR_REDIRECTS[d] = new_dir
+    _LOG_DIR_REDIRECTS[RUN_FOLDER] = new_dir
     loggers = [logging.getLogger()] + [
         lg for lg in list(logging.Logger.manager.loggerDict.values()) if isinstance(lg, logging.Logger)
     ]
     for lg in loggers:
         for h in list(lg.handlers):
-            if not isinstance(h, (LazyFileHandler, LazyRotatingFileHandler)):
+            if isinstance(h, PendingFileHandler):
+                target = os.path.join(new_dir, h.filename)
+                rotating = h.rotate
+                max_bytes, backup_count = h.max_bytes, h.backup_count
+            elif isinstance(h, (LazyFileHandler, LazyRotatingFileHandler)):
+                if os.path.dirname(h.baseFilename) not in olds:
+                    continue
+                target = os.path.join(new_dir, os.path.basename(h.baseFilename))
+                rotating = isinstance(h, LazyRotatingFileHandler)
+                max_bytes, backup_count = getattr(h, "maxBytes", 0), getattr(h, "backupCount", 0)
+            else:
                 continue
-            if os.path.dirname(h.baseFilename) not in olds:
-                continue
-            target = os.path.join(new_dir, os.path.basename(h.baseFilename))
-            if isinstance(h, LazyRotatingFileHandler):
-                new = LazyRotatingFileHandler(target, maxBytes=h.maxBytes, backupCount=h.backupCount, delay=True)
+            if rotating:
+                new = LazyRotatingFileHandler(target, maxBytes=max_bytes, backupCount=backup_count, delay=True)
             else:
                 new = LazyFileHandler(target, delay=True)
             new.setFormatter(h.formatter)
@@ -157,7 +194,7 @@ def setup_logger(
         name=None,
         log_file=None,
         level=logging.DEBUG,
-        log_dir=LOG_DIR,
+        log_dir=RUN_FOLDER,
         rotate=True,
         max_bytes=2 * 1024 * 1024,
         backup_count=5,
@@ -175,7 +212,9 @@ def setup_logger(
         name (str | None): Logger name; ``None`` uses the calling module's name (``phoskintime`` if unknown).
         log_file (str | None): Log file; ``None`` uses ``<log_dir>/<name>_<YYYYMMDD>.log``.
         level (int): Level of the logger and its file handler.
-        log_dir (str | os.PathLike | None): Log directory; empty disables file logging.
+        log_dir (str | os.PathLike | None): Log directory; empty disables file logging. The default,
+            ``RUN_FOLDER``, is the run's output folder once ``redirect_file_logs`` named it (or
+            ``$PHOSKINTIME_LOG_DIR``); until then the file handler writes nothing.
         rotate (bool): Rotate the file by size (main process only; workers write without rotation).
         max_bytes (int): Rotation size.
         backup_count (int): Number of rotated files kept.
@@ -202,6 +241,7 @@ def setup_logger(
 
     # Only derive a default log file path when there is a log directory;
     # with no log_dir, file logging is disabled below (enable_file = bool(log_dir)).
+    pending = log_file is None and log_dir == RUN_FOLDER  # no run folder yet: a PendingFileHandler
     if log_file is None and log_dir:
         timestamp = datetime.now().strftime("%Y%m%d")
         log_file = os.path.join(log_dir, f"{name}_{timestamp}.log")
@@ -242,7 +282,10 @@ def setup_logger(
 
         # Avoid RotatingFileHandler across processes on NFS.
         # Keep rotation ONLY in the main process.
-        if rotate and (not is_worker):
+        if pending:
+            file_handler = PendingFileHandler(os.path.basename(log_file_use), rotate=bool(rotate and not is_worker),
+                                              max_bytes=max_bytes, backup_count=backup_count)
+        elif rotate and (not is_worker):
             file_handler = LazyRotatingFileHandler(
                 log_file_use, maxBytes=max_bytes, backupCount=backup_count, delay=True
             )

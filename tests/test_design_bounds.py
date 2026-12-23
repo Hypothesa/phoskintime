@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 import pytest
 import scipy.sparse as sp
+from tests import reference_bounds as rb  # v0.7.1's bounds: the parity reference
 
 
 GRIDS = {
@@ -34,10 +35,8 @@ def _design(grid, delta=0.1):
 
 @pytest.mark.parametrize("model", [0, 1, 2, 4])
 def test_rate_groups_use_sampling_design(monkeypatch, model):
-    import phoskintime.networkmodel.utils as u
-
-    monkeypatch.setattr(u, "MODEL", model)
-    b = u.calculate_bio_bounds(*_inputs(), time_points=GRIDS)
+    monkeypatch.setattr(rb, "MODEL", model)
+    b = rb.calculate_bio_bounds(*_inputs(), time_points=GRIDS)
     lo_r, hi_r = _design(GRIDS["rna"])
     lo_p, hi_p = _design(GRIDS["protein"])
     lo_ph, hi_ph = _design(GRIDS["phospho"])
@@ -66,8 +65,7 @@ def test_design_values_for_the_configured_grids():
 
 def test_default_grids_come_from_config():
     import phoskintime.networkmodel.run.config as nmc
-    import phoskintime.networkmodel.utils as u
 
-    b = u.calculate_bio_bounds(*_inputs())
+    b = rb.calculate_bio_bounds(*_inputs())
     np.testing.assert_allclose(b["B_i"], _design(nmc.TIME_POINTS_RNA), rtol=1e-12)
     np.testing.assert_allclose(b["D_i"], _design(nmc.TIME_POINTS_PROTEIN), rtol=1e-12)

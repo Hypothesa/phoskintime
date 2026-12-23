@@ -10,6 +10,7 @@ Network:
 """
 from __future__ import annotations
 
+from phoskintime.networkmodel.run.example import example_config_text
 from phoskintime.networkmodel.data.time_columns import parse_time_header  # time columns (N37)
 import re
 from pathlib import Path
@@ -32,7 +33,7 @@ def write_config(path: Path, *, model: str = "distributive", n_starts: int = 2, 
                  settings: dict | None = None) -> Path:
     """config.toml with small run settings (only the values below change; every other value is the repository's).
     ``settings``: further keys of the file set to the given TOML literals (the key must exist in config.toml)."""
-    text = (ROOT / "configs" / "config.toml").read_text(encoding="utf-8")
+    text = example_config_text()
 
     def _set(key, value, text):
         new, n = re.subn(rf"(?m)^{key}\s*=.*$", f"{key} = {value}", text, count=1)
@@ -297,7 +298,7 @@ def write_network_config(folder: Path, paths: dict, model: str = "distributive",
     values = {**{k: paths[k] for k in ("kinase_net", "tf_net", "ms", "rna", "kinopt", "tfopt")},
               "output_dir": folder / "results", "prior_file": "priors_lognormal.toml", "default_model": model,
               **(settings or {})}
-    text = config_text(shipped_file("config.toml").read_text(encoding="utf-8"), values)
+    text = config_text(example_config_text(), values)
     times = {"protein": protein_times, "phospho_protein": protein_times, "rna": rna_times}
     if any(v is not None for v in times.values()):
         head, sep, tail = text.partition("[networkmodel.timepoints]\n")

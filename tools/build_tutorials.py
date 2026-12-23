@@ -126,7 +126,11 @@ def main(argv=None) -> int:
         import multiprocessing as mp
 
         workers = max(1, min(args.jobs, len(todo)))
-        with ProcessPoolExecutor(max_workers=workers, mp_context=mp.get_context("spawn")) as pool:
+        from phoskintime.common.workers import exit_with_parent
+
+        # A worker ends when this builder dies (killed, timed out), so no orphan keeps the docs environment open.
+        with ProcessPoolExecutor(max_workers=workers, mp_context=mp.get_context("spawn"),
+                                 initializer=exit_with_parent) as pool:
             futures = {pool.submit(_execute, str(path), str(executed[path]), args.timeout): path for path in todo}
             for path in todo:
                 print(f"executing {path.name}", flush=True)

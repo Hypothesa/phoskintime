@@ -1,4 +1,4 @@
-"""N2: bounds come from calculate_bio_bounds only; a [networkmodel.bounds] table is a clear error."""
+"""N2: bounds come from the mechanism file's rules only; a [networkmodel.bounds] table is a clear error."""
 from pathlib import Path
 
 import numpy as np

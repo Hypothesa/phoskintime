@@ -88,8 +88,11 @@ def write_inputs(study: Study, folder: Path) -> dict:
     out["tf_net"] = folder / "tf_net.csv"
     study.tf_edges[["Source", "Target"]].to_csv(out["tf_net"], index=False)
     out["collectri"] = ""
-    if len(study.tf_edges) and "Sign" in study.tf_edges:  # the network's signs, in the CollecTRI layout
-        s = pd.to_numeric(study.tf_edges["Sign"], errors="coerce").fillna(0).astype(int)
+    # the network's signs, in the CollecTRI layout; a network without TF edges gets the empty table (there is no edge
+    # to sign, and tf_sign_source = "network" must not ask for a CollecTRI file then)
+    if not len(study.tf_edges) or "Sign" in study.tf_edges:
+        s = pd.to_numeric(study.tf_edges["Sign"] if "Sign" in study.tf_edges else pd.Series(dtype=float),
+                          errors="coerce").fillna(0).astype(int)
         signs = pd.DataFrame({"source_genesymbol": study.tf_edges["Source"],
                               "target_genesymbol": study.tf_edges["Target"],
                               "is_stimulation": (s > 0).astype(int), "is_inhibition": (s < 0).astype(int)})

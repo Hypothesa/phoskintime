@@ -218,7 +218,7 @@ def maps(sbml: str, stem: str, family: str | None = None, note: str = "") -> dic
     Every map carries ``note`` and libsbgnpy's notice in its ``<notes>``. Each map is checked with libsbgnpy's
     ``validate`` (the SBGN-ML XSD schema and the specification rules); the schematron rules
     (``exchange.sbgn.validate_map``) are left to ``phoskintime export standards``: on a model of a few hundred genes
-    they take minutes (223 s for TNBC M0, 0 errors).
+    they take minutes (223 s for the 206-gene benchmark model, 0 errors).
 
     Raises:
         ValueError: The SBML is not a PhosKinTime network model, or a map fails validation (the errors).

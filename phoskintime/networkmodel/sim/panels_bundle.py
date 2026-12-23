@@ -191,7 +191,7 @@ def seed_ensemble_draws(bundle_dir, run_dir, *, seed: int = 0, perturbed: dict |
     almost entirely along directions in which their effects cancel, so sampling each parameter independently
     explores combinations the data rule out.
 
-    Measured on ``results_tnbc_m0_distributive``, against the same ensemble simulated in Python
+    Measured on a 206-gene distributive benchmark run (v0.7.x), against the same ensemble simulated in Python
     (``sim.simulate(draws=...)``, 28 members):
 
     | curve | correlated | independent marginals | with this |

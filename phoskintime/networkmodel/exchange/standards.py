@@ -22,9 +22,9 @@ experiment run again in sbmlsim from the extracted archive alone. The checks are
 ``<out>/<name>_standards_report.json``; the command exits 1 if one fails.
 
 The global sensitivity is the one part of the archive that is bulk numbers rather than a description: a dense
-rectangle of observable x index x parameter x time (448 x 4 x 1094 x 15 values on the TNBC model). It is written as
+rectangle of observable x index x parameter x time (448 x 4 x 1094 x 15 values on the 206-gene benchmark model). It is written as
 compressed netCDF4 (``SensitivityResult.to_netcdf``, ``exchange.experiments.write_sensitivity``), which stores the
-tensor once with its coordinate labels and reads back into sbmlsim (``SensitivityResult.from_netcdf``); on the TNBC
+tensor once with its coordinate labels and reads back into sbmlsim (``SensitivityResult.from_netcdf``); on the benchmark
 run that file is 0.12 GB, where the long CSV of the same values (three of the four indices) repeated the four labels
 per value and was 0.92 GB. The archive's ``README.md`` shows how to open it with and without sbmlsim, as does
 ``exchange.experiments.SENSITIVITY_SNIPPET``.

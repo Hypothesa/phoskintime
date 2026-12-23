@@ -45,7 +45,7 @@ DESIGN_NAMES = tuple(f"k_{e}_{g}" for g in ("protein", "rna", "phospho") for e i
 NETWORK_NAMES = ("tf_edges", "tf_density", "max_sites", "n_proteins", "n_kinases")
 DATA_NAMES = ("R_lo", "R_hi", "P_lo", "P_hi", "kinase_drive")
 VOCABULARY = frozenset(DESIGN_NAMES + NETWORK_NAMES + DATA_NAMES)
-#: v0.7.1's widening of the data range and its range for a modality without data (utils.calculate_bio_bounds).
+#: v0.7.1's widening of the data range and its range for a modality without data (v0.7.1's calculate_bio_bounds; tests/reference_bounds.py).
 FC_WIDEN = 1.5
 FC_RANGE_WITHOUT_DATA = (1.0 / 5.0, 5.0)
 

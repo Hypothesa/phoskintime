@@ -9,10 +9,9 @@ import os
 import numpy as np
 import pandas as pd
 
-from phoskintime.networkmodel.run.config import RESULTS_DIR
 from phoskintime.config.logconf import setup_logger
 
-logger = setup_logger(log_dir=RESULTS_DIR)
+logger = setup_logger()
 
 
 

@@ -14,7 +14,7 @@ sbmlsim reads back (``Simulation.from_dict``) and runs on the SBML model alone, 
 ``sbmlsim.sensitivity.SensitivityResult`` (``sbmlsim.sensitivity.indices``), an xarray Dataset of one variable
 ``y_<species>.<index>`` over ``(parameter, time)``.
 
-That result is a dense 4-D rectangle (observable x index x parameter x time): on the TNBC model 448 x 4 x 1094 x 15
+That result is a dense 4-D rectangle (observable x index x parameter x time): on the 206-gene benchmark model 448 x 4 x 1094 x 15
 values. ``write_sensitivity`` writes it as compressed netCDF4 (``SensitivityResult.to_netcdf``), which stores the
 tensor once with its coordinate labels; ``sensitivity_frame`` is the same values as the long table
 (observable, parameter, time, index, value) for a caller that wants one, built without a Python loop over the values.
@@ -55,7 +55,7 @@ result = simulator.simulate("model.xml", simulation)   # result.columns, result.
 
 #: compression of the sensitivity netCDF (``sbmlsim.result.netcdf``). gzip is a filter of HDF5 itself, so every
 #: netCDF4/HDF5 reader decompresses the file without a plugin; zstd, sbmlsim's default, is the HDF5 filter 32015 and
-#: needs hdf5plugin or a netCDF-C built with libzstd. Measured on the TNBC run's indices (448 x 3 x 1094 x 15 values,
+#: needs hdf5plugin or a netCDF-C built with libzstd. Measured on the 206-gene benchmark run's indices (448 x 3 x 1094 x 15 values,
 #: 176.4 MB of float64): gzip 80.7 MB in 6.0 s, zstd 77.7 MB in 3.9 s, no compression 176.6 MB in 3.3 s - 3.9 % more
 #: bytes for a file that opens anywhere, which is what the archive is for.
 SENSITIVITY_COMPRESSION = "gzip"
@@ -210,7 +210,7 @@ def global_sensitivity(sbml_path, parameters, times, *, method: str = "morris", 
 def sensitivity_frame(si, *, index_names=None):
     """The indices of a ``SensitivityResult`` as the long table (observable, parameter, time, index, value).
 
-    The values are the dataset's, reshaped: no Python loop runs over them (the TNBC model has 29 million of them).
+    The values are the dataset's, reshaped: no Python loop runs over them (the 206-gene benchmark model has 29 million of them).
     The archive stores the dataset itself as netCDF (``write_sensitivity``); this is for a caller that wants a table,
     e.g. to group or plot a few observables.
 
@@ -250,7 +250,7 @@ def write_sensitivity(si, path) -> Path:
     sbmlsim.
 
     One thing is left out of the provenance: ``scan.dimensions[].values``, the sampled value of every parameter at
-    every point of the design. sbmlsim writes the attributes as one JSON string, and on the TNBC run those points
+    every point of the design. sbmlsim writes the attributes as one JSON string, and on the 206-gene benchmark run those points
     are 257 MB of it against 124 MB of indices - two thirds of a file whose point is to be small, repeated from the
     design record beside them (``scan.dimensions[].design``, and ``global_<method>_design.json``, which reproduce
     the points), and a 257 MB attribute is loaded eagerly by every reader that opens the file. ``SAMPLED_POINTS_NOTE``

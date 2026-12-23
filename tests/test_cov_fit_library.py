@@ -2,6 +2,7 @@
 config_loader) on synthetic inputs."""
 from __future__ import annotations
 
+from phoskintime.networkmodel.run.example import example_config_text
 import io
 import json
 import logging
@@ -109,7 +110,7 @@ def test_commands_run_their_module_in_a_subprocess(monkeypatch):
     calls = []
     monkeypatch.setattr(cli.sp, "call", lambda cmd, cwd, env: calls.append(cmd) or 5)
     r = CliRunner()
-    for argv, module in ((["prep"], ["phoskintime.processing.cleanup"]), (["run", "--x"], ["phoskintime.networkmodel.run.runner", "--x"]),
+    for argv, module in ((["run", "--x"], ["phoskintime.networkmodel.run.runner", "--x"]),
                          (["networkmodel", "--y"], ["phoskintime.networkmodel.run.runner", "--y"]),
                          (["simulate", "show", "b"], ["phoskintime.networkmodel.sim", "show", "b"]),
                          (["simulate"], ["phoskintime.networkmodel.sim", "--help"])):
@@ -395,7 +396,7 @@ def test_file_logs_are_redirected_and_workers_log_per_process(tmp_path, monkeypa
 
 
 def _config_with(tmp_path, old, new):
-    text = (ROOT / "configs" / "config.toml").read_text(encoding="utf-8")
+    text = example_config_text()
     import re
 
     text, n = re.subn(old, new, text, count=1, flags=re.M)

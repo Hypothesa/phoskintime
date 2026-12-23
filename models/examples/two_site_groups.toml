@@ -132,6 +132,7 @@ go = "GO:0070988"
 
 [[parameters]]
 id = "A_i"
+value = 1.0  # start value of the fit
 per = "protein"
 sbml = "A"
 unit = "per_min"
@@ -143,6 +144,7 @@ bounds_without_data = { lower = "B_i.lower * 0.2 / if_else(tf_edges > 0, 1.0 + t
 
 [[parameters]]
 id = "B_i"
+value = 0.05  # start value of the fit
 per = "protein"
 sbml = "B"
 unit = "per_min"
@@ -153,6 +155,7 @@ bounds = { lower = "k_min_rna", upper = "k_max_rna" }
 
 [[parameters]]
 id = "C_i"
+value = 0.5  # start value of the fit
 per = "protein"
 sbml = "C"
 unit = "per_min"
@@ -164,6 +167,7 @@ bounds_without_data = { lower = "D_i.lower * 0.2 / 5.0", upper = "(D_i.upper + m
 
 [[parameters]]
 id = "D_i"
+value = 0.05  # start value of the fit
 per = "protein"
 sbml = "D"
 unit = "per_min"
@@ -174,6 +178,7 @@ bounds = { lower = "k_min_protein", upper = "k_max_protein" }
 
 [[parameters]]
 id = "E_i"
+value = 1.0  # start value of the fit
 per = "protein"
 sbml = "E"
 unit = "per_min"
@@ -184,6 +189,7 @@ bounds = { lower = "k_min_phospho", upper = "k_max_phospho" }
 
 [[parameters]]
 id = "c_k"
+value = "kinopt_beta_or_one"  # start value of the fit
 per = "kinase"
 sbml = "ck"
 unit = "per_min"
@@ -195,6 +201,7 @@ bounds_without_data = { lower = "k_min_phospho", upper = "15" }
 
 [[parameters]]
 id = "tf_scale"
+value = 1.0  # start value of the fit
 per = "global"
 sbml = "tf_scale"
 unit = "dimensionless"
@@ -205,6 +212,7 @@ bounds = { lower = "if_else(tf_density < 2, 0.5, 0.1)", upper = "if_else(tf_dens
 
 [[parameters]]
 id = "Dp_i"
+value = 0.1  # start value of the fit
 per = "site"
 sbml = "Dp"
 unit = "per_min"

@@ -62,10 +62,49 @@ def test_bad_declared_groups_are_refused(tmp_path, change, message):
         M.load(_file(tmp_path, change(_text())))
 
 
-def test_a_shipped_group_takes_no_value_or_prior(tmp_path):
-    text = _text().replace('id = "A_i"\n', 'id = "A_i"\nvalue = 1.0\n', 1)
-    with pytest.raises(M.MechanismError, match="value is for a file's own groups"):
-        M.load(_file(tmp_path, text))
+def test_a_shipped_group_takes_a_start_value_but_no_prior(tmp_path):
+    """v0.7.4: the eight groups' start values are the file's (``value``); their prior is still the run's."""
+    import re
+
+    base = re.sub(r'(id = "A_i"\n)value = [^\n]*\n', r"\1", _text(), count=1)
+    text = base.replace('id = "A_i"\n', 'id = "A_i"\nvalue = 2.5\n', 1)
+    assert M.load(_file(tmp_path, text)).starts["A_i"] == {"value": 2.5, "source": None}
+    for bad in ("0.0", '"kinopt_beta"', "true"):
+        with pytest.raises(M.MechanismError, match="value must be a number > 0"):
+            M.load(_file(tmp_path, base.replace('id = "A_i"\n', f'id = "A_i"\nvalue = {bad}\n', 1)))
+    with pytest.raises(M.MechanismError, match="kinase's start"):
+        M.load(_file(tmp_path, base.replace('id = "A_i"\n', 'id = "A_i"\nvalue = "kinopt_beta_or_one"\n', 1)))
+    prior = base.replace('id = "A_i"\n', 'id = "A_i"\nprior = { family = "lognormal", center = 1.0, width = 2.0 }\n', 1)
+    with pytest.raises(M.MechanismError, match="prior is for a file's own groups"):
+        M.load(_file(tmp_path, prior))
+
+
+#: the start values of the eight groups in v0.7.3, where they were Python constants (fit.posterior_objective)
+V073_STARTS = {"A_i": 1.0, "B_i": 0.05, "C_i": 0.5, "D_i": 0.05, "Dp_i": 0.1, "E_i": 1.0, "tf_scale": 1.0}
+
+
+@pytest.mark.parametrize("family", ["distributive", "sequential", "combinatorial", "saturation"])
+def test_the_shipped_files_give_the_v073_start_values(family):
+    mech = M.load(M.MODELS_DIR / f"{family}.toml")
+    starts = M.start_values_of(mech)
+    groups = {g.id for g in M.parameter_groups_of(mech)} & set(M.PARAMETER_GROUPS)
+    assert set(starts) == groups
+    for gid, s in starts.items():
+        if gid == "c_k":
+            assert s == {"value": None, "source": "kinopt_beta_or_one"}
+        else:
+            assert s == {"value": V073_STARTS[gid], "source": None}, gid
+    assert M.KINASE_START_FLOOR == 0.01
+
+
+def test_a_family_of_its_own_must_give_each_start(tmp_path):
+    import re
+
+    text = re.sub(r'(?m)^value = [0-9.]+  # start value of the fit\n', "", _text())
+    text = re.sub(r'family = "[a-z]+"', 'family = "my_model"', text, count=1)
+    mech = M.load(_file(tmp_path, text))
+    with pytest.raises(M.MechanismError, match="no shipped file to take a start from"):
+        M.start_values_of(mech)
 
 
 def test_theta_layout_and_unpack():

@@ -4,6 +4,83 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.7.4] - 2026-12-23 - Data- and model-agnostic: no shipped dataset; assumptions in the mechanism file
+
+- **A study whose network has no TF edges runs with `tf_sign_source = "network"`.** The study wrote no sign table
+  then, and the run asked for a CollecTRI file; it now writes the empty table (no edge to sign).
+- **PhosKinTime ships no dataset** (owner decision 2026-12-23: data- and model-agnostic). `configs/config.toml` no
+  longer names the files of the earlier TNBC study: the inputs (`kinase_net`, `tf_net`, `ms`, `rna`, `kinopt`, `tfopt`,
+  `collectri`) are empty, the time grids `[networkmodel.timepoints]` are empty, `output_dir = "results"`, and the
+  analysis sections take every protein (`proteins = "all"` in `[networkmodel.posterior.mcmc]`, `[analysis.ensemble]`,
+  `[analysis.cbc_dec_26]`; the code's defaults too). A study folder sets all of these itself.
+- **An input key that is absent has no default file.** The loader used to fall back to `data/input1.csv` …
+  `data/input4.csv`, `data/kinopt_results.xlsx`, `data/tfopt_results.xlsx` and `results_global`; an absent key is
+  now `""`. A run refuses `kinase_net`, `tf_net` or `ms` when not set, an empty protein grid, and an empty RNA grid
+  when `rna` is set, each with the key's name (`phoskintime.networkmodel.data.dataset.REQUIRED_INPUTS`). `rna`,
+  `kinopt` and `tfopt` stay optional. The default output folder is `results` (was `results_global`).
+- **An unknown model name is refused.** `default_model = "distributiv"` used to become the saturation model
+  (code 4) without a message; it is now an error naming the file and key. The four families, their codes and the
+  accepted aliases (`successive`, `saturating`) are in one place, `phoskintime.networkmodel.model.families` (six
+  copies before). A config without `default_model` takes `distributive`, as the shipped config always did; the
+  loader's own default was `combinatorial`.
+- **Importing PhosKinTime writes no file.** Modules set up their file logs at import in `<checkout>/results/logs`
+  or the default config's output folder. A file log now waits for the run's output folder (`redirect_file_logs`,
+  as every run calls it) and writes nothing before; `PHOSKINTIME_LOG_DIR` names a folder for logs without a run.
+  The console shows every record as before. `phoskintime.config.constants` (`DATA_DIR`, `RESULTS_DIR`, `LOG_DIR`,
+  `OUT_DIR`, all inside the checkout) and the `[paths]` table are removed; a config that still has `[paths]` gets a
+  `FutureWarning`. `phoskintime analyze kinopt-tables` writes to `results` in the working directory by default.
+- **The TNBC preprocessing is removed**: `phoskintime prep`, `pixi run prep`, `phoskintime/processing/` (`cleanup.py`,
+  the study's raw files into `data/input1-4.csv`, and `map.py`, its Cytoscape tables from `data/*opt_results.xlsx`)
+  and their docs page. A study folder (`phoskintime study init / check / run`) is the way in. `phoskintime analyze
+  counts` and `similarity` need `--kinopt-xlsx` and `--tfopt-xlsx` (their default was `data/*opt_results.xlsx`).
+- The example project writes its own time grids (`example.example_config_text`, the grids the shipped config held up
+  to v0.7.3), so its runs and every golden record are unchanged.
+- **Worker processes exit when their parent dies** (`phoskintime.common.workers`). A multiprocessing worker of
+  phoskintime (process pools, pyPESTO's engine, the profile walk, the posterior sampler, the tutorial builder) used to
+  outlive a killed run and keep the pixi environment open for days. Each worker now checks its parent every 2 s and
+  exits once it is gone. Results do not change.
+- **The mechanism file gives the start values of the eight groups** (owner decision 2026-12-23: modelling
+  assumptions in the files, not in Python). `A_i`, `B_i`, `C_i`, `D_i`, `E_i`, `Dp_i` and `tf_scale` take `value = <number>`
+  in their `[[parameters]]` entry, `c_k` takes `value = "kinopt_beta_or_one"` (KinOpt's β of the kinase, 1.0 without
+  one, at least 0.01), and any of them may take `"design_geomean"`. The shipped files write v0.7.3's numbers (1, 0.05,
+  0.5, 0.05, 1, 0.1, 1), so every run starts where it did. An entry without `value` takes its family's shipped file's;
+  a file with a family label of its own gives each group a `value`. Their prior is still the run's.
+- **A mechanism file named by the run is the model.** `default_model` only chooses PhosKinTime's own file when
+  `mechanism` is empty. A file with a shipped family label sets the run's family (a `default_model` naming another
+  family is ignored with a warning, it was an error); a file with a label of its own runs as before.
+- **The bounds come from the mechanism file only.** Every run until v0.7.3 also computed v0.7.1's
+  `utils.calculate_bio_bounds` and logged where the file's rules differed (`metadata.json` bounds record `check`).
+  The rules of the shipped files equal it bit for bit, so the bounds of a run do not change; the function, with its
+  model-code branches, is now the tests' parity reference (`tests/reference_bounds.py`), and the record has no
+  `check`. `utils.mechanism_bounds` has no `check` argument.
+- The four family files changed (their start values); a run that recorded an earlier file rebuilds from the current
+  one (`fit.problem.SHIPPED_FILE_SHA256`):
+
+  | File | Recorded sha256 | Current sha256 |
+  |---|---|---|
+  | `models/combinatorial.toml` | `19a2f0a64c9be1f81303527f1b889c5e55208f6660b3a4f07994e30fd47db340` | `a56d239e1f9796a273f97eb081ef4770789eb1a55bcb47342fc941d379d7bc6b` |
+  | `models/combinatorial.toml` | `45dfc31aab2b5a1da5be56e8d05efdfbfb871bc868c68d7ea6da9c4a9ef8b994` | `a56d239e1f9796a273f97eb081ef4770789eb1a55bcb47342fc941d379d7bc6b` |
+  | `models/combinatorial.toml` | `d919c6806cd1f6fe2fc7db00a1c2ad0214d47241db39acdd3a19be53c53b6157` | `a56d239e1f9796a273f97eb081ef4770789eb1a55bcb47342fc941d379d7bc6b` |
+  | `models/combinatorial.toml` | `e78a8f227e3fe3d6043b47555355e76b62619a7ee57b1e31bacefea0db05147e` | `a56d239e1f9796a273f97eb081ef4770789eb1a55bcb47342fc941d379d7bc6b` |
+  | `models/distributive.toml` | `887f2fa1df6d0fdaa2f51342d5fb4b425f22a9b9649662709ff77986bd2b32f8` | `e23c1ddfd5b1c3557e3a68051224f444f2f8f036d31bb3a34c8c33f61d59e8b0` |
+  | `models/distributive.toml` | `a699ca3954533e35f0a1cd974466510da940a06375ccdd6a416fcccfbb30f540` | `e23c1ddfd5b1c3557e3a68051224f444f2f8f036d31bb3a34c8c33f61d59e8b0` |
+  | `models/distributive.toml` | `bf5d1ffd59f7d872ace660796da460f5ef772c1a76e372f23e6768b74714cb30` | `e23c1ddfd5b1c3557e3a68051224f444f2f8f036d31bb3a34c8c33f61d59e8b0` |
+  | `models/distributive.toml` | `e9af5d5729500f0d4228967c8741cc83eb4e3f4c1066000a1165be37392e45fe` | `e23c1ddfd5b1c3557e3a68051224f444f2f8f036d31bb3a34c8c33f61d59e8b0` |
+  | `models/saturation.toml` | `532c84ebf6df12086bc6ca4b168a73c26910294810707707ff5579bf4e553c79` | `d4d10dce2d8dc17bc1cbec19268a048a3e9f9878c7137a49aed8b8d60d946a1a` |
+  | `models/saturation.toml` | `88e88e7136f75926b9b60f8cbfde57ce0d6d86cc2d763b83c899f1482e17e39c` | `d4d10dce2d8dc17bc1cbec19268a048a3e9f9878c7137a49aed8b8d60d946a1a` |
+  | `models/saturation.toml` | `aea966a8a8ecbf6eb9dd5a91ac07826c6fd204f79080d3146d432c0c8b18f5ba` | `d4d10dce2d8dc17bc1cbec19268a048a3e9f9878c7137a49aed8b8d60d946a1a` |
+  | `models/saturation.toml` | `e1de9828128776f16649edbd3b49e473d0efb81240bfb6b011a99f3074dc069d` | `d4d10dce2d8dc17bc1cbec19268a048a3e9f9878c7137a49aed8b8d60d946a1a` |
+  | `models/sequential.toml` | `36fad44ac4b3ffc1d4a9a5a9a4e01ff8702ecf366f082ed15fcc825dfbada0ed` | `de67c5586f2cf7f3cfcd3a79c72a07d7afb4dcbf0f2bf1c703ffddbca9ccbddc` |
+  | `models/sequential.toml` | `54985d4e4261ffa8f6d97a2099df75fb293c3371e77897f0d4c328add19b7154` | `de67c5586f2cf7f3cfcd3a79c72a07d7afb4dcbf0f2bf1c703ffddbca9ccbddc` |
+  | `models/sequential.toml` | `9cc6fc7b7359ea38f60f326f5e438e348aab2d034f9793b7ae7ba7557e101d56` | `de67c5586f2cf7f3cfcd3a79c72a07d7afb4dcbf0f2bf1c703ffddbca9ccbddc` |
+  | `models/sequential.toml` | `b41aa9117f4ba55d4dc7b1cb06357a7dcb2f0fb71a16fa425650de60447ed7d8` | `de67c5586f2cf7f3cfcd3a79c72a07d7afb4dcbf0f2bf1c703ffddbca9ccbddc` |
+- The comments and docstrings no longer name the earlier TNBC study; its benchmark numbers are kept as "the
+  206-gene benchmark run (v0.7.x)". `tools/build_kinase_tf_sites.py` (an archived one-off for #87 that read the
+  study's `data/input1-4.csv`) is removed; networks come from ptmweave. Tutorials 03 and 05 no longer import the
+  removed `config.constants` and `calculate_bio_bounds`.
+- Tests: the environment guard reloads `phoskintime.networkmodel.run.config` whenever it holds another config than
+  the session's (a caller that restored the variable itself left it stale, so a test depended on the order).
+
 ## [0.7.3] - 2026-12-23 - TF edge comparison with TFOpt; faster CI
 
 - **A TFOpt run bundle must fit the same TF edges as the run** (issue #107, owner decision 2026-12-22). On the

@@ -178,6 +178,10 @@ def forms_of_plan(plan) -> Forms:
     family = rec.get("family") if isinstance(rec, dict) else None
     if family in OF_FAMILY:
         return Forms.of(OF_FAMILY[family])
-    code = int(getattr(plan, "model_code", 0) or 0)
-    by_code = {0: "distributive", 1: "sequential", 2: "combinatorial", 4: "saturation"}
-    return Forms.of(OF_FAMILY[by_code.get(code, "distributive")])
+    from phoskintime.networkmodel.model.families import MODEL_NAMES
+
+    code = getattr(plan, "model_code", None)
+    if code not in MODEL_NAMES:  # no silent default family: the plan must say which forms it has
+        raise FormsError(f"the plan names no forms, no known family ({family!r}) and no known model code ({code!r}); "
+                         "rebuild the plan from its mechanism file")
+    return Forms.of(OF_FAMILY[MODEL_NAMES[code]])

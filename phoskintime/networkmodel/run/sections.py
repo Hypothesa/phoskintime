@@ -42,7 +42,7 @@ POSTERIOR = {
     "laplace_draws": Key("int", 1000, "independent draws written from the Laplace normal", low=1),
 }
 MCMC = {
-    "proteins": Key("names", ["EGFR"], "gene symbols, or \"all\" (every protein with estimated parameters)"),
+    "proteins": Key("names", "all", "gene symbols, or \"all\" (every protein with estimated parameters)"),
     "scope": Key("choice", "protein", "protein: the protein's own rates, the rest fixed at the best fit "
                  "(conditional posterior) | network: every estimated parameter jointly", choices=("protein", "network")),
     "walkers_per_dim": Key("int", 4, "walkers = max(2, this) × dimension, rounded up to even", low=1),
@@ -66,7 +66,7 @@ MCMC = {
     "max_hours": Key("float", 24.0, "refuse to start if the measured cost projects past this", low=0.0),
 }
 ENSEMBLE = {
-    "proteins": Key("names", ["EGFR"], "gene symbols, or \"all\""),
+    "proteins": Key("names", "all", "gene symbols, or \"all\""),
     "source": Key("choice", "mcmc", "which posterior the draws come from: mcmc | laplace", choices=("mcmc", "laplace")),
     "horizon_h": Key("float", 72.0, "hours simulated", low=0.0),
     "n_points": Key("int", 10000, "dense grid points", low=2),
@@ -80,7 +80,7 @@ ENSEMBLE = {
     "seed": Key("int", 0, "seed of the draw selection", low=0),
 }
 CBC_DEC_26 = {
-    "proteins": Key("names", ["EGFR"], "proteins of the run"),
+    "proteins": Key("names", "all", "proteins of the run"),
     "sites": Key("names", "all", "sites, or \"all\""),
     "dense_points": Key("int", 10000, "points of the PCHIP curves", low=2),
     "output": Key("str", "cbc_dec_26", "folder under the run"),

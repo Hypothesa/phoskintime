@@ -16,6 +16,7 @@ import pytest
 import scipy.sparse as sp
 
 from tests.test_design_bounds import GRIDS, _inputs
+from tests import reference_bounds as rb  # v0.7.1's bounds: the parity reference
 
 S = 1.5
 
@@ -29,11 +30,9 @@ def _net(with_tf=True):
 
 @pytest.mark.parametrize("model", [0, 1, 2, 4])
 def test_a_and_c_bounds(monkeypatch, model):
-    import phoskintime.networkmodel.utils as u
-
-    monkeypatch.setattr(u, "MODEL", model)
+    monkeypatch.setattr(rb, "MODEL", model)
     idx, df_prot, df_rna, tf, kin = _net()
-    b = u.calculate_bio_bounds(idx, df_prot, df_rna, tf, kin, time_points=GRIDS)
+    b = rb.calculate_bio_bounds(idx, df_prot, df_rna, tf, kin, time_points=GRIDS)
     r_lo, r_hi = min(1.0, df_rna.fc.min()) / S, max(1.0, df_rna.fc.max()) * S
     p_lo, p_hi = min(1.0, df_prot.fc.min()) / S, max(1.0, df_prot.fc.max()) * S
     (b_lo, b_hi), (d_lo, d_hi), tf_hi, dp_hi = b["B_i"], b["D_i"], b["tf_scale"][1], b["Dp_i"][1]
@@ -46,11 +45,9 @@ def test_a_and_c_bounds(monkeypatch, model):
 
 
 def test_no_tf_edge_keeps_factor_one(monkeypatch):
-    import phoskintime.networkmodel.utils as u
-
-    monkeypatch.setattr(u, "MODEL", 0)
+    monkeypatch.setattr(rb, "MODEL", 0)
     idx, df_prot, df_rna, tf, kin = _net(with_tf=False)
-    b = u.calculate_bio_bounds(idx, df_prot, df_rna, tf, kin, time_points=GRIDS)
+    b = rb.calculate_bio_bounds(idx, df_prot, df_rna, tf, kin, time_points=GRIDS)
     r_lo, r_hi = min(1.0, df_rna.fc.min()) / S, max(1.0, df_rna.fc.max()) * S
     np.testing.assert_allclose(b["A_i"], (b["B_i"][0] * r_lo, b["B_i"][1] * r_hi), rtol=1e-12)
     np.testing.assert_allclose(b["C_i"][1], (b["D_i"][1] + b["Dp_i"][1]) * (max(1.0, df_prot.fc.max()) * S)

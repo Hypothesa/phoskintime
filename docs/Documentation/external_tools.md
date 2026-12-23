@@ -21,7 +21,7 @@ apply to KinOpt/TFOpt are listed in `KNOWN_ISSUES.md` in the repository root, un
 
 ## The time-series inputs they share (N37)
 
-KinOpt reads the MS table (`input1.csv`) and TFOpt the RNA table (`input3.csv`) that `phoskintime prep` writes. After
+KinOpt reads the MS table and TFOpt the RNA table of a run (the files `ms` and `rna`). After
 v0.7.2 PhosKinTime names each time column by its time (`0`, `0.5`, ... `960`) instead of `x1`, `x2`, ...
 ([Configuration reference: time columns](configuration.md#time-columns-of-the-ms-and-rna-files)). Checked read-only
 on KinOpt `e8d3606` and TFOpt `b805e8e`: KinOpt selects the columns `x1`..`x14` by name and stops on the new files;

@@ -50,6 +50,7 @@ go = "GO:0030163"
 
 [[parameters]]
 id = "A_i"
+value = 1.0  # start value of the fit
 per = "protein"
 sbml = "A"
 unit = "per_min"
@@ -61,6 +62,7 @@ bounds_without_data = { lower = "B_i.lower * 0.2 / if_else(tf_edges > 0, 1.0 + t
 
 [[parameters]]
 id = "B_i"
+value = 0.05  # start value of the fit
 per = "protein"
 sbml = "B"
 unit = "per_min"
@@ -71,6 +73,7 @@ bounds = { lower = "k_min_rna", upper = "k_max_rna" }
 
 [[parameters]]
 id = "C_i"
+value = 0.5  # start value of the fit
 per = "protein"
 sbml = "C"
 unit = "per_min"
@@ -82,6 +85,7 @@ bounds_without_data = { lower = "D_i.lower * 0.2 / 5.0", upper = "(D_i.upper + 1
 
 [[parameters]]
 id = "D_i"
+value = 0.05  # start value of the fit
 per = "protein"
 sbml = "D"
 unit = "per_min"

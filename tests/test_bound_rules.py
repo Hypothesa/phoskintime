@@ -1,5 +1,5 @@
 """Parameter bounds from the mechanism file (mechanism v2, step 3): the expression language, the rule evaluator, and
-the parity of the four built-in files with v0.7.1's utils.calculate_bio_bounds on every branch of its rules."""
+the parity of the four built-in files with v0.7.1's reference_bounds.calculate_bio_bounds on every branch of its rules."""
 from types import SimpleNamespace
 
 import numpy as np
@@ -12,6 +12,7 @@ from phoskintime.networkmodel.model import mechanism as mech
 from phoskintime.networkmodel.model.expressions import ExpressionError, parse
 from tests.test_design_bounds import GRIDS
 from tests.mechanism_files import written_out
+from tests import reference_bounds as rb  # v0.7.1's bounds: the parity reference
 
 CODES = {"distributive": 0, "sequential": 1, "combinatorial": 2, "saturation": 4}
 
@@ -100,7 +101,7 @@ def test_mechanism_bounds_evaluates_once_without_the_empty_groups(monkeypatch):
     idx, df_prot, df_rna, tf, kin = _case(tf_density="none")
     idx.tfs = []  # a network without TF edges: tf_scale has no parameter
     got, _ = utils.mechanism_bounds(mech.builtin(CODES["distributive"]), idx, df_prot, df_rna, tf, kin,
-                                    time_points=GRIDS, check=False)
+                                    time_points=GRIDS)
     assert "tf_scale" not in got
     assert len(calls) == 1, calls
     rules, absent = calls[0]
@@ -171,12 +172,12 @@ CASES = [dict(), dict(tf_density="none"), dict(tf_density="dense"), dict(var="fl
 def test_the_built_in_rules_equal_calculate_bio_bounds_bit_for_bit(monkeypatch, family, case):
     import phoskintime.networkmodel.utils as u
 
-    monkeypatch.setattr(u, "MODEL", CODES[family])
+    monkeypatch.setattr(rb, "MODEL", CODES[family])
     idx, df_prot, df_rna, tf, kin = _case(**case)
-    ref = u.calculate_bio_bounds(idx, df_prot, df_rna, tf, kin, time_points=GRIDS)
+    ref = rb.calculate_bio_bounds(idx, df_prot, df_rna, tf, kin, time_points=GRIDS)
     m = mech.builtin(CODES[family])
     got, rec = u.mechanism_bounds(m, idx, df_prot, df_rna, tf, kin, time_points=GRIDS)
-    assert rec["check"]["differences"] == {}
+    assert "check" not in rec  # v0.7.4: no cross-check in the run
     for g in mech.PARAMETER_GROUPS:
         assert got[g] == (float(ref[g][0]), float(ref[g][1])), g  # exact: the same float operations
 
@@ -191,7 +192,7 @@ def test_the_built_in_files_have_bounds_without_data(family):
     assert out["c_k"][1] == 15.0
 
 
-def test_a_file_with_other_rules_is_used_and_the_difference_is_reported(tmp_path, caplog):
+def test_a_file_with_other_rules_is_used(tmp_path, monkeypatch):
     import phoskintime.networkmodel.utils as u
 
     text = (mech.MODELS_DIR / "distributive.toml").read_text()
@@ -201,5 +202,7 @@ def test_a_file_with_other_rules_is_used_and_the_difference_is_reported(tmp_path
     idx, df_prot, df_rna, tf, kin = _case()
     got, rec = u.mechanism_bounds(mech.load(tmp_path / "mine.toml"), idx, df_prot, df_rna, tf, kin, time_points=GRIDS)
     assert got["tf_scale"] == (0.5, 3.0)
-    assert set(rec["check"]["differences"]) == {"tf_scale", "A_i"}  # A_i reads tf_scale.upper
-    assert "tf_scale: the mechanism file's rule gives" in caplog.text
+    monkeypatch.setattr(rb, "MODEL", 0)
+    ref = rb.calculate_bio_bounds(idx, df_prot, df_rna, tf, kin, time_points=GRIDS)
+    differ = {g for g in got if g in ref and got[g] != (float(ref[g][0]), float(ref[g][1]))}
+    assert differ == {"tf_scale", "A_i"}  # A_i reads tf_scale.upper

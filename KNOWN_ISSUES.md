@@ -16,10 +16,15 @@ Paths cited in the entries are those of their time: since v0.7.0 the library is 
 
 File:line references point to the tree at the time of writing unless stated otherwise. IDs are the audit's finding numbers; gaps are numbers not listed here.
 
-## Still open at v0.7.2
+## Still open at v0.7.4
 
-Checked against the code and this file on 2026-12-22, before the release. Everything else in this file is fixed,
-closed, or history.
+v0.7.4 (2026-12-23) moved the start values of the eight groups into the mechanism files (`value =`, v0.7.3's numbers)
+and the run's bounds to the files' rules alone. V74's next step is therefore a change of the shipped files
+(`value = "design_geomean"` for the groups whose start lies outside the design box), still the owner's decision: a
+TGF-β study run (tgfb_net_small, v0.7.3) moved 75 starts to the edge of their box (E_i: 1 -> 0.46).
+
+The table below was checked against the code and this file on 2026-12-22, before v0.7.2. Everything else in this
+file is fixed, closed, or history.
 
 | Kind | Entries |
 |---|---|

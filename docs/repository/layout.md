@@ -15,10 +15,10 @@ The library is the package `phoskintime/` at the repository root; its modules ar
 | `phoskintime/networkmodel/run/` | A run and everything it writes: the run itself (`runner.py`, `phoskintime run`), its settings (`config.py`, `options.py`, `run_settings.py`), the library interface (`api.py`), the example project (`example.py`) and the result files and report sections (`export.py`, `mode_outputs.py`, `sections.py`). |
 | `phoskintime/networkmodel/analysis/`, `phoskintime/networkmodel/exchange/`, `phoskintime/networkmodel/app/` | Post-run analyses (`phoskintime analyze`), the exchange formats (SBML, PEtab, SBGN, CellML, SED-ML, COMBINE archives; `phoskintime export`) and the app (`phoskintime app`: the Experiment Explorer and the web app of a finished run). |
 | `phoskintime/common/` | Shared code: run provenance and result folders (`results.py`), the KinOpt/TFOpt file contract (`external_results.py`), the run bundle (`bundle/`, contract 1.0), Fréchet distance, steady states, table tools. |
-| `phoskintime/config/` | The `phoskintime` command line (`cli.py`), paths (`constants.py`), logging (`logconf.py`). |
-| `phoskintime/config_loader.py`, `configs/config.toml` | The configuration loader and the single configuration file (`[paths]`, `[networkmodel]`). |
+| `phoskintime/config/` | The `phoskintime` command line (`cli.py`) and logging (`logconf.py`). |
+| `phoskintime/config_loader.py`, `configs/config.toml` | The configuration loader and the single configuration file (`[networkmodel]`, `[analysis]`); it names no data. |
 | `configs/priors_*.toml` | Prior specifications (`priors_lognormal.toml` is the default). |
-| `phoskintime/processing/` | Preprocessing of the raw inputs (`phoskintime prep`) and result mapping (`map.py`). Raw inputs go in `processing/raw/` at the repository root, which is not in the repository. |
+| `phoskintime/study/` | Study folders (`phoskintime study init / check / run`): config, mechanism, data and network in one folder. |
 | `phoskintime/networkpruning/` | Network preprocessing and pruning used by the network model. |
 | `contracts/phoskintime/1.0/` | The published run-bundle contract (`manifest.schema.json`, `tables.json`), written by `pixi run build-contract`. |
 | `tools/` | Developer tools: `build_contract.py`, `build_brand.py`, the tutorial builder (`build_tutorials.py`), the release checks (`check_release.py`), the CBC Dec 2026 poster figures (`cbc_dec_26.py`), the equation pages (`build_equations.py`), the golden files of the experiment conformance suite (`build_sim_golden.py`). |
@@ -32,5 +32,5 @@ ruff settings), `zensical.toml`, `CHANGELOG.md`, `KNOWN_ISSUES.md`, `DATA_SCHEMA
 dataset manifest), `ROADMAP.md`, `CITATION.cff`, `LICENSE`,
 `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `TERMS_OF_USE.md`.
 
-Not in the repository (git-ignored): `data/` (processed inputs written by `phoskintime prep`, and the KinOpt/TFOpt
-workbooks and run bundles), `processing/` (the raw inputs and intermediate files of preprocessing), `results*/` (run folders), `site/` (the built documentation).
+Not in the repository (git-ignored): `data/`, `results*/` (run folders) and `site/` (the built documentation).
+PhosKinTime ships no dataset: a run's data lives in its study folder, outside the repository.

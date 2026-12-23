@@ -7,7 +7,7 @@ clone, ``config.toml`` in a project folder of your own).
 
 Relative paths in a config.toml resolve against the folder of that config file, not the working directory (owner
 decision N37, 2026-12-21): ``load_config_toml`` makes every key of ``CONFIG_RELATIVE_KEYS`` absolute, given or
-default, so ``configs/config.toml`` names ``../data/input1.csv``. Absolute paths and the markers of an absent input
+default, so a config file names its inputs relative to its own folder (``ms = "data/ms.csv"``). Absolute paths and the markers of an absent input
 ("", "NA", "-", ...) are kept. ``mechanism``, ``bounds_table`` and ``prior_file`` keep their own lookup, which already
 starts in the config file's folder (then PhosKinTime's own files). Paths given on the command line stay relative to
 the working directory.
@@ -550,10 +550,39 @@ def check_config_keys(cfg: dict, strictness: str | None = None) -> list[str]:
     return problems
 
 
+def _model_of_mechanism(cfg: dict, models_cfg: dict, model: str, path) -> str:
+    """The run's model family when ``[networkmodel] mechanism`` names a file (v0.7.4): the file is the model.
+
+    ``default_model`` only chooses PhosKinTime's own file when ``mechanism`` is empty. A file with a shipped family
+    label (distributive, sequential, combinatorial, saturation) sets the run's family (its model code, a record); a
+    ``default_model`` that names another family is ignored with a warning. A file with a family label of its own keeps
+    the run's family as the record (``default_model``; it chooses no file). A file that cannot be read is reported
+    later, by the run's checks (``phoskintime validate``).
+    """
+    value = str(cfg.get("mechanism", "") or "")
+    if not value:
+        return model
+    from phoskintime.networkmodel.model import mechanism as _mechanism
+
+    try:
+        mech = _mechanism.load(_mechanism.resolve_path(value, path))
+    except _mechanism.MechanismError:
+        return model
+    if mech.model_code is None or mech.family == model:
+        return model
+    if "default_model" in models_cfg:
+        import warnings
+
+        warnings.warn(f"{path}: [networkmodel.models] default_model = {models_cfg['default_model']!r} is ignored: the "
+                      f"mechanism file {value!r} is the model (family {mech.family!r})", UserWarning, stacklevel=3)
+    return mech.family
+
+
 def load_config_toml(path: str | Path) -> PhosKinConfig:
     """Parse and validate the `[networkmodel]` table of a config.toml.
 
-    Missing keys take the defaults of the code (e.g. inputs ``data/input1.csv`` to ``data/input4.csv``). Relative paths
+    Missing keys take the defaults of the code; an input file has none (an absent input key is ``""``, and the
+    required ones -- kinase_net, tf_net, ms -- are refused when the inputs are read). Relative paths
     of ``CONFIG_RELATIVE_KEYS``, given or default, resolve against the config file's folder (N37). The deprecated
     key ``phospho`` gives a ``FutureWarning``; known keys in a sub-table give a ``UserWarning``; keys removed in v0.7.0
     (``RETIRED_KEYS``) are refused.
@@ -579,6 +608,12 @@ def load_config_toml(path: str | Path) -> PhosKinConfig:
         return _resolve_config_relative(value, base)
 
     cfg = (full_cfg or {}).get("networkmodel", {}) or {}
+    if "paths" in (full_cfg or {}):
+        import warnings
+
+        # v0.7.4: [paths] data_dir named the checkout's data/ folder (phoskintime.config.constants, removed)
+        warnings.warn(f"{path}: the [paths] table is not read any more (v0.7.4); every input path is a key of "
+                      "[networkmodel], relative to this file's folder. Remove [paths].", FutureWarning, stacklevel=2)
     check_retired_keys(cfg)
     if str(cfg.get("input_strictness", "strict") or "strict").strip().lower() == "strict":
         check_config_keys(cfg, "strict")  # round 4: an unknown or misplaced key is an error
@@ -593,10 +628,13 @@ def load_config_toml(path: str | Path) -> PhosKinConfig:
     # -------------------------
     # 1) Inputs
     # -------------------------
-    kinase_net = _here(cfg.get("kinase_net", "data/input2.csv"))
-    tf_net = _here(cfg.get("tf_net", "data/input4.csv"))
-    ms_data = _here(cfg.get("ms", "data/input1.csv"))
-    rna_data = _here(cfg.get("rna", "data/input3.csv"))
+    # No input has a default file: a key that is absent is "" (not given). kinase_net, tf_net and ms are required
+    # when the inputs are read (phoskintime.networkmodel.data.dataset.load_dataset); rna, kinopt and tfopt are
+    # optional. A study folder sets them all (phoskintime.study.materialize).
+    kinase_net = _here(cfg.get("kinase_net", ""))
+    tf_net = _here(cfg.get("tf_net", ""))
+    ms_data = _here(cfg.get("ms", ""))
+    rna_data = _here(cfg.get("rna", ""))
 
     if "phospho" in cfg:
         import warnings
@@ -605,13 +643,13 @@ def load_config_toml(path: str | Path) -> PhosKinConfig:
         warnings.warn("[networkmodel] phospho is not an input any more and is ignored: phosphosite rows are read from "
                       "the MS file (ms); remove the key.", FutureWarning, stacklevel=2)
 
-    kinopt_res = _here(cfg.get("kinopt", "data/kinopt_results.xlsx"))
-    tfopt_res = _here(cfg.get("tfopt", "data/tfopt_results.xlsx"))
+    kinopt_res = _here(cfg.get("kinopt", ""))
+    tfopt_res = _here(cfg.get("tfopt", ""))
 
     # -------------------------
     # 2) Output & Run Settings
     # -------------------------
-    res_dir = _here(cfg.get("output_dir", cfg.get("output_directory", "results_global")))
+    res_dir = _here(cfg.get("output_dir", cfg.get("output_directory", "results")))
     cores = int(cfg.get("cores", 0))
     seed = int(cfg.get("seed", 42))
 
@@ -640,7 +678,14 @@ def load_config_toml(path: str | Path) -> PhosKinConfig:
     # 5) Model(s)
     # -------------------------
     models_cfg = cfg.get("models", {}) or {}
-    model = models_cfg.get("default_model", cfg.get("model", "combinatorial"))
+    model = models_cfg.get("default_model", cfg.get("model", "distributive"))
+    from phoskintime.networkmodel.model.families import family as _family
+
+    try:
+        model = _family(model)  # an unknown name is refused, never replaced by another family
+    except ValueError as exc:
+        raise ValueError(f"{path} [networkmodel.models] default_model: {exc}") from exc
+    model = _model_of_mechanism(cfg, models_cfg, model, path)
 
     # -------------------------
     # 6) Fit and post-fit analyses
@@ -681,7 +726,7 @@ def load_config_toml(path: str | Path) -> PhosKinConfig:
     if cfg.get("bounds"):
         raise ValueError(
             "[networkmodel.bounds] is not used: the optimizer bounds are computed from the data by "
-            "phoskintime.networkmodel.utils.calculate_bio_bounds (logged at run start, recorded in metadata.json). "
+            "the bound rules of the mechanism file (utils.mechanism_bounds; logged at run start, recorded in metadata.json). "
             "Remove the [networkmodel.bounds] table; see KNOWN_ISSUES.md N2."
         )
     bounds_config: dict[str, tuple[float, float]] = {}

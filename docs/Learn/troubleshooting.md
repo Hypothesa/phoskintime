@@ -91,10 +91,11 @@ ValueError: [networkmodel] sets options removed in v0.7.0; delete them from the 
 Delete the line.
 
 ```text
-error: mechanism: .../combinatorial.toml: family 'combinatorial' (model code 2) is not the run's model (model code 0); set [networkmodel.models] default_model = 'combinatorial'
+error: mechanism: .../combinatorial.toml: family 'combinatorial' (model code 2) is not the run's model (model code 0); name the file in the config ([networkmodel] mechanism: the file is then the model) or set [networkmodel.models] default_model = 'combinatorial'
 ```
 
-The mechanism file and `default_model` must agree.
+The file was given with `--mechanism` and names another shipped family than the config. Name the file in the
+config instead (`[networkmodel] mechanism`: the file is then the model), or set `default_model` to its family.
 
 ```text
 error: the network cannot be built: [Errno 2] No such file or directory: 'mm_dephos.toml'

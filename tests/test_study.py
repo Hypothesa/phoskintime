@@ -636,3 +636,18 @@ def test_no_effect_parameters_are_removed_and_recorded(tmp_path):
     with zipfile.ZipFile(bundle_path(out)) as z:
         man = json.loads(z.read(next(n for n in z.namelist() if n.endswith("/manifest.json"))))
     assert set(man["removed_parameters"]) == set(removed)
+
+
+def test_a_network_without_tf_edges_gets_an_empty_sign_table(tmp_path):
+    """tf_sign_source = "network" with no TF edge in the network: nothing to sign, no CollecTRI file asked for."""
+    import dataclasses
+
+    from phoskintime.networkmodel.data.io import read_collectri_signs
+    from phoskintime.study.materialize import write_inputs
+
+    s = load(write_study(tmp_path / "s"))
+    s = dataclasses.replace(s, tf_edges=s.tf_edges.iloc[0:0]) if dataclasses.is_dataclass(s) else s
+    if len(s.tf_edges):  # a Study that is not a dataclass: set the attribute
+        s.tf_edges = s.tf_edges.iloc[0:0]
+    out = write_inputs(s, tmp_path / "inputs")["files"]
+    assert out["collectri"] and read_collectri_signs(out["collectri"]) == {}

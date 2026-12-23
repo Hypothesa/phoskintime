@@ -1,12 +1,16 @@
 from __future__ import annotations
 
-__version__ = "0.7.3"
+__version__ = "0.7.4"
 __author__ = "Abhinav Mishra"
 __email__ = "mishraabhinav36@gmail.com"
 __license__ = "BSD-3-Clause"
 __description__ = "A Python package for modeling and optimizing kinase-phosphorylation dynamics"
 __url__ = "https://github.com/bibymaths/phoskintime"
 __project_name__ = "phoskintime"
+
+from phoskintime.common import workers as _workers
+
+_workers.install()  # a multiprocessing worker of phoskintime exits when its parent dies
 
 
 def main(*args, **kwargs):

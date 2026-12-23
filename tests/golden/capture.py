@@ -11,7 +11,7 @@ everything that would show a change, as JSON (Python's float repr round-trips, s
 - ``objective.json``: objective, data term, prior term and breakdown at θ_start and at a second fixed θ;
 - ``observables.json``: the predicted observables of each fitted modality at θ_start;
 - ``bounds.json``: parameter names, raw lower/upper bounds, the design bounds, the fixed mask and the physical
-  design bounds per group (``utils.calculate_bio_bounds``);
+  design bounds per group (``utils.mechanism_bounds``);
 - ``s_rates.json``: ``S_rates_picked.csv`` as ``export_S_rates`` writes it.
 
 The family is read once from the config into module constants (``run.config.MODEL``), so each family is captured in
@@ -23,6 +23,7 @@ Synthetic inputs only (``phoskintime.networkmodel.run.example``); no real data.
 """
 from __future__ import annotations
 
+from phoskintime.networkmodel.run.example import example_config_text
 import argparse
 import json
 import logging
@@ -43,7 +44,7 @@ def _floats(a) -> list:
 
 
 def _config(tmp: Path, family: str, *, pre_v29: bool = False) -> Path:
-    text = (ROOT / "configs" / "config.toml").read_text(encoding="utf-8")
+    text = example_config_text()
     text, n = re.subn(r'(?m)^default_model\s*=.*$', f'default_model = "{family}"', text, count=1)
     assert n == 1
     if pre_v29:  # the behaviour before V29: a TF without data becomes its own state (tests/golden/pre_v29)

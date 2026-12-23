@@ -16,9 +16,8 @@ from scipy import sparse
 
 from sbmlsim.progress import activity
 from phoskintime.config.logconf import setup_logger
-from phoskintime.networkmodel.run.config import RESULTS_DIR
 
-logger = setup_logger(log_dir=RESULTS_DIR)
+logger = setup_logger()
 
 
 def site_key(site: str) -> int:

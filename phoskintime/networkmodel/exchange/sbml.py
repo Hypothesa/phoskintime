@@ -275,7 +275,7 @@ def _species_ids(genes: list[str], sites: dict[str, list[str]], kinases: list[st
         raise ValueError("SBML SId collision after sanitizing gene/site names")
 
 
-MODEL_NAMES = {0: "distributive", 1: "sequential", 2: "combinatorial", 4: "saturation"}
+from phoskintime.networkmodel.model.families import MODEL_NAMES  # noqa: E402  (the one table, model.families)
 
 
 def kinase_tf_driver(plan, sys_obj, kinase: str, gain: str | None = "ck") -> str:

@@ -46,7 +46,7 @@ MAX_FLUX_STATES = 64  # model 2: per-state fluxes only for proteins with <= 64 s
 FIT_AGREEMENT_REL = 5e-8
 # A disagreement beyond this, relative to the largest state, is a defect (not solver accuracy): the export stops.
 FIT_CHECK_REL = 1e-5
-MODEL_NAMES = {0: "distributive", 1: "sequential", 2: "combinatorial", 4: "saturation"}
+from phoskintime.networkmodel.model.families import MODEL_NAMES  # noqa: E402  (the one table, model.families)
 RUN_FILES = ("metadata.json", "fitted_params_picked.json", "model_spec/spec.json", "model_spec/theta_hat.npy",
              "parameter_status.csv")
 

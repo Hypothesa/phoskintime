@@ -219,7 +219,7 @@ def test_relative_paths_resolve_against_the_config_files_folder(tmp_path, monkey
     c = load_config_toml(Path("project/configs/config.toml"))
     root = (tmp_path / "project").resolve()
     assert c.ms_data == str(root / "data" / "ms.csv")
-    assert c.kinase_net == str(folder.resolve() / "data" / "input2.csv")  # a default resolves the same way
+    assert c.kinase_net == ""  # an absent input key has no default file (v0.7.4)
     assert c.results_dir == str(root / "results")
     assert c.rna_data == "" and c.kinopt_results == "-" and c.tfopt_results == "/abs/tfopt.xlsx"
     assert c.options["collectri"] == str(folder.resolve() / "raw" / "CollecTRI.csv")
@@ -230,16 +230,14 @@ def test_relative_paths_resolve_against_the_config_files_folder(tmp_path, monkey
     assert conf.is_file()
 
 
-def test_the_shipped_config_points_at_the_repository(tmp_path, monkeypatch):
+def test_the_shipped_config_names_no_input_and_writes_next_to_itself(tmp_path, monkeypatch):
     from phoskintime.config_loader import load_config_toml
 
     root = Path(__file__).resolve().parents[1]
     monkeypatch.chdir(tmp_path)
     c = load_config_toml(root / "configs" / "config.toml")
-    assert c.ms_data == str(root / "data" / "input1.csv")
-    assert c.kinase_net == str(root / "results_node_subnetworks" / "ABL2" / "ABL2_input2.csv")
-    assert Path(c.results_dir).parent == root
-    assert c.options["collectri"] == str(root / "processing" / "raw" / "CollecTRI.csv")
+    assert c.ms_data == "" and c.kinase_net == "" and c.tf_net == "" and c.options["collectri"] == ""
+    assert c.results_dir == str(root / "configs" / "results")
 
 
 def test_the_example_project_uses_relative_paths_and_named_columns(tmp_path, monkeypatch):

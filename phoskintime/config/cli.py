@@ -15,7 +15,6 @@ tools page).
     phoskintime convert-times old.csv --times 0,0.5,4 -o new.csv  # x1, x2, ... columns named by their time (N37)
     phoskintime build --mechanism m.toml --kinase-edges e.csv --parameters p.toml --out model/  # no data
     phoskintime app <run> | <run>.pkt.zip           # the Explorer and the web app of a run, in the browser
-    phoskintime prep                                # preprocessing of the raw inputs (phoskintime.processing.cleanup)
     phoskintime clean                               # caches and build artifacts
 
 The commands are functions of the typer application ``app`` (``bundle`` is the sub-application ``bundle_app``);
@@ -56,12 +55,6 @@ def _run(cmd: list[str]) -> int:
 
 app = typer.Typer(help="PhosKinTime: signalling and gene-regulation network model (command line).",
                   no_args_is_help=True)
-
-
-@app.command()
-def prep():
-    """Preprocess the raw inputs (phoskintime.processing.cleanup); writes input1-4 to data/."""
-    raise typer.Exit(code=_run(["phoskintime.processing.cleanup"]))
 
 
 @app.command(context_settings=PASS_THROUGH)

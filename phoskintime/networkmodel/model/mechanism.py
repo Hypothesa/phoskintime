@@ -81,7 +81,7 @@ def _models_dir() -> Path:
 MODELS_DIR = _models_dir()
 #: Records only: the model code v0.7.1 wrote for each shipped file's ``family`` label (run settings, spec.json, the
 #: bundle's ``variant``, the config's ``default_model``). No code path branches on it; a file of another label has none.
-MODEL_CODES = {"distributive": 0, "sequential": 1, "combinatorial": 2, "saturation": 4}
+from phoskintime.networkmodel.model.families import MODEL_CODES  # noqa: E402  (the one table, model.families)
 #: The reaction scopes of each form set (``[forms] sets``, model.forms).
 #: ``form`` and ``move`` are the generator's scopes (model.form_table): every table has them.
 SCOPES = {"singletons": ("protein", "site", "form", "move"), "prefixes": ("protein", "site", "form", "move"),
@@ -120,6 +120,12 @@ _PARAMETER = {"id", "per", "sbml", "unit", "tags", "label", "bounds", "bounds_wi
 #: "design_geomean" prior, so the start lies inside the bounds on every observation grid (k_basal, owner decision
 #: 2026-12-22)
 VALUE_SOURCES = ("kinopt_beta", "design_geomean")
+#: the start values one of the eight groups (``PARAMETER_GROUPS``) may take besides a number > 0: "design_geomean"
+#: (as for a file's own group), or "kinopt_beta_or_one": KinOpt's kinase-level β of each kinase, 1.0 for a kinase
+#: without one (or without a workbook), at least ``KINASE_START_FLOOR`` (the c_k start of every v0.7.x run;
+#: per = "kinase" only). ``ck_prior_centre = "design"`` still starts c_k at its design geomean.
+START_SOURCES = ("design_geomean", "kinopt_beta_or_one")
+KINASE_START_FLOOR = 0.01
 #: a value from a tool below this is written as it (θ is log / softplus; KinOpt's simplex β can be exactly 0, N32)
 VALUE_FLOOR = 1e-12
 #: the tag of the group whose value is a site's basal rate of an unknown kinase (sites_without_kinase = "basal", N32):
@@ -227,6 +233,9 @@ class Mechanism:
     assignments: tuple = ()
     #: the file's own parameter groups: group -> {"value": start value, "prior": priors-file entry}
     declared: dict = field(default_factory=dict)
+    #: the start values the file gives the eight groups (``value`` in their [[parameters]] entries):
+    #: group -> {"value": float | None, "source": str | None}; see ``start_values_of``
+    starts: dict = field(default_factory=dict)
     #: model.bound_select.Entry per [[bounds]] entry: per-parameter bounds and fixed values over the rules
     bound_entries: tuple = ()
     #: model.formula.FunctionDef per [[functions]] entry (the file's named functions; the built-in ones not included)
@@ -551,6 +560,7 @@ def _load(path) -> Mechanism:
     groups = _groups(doc.get("parameters") or [], where)
     derived = _derived(doc.get("parameters") or [], where)
     declared = _declared(doc.get("parameters") or [], where)
+    starts = _starts(doc.get("parameters") or [], where)
     from phoskintime.networkmodel.model.inputs import InputError, parse_inputs
 
     try:
@@ -600,7 +610,7 @@ def _load(path) -> Mechanism:
                      ptm=dict(ptm), reactions=tuple(reactions), path=str(path), sha256=hashlib.sha256(raw).hexdigest(),
                      doc=str(mech.get("doc", "")), bounds=bounds,
                      groups=groups, forms=forms, inputs=inputs, observables=observables,
-                     assignments=assignments, declared=declared, bound_entries=bound_entries,
+                     assignments=assignments, declared=declared, starts=starts, bound_entries=bound_entries,
                      functions=functions, derived=derived, edges=edges, skeleton=skeleton)
 
 
@@ -1079,11 +1089,10 @@ def _declared(entries, where: str) -> dict:
     for n, e in enumerate(entries or [], start=1):
         gid = e.get("id")
         if gid in PARAMETER_GROUPS:
-            for key in ("value", "prior"):
-                if key in e:
-                    raise MechanismError(f"{where}: [[parameters]] #{n} ({gid}): {key} is for a file's own groups; the "
-                                         f"start value and prior of {gid} come from the run (priors file)")
-            continue
+            if "prior" in e:
+                raise MechanismError(f"{where}: [[parameters]] #{n} ({gid}): prior is for a file's own groups; the "
+                                     f"prior of {gid} comes from the run (priors file)")
+            continue  # its start value: _starts
         what = f"[[parameters]] #{n} ({gid})"
         value, prior, estimate = e.get("value"), e.get("prior"), e.get("estimate", True)
         if not isinstance(estimate, bool):
@@ -1119,6 +1128,60 @@ def _declared(entries, where: str) -> dict:
         out[gid] = {"value": None if source else float(value), "source": source, "estimate": estimate,
                     "prior": dict(prior) if prior else None, "value_source": value_source}
     return out
+
+
+def _starts(entries, where: str) -> dict:
+    """The start values a file gives the eight groups: group -> {"value": float | None, "source": str | None}.
+
+    ``value`` is a number > 0 or one of ``START_SOURCES`` ("kinopt_beta_or_one" only for a per = "kinase" group); an
+    entry without ``value`` takes the start of the shipped file of the family (``start_values_of``).
+    """
+    out = {}
+    for n, e in enumerate(entries or [], start=1):
+        gid = e.get("id")
+        if gid not in PARAMETER_GROUPS or "value" not in e:
+            continue
+        value, what = e["value"], f"{where}: [[parameters]] #{n} ({gid})"
+        if isinstance(value, str):
+            if value not in START_SOURCES:
+                raise MechanismError(f"{what}: value must be a number > 0 or one of {list(START_SOURCES)}, got "
+                                     f"{value!r}")
+            if value == "kinopt_beta_or_one" and e.get("per") != "kinase":
+                raise MechanismError(f"{what}: value = \"kinopt_beta_or_one\" is a kinase's start (per = \"kinase\"), "
+                                     f"got per = {e.get('per')!r}")
+            out[gid] = {"value": None, "source": value}
+        elif isinstance(value, bool) or not isinstance(value, (int, float)) or not value > 0:
+            raise MechanismError(f"{what}: value must be a number > 0 or one of {list(START_SOURCES)}, got {value!r}")
+        else:
+            out[gid] = {"value": float(value), "source": None}
+    return out
+
+
+def start_values_of(mech: Mechanism) -> dict:
+    """The start value of each of the eight groups the model has (``parameter_groups_of``): the file's ``value``, or,
+    for an entry without one, that of the shipped file of the family (``models/<family>.toml``, which gives every
+    group a value).
+
+    Returns:
+        dict: group -> {"value": float | None, "source": str | None}.
+
+    Raises:
+        MechanismError: A group without a value, and no shipped file of the family to take it from (a family of the
+            file's own: give every group a ``value``).
+    """
+    own = dict(getattr(mech, "starts", None) or {})
+    need = [g.id for g in parameter_groups_of(mech) if g.id in PARAMETER_GROUPS and g.id not in own]
+    if need:
+        if mech.family not in MODEL_CODES:
+            raise MechanismError(f"{mech.path}: [[parameters]] {need} have no value, and the family {mech.family!r} "
+                                 f"has no shipped file to take a start from ({sorted(MODEL_CODES)}); give each a "
+                                 "value = <start, > 0> (or one of the start sources)")
+        shipped = load(MODELS_DIR / f"{mech.family}.toml")
+        for gid in need:
+            if gid not in shipped.starts:
+                raise MechanismError(f"{shipped.path}: the shipped file gives {gid} no value")
+            own[gid] = dict(shipped.starts[gid])
+    return own
 
 
 def parameter_groups_of(mech: Mechanism) -> list:
@@ -1224,7 +1287,8 @@ def resolve_path(value, config_path=None) -> str:
 
 def for_run(path: str | None, model_code: int) -> Mechanism:
     """The mechanism of a run: the file ``path`` (``[networkmodel] mechanism``) or, when empty, the built-in file of
-    ``model_code``; a file of another family than the run's model is refused.
+    ``model_code``. A file named in the config sets the run's family itself (``config_loader``), so this refuses only a
+    file with another shipped family label than the run's, given on the command line (``--mechanism``).
 
     Raises:
         MechanismError: On an invalid file or a family that is not the run's model.
@@ -1234,7 +1298,8 @@ def for_run(path: str | None, model_code: int) -> Mechanism:
     mech = load(path)
     if mech.model_code is not None and mech.model_code != int(model_code):
         raise MechanismError(f"{path}: family {mech.family!r} (model code {mech.model_code}) is not the run's model "
-                             f"(model code {model_code}); set [networkmodel.models] default_model = {mech.family!r}")
+                             f"(model code {model_code}); name the file in the config ([networkmodel] mechanism: the "
+                             f"file is then the model) or set [networkmodel.models] default_model = {mech.family!r}")
     return mech
 
 

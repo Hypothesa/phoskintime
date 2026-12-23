@@ -7,11 +7,11 @@ Guidance for contributors and coding agents working in this repository.
 The library is the package `phoskintime/` at the repository root (no `src/`).
 
 - `phoskintime/common/` – shared code: result-directory contract (`results.py`), KinOpt/TFOpt file contract (`external_results.py`), Fréchet distance, table/LaTeX utilities.
-- `phoskintime/config/` – the `phoskintime` command line (`cli.py`, typer: `example`, `validate`, `run`, `bundle`, `analyze`, `export`, `app`, `prep`, `clean`), paths (`constants.py`), logging setup.
+- `phoskintime/config/` – the `phoskintime` command line (`cli.py`, typer: `example`, `validate`, `run`, `bundle`, `analyze`, `export`, `app`, `study`, `clean`), logging setup.
 - `phoskintime/config_loader.py` – networkmodel config loader.
 - `configs/` – `config.toml`, the single config file for all workflows, and the prior files (`priors_*.toml`).
-- `phoskintime/processing/` – preprocessing and mapping (`pixi run prep`); its raw inputs and intermediate files stay in
-  the git-ignored data folder `processing/` at the root.
+- `phoskintime/study/` – study folders (`phoskintime study init|check|run`): config, mechanism, one data file and a
+  network in one folder give one run. PhosKinTime ships no dataset (owner decision 2026-12-23).
 - `models/` – mechanism files: the reactions and rate laws of each model family
   (`phoskintime/networkmodel/model/mechanism.py`).
 - `phoskintime/networkmodel/` – global network model: SBML model, PEtab fit (sbmlsim, pyPESTO), profiles, posterior
@@ -44,7 +44,7 @@ The library is the package `phoskintime/` at the repository root (no `src/`).
 ## Import convention
 
 - Import library code through the package: `phoskintime.networkmodel`, `phoskintime.networkpruning`,
-  `phoskintime.config`, `phoskintime.config_loader`, `phoskintime.common`, `phoskintime.processing`.
+  `phoskintime.config`, `phoskintime.config_loader`, `phoskintime.common`, `phoskintime.study`.
 - Never use the former top-level names (`networkmodel`, `config`, ...), never set `PYTHONPATH=.:..`, and never depend on
   the checkout folder's name.
 - pixi puts the repository root on the path: `[activation.env] PYTHONPATH = "$PIXI_PROJECT_ROOT"`
@@ -72,7 +72,7 @@ pytest configuration lives in `pyproject.toml`. `pixi.toml` is the environment m
 `pyproject.toml` holds project metadata and tool configuration only.
 
 The protein-wise model (`protwise`) and the `model` / `all` commands were removed in v0.7.0 (owner decision,
-2026-11-30). The CLI has `prep`, `networkmodel` and `clean`; KinOpt and TFOpt are not run here.
+2026-11-30). The TNBC preprocessing (`prep`, `phoskintime/processing/`) was removed in v0.7.4. KinOpt and TFOpt are not run here.
 
 ## Hard rules
 
