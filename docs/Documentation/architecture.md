@@ -30,7 +30,7 @@ Without data, the same file, a network with its weights and a value for every pa
 and makes a bundle (`fitted: false`, no observations). The fit and what follows it (profiles, posterior, empirical
 Bayes, identifiability labels, goodness of fit) refuse a problem without observations (`fit.problem.NoDataError`).
 
-Packages involved (all in `phoskintime/`): `processing`, `networkmodel`, `networkpruning`, `common` (including `common/frechet`).
+Packages involved (all in `phoskintime/`): `study`, `networkmodel`, `networkpruning`, `common` (including `common/frechet`).
 
 ---
 
@@ -38,11 +38,10 @@ Packages involved (all in `phoskintime/`): `processing`, `networkmodel`, `networ
 
 ```mermaid
 flowchart TD
-    A["Raw Input Data\n(MS_Gaussian, CollecTRI,\nRout_LimmaTable, input2)"]
+    A["Study folder\n(config.toml, mechanism.toml,\ndata.xlsx, network/)"]
 
-    subgraph prep ["Preprocessing (phoskintime/processing/)"]
-        B["cleanup.py\n• data cleaning\n• proteomics transform\n• error propagation"]
-        C["map.py\n• TF-mRNA mapping\n• kinase-phospho mapping\n• Cytoscape export"]
+    subgraph prep ["Study (phoskintime/study/)"]
+        B["folder.py, materialize.py\n• checks the folder\n• writes the run's input files"]
     end
 
     D["KinOpt / TFOpt result workbooks\n(external tools, read via\nphoskintime/common/external_results.py)"]
@@ -86,7 +85,7 @@ flowchart TD
 
 | Package | Role |
 |---|---|
-| `phoskintime/processing/` | Raw data cleaning and network mapping |
+| `phoskintime/study/` | Study folders: one config, one mechanism, one data file and a network give one run |
 | `models/` | Mechanism files: the reactions and rate laws of each model family |
 | `phoskintime/networkmodel/` | Network-scale coupled ODE model: SBML model, PEtab problem, fit, profiles, posterior |
 | `phoskintime/networkmodel/data/` | Reading an input set: readers, the one loader and its manifest, conditions, baselines, the objective's prepared arrays |
@@ -123,9 +122,9 @@ flowchart TD
 ```
 <repository>/
 ├── phoskintime/            The library package
-│   ├── config/             CLI, constants, logging setup
+│   ├── config/             CLI, logging setup
 │   ├── config_loader.py    Shared config.toml loader
-│   ├── processing/         Data preprocessing and mapping
+│   ├── study/              Study folders (check, materialize, run)
 │   ├── networkmodel/       Global coupled ODE pipeline
 │   │   ├── data/           Reading an input set (readers, manifest, conditions, baselines)
 │   │   ├── model/          The System: topology, mechanisms, drive, parameter layout

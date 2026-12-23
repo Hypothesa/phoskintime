@@ -146,10 +146,7 @@ test-cov = { cmd = "pytest --cov=. --cov-report=term-missing --cov-report=xml", 
 coverage-badge = { cmd = "pytest --cov=. --cov-report=term --cov-report=json:coverage.json && python tools/build_coverage_badge.py coverage.json", env = { NUMBA_DISABLE_JIT = "1" } }
 
 # Smoke-test core package imports.
-check-import = "python -c \"import phoskintime.networkmodel, phoskintime.networkpruning, phoskintime.common, phoskintime.config, phoskintime.processing; print('project imports ok')\""
-
-# Run preprocessing cleanup.
-prep = "python -m phoskintime.processing.cleanup"
+check-import = "python -c \"import phoskintime.networkmodel, phoskintime.networkpruning, phoskintime.common, phoskintime.config; print('project imports ok')\""
 
 # Run the network model: pixi run run --conf configs/config.toml (or: pixi run phoskintime run ...).
 run = "python -m phoskintime.config.cli run"

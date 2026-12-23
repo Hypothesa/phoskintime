@@ -110,7 +110,7 @@ def test_commands_run_their_module_in_a_subprocess(monkeypatch):
     calls = []
     monkeypatch.setattr(cli.sp, "call", lambda cmd, cwd, env: calls.append(cmd) or 5)
     r = CliRunner()
-    for argv, module in ((["prep"], ["phoskintime.processing.cleanup"]), (["run", "--x"], ["phoskintime.networkmodel.run.runner", "--x"]),
+    for argv, module in ((["run", "--x"], ["phoskintime.networkmodel.run.runner", "--x"]),
                          (["networkmodel", "--y"], ["phoskintime.networkmodel.run.runner", "--y"]),
                          (["simulate", "show", "b"], ["phoskintime.networkmodel.sim", "show", "b"]),
                          (["simulate"], ["phoskintime.networkmodel.sim", "--help"])):

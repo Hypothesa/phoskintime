@@ -830,7 +830,6 @@ COMMAND_EXAMPLES = {
     "mechanism check": "phoskintime mechanism check models/examples/acetylation_mm.toml",
     "mechanism convert": "phoskintime mechanism convert old_mechanism.toml --out mechanism.toml",
     "mechanism explain": "phoskintime mechanism explain models/distributive.toml",
-    "prep": "phoskintime prep",
     "run": "phoskintime run --conf config.toml",
     "simulate": "phoskintime simulate run --model results --preset knockout --target MAPK1 --out ko.pke.zip",
     "validate": "phoskintime validate --conf config.toml --verbose",

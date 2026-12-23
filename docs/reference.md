@@ -1,17 +1,8 @@
 # API Reference
 
-## Data Standardization & Cleanup
-
-::: phoskintime.processing.cleanup 
-
-## Optimization Results Mapping
-
-::: phoskintime.processing.map
-
 ## Configuration, logging and utilities
 
 ::: phoskintime.config.cli
-::: phoskintime.config.constants
 ::: phoskintime.config.logconf
 ::: phoskintime.common.utils.display
 ::: phoskintime.common.utils.tables

@@ -1523,10 +1523,6 @@ CLI_EQUIVALENTS: dict = {
     "app": CliEquivalent(None, "starts a local web server (127.0.0.1) and a browser and serves until stopped: a "
                                "program, not a function. What it shows is here: load_model and simulate (the "
                                "Explorer's experiments), export('webapp', ...) (the web app)."),
-    "prep": CliEquivalent(None, "the owner's preprocessing script: importing phoskintime.processing.cleanup changes "
-                                "the working directory, reads the raw files in the git-ignored processing/raw/, "
-                                "queries MyGene.info over the network and moves input1-4 into data/. It has fixed "
-                                "paths and no inputs of a caller's own."),
     "clean": CliEquivalent(None, "deletes Python and Numba caches and build artifacts of the repository checkout "
                                  "(developer housekeeping, not part of a model's workflow); "
                                  "phoskintime.config.cli.clean_targets(root) lists what it would remove."),

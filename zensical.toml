@@ -92,7 +92,6 @@ nav = [
     { "Study proposals: ptmcurve ids" = "Documentation/decisions/study/ptmcurve_ids.md" },
     { "Study proposals: phoskintime-models" = "Documentation/decisions/study/phoskintime_models.md" },
     { "Study proposals: KinOpt and TFOpt" = "Documentation/decisions/study/kinopt_tfopt.md" },
-    { "Processing & Mapping" = "Documentation/processing/README.md" },
     { "Network Pruning" = "Documentation/pruning/README.md" },
     { "Sensitivity Analysis" = "Documentation/sensitivity/README.md" },
     { "Run folder layout" = "result_directory_contract.md" },

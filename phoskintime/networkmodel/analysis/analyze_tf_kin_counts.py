@@ -61,8 +61,8 @@ def psite_counts_beta(df: pd.DataFrame, entity_col: str, psite_col: str) -> pd.D
 
 
 def main(
-        tfopt_xlsx: str = "data/tfopt_results.xlsx",
-        kinopt_xlsx: str = "data/kinopt_results.xlsx",
+        tfopt_xlsx: str,
+        kinopt_xlsx: str,
         out_dir: str = "results_scripts",
 ):
     """
@@ -161,8 +161,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         argparse.Namespace: ``tfopt_xlsx``, ``kinopt_xlsx`` and ``out_dir``.
     """
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--tfopt-xlsx", default="data/tfopt_results.xlsx", help="Path to TFOpt result workbook.")
-    parser.add_argument("--kinopt-xlsx", default="data/kinopt_results.xlsx", help="Path to KinOpt result workbook.")
+    parser.add_argument("--tfopt-xlsx", required=True, help="Path to TFOpt result workbook.")
+    parser.add_argument("--kinopt-xlsx", required=True, help="Path to KinOpt result workbook.")
     parser.add_argument("--out-dir", default="results_scripts", help="Directory where analysis outputs are written.")
     return parser.parse_args(argv)
 
