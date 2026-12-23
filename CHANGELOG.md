@@ -4,6 +4,14 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The SBGN check of a run is linear in the size of the map.** libsbgnpy's schematron check is quadratic: its rules
+  scan the whole document for every arc (`//sbgn:glyph[@id = $source]`), and libxslt matches a rule context with a
+  predicate by walking the siblings of every node. A protein with 116 sites spent 9 of its run's 16 minutes there.
+  `exchange/sbgn_rules.validate_schematron` checks libsbgnpy's own rules, changed in memory: the lookups go through
+  XSLT keys and the predicates of the rule contexts move into the assertions (every pattern has one rule, so the
+  check is the same). 100× faster on a 0.7 MB map, linear above (the 116-site run: 16 → 7.5 minutes, both maps in 13 s); the issues are libsbgnpy's, compared on 600 mutated
+  maps that break 35 rules (`tests/test_sbgn_rules.py` keeps 80).
+
 - **A protein with 64 or more sites no longer stops the study** (#111). Site j's code is 2^j, which past 63 sites
   does not fit an int64, so `study check` and `study run` failed with "Python int too large to convert to C long"
   and no protein name, even under `distributive`. The codes are now Python integers when they need it

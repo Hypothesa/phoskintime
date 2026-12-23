@@ -23,11 +23,6 @@ and the run's bounds to the files' rules alone. V74's next step is therefore a c
 (`value = "design_geomean"` for the groups whose start lies outside the design box), still the owner's decision: a
 TGF-β study run (tgfb_net_small, v0.7.3) moved 75 starts to the edge of their box (E_i: 1 -> 0.46).
 
-After #111 (proteins with 64 or more sites), the run's SBGN export is slow for such a protein: the schematron
-validation of the Process Description map (`exchange/sbgn.validate_map`) took about 9 of the 16 minutes of a synthetic
-run with one 116-site protein (2.9 MB map). Not a scientific question; a candidate for skipping the schematron check
-above a map size.
-
 The table below was checked against the code and this file on 2026-12-22, before v0.7.2. Everything else in this
 file is fixed, closed, or history.
 

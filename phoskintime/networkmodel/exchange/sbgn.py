@@ -432,7 +432,8 @@ def af_map(plan, map_id: str = "af"):
 
 def validate_map(path: str | Path) -> dict[str, list[str]]:
     """Validate an SBGN-ML file with libsbgnpy: schema and specification rules (``validate``) and the schematron rules
-    of the map's language (``validate_schematron``; rules of role "error" are errors, others warnings).
+    of the map's language (``sbgn_rules.validate_schematron``: libsbgnpy's rules in linear time; rules of role "error"
+    are errors, others warnings).
 
     Returns:
         dict: ``{"errors": [...], "warnings": [...]}``.
@@ -442,7 +443,9 @@ def validate_map(path: str | Path) -> dict[str, list[str]]:
     errors = [str(e) for e in L.validate(path)]
     warnings: list[str] = []
     if not errors:
-        for issue in L.validate_schematron(path):
+        from phoskintime.networkmodel.exchange.sbgn_rules import validate_schematron
+
+        for issue in validate_schematron(path):
             text = f"{issue.rule_id} ({issue.element_id}): {issue.message.strip()}"
             (errors if issue.severity == "error" else warnings).append(text)
     return {"errors": errors, "warnings": warnings}
