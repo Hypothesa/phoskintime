@@ -19,6 +19,7 @@ a file of your own. The ODE system of each shipped family, generated from its SB
 | `models/saturation.toml` | `singletons` | `saturation` (4) | as distributive, with saturating translation C·R/(1+R) and modification S·P/(1+P) |
 | `models/examples/acetylation_mm.toml` | `singletons` | `distributive` (0) | example: lysine acetylation with saturating deacetylation E·X/(1+X) |
 | `models/examples/site_weighted_activity.toml` | `singletons` | `distributive` (0) | example T1: S = Σ w c_k K_k a_k, a_k the kinase's activity from its own forms (β-weighted, 1 at t0) |
+| `models/examples/tf_site_weighted_activity.toml` | `singletons` | `distributive` (0) | example (#87): TFinput = Σ w a_j / deg, a_j the TF's activity from its own forms (its protein level and β-weighted sites, 1 at t0) |
 | `models/examples/saturating_drive.toml` | `singletons` | `distributive` (0) | example T2: non-negative drive Σ₊/(1+Σ₋), saturating P/(1+ρP) and E·X/(1+σX) |
 | `models/examples/activator_repressor.toml` | `singletons` | `distributive` (0) | example T3: synth = A(1+ρ Σ_act)/(1+Σ_act+Σ_rep), no abs()/piecewise, n = 1, A computed at t0; declares `initial_condition_policy = "data"` |
 | `models/examples/activator_repressor_n2.toml` | `singletons` | `distributive` (0) | example T3 with n = 2: Σ (w/deg)(x/Kd_tf)², one Kd per TF |
@@ -134,7 +135,7 @@ read the same names, so a new assignment is available to them as `{id}`.
 | Set | Scope | Placeholders of the term |
 |---|---|---|
 | `site_kinases` | site | `{w}`, `{abs_w}`, `{K}` (the kinase's activity, the assignment K), `{kinase}` |
-| `regulators` | protein | `{w}`, `{abs_w}`, `{driver}` (the TF's activity), `{source}` |
+| `regulators` | protein | `{w}`, `{abs_w}`, `{driver}` (the TF's activity), `{source}`, `{tf.<id>}` (the TF's own parameters and assignments) |
 | `forms` | protein (and site) | `{state}` |
 | `site_forms` | site | `{state}`: the forms that carry the site |
 | `sites` | protein | `{site}`, `{x}` (the site's occupancy), `{x0}` (its initial amount), the site's own parameters and assignments |
@@ -152,6 +153,11 @@ the network (and their sites), and `{protein.<id>}` / `{kinase.<id>}` read it th
 
 In the terms of `sum(regulators, ...)`, `{tf.<sbml>}` is the regulator's own per-protein parameter (a group per
 protein, or one with `where = "tf"`): example T3 n = 2 divides each TF's activity by its own Kd, `({driver} / {tf.Kd})^2`.
+`{tf.<id>}` is also the regulator's own per-protein assignment `<id>` (as `{kinase.<id>}` in `site_kinases`), so a
+TF's targets can read an activity the file computes from the TF's forms: `tf_site_weighted_activity.toml` (#87)
+declares `tfact` with `where = "tf"` and writes TFinput as `sum(regulators, ({w}) * {tf.tfact}) / {deg}`. A parameter
+and an assignment of the same id are refused. The kinase → TF-site edges that make such a TF a substrate come from
+the network (#87 task 1).
 
 K is the kinase's activity. Its scope holds the kinase's parameters (`{ck}`), `{drive}` (the `kinase_drive`
 input: the PCHIP through the kinase's data, or the file's `[[inputs]]`), `{kinase}` and, when the kinase is a protein

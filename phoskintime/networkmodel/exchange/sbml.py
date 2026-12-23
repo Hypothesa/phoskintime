@@ -764,10 +764,17 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
     kinase_set = set(kinases)
 
     def regulator_params(source):
-        """{tf.<sbml>}: the regulator's own per-protein parameters (a file's group with where = "tf", or any group
-        per protein), readable in the terms of sum(regulators, ...)."""
-        return {f"tf.{g.sbml}": sid(g.sbml, source) for g in ptable.groups if g.per == "protein"
-                and (not g.where or source in position[g.id])}
+        """{tf.<id>}: the regulator's own per-protein parameters (by their sbml id: a file's group with where = "tf",
+        or any group per protein) and per-protein assignments (by their id, as {kinase.<id>} in site_kinases),
+        readable in the terms of sum(regulators, ...) (#87: a TF's activity from its own forms)."""
+        own = {f"tf.{g.sbml}": sid(g.sbml, source) for g in ptable.groups if g.per == "protein"
+               and (not g.where or source in position[g.id])}
+        for a in assigns:
+            if a.per == "protein" and has(a, source):
+                if f"tf.{a.id}" in own:
+                    raise ValueError(f"{{tf.{a.id}}} names both a parameter and an assignment of the mechanism file")
+                own[f"tf.{a.id}"] = sid(a.id, source)
+        return own
 
     # λ option 4 on the TF network: {(target row, TF column): w id}; {} when its weights are given
     fitted_tf = dirichlet_weights(plan, sys_obj, ptable, fitted, add_group_param, add_param, add_assignment,

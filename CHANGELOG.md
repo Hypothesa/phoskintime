@@ -4,6 +4,13 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **A TF's activity from its own phosphosites (#87, the model side).** In `sum(regulators, ...)`, `{tf.<id>}` reads the
+  regulator's own per-protein assignments too (before: its parameters only), as `{kinase.<id>}` does in
+  `site_kinases`. The new example `models/examples/tf_site_weighted_activity.toml` computes each TF's activity from its
+  protein level and its sites (β-weighted, fitted, 1 at t0) and writes TFinput from it, so kinases drive
+  transcription through the TF's forms. The shipped files are unchanged. The kinase → TF-site network (#87 tasks 1,
+  2 and 4) is open.
+
 - **`fit_engine = "scipy"` (#109):** SciPy's `least_squares` (trust-region reflective, LAPACK) on the sbmlsim
   engine's problem: the same PEtab problem, residuals, sbmlsim-core Jacobian, start values (start k is sbmlsim's start
   k), bounds and tolerances. Only the optimizer differs; sbmlsim-core's single-threaded Jacobi SVD dominated a fit of
