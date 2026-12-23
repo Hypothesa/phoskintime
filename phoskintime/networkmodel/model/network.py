@@ -419,9 +419,14 @@ class KinaseInput:
             for i, k in enumerate(kinases):
                 if str(k) in self.prescribed:
                     self.Kmat[i] = levels(declared, str(k), self.grid)
+        # a grid time before every sample is the stimulus time (#112): the control's fold change 1, as for the raw
+        # data drives below, not the first sample held backwards
+        times = [np.asarray(f["time"], float) for f in (df_fc, sites) if f is not None and not f.empty]
+        before = self.grid < min(float(t.min()) for t in times) if times else np.zeros(len(self.grid), bool)
         for i, k in enumerate(kinases):
             if str(k) in weighted:
                 self.Kmat[i] = weighted[str(k)]["values"]
+                self.Kmat[i, before] = 1.0
         if not df_fc.empty:
             for i, k in enumerate(kinases):
                 if str(k) in self.prescribed or str(k) in weighted:

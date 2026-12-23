@@ -363,6 +363,11 @@ OPTIONS: tuple[Option, ...] = (
          "there) | control (data are FC vs the unstimulated control as given; model divided by its pre-stimulus steady "
          "state; needs initial_condition_policy steady_state_all and scaling_method none).",
          choices=("baseline_time", "control")),
+    _opt("stimulus_time", "str", "",
+         "Time (min) of the stimulus when the data start after it (#112), e.g. fold changes against a time-matched "
+         "control without a t = 0 sample. It heads every time grid: the solver starts there from the steady state, "
+         "every data drive is 1 there (the control's fold change, an assumption, not data) and no observation is "
+         "added. Empty (default): the first time of each grid. Needs observable_reference = control."),
     # --- the fold change (no-hardcoding phase 2; today's values are the defaults) ---------------------------------
     _opt("fc_floor", "float", 1e-12,
          "Floor of every model fold change: max(x, fc_floor) / max(x_ref, fc_floor), and of the predictions under "

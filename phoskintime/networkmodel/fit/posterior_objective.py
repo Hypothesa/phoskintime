@@ -214,6 +214,8 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
             f"The run used model {run_eff['model_code']} but the loaded configuration selects model {_current_model}; "
             "rebuild with the run's configuration (--conf / PHOSKINTIME_NETWORKMODEL_CONFIG) (N7, 6a)."
         )
+    from phoskintime.config_loader import stimulus_time_of
+
     opts = _options.from_run(run_eff)
     for key, value in opts.items():  # the run's options drive load_data (missing_alpha_policy, signs, KinOpt α)
         setattr(args, key, value)
@@ -344,7 +346,8 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
         forms=mechanism.forms, negative_kinase=negative_kinase, no_kinase=no_kinase, kin_starts=kin_starts,
         entities=data_entities, kinase_fallback=str(opts["kinase_data_fallback"]),
         kinase_input=mechanism.inputs.get("kinase_drive"), finished_run=finished_run,
-        kinase_has_data=str(opts["kinase_has_data"]), site_beta=dict(_nm_io.KINOPT_SITE_BETA))
+        kinase_has_data=str(opts["kinase_has_data"]), site_beta=dict(_nm_io.KINOPT_SITE_BETA),
+        stimulus_time=stimulus_time_of(opts))
     _kwd = tf_info.get("kinases_without_data") or {}
     if any(_kwd.get(k) for k in ("kinases", "kinases_sites_only", "sites_driven")):  # owner decisions 2026-12-22
         report["kinases_without_data"] = _kwd

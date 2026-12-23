@@ -477,6 +477,7 @@ def _runtime_metadata_extra(args: argparse.Namespace) -> dict[str, Any]:
             "time_points_protein": args.time_points_protein,
             "time_points_rna": args.time_points_rna,
             "time_points_phospho": args.time_points_phospho,
+            "stimulus": _stimulus_record(args),
             "n_starts": args.n_starts,
             "fit_engine": str(getattr(args, "fit_engine", "sbmlsim")),
             "optimizer": ENGINE_TEXT[str(getattr(args, "fit_engine", "sbmlsim"))]["algorithm"],
@@ -632,6 +633,21 @@ def _empirical_bayes_pooling_sbmlsim(args, problem_def, theta0):
     log("[EmpiricalBayes] %s after %d iterations (sbmlsim): %s", record["status"], record["iterations"],
         "; ".join(f"{g}: mu {v['mu']:.4f}, tau {v['tau']:.4f}" for g, v in record["pools"].items()))
     return result["prior"], result["theta"]
+
+
+def _stimulus_record(args) -> dict | None:
+    """#112: the stimulus time at the head of the grids and the assumption it brings, or None without one."""
+    from phoskintime.config_loader import stimulus_time_of
+
+    stimulus = stimulus_time_of(vars(args))
+    if stimulus is None:
+        return None
+    return {"time": stimulus, "drive_before": 1.0,
+            "assumption": "the cells were at rest before the stimulus, and every data drive (kinase and TF) is the "
+                          "control's fold change 1 at the stimulus time; not data, and not an observation",
+            "rule": "[networkmodel] stimulus_time: the solver starts there from the steady state "
+                    "(steady_state_all); the drives have a knot of 1 there; the model is divided by that state "
+                    "(observable_reference = control)"}
 
 
 def _record_pre_equilibration(output_dir, sys, idx, *, csv_dir=None, write_metadata=True):

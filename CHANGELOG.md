@@ -4,6 +4,16 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **`stimulus_time` (#112, owner decision 2026-12-23): data without a t = 0 sample.** Fold changes against a
+  time-matched control usually start at, say, 5 min. Before, the first sample became the reference and the model's
+  start, so its measured change was lost. `[networkmodel] stimulus_time` (minutes, empty by default) puts the stimulus
+  in front of every time grid. The solver starts there from the steady state; every data drive (kinase and TF) is 1
+  there, recorded in `effective_settings.stimulus` as an assumption; no observation is added. It needs
+  `observable_reference = "control"`. On synthetic data, a study without its t = 0 column and with
+  `stimulus_time = 0` predicts what the study with a typed t = 0 column of 1 predicts, within 3e-8. Its PEtab problem
+  has no t = 0 measurement, and sbmlsim's cost and PhosKinTime's objective agree to one constant. `study check` warns
+  when the data start after 0 and no stimulus time is set. Without the setting nothing changes.
+
 - **A TF's activity from its own phosphosites (#87, the model side).** In `sum(regulators, ...)`, `{tf.<id>}` reads the
   regulator's own per-protein assignments too (before: its parameters only), as `{kinase.<id>}` does in
   `site_kinases`. The new example `models/examples/tf_site_weighted_activity.toml` computes each TF's activity from its

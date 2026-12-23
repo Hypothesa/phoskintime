@@ -234,12 +234,25 @@ def validate_inputs(config=None, extra_args=()) -> ValidationReport:
                 report = nm_io.LAST_DATASET.report
                 counts["validation_rules"] = report.counts()
                 warnings.extend(f"{f.rule} ({f.count}): {f.detail}" for f in report.errors + report.warnings)
+            from phoskintime.config_loader import stimulus_time_of
+
+            stimulus = stimulus_time_of(vars(args))
             for what, grid in (("ms", "time_points_protein"), ("rna", "time_points_rna")):
                 have = (nm_io.INPUT_REPORT.get(what) or {}).get("time_columns")
-                want = len(getattr(args, grid, ()))
+                times = [float(t) for t in getattr(args, grid, ())]
+                want = len([t for t in times if stimulus is None or t != stimulus])  # #112: not a sample
                 if have is not None and have < want:
                     warnings.append(f"{what}: {have} time columns for a time grid of {want} points; the later "
                                     "points have no data")
+            firsts = {g: float(min(list(getattr(args, f"time_points_{g}", ())) or [0.0]))
+                      for g in ("protein", "rna", "phospho")}
+            if stimulus is None and any(t > 0 for t in firsts.values()):  # #112
+                late = ", ".join(f"{g} {t:g}" for g, t in firsts.items() if t > 0)
+                warnings.append(f"no sample at time 0 ({late} min) and no stimulus_time: the first sample of each "
+                                "layer is its reference and the model's start, so its measured change is lost. For "
+                                "fold changes against a time-matched control set [networkmodel] stimulus_time (with "
+                                "observable_reference = \"control\"); baseline_time with fc_start cannot recover a "
+                                "missing baseline")
         except Exception as exc:  # noqa: BLE001
             return ValidationReport(False, [f"the network cannot be built: {exc}"], warnings)
         # the problem and its prior, as a run builds them (owner decision 2026-12-22): a prior that cannot be resolved
