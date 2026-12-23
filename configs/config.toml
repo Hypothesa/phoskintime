@@ -91,9 +91,10 @@ tfopt  = ""
 
 # Mechanism file: the reactions and rate laws of the model, per protein (models/*.toml, format
 # phoskintime-mechanism/2; phoskintime/networkmodel/mechanism.py). Empty (default): PhosKinTime's own file of default_model
-# (MODEL SELECTION below), i.e. models/<default_model>.toml. A file of your own (another PTM type, other
-# rate laws) must name the same family as default_model; relative paths resolve against this file's folder, then the
-# repository. A file set here is recorded with its sha256 (model_spec/spec.json), and a rebuild checks it.
+# (MODEL SELECTION below), i.e. models/<default_model>.toml. A file set here is the model: default_model is then
+# ignored (a file with a shipped family label sets the run's family; a file may also name a family of its own and
+# then gives every parameter group its bounds and start value). Relative paths resolve against this file's folder,
+# then the repository. A file set here is recorded with its sha256 (model_spec/spec.json), and a rebuild checks it.
 # Reference: docs/Documentation/mechanisms.md.
 # R(0) comes from the steady state (owner decision 2026-12-22, KNOWN_ISSUES N18 closed). Fitted R(0) is opt-in,
 # never a default: mechanism = "../models/examples/fitted_mrna_start.toml"; round-4 numbers in

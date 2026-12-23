@@ -93,3 +93,23 @@ def test_a_config_without_default_model_takes_the_shipped_default(tmp_path):
     conf = tmp_path / "config.toml"
     conf.write_text("[networkmodel]\n", encoding="utf-8")
     assert load_config_toml(conf).model == tomllib.loads(SHIPPED.read_text())["networkmodel"]["models"]["default_model"]
+
+
+def _mech_config(tmp_path, mechanism, models=""):
+    conf = tmp_path / "config.toml"
+    conf.write_text(f'[networkmodel]\ntime_unit = "min"\nmechanism = "{mechanism}"\n{models}', encoding="utf-8")
+    return conf
+
+
+def test_a_named_mechanism_file_is_the_model(tmp_path, recwarn):
+    """v0.7.4: default_model only chooses PhosKinTime's own file when mechanism is empty."""
+    seq = ROOT / "models" / "sequential.toml"
+    assert load_config_toml(_mech_config(tmp_path, seq)).model == "sequential"
+    assert not [w for w in recwarn if "is ignored" in str(w.message)]
+    with pytest.warns(UserWarning, match="default_model = 'distributive' is ignored"):
+        cfg = load_config_toml(_mech_config(tmp_path, seq, '[networkmodel.models]\ndefault_model = "distributive"\n'))
+    assert cfg.model == "sequential"
+    # a family label of the file's own: the run's family stays the record (default_model); the file is the model
+    own = ROOT / "models" / "examples" / "kinase_complex.toml"
+    assert load_config_toml(_mech_config(tmp_path, own)).model == "distributive"
+    assert load_config_toml(_mech_config(tmp_path, "")).model == "distributive"

@@ -160,7 +160,7 @@ def init_raw_params(defaults, custom_bounds=None, *, table=None):
 
     Args:
         defaults (dict): Physical starting values per group.
-        custom_bounds (dict | None): Physical ``(min, max)`` per group, from calculate_bio_bounds (N2).
+        custom_bounds (dict | None): Physical ``(min, max)`` per group, from the mechanism file's bound rules (utils.mechanism_bounds; N2).
         table (parameter_table.ParameterTable | None): The model's table (θ order and the groups' entries).
 
     Returns:
@@ -197,13 +197,13 @@ def init_raw_params(defaults, custom_bounds=None, *, table=None):
         slices[k] = slice(curr, curr + length)
         curr += length
 
-        # Physical bounds come from calculate_bio_bounds (N2); there is no config fallback.
+        # Physical bounds come from the mechanism file's bound rules (N2); there is no config fallback.
         if k in AUX_SCALAR_GROUPS and k not in custom_bounds:
             custom_bounds = {**custom_bounds, k: LAMBDA_BOUNDS}
         if k not in custom_bounds and length == 0:  # a group without an element (no kinase: no c_k) has no bounds
             continue
         if k not in custom_bounds:
-            raise ValueError(f"No bounds for parameter group {k!r}: pass calculate_bio_bounds(...) as custom_bounds "
+            raise ValueError(f"No bounds for parameter group {k!r}: pass utils.mechanism_bounds(...)[0] as custom_bounds "
                              "(see KNOWN_ISSUES.md N2).")
         phys_min, phys_max = custom_bounds[k]
 

@@ -195,15 +195,19 @@ v0.7.1's S. The insights read W as network structure only.
 mechanism = "models/examples/acetylation_mm.toml"
 
 [networkmodel.models]
-default_model = "distributive"   # must be the file's family label, if that is a shipped one
+default_model = "distributive"   # ignored when mechanism is set: the file is the model
 ```
 
 - Empty `mechanism` (the default) uses `models/<default_model>.toml`.
 - A relative path resolves against the config file's folder first, then the working directory, then the repository
   root (the other input paths of `config.toml` resolve against the config file's folder only;
   [Configuration reference](configuration.md#how-relative-paths-are-resolved)).
-- A file whose family label is a shipped one other than `default_model` is refused. A file with its own label
-  (`family = "mine"`) is used as it is, and must declare its `[[parameters]]`.
+- A file named in `mechanism` is the model (v0.7.4): `default_model` only chooses PhosKinTime's own file when
+  `mechanism` is empty. A file with a shipped family label sets the run's family (a `default_model` that names another
+  one is ignored with a warning). A file with its own label (`family = "mine"`) is used as it is, and must declare
+  its `[[parameters]]`, each with its bounds and start `value`.
+- `--mechanism <file>` on the command line overrides the config's file; its shipped family label, if it has one, must
+  be the config's family (the run's model code is fixed when the config is read).
 - The command line takes `--mechanism <file>`.
 - The library takes `api.problem(config, ["--mechanism", file])`, which builds the estimation problem without fitting.
 - When `mechanism` is set, the run records the file and its sha256 in `model_spec/spec.json`, and a rebuild of the run
@@ -560,8 +564,9 @@ error, unless the group gives `bounds_without_data`.
 
 The shipped files carry v0.7.1's rules as text; only `C_i` differs between the families. A file without
 `[[parameters]]` takes the rules of its family's shipped file (logged); a file with the section must give every
-group. Every run compares the file's bounds with v0.7.1's `calculate_bio_bounds`, logs any difference as a warning and
-records the rules, their values and the comparison in `model_spec/spec.json` (`bounds`).
+group. These are the run's bounds; the run records the rules and their values in `model_spec/spec.json` (`bounds`).
+The shipped files' rules equal v0.7.1's `calculate_bio_bounds` bit for bit; until v0.7.3 every run also compared them
+with it, and since v0.7.4 that function is the tests' parity reference only (`tests/reference_bounds.py`).
 
 ## Per-parameter bounds (`[[bounds]]`)
 
@@ -712,8 +717,12 @@ prior = { family = "lognormal", center = 0.1, width = 2.0, source = "where the p
 Such a group joins θ after the eight (and after the weight-smoothing λ when a run fits it), so the shipped groups
 keep their positions. The System carries it as an attribute like the eight (`sys.rho`), the SBML model has one
 parameter per entity, the PEtab problem estimates it, and its prior is the file's: a priors file that names the
-group as well is refused. The eight shipped groups take no `value` or `prior` (theirs come from the run and its
-priors file). The per-protein summary tables of a run (`run.export`) list the eight; the parameter table, the θ
+group as well is refused. The eight shipped groups take a `value` too (v0.7.4: the start of the fit, which was a
+constant in Python before) but no `prior` (theirs comes from the run's priors file): a number > 0, `"design_geomean"`,
+or for `c_k` (per kinase) `"kinopt_beta_or_one"`, KinOpt's kinase-level β of the kinase, 1.0 without one, at least
+0.01. The shipped files write v0.7.3's starts (A_i 1, B_i 0.05, C_i 0.5, D_i 0.05, E_i 1, Dp_i 0.1, tf_scale 1,
+c_k `"kinopt_beta_or_one"`); an entry without `value` takes its family's shipped file's, and a file with a family
+label of its own gives every group one. `ck_prior_centre = "design"` still starts c_k at its design geomean. The per-protein summary tables of a run (`run.export`) list the eight; the parameter table, the θ
 tables, the SBML model and the PEtab problem list every group. A model without data (`phoskintime build`) needs a
 value for the group like for the eight.
 

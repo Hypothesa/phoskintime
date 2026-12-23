@@ -549,7 +549,7 @@ def _record_effective_settings(args, custom_bounds, slices, xl, xu, weight_cfg) 
         "solver_fit": dict(EXPORT_SOLVER_SETTINGS),
         "solver_export_observation_times": dict(EXPORT_SOLVER_SETTINGS),
         "solver_steady_state": dict(STEADY_STATE_SOLVER_SETTINGS),
-        "bounds_source": "phoskintime.networkmodel.utils.calculate_bio_bounds (data-derived)",
+        "bounds_source": "the mechanism file's bound rules (utils.mechanism_bounds; data-derived)",
         "bounds": bounds,
         "weighting": {"protein": str(weight_cfg.get("protein")), "rna": str(weight_cfg.get("rna"))},
         "scaling_method": str(SCALING_METHOD),
@@ -972,7 +972,7 @@ def _import_runtime_dependencies() -> None:
     global _dump_y0, build_W_parallel, build_tf_matrix, prepare_fast_loss_data, load_data
     global Index, KinaseInput, System
     global init_raw_params, unpack_params, simulate_and_measure, normalize_fc_to_t0, _base_idx
-    global calculate_bio_bounds, get_optimized_sets, plot_goodness_of_fit
+    global get_optimized_sets, plot_goodness_of_fit
     global export_results, export_S_rates, plot_s_rates_report
     global export_kinase_activities, export_residuals
     global simulate_until_steady, plot_steady_state_all, steady_state_tail_report, detect_data_mode
@@ -1002,7 +1002,7 @@ def _import_runtime_dependencies() -> None:
     from phoskintime.networkmodel.model.params import init_raw_params, unpack_params
     from phoskintime.networkmodel.uncertainty.sensitivity import run_sensitivity_analysis
     from phoskintime.networkmodel.sim.trajectory import simulate_and_measure
-    from phoskintime.networkmodel.utils import _base_idx, calculate_bio_bounds, get_optimized_sets, normalize_fc_to_t0
+    from phoskintime.networkmodel.utils import _base_idx, get_optimized_sets, normalize_fc_to_t0
     from phoskintime.networkmodel.insights import (
         run_network_diagnostics,
         run_parameter_diagnostics,
@@ -1347,7 +1347,7 @@ def _steady_state_outputs(sys, idx, output_dir) -> None:
 
         # Whether each protein approximately reached steady state (N11: Y_check is (n_times, n_states); the
         # check uses the protein's own states over the last 10 time points). This used to be one log line per
-        # protein, 206 of them on a TNBC run, and it was the only place the numbers existed. They go to a table
+        # protein, 206 of them on a 206-gene run, and it was the only place the numbers existed. They go to a table
         # beside the other steady-state tables now, and the log keeps the part worth acting on: how many
         # settled, and which did not.
         _report = steady_state_tail_report(Y_check, idx, window=10, tol=1e-4)
@@ -2152,7 +2152,7 @@ def main():
         _goodness_of_fit(args, (df_prot, df_rna, df_pho), (dfp, dfr, dfph), args.output_dir)
 
     # No per-gene time-course figures. There was one per protein under timeseries_plots/ -- 206 of them on a
-    # TNBC run -- and nothing read them: not the run bundle, not the app, not the result-directory contract,
+    # 206-gene benchmark run -- and nothing read them: not the run bundle, not the app, not the result-directory contract,
     # which names no figure. The Explorer and phoskintime-vis draw the same curves for any gene, with the
     # observed points and a hover, from model_trajectories.csv and the run's observations. The goodness-of-fit
     # figures, which the docs show and `plots/` carries, are written above.
@@ -2249,11 +2249,12 @@ def main():
         logger.info(f"  {'TF Saturation Scale':<40} = {val:>12.6g}")
 
     # 5. The mechanism file's own groups (named parameters), by the names of the parameter table
+    from phoskintime.networkmodel.model.mechanism import PARAMETER_GROUPS
     from phoskintime.networkmodel.model.parameter_table import table_of
 
     _table = table_of(sys)
     for g in _table.groups:
-        if g.id in params and g.id not in ("c_k", "A_i", "B_i", "C_i", "D_i", "E_i", "Dp_i", "tf_scale"):
+        if g.id in params and g.id not in PARAMETER_GROUPS:
             logger.info(f"{g.label or g.id} ({g.id}, per {g.per}):")
             logger.info("-" * 80)
             values = np.atleast_1d(np.asarray(params[g.id], dtype=float))

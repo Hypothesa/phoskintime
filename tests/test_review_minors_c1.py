@@ -6,16 +6,15 @@ import pandas as pd
 import pytest
 
 from tests.test_design_bounds import GRIDS, _inputs
+from tests import reference_bounds as rb  # v0.7.1's bounds: the parity reference
 
 
 def test_model2_bounds_need_n_sites(monkeypatch):
-    import phoskintime.networkmodel.utils as u
-
-    monkeypatch.setattr(u, "MODEL", 2)
+    monkeypatch.setattr(rb, "MODEL", 2)
     idx, df_prot, df_rna, tf_mat, kin = _inputs()
     idx = SimpleNamespace(N=idx.N)  # no n_sites
     with pytest.raises(ValueError, match="n_sites"):
-        u.calculate_bio_bounds(idx, df_prot, df_rna, tf_mat, kin, time_points=GRIDS)
+        rb.calculate_bio_bounds(idx, df_prot, df_rna, tf_mat, kin, time_points=GRIDS)
 
 
 def test_kinase_table_has_is_estimate(tmp_path):

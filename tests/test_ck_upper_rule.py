@@ -5,19 +5,18 @@ import numpy as np
 import pytest
 
 from tests.test_design_bounds import GRIDS, _inputs
+from tests import reference_bounds as rb  # v0.7.1's bounds: the parity reference
 
 
 
 def _ck_hi(monkeypatch, var, model=0):
-    import phoskintime.networkmodel.utils as u
-
-    monkeypatch.setattr(u, "MODEL", model)
+    monkeypatch.setattr(rb, "MODEL", model)
     idx, df_prot, df_rna, tf_mat, _ = _inputs()
     # a 2 x 2 drive matrix with population variance exactly var: values 1 +- sqrt(var)
     a = np.sqrt(var)
     kin = SimpleNamespace(Kmat=np.array([[1 + a, 1 - a], [1 - a, 1 + a]]))
     assert np.isclose(np.var(kin.Kmat), var)
-    return u.calculate_bio_bounds(idx, df_prot, df_rna, tf_mat, kin, time_points=GRIDS)["c_k"][1]
+    return rb.calculate_bio_bounds(idx, df_prot, df_rna, tf_mat, kin, time_points=GRIDS)["c_k"][1]
 
 
 @pytest.mark.parametrize("var,expected", [(0.0222, 5.0), (0.001, 15.0)])

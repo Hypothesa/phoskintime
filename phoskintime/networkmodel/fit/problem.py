@@ -196,22 +196,22 @@ SHIPPED_FILE_SHA256 = {
         "0584f9bb73a05343424ac7995462067603e8505a5ad5f95494207678be25fdbe",  # configs/priors_likelihood.toml
     # v0.7.x -> the current file
     "a699ca3954533e35f0a1cd974466510da940a06375ccdd6a416fcccfbb30f540":
-        "e9af5d5729500f0d4228967c8741cc83eb4e3f4c1066000a1165be37392e45fe",  # models/distributive.toml
+        "e23c1ddfd5b1c3557e3a68051224f444f2f8f036d31bb3a34c8c33f61d59e8b0",  # models/distributive.toml
     "9cc6fc7b7359ea38f60f326f5e438e348aab2d034f9793b7ae7ba7557e101d56":
-        "b41aa9117f4ba55d4dc7b1cb06357a7dcb2f0fb71a16fa425650de60447ed7d8",  # models/sequential.toml
+        "de67c5586f2cf7f3cfcd3a79c72a07d7afb4dcbf0f2bf1c703ffddbca9ccbddc",  # models/sequential.toml
     "e78a8f227e3fe3d6043b47555355e76b62619a7ee57b1e31bacefea0db05147e":
-        "d919c6806cd1f6fe2fc7db00a1c2ad0214d47241db39acdd3a19be53c53b6157",  # models/combinatorial.toml
+        "a56d239e1f9796a273f97eb081ef4770789eb1a55bcb47342fc941d379d7bc6b",  # models/combinatorial.toml
     "aea966a8a8ecbf6eb9dd5a91ac07826c6fd204f79080d3146d432c0c8b18f5ba":
-        "532c84ebf6df12086bc6ca4b168a73c26910294810707707ff5579bf4e553c79",  # models/saturation.toml
+        "d4d10dce2d8dc17bc1cbec19268a048a3e9f9878c7137a49aed8b8d60d946a1a",  # models/saturation.toml
     # the skeleton-preset files (v0.7.2) -> the current file
     "bf5d1ffd59f7d872ace660796da460f5ef772c1a76e372f23e6768b74714cb30":
-        "e9af5d5729500f0d4228967c8741cc83eb4e3f4c1066000a1165be37392e45fe",  # models/distributive.toml
+        "e23c1ddfd5b1c3557e3a68051224f444f2f8f036d31bb3a34c8c33f61d59e8b0",  # models/distributive.toml
     "54985d4e4261ffa8f6d97a2099df75fb293c3371e77897f0d4c328add19b7154":
-        "b41aa9117f4ba55d4dc7b1cb06357a7dcb2f0fb71a16fa425650de60447ed7d8",  # models/sequential.toml
+        "de67c5586f2cf7f3cfcd3a79c72a07d7afb4dcbf0f2bf1c703ffddbca9ccbddc",  # models/sequential.toml
     "45dfc31aab2b5a1da5be56e8d05efdfbfb871bc868c68d7ea6da9c4a9ef8b994":
-        "d919c6806cd1f6fe2fc7db00a1c2ad0214d47241db39acdd3a19be53c53b6157",  # models/combinatorial.toml
+        "a56d239e1f9796a273f97eb081ef4770789eb1a55bcb47342fc941d379d7bc6b",  # models/combinatorial.toml
     "88e88e7136f75926b9b60f8cbfde57ce0d6d86cc2d763b83c899f1482e17e39c":
-        "532c84ebf6df12086bc6ca4b168a73c26910294810707707ff5579bf4e553c79",  # models/saturation.toml
+        "d4d10dce2d8dc17bc1cbec19268a048a3e9f9878c7137a49aed8b8d60d946a1a",  # models/saturation.toml
     # round 4: the examples declare [mechanism] initial_condition_policy = "data" (read when a run starts, not by
     # the compiled model; a rebuild uses the run's recorded policy)
     "a7db6224992fb2015f02a2a2b88b95b767cb16280bfba5ec7233fc67767774b4":
@@ -219,15 +219,23 @@ SHIPPED_FILE_SHA256 = {
     "5f373f3043a6f37649b1a78a9617c519079e2d7cac0460382f69fa2be5661ca3":
         "477988c1e872c7deaa16876f382edba47e50bd943ac889cedb293f37f0bd587e",  # models/examples/activator_repressor_n2.toml
     "887f2fa1df6d0fdaa2f51342d5fb4b425f22a9b9649662709ff77986bd2b32f8":
-        "e9af5d5729500f0d4228967c8741cc83eb4e3f4c1066000a1165be37392e45fe",  # models/distributive.toml (k_basal prior and start from the design bounds, 2026-12-22)
+        "e23c1ddfd5b1c3557e3a68051224f444f2f8f036d31bb3a34c8c33f61d59e8b0",  # models/distributive.toml (k_basal prior and start from the design bounds, 2026-12-22)
     "36fad44ac4b3ffc1d4a9a5a9a4e01ff8702ecf366f082ed15fcc825dfbada0ed":
-        "b41aa9117f4ba55d4dc7b1cb06357a7dcb2f0fb71a16fa425650de60447ed7d8",  # models/sequential.toml (k_basal prior and start from the design bounds, 2026-12-22)
+        "de67c5586f2cf7f3cfcd3a79c72a07d7afb4dcbf0f2bf1c703ffddbca9ccbddc",  # models/sequential.toml (k_basal prior and start from the design bounds, 2026-12-22)
     "e1de9828128776f16649edbd3b49e473d0efb81240bfb6b011a99f3074dc069d":
-        "532c84ebf6df12086bc6ca4b168a73c26910294810707707ff5579bf4e553c79",  # models/saturation.toml (k_basal prior and start from the design bounds, 2026-12-22)
+        "d4d10dce2d8dc17bc1cbec19268a048a3e9f9878c7137a49aed8b8d60d946a1a",  # models/saturation.toml (k_basal prior and start from the design bounds, 2026-12-22)
     "19a2f0a64c9be1f81303527f1b889c5e55208f6660b3a4f07994e30fd47db340":
-        "d919c6806cd1f6fe2fc7db00a1c2ad0214d47241db39acdd3a19be53c53b6157",  # models/combinatorial.toml (k_basal prior and start from the design bounds, 2026-12-22)
+        "a56d239e1f9796a273f97eb081ef4770789eb1a55bcb47342fc941d379d7bc6b",  # models/combinatorial.toml (k_basal prior and start from the design bounds, 2026-12-22)
     "0aad199451ba7956453a004358303f0d609b4861267da85ae05a36b3af2940e0":
         "f2117d8a21a7a8eb6be25fd3db716fe73ee576c5765c7bb5d7dd3b94ac845a10",  # models/examples/fitted_mrna_start.toml (k_basal prior and start from the design bounds, 2026-12-22)
+    "e9af5d5729500f0d4228967c8741cc83eb4e3f4c1066000a1165be37392e45fe":
+        "e23c1ddfd5b1c3557e3a68051224f444f2f8f036d31bb3a34c8c33f61d59e8b0",  # models/distributive.toml (v0.7.4: the start values of the eight groups in the file)
+    "b41aa9117f4ba55d4dc7b1cb06357a7dcb2f0fb71a16fa425650de60447ed7d8":
+        "de67c5586f2cf7f3cfcd3a79c72a07d7afb4dcbf0f2bf1c703ffddbca9ccbddc",  # models/sequential.toml (v0.7.4: the start values of the eight groups in the file)
+    "d919c6806cd1f6fe2fc7db00a1c2ad0214d47241db39acdd3a19be53c53b6157":
+        "a56d239e1f9796a273f97eb081ef4770789eb1a55bcb47342fc941d379d7bc6b",  # models/combinatorial.toml (v0.7.4: the start values of the eight groups in the file)
+    "532c84ebf6df12086bc6ca4b168a73c26910294810707707ff5579bf4e553c79":
+        "d4d10dce2d8dc17bc1cbec19268a048a3e9f9878c7137a49aed8b8d60d946a1a",  # models/saturation.toml (v0.7.4: the start values of the eight groups in the file)
 }
 
 
@@ -360,8 +368,7 @@ class Problem:
         slices (dict): {parameter group: slice of θ}.
         custom_bounds (dict): The physical design bounds per group: the mechanism file's ``[[parameters]]`` rules
             (``utils.mechanism_bounds``).
-        bound_record (dict): The rules, their evaluated values and the check against v0.7.1's
-            ``utils.calculate_bio_bounds`` (``utils.mechanism_bounds``).
+        bound_record (dict): The rules and their evaluated values (``utils.mechanism_bounds``).
         design_lower (np.ndarray): Raw design bounds before the zero-influence mask (model block).
         design_upper (np.ndarray): Raw design bounds before the zero-influence mask (model block).
         lower (np.ndarray): Raw lower bounds of θ (mask applied; tails included after ``finalize``).

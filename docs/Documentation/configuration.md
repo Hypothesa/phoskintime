@@ -310,8 +310,8 @@ The time headers of the files are in `time_unit`; these grids are always minutes
 ## Parameter bounds
 
 There is no bounds table: a `[networkmodel.bounds]` table is refused (KNOWN_ISSUES N2). The bounds of A_i, B_i, C_i,
-D_i, E_i, Dp_i, c_k and `tf_scale` are computed from the time grids and the data
-(`phoskintime.networkmodel.utils.calculate_bio_bounds`), logged at the start of the run and recorded in `metadata.json`
+D_i, E_i, Dp_i, c_k and `tf_scale` are computed from the time grids and the data by the bound rules of the mechanism
+file (`[[parameters]] bounds`; `phoskintime.networkmodel.utils.mechanism_bounds`), logged at the start of the run and recorded in `metadata.json`
 `effective_settings.bounds`. The rule is in the comments of `config.toml`.
 
 ## `[networkmodel.models]`

@@ -11,7 +11,7 @@ everything that would show a change, as JSON (Python's float repr round-trips, s
 - ``objective.json``: objective, data term, prior term and breakdown at θ_start and at a second fixed θ;
 - ``observables.json``: the predicted observables of each fitted modality at θ_start;
 - ``bounds.json``: parameter names, raw lower/upper bounds, the design bounds, the fixed mask and the physical
-  design bounds per group (``utils.calculate_bio_bounds``);
+  design bounds per group (``utils.mechanism_bounds``);
 - ``s_rates.json``: ``S_rates_picked.csv`` as ``export_S_rates`` writes it.
 
 The family is read once from the config into module constants (``run.config.MODEL``), so each family is captured in

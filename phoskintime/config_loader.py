@@ -550,6 +550,34 @@ def check_config_keys(cfg: dict, strictness: str | None = None) -> list[str]:
     return problems
 
 
+def _model_of_mechanism(cfg: dict, models_cfg: dict, model: str, path) -> str:
+    """The run's model family when ``[networkmodel] mechanism`` names a file (v0.7.4): the file is the model.
+
+    ``default_model`` only chooses PhosKinTime's own file when ``mechanism`` is empty. A file with a shipped family
+    label (distributive, sequential, combinatorial, saturation) sets the run's family (its model code, a record); a
+    ``default_model`` that names another family is ignored with a warning. A file with a family label of its own keeps
+    the run's family as the record (``default_model``; it chooses no file). A file that cannot be read is reported
+    later, by the run's checks (``phoskintime validate``).
+    """
+    value = str(cfg.get("mechanism", "") or "")
+    if not value:
+        return model
+    from phoskintime.networkmodel.model import mechanism as _mechanism
+
+    try:
+        mech = _mechanism.load(_mechanism.resolve_path(value, path))
+    except _mechanism.MechanismError:
+        return model
+    if mech.model_code is None or mech.family == model:
+        return model
+    if "default_model" in models_cfg:
+        import warnings
+
+        warnings.warn(f"{path}: [networkmodel.models] default_model = {models_cfg['default_model']!r} is ignored: the "
+                      f"mechanism file {value!r} is the model (family {mech.family!r})", UserWarning, stacklevel=3)
+    return mech.family
+
+
 def load_config_toml(path: str | Path) -> PhosKinConfig:
     """Parse and validate the `[networkmodel]` table of a config.toml.
 
@@ -657,6 +685,7 @@ def load_config_toml(path: str | Path) -> PhosKinConfig:
         model = _family(model)  # an unknown name is refused, never replaced by another family
     except ValueError as exc:
         raise ValueError(f"{path} [networkmodel.models] default_model: {exc}") from exc
+    model = _model_of_mechanism(cfg, models_cfg, model, path)
 
     # -------------------------
     # 6) Fit and post-fit analyses
@@ -697,7 +726,7 @@ def load_config_toml(path: str | Path) -> PhosKinConfig:
     if cfg.get("bounds"):
         raise ValueError(
             "[networkmodel.bounds] is not used: the optimizer bounds are computed from the data by "
-            "phoskintime.networkmodel.utils.calculate_bio_bounds (logged at run start, recorded in metadata.json). "
+            "the bound rules of the mechanism file (utils.mechanism_bounds; logged at run start, recorded in metadata.json). "
             "Remove the [networkmodel.bounds] table; see KNOWN_ISSUES.md N2."
         )
     bounds_config: dict[str, tuple[float, float]] = {}

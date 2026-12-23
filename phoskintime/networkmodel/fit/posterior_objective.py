@@ -476,38 +476,36 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
     from phoskintime.networkmodel.model.parameter_table import ParameterTable
 
     _table = ParameterTable.of(mechanism)
-    # the start values of v0.7.x's groups (the run gives them, not the file), for the groups the model has
+    # the start values of the eight groups: the mechanism file's ``value`` (or its family's shipped file's;
+    # model.mechanism.start_values_of), for the groups the model has
+    from phoskintime.networkmodel.model.mechanism import KINASE_START_FLOOR, start_values_of
+
     kinase_beta = weights.source_beta("site_kinases")  # the kinase set's source-level β (data.weight_adapter)
-    preset_start = {
-        "c_k": lambda: np.array([max(0.01, float(kinase_beta.get(k, 1.0))) for k in idx.kinases]),
-        "A_i": lambda: np.ones(idx.N),
-        "B_i": lambda: np.full(idx.N, 0.05),
-        "C_i": lambda: np.full(idx.N, 0.5),
-        "D_i": lambda: np.full(idx.N, 0.05),
-        "Dp_i": lambda: np.full(idx.total_sites, 0.1),
-        "E_i": lambda: np.ones(idx.N),
-        "tf_scale": lambda: 1.0,
-    }
-    defaults = {g.id: preset_start[g.id]() for g in _table.groups if g.id in preset_start}
-    # the run's mechanism (loaded before the network, whose state layout is the file's [forms])
-    if opts["ck_prior_centre"] == "design" and len(idx.kinases) and "c_k" in defaults:
-        # c_k starts at the geometric middle of its design box (N38: KinOpt's β is a share, not a scale).
-        bounds, _ = mechanism_bounds(mechanism, idx, df_prot, df_rna, tf_mat, kin_in, time_points={
-            "protein": args.time_points_protein, "rna": args.time_points_rna, "phospho": args.time_points_phospho},
-            log=log, check=False)
-        lo, hi = bounds["c_k"]
-        defaults["c_k"] = np.full(len(idx.kinases), float(np.sqrt(lo * hi)))
-    held = {}  # estimate = false: model constants, not in θ (signed values allowed: KinOpt's β)
-    empty = {}  # a where = "no_kinase" group without a flagged site (N32): an empty attribute of the System
-    _design = {}  # value = "design_geomean": the groups' design bounds, evaluated once (as for c_k above)
+    _starts = start_values_of(mechanism)
+    _design = {}  # value = "design_geomean": the groups' design bounds, evaluated once
 
     def _geomean(gid):
         if not _design:
             _design.update(mechanism_bounds(mechanism, idx, df_prot, df_rna, tf_mat, kin_in, time_points={
                 "protein": args.time_points_protein, "rna": args.time_points_rna,
-                "phospho": args.time_points_phospho}, log=log, check=False)[0])
+                "phospho": args.time_points_phospho}, log=log)[0])
         lo, hi = _design[gid]
         return float(np.sqrt(lo * hi))
+    _size = {"protein": idx.N, "site": idx.total_sites, "kinase": len(idx.kinases)}
+
+    def _start(g):
+        s = _starts[g.id]
+        if s["source"] == "kinopt_beta_or_one":
+            return np.array([max(KINASE_START_FLOOR, float(kinase_beta.get(k, 1.0))) for k in idx.kinases])
+        v = _geomean(g.id) if s["source"] == "design_geomean" else s["value"]
+        return float(v) if g.per == "global" else np.full(_size[g.per], float(v))
+    defaults = {g.id: _start(g) for g in _table.groups if g.id in _starts}
+    # the run's mechanism (loaded before the network, whose state layout is the file's [forms])
+    if opts["ck_prior_centre"] == "design" and len(idx.kinases) and "c_k" in defaults:
+        # c_k starts at the geometric middle of its design box (N38: KinOpt's β is a share, not a scale).
+        defaults["c_k"] = np.full(len(idx.kinases), _geomean("c_k"))
+    held = {}  # estimate = false: model constants, not in θ (signed values allowed: KinOpt's β)
+    empty = {}  # a where = "no_kinase" group without a flagged site (N32): an empty attribute of the System
     for gid, d in (getattr(mechanism, "declared", None) or {}).items():  # the file's own groups: its start value
         g = next(x for x in _table.groups if x.id == gid)
         ents = _table.entities(g, idx)
