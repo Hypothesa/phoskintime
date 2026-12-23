@@ -6,6 +6,8 @@ All notable changes to this project are documented here.
 
 ## [0.7.5] - 2026-12-23 - Data without a t = 0 sample, a SciPy fit engine, TF activity from its sites, fast SBGN
 
+- `lxml` is a declared dependency (`exchange.sbgn_rules` imports it; before, it came only through libsbgnpy).
+
 - **`value = "tfopt_beta"` (#87):** a mechanism file's group can take TFOpt's β as KinOpt's (`kinopt_beta`): the
   TF-level row per protein, the row of the TF's own phosphosite per site, signed when held, at least 1e-12 as a
   fitted start, recorded `from_tool` TFOpt. The TFOpt reader now keeps the TF-site rows; the file contract is

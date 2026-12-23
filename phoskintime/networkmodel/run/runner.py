@@ -1055,7 +1055,7 @@ ENGINE_TEXT = {
     "scipy": {"algorithm": "SciPy least_squares (trust region reflective, LAPACK) on sbmlsim's residuals and "
                            "sbmlsim-core Jacobian (#109)",
               "start_rule": "sbmlsim's start values: log-uniform Latin hypercube in the bounds of ln θ "
-                            "(OptimizationProblem.start_values), seeded with seed: start k as in the sbmlsim engine",
+                            "(the sbmlsim problem's start_values), seeded with seed: start k as in the sbmlsim engine",
               "acceptance_rule": "SciPy status > 0 and a finite cost"},
     "pypesto": {"algorithm": "pyPESTO fides (trust region) with AMICI forward/adjoint sensitivities",
                 "start_rule": "Latin hypercube in the bounds of ln θ (log-uniform θ), seeded with seed "
