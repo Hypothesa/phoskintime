@@ -119,7 +119,7 @@ _PARAMETER = {"id", "per", "sbml", "unit", "tags", "label", "bounds", "bounds_wi
 #: "design_geomean": the geometric middle of the group's design bounds, sqrt(lower * upper), the centre of its
 #: "design_geomean" prior, so the start lies inside the bounds on every observation grid (k_basal, owner decision
 #: 2026-12-22)
-VALUE_SOURCES = ("kinopt_beta", "design_geomean")
+VALUE_SOURCES = ("kinopt_beta", "tfopt_beta", "design_geomean")
 #: the start values one of the eight groups (``PARAMETER_GROUPS``) may take besides a number > 0: "design_geomean"
 #: (as for a file's own group), or "kinopt_beta_or_one": KinOpt's kinase-level β of each kinase, 1.0 for a kinase
 #: without one (or without a workbook), at least ``KINASE_START_FLOOR`` (the c_k start of every v0.7.x run;

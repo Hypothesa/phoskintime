@@ -66,7 +66,10 @@ Notes:
 - In the KinOpt workbook, α is the contribution of a kinase to a protein's phosphosite (it sums to 1 per site). β is
   the contribution of the kinase's own protein level and phosphosites to the kinase itself (it sums to 1 per kinase
   and is signed). TFOpt is analogous: α is a TF's contribution to a target mRNA, and β is the contribution of the TF's
-  own level and phosphosites to the TF. networkmodel reads α and only the kinase- or TF-level β (the empty-Psite rows).
+  own level and phosphosites to the TF. networkmodel reads α and the kinase- or TF-level β (the empty-Psite rows).
+  The rows of a kinase's or a TF's own phosphosites are read only when the mechanism file asks for them: KinOpt's for
+  the `kinopt_activity` input and `value = "kinopt_beta"` groups, TFOpt's for `value = "tfopt_beta"` groups (#87;
+  [Mechanism files](mechanisms.md)). The columns of the contract are unchanged.
 
 ### Optional `Metadata` sheet
 

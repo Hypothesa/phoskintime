@@ -4,6 +4,13 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **`value = "tfopt_beta"` (#87):** a mechanism file's group can take TFOpt's β as KinOpt's (`kinopt_beta`): the
+  TF-level row per protein, the row of the TF's own phosphosite per site, signed when held, at least 1e-12 as a
+  fitted start, recorded `from_tool` TFOpt. The TFOpt reader now keeps the TF-site rows; the file contract is
+  unchanged. New example `models/examples/tf_site_weighted_activity_tfopt_beta.toml`. KinOpt and TFOpt need no
+  change for #87: a kinase → TF-site edge is an ordinary kinase → site edge, and TFOpt already weights a TF by its
+  sites.
+
 - **`stimulus_time` (#112, owner decision 2026-12-23): data without a t = 0 sample.** Fold changes against a
   time-matched control usually start at, say, 5 min. Before, the first sample became the reference and the model's
   start, so its measured change was lost. `[networkmodel] stimulus_time` (minutes, empty by default) puts the stimulus

@@ -16,11 +16,11 @@ def test_the_adapter_supplies_beta_per_edge_set(tmp_path):
     wb.write_bytes(b"not a real workbook: only hashed here")
     args = SimpleNamespace(kinopt=str(wb), tfopt="")
     w = A.from_load(args, source_beta={"site_kinases": {"K1": 0.4}, "regulators": {"T1": -0.2}},
-                    site_beta={("K1", "S_1"): 0.6})
+                    site_beta={"site_kinases": {("K1", "S_1"): 0.6}, "regulators": {("T1", "S_9"): 1.2}})
     assert w.source_beta("site_kinases") == {"K1": 0.4}
     assert w.source_beta("regulators") == {"T1": -0.2}
     assert w.site_beta("site_kinases") == {("K1", "S_1"): 0.6}
-    assert w.site_beta("regulators") == {}
+    assert w.site_beta("regulators") == {("T1", "S_9"): 1.2}  # TFOpt's TF-site β (#87)
     # the tool names come from the file contract, not from this code
     assert w.of("site_kinases").tool == KINOPT.tool and w.of("regulators").tool == TFOPT.tool
     assert w.provenance("site_kinases") == {"tool": KINOPT.tool, "sheet": "Beta Values",

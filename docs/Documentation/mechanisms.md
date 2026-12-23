@@ -20,6 +20,7 @@ a file of your own. The ODE system of each shipped family, generated from its SB
 | `models/examples/acetylation_mm.toml` | `singletons` | `distributive` (0) | example: lysine acetylation with saturating deacetylation E·X/(1+X) |
 | `models/examples/site_weighted_activity.toml` | `singletons` | `distributive` (0) | example T1: S = Σ w c_k K_k a_k, a_k the kinase's activity from its own forms (β-weighted, 1 at t0) |
 | `models/examples/tf_site_weighted_activity.toml` | `singletons` | `distributive` (0) | example (#87): TFinput = Σ w a_j / deg, a_j the TF's activity from its own forms (its protein level and β-weighted sites, 1 at t0) |
+| `models/examples/tf_site_weighted_activity_tfopt_beta.toml` | `singletons` | `distributive` (0) | the #87 example with TFOpt's β: the TF-level β held, the TF-site β fitted from TFOpt's |
 | `models/examples/saturating_drive.toml` | `singletons` | `distributive` (0) | example T2: non-negative drive Σ₊/(1+Σ₋), saturating P/(1+ρP) and E·X/(1+σX) |
 | `models/examples/activator_repressor.toml` | `singletons` | `distributive` (0) | example T3: synth = A(1+ρ Σ_act)/(1+Σ_act+Σ_rep), no abs()/piecewise, n = 1, A computed at t0; declares `initial_condition_policy = "data"` |
 | `models/examples/activator_repressor_n2.toml` | `singletons` | `distributive` (0) | example T3 with n = 2: Σ (w/deg)(x/Kd_tf)², one Kd per TF |
@@ -748,12 +749,16 @@ Three more keys of a file's own group:
 - `value = "kinopt_beta"`: the values come from the run's KinOpt workbook ("Beta Values"): per protein or kinase the
   kinase-level row (empty Psite), per site the row of the kinase's own phosphosite (0 without one). The run needs the
   workbook.
+- `value = "tfopt_beta"`: the same from the run's TFOpt workbook ("Beta Values", #87): per protein the TF-level row
+  (empty PSite), per site the row of the TF's own phosphosite (0 without one). For groups with `where = "tf"`; the run
+  needs the workbook. `tf_site_weighted_activity_tfopt_beta.toml` holds the TF-level β and fits the site β from
+  TFOpt's.
 - `estimate = false`: the group is a model constant, not a parameter of the fit (it is not in θ and takes no prior);
   the run log and `metadata.json` (`zero_influence.held_by_mechanism`) name it. Its values may be signed, as KinOpt's
-  β are. A fitted group from `kinopt_beta` starts at max(|β|, 1e-12), its θ coordinate being positive. A held
+  β are. A fitted group from `kinopt_beta` or `tfopt_beta` starts at max(|β|, 1e-12), its θ coordinate being positive. A held
   number needs `value_source`, its provenance label with the fields
   ([labels](#where-a-value-comes-from-provenance-labels)), e.g. `value_source = { label = "literature",
-  reference = "doi:10.1000/xyz" }`: there is no default. `value = "kinopt_beta"` is `from_tool` and takes none.
+  reference = "doi:10.1000/xyz" }`: there is no default. `value = "kinopt_beta"` / `"tfopt_beta"` is `from_tool` and takes none.
 - `initial = "<formula>"` (per protein): the group is computed at t0 by the formula, an SBML initial assignment per
   protein, instead of estimated. The formula reads the protein's scope (its parameters, assignments, `{R0}`, `{P0}`)
   and not the group itself. The group keeps its place in θ's layout and is held at its start value; the model's value
@@ -1048,7 +1053,8 @@ Example: `models/examples/ligand_receptor.toml`.
 
 `phoskintime.networkmodel.data.weight_adapter` is the one place between the external tools' result files and the
 model. For each built-in set it gives the source-level β (the start and prior centre of the drive's gain, the sign
-and scale of a TF edge), the site-level β (`kinopt_activity`, `value = "kinopt_beta"`) and their provenance. The
+and scale of a TF edge), the site-level β (`kinopt_activity`, `value = "kinopt_beta"`; TFOpt's for `value =
+"tfopt_beta"`) and their provenance. The
 tool names come from the file contract (`phoskintime/common/external_results.py`). The config keys stay as they
 were (`kinopt`, `tfopt`, `weight_smoothing_*`, `lambda_kin`, `lambda_tf`).
 

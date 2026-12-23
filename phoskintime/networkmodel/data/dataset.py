@@ -409,6 +409,7 @@ def load_dataset(spec: DatasetSpec) -> Dataset:
     nm_io.SCALING_REPORT.clear()
     nm_io.INPUT_REPORT.clear()
     nm_io.KINOPT_SITE_BETA.clear()
+    nm_io.TFOPT_SITE_BETA.clear()
     rep = {k: {} for k in ("kinase_network", "kinopt", "kinase_alpha", "tf_network", "tfopt", "tf_alpha", "ms", "rna",
                            "collectri", "conditions")}
     policy = spec.option("missing_alpha_policy", "one")

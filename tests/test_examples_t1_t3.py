@@ -23,9 +23,10 @@ DECLARED = {"site_weighted_activity": {"beta0": 1.0, "beta_site": 1.0},
             "saturating_drive": {"rho": 1e-3, "sigma_e": 1e-3},
             "activator_repressor": {"rho_tx": 2.0, "Ktf": 1.0},
             "activator_repressor_n2": {"rho_tx": 2.0, "Kd": 1.0},
-            "tf_site_weighted_activity": {"beta_tf": 1.0}}
+            "tf_site_weighted_activity": {"beta_tf": 1.0},
+            "tf_site_weighted_activity_tfopt_beta": {"beta0_tf": 1.0, "beta_tf": 1.0}}
 #: groups of the shipped files an example keeps (k_basal: only sites without a kinase have one; none here)
-SHIPPED = {"tf_site_weighted_activity": {"k_basal": 0.01}}
+SHIPPED = {"tf_site_weighted_activity": {"k_basal": 0.01}, "tf_site_weighted_activity_tfopt_beta": {"k_basal": 0.01}}
 
 
 def _rr(tmp_path, name, **values):
@@ -208,6 +209,43 @@ def test_t1_takes_kinopts_beta_and_holds_it(tmp_path):
     assert fit.zero_influence["held_by_mechanism"] == ["beta0"]
     assert np.array_equal(fit.sys.beta0, [-0.4]) and np.allclose(fit.sys.beta_site, [1.4])
     assert "beta_site[K1_T_3]" in fit.parameter_names
+
+
+def test_a_tf_takes_tfopts_beta(tmp_path):
+    """#87: value = "tfopt_beta", TFOpt's TF-level β held and its TF-site β the start of the fitted weights."""
+    from phoskintime.networkmodel.fit.problem import value_provenance
+    from phoskintime.networkmodel.run import api
+    from phoskintime.networkmodel.sim.simulate_sbml import model_of
+
+    conf = pin_data(api.write_example(tmp_path / "proj"))
+    prob = api.problem(conf, ["--mechanism", str(EXAMPLES / "tf_site_weighted_activity_tfopt_beta.toml")],
+                       work_dir=tmp_path / "w")
+    sys_ = prob.sys
+    # the example workbook: TF-level rows A -0.7, T1 0.6 (signed, as TFOpt writes them) and A's site S_1 1.7; A's
+    # site S_2 has no row, so its fitted weight starts at the floor
+    assert prob.zero_influence["held_by_mechanism"] == ["beta0_tf"]
+    assert np.array_equal(sys_.beta0_tf, [-0.7, 0.6])
+    assert np.allclose(sys_.beta_tf, [1.7, 1e-12], rtol=1e-12)
+    assert {"beta_tf[A_S_1]", "beta_tf[A_S_2]"} <= set(prob.parameter_names)
+    m = model_of(sys_)
+    for policy in ("data", "steady_state_all"):
+        sys_.ic_policy = policy
+        m.start(sys_, 0.0, sys_.y0())
+        assert m.rr["tfact_A"] == pytest.approx(1.0, rel=1e-12), policy
+    sys_.ic_policy = "data"
+    held = [r for r in value_provenance(prob) if r["group"] == "beta0_tf"]
+    assert held and all(r["provenance"] == "from_tool" and r["tool"] == "TFOpt" for r in held)
+
+
+def test_tfopt_beta_without_a_tfopt_workbook_is_refused(tmp_path):
+    from phoskintime.networkmodel.run import api
+
+    conf = pin_data(api.write_example(tmp_path / "proj"))
+    text = conf.read_text(encoding="utf-8")
+    conf.write_text(re.sub(r'(?m)^tfopt\s*=.*$', 'tfopt = ""', text, count=1), encoding="utf-8")
+    with pytest.raises(Exception, match="no TFOpt workbook"):
+        api.problem(conf, ["--mechanism", str(EXAMPLES / "tf_site_weighted_activity_tfopt_beta.toml")],
+                    work_dir=tmp_path / "w")
 
 
 def test_t3_inputs_are_degree_normalised(tmp_path):
