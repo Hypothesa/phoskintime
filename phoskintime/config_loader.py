@@ -580,6 +580,12 @@ def load_config_toml(path: str | Path) -> PhosKinConfig:
         return _resolve_config_relative(value, base)
 
     cfg = (full_cfg or {}).get("networkmodel", {}) or {}
+    if "paths" in (full_cfg or {}):
+        import warnings
+
+        # v0.7.4: [paths] data_dir named the checkout's data/ folder (phoskintime.config.constants, removed)
+        warnings.warn(f"{path}: the [paths] table is not read any more (v0.7.4); every input path is a key of "
+                      "[networkmodel], relative to this file's folder. Remove [paths].", FutureWarning, stacklevel=2)
     check_retired_keys(cfg)
     if str(cfg.get("input_strictness", "strict") or "strict").strip().lower() == "strict":
         check_config_keys(cfg, "strict")  # round 4: an unknown or misplaced key is an error

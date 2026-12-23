@@ -76,10 +76,9 @@ from phoskintime.common.external_results import (
 from phoskintime.common.results import file_sha256
 from phoskintime.config.logconf import setup_logger
 from phoskintime.networkmodel.data.time_columns import InputError, header_cells, time_columns
-from phoskintime.networkmodel.run.config import RESULTS_DIR
 from phoskintime.networkmodel.utils import _find_col, _normcols, process_and_scale_raw_data
 
-logger = setup_logger(log_dir=RESULTS_DIR)
+logger = setup_logger()
 
 # Provenance of the external KinOpt/TFOpt result files used by the last load_data() call (metadata "external_results").
 EXTERNAL_RESULTS_PROVENANCE: list[dict] = []

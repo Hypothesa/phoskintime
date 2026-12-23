@@ -19,6 +19,12 @@ All notable changes to this project are documented here.
   accepted aliases (`successive`, `saturating`) are in one place, `phoskintime.networkmodel.model.families` (six
   copies before). A config without `default_model` takes `distributive`, as the shipped config always did; the
   loader's own default was `combinatorial`.
+- **Importing PhosKinTime writes no file.** Modules set up their file logs at import in `<checkout>/results/logs`
+  or the default config's output folder. A file log now waits for the run's output folder (`redirect_file_logs`,
+  as every run calls it) and writes nothing before; `PHOSKINTIME_LOG_DIR` names a folder for logs without a run.
+  The console shows every record as before. `phoskintime.config.constants` (`DATA_DIR`, `RESULTS_DIR`, `LOG_DIR`,
+  `OUT_DIR`, all inside the checkout) and the `[paths]` table are removed; a config that still has `[paths]` gets a
+  `FutureWarning`. `phoskintime analyze kinopt-tables` writes to `results` in the working directory by default.
 - The example project writes its own time grids (`example.example_config_text`, the grids the shipped config held up
   to v0.7.3), so its runs and every golden record are unchanged.
 - **Worker processes exit when their parent dies** (`phoskintime.common.workers`). A multiprocessing worker of

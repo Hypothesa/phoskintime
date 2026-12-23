@@ -26,11 +26,11 @@ from matplotlib.backends.backend_pdf import PdfPages
 from scipy.stats import linregress
 
 from phoskintime.networkmodel.exchange.sbml import sid
-from phoskintime.networkmodel.run.config import ODE_ABS_TOL, ODE_MAX_STEPS, ODE_REL_TOL, RESULTS_DIR
+from phoskintime.networkmodel.run.config import ODE_ABS_TOL, ODE_MAX_STEPS, ODE_REL_TOL
 from phoskintime.networkmodel.sim.trajectory import simulate_and_measure
 from phoskintime.config.logconf import setup_logger
 
-logger = setup_logger(log_dir=RESULTS_DIR)
+logger = setup_logger()
 
 
 

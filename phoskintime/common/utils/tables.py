@@ -6,7 +6,6 @@ import os
 import pandas as pd
 from pandas import MultiIndex, concat
 
-from phoskintime.config.constants import OUT_DIR
 from phoskintime.common.external_results import KINOPT, read_external_results
 from phoskintime.config.logconf import setup_logger
 
@@ -167,7 +166,8 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
         description="Write per-site LaTeX/CSV alpha/beta tables from a KinOpt result workbook.")
     parser.add_argument("xlsx", help="KinOpt result workbook (kinopt_results.xlsx) produced by the KinOpt tool.")
-    parser.add_argument("--outdir", default=str(OUT_DIR), help="Output directory (default: config OUT_DIR).")
+    parser.add_argument("--outdir", default="results",
+                        help="Output directory (default: results, in the working directory).")
     cli_args = parser.parse_args(argv)
 
     # Define the input and output paths

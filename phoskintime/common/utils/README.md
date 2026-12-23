@@ -13,7 +13,7 @@ Helpers in `phoskintime/common/utils/`.
 ### `tables.py`
 - **Purpose**: Generates hierarchical tables for alpha and beta values of a KinOpt result workbook and saves them in
   LaTeX and CSV formats (`pixi run python -m phoskintime.common.utils.tables <kinopt_results.xlsx> [--outdir <dir>]`; default
-  output: the `[paths]` results directory).
+  output: `results` in the working directory).
 - **Key Features**:
   - Processes alpha and beta values from Excel files.
   - Creates hierarchical tables with multi-index columns for easy comparison.

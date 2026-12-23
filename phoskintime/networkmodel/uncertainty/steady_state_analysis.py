@@ -22,11 +22,10 @@ from phoskintime.networkmodel.model.observables import table_for
 import matplotlib.pyplot as plt
 import pandas as pd
 
-from phoskintime.networkmodel.run.config import RESULTS_DIR
 from phoskintime.networkmodel.sim.trajectory import rhs_value, simulate_trajectory
 from phoskintime.config.logconf import setup_logger
 
-logger = setup_logger(log_dir=RESULTS_DIR)
+logger = setup_logger()
 
 
 # Solver settings of the 14-day steady-state simulation = the fit's (N5); the dense grid is a SaveAt only.

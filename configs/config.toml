@@ -1,24 +1,4 @@
 # ============================================================
-# GLOBAL PROJECT PATHS
-# ============================================================
-# Shared directory configuration used across PhosKinTime workflows.
-#
-# Update these paths for each major run mode to avoid overwriting results.
-#
-# Recommended:
-#   - Use one results_dir per workflow/mode/scenario.
-#   - Keep logs_dir inside the matching results_dir.
-#   - Keep data_dir stable unless running on a separate prepared dataset.
-# ============================================================
-
-[paths]
-
-# Directory containing input data files (phoskintime.config.constants.DATA_DIR; not read by the network model).
-# A relative path is relative to this file's folder; empty: <project root>/data.
-data_dir = ""
-
-
-# ============================================================
 # NETWORK MODEL
 # Used by: phoskintime.networkmodel.run.runner
 # ============================================================

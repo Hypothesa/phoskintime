@@ -40,7 +40,6 @@ from phoskintime.networkmodel.run.config import (
     SENSITIVITY_LEVELS,
     SENSITIVITY_PERTURBATION,
     SENSITIVITY_TOP_CURVES,
-    RESULTS_DIR,
     SEED,
     TIME_POINTS_PROTEIN,
     TIME_POINTS_RNA,
@@ -50,7 +49,7 @@ from phoskintime.networkmodel.sim.trajectory import simulate_and_measure
 
 from phoskintime.config.logconf import setup_logger
 
-logger = setup_logger(log_dir=RESULTS_DIR)
+logger = setup_logger()
 
 
 def _is_nonnegative_parameter(name: str) -> bool:

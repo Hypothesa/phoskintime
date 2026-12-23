@@ -837,7 +837,7 @@ def initialize_run_contract(args: argparse.Namespace) -> argparse.Namespace:
 
         args.bounds_table = resolve_file(args.bounds_table, getattr(args, "resolved_config_path", None),
                                          what="bounds_table")
-    # Module file logs (setup_logger(log_dir=RESULTS_DIR)) go next to this run's own log,
+    # Module file logs (setup_logger()) go next to this run's own log,
     # not to the configured default folder (X11). A no-op when --output-dir is the default.
     redirect_file_logs(args.output_dir, [RESULTS_DIR])
     logger = setup_logger(log_dir=args.output_dir)

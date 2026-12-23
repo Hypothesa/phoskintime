@@ -12,7 +12,6 @@ import os
 from pathlib import Path
 from types import SimpleNamespace
 
-from phoskintime.networkmodel.run.config import RESULTS_DIR
 
 os.environ.setdefault("OMP_NUM_THREADS", "1")
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
@@ -34,7 +33,7 @@ from phoskintime.networkmodel.utils import mechanism_bounds, normalize_fc_to_t0
 
 from phoskintime.config.logconf import setup_logger
 
-logger = setup_logger(log_dir=RESULTS_DIR)
+logger = setup_logger()
 
 
 def live_settings(args) -> dict:

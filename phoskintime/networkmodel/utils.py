@@ -20,9 +20,9 @@ import numpy as np
 import pandas as pd
 from numba import njit
 from phoskintime.config.logconf import setup_logger
-from phoskintime.networkmodel.run.config import MODEL, RESULTS_DIR
+from phoskintime.networkmodel.run.config import MODEL
 
-logger = setup_logger(log_dir=RESULTS_DIR)
+logger = setup_logger()
 
 
 def _normcols(df):

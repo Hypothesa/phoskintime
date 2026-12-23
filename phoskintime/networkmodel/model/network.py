@@ -10,11 +10,11 @@ import numpy as np
 import pandas as pd
 
 from phoskintime.networkmodel.model.build_matrix import site_key
-from phoskintime.networkmodel.run.config import TIME_POINTS_PROTEIN, RESULTS_DIR
+from phoskintime.networkmodel.run.config import TIME_POINTS_PROTEIN
 from phoskintime.networkmodel.model.initial_conditions import build_y0_from_data, rest_layers
 from phoskintime.config.logconf import setup_logger
 
-logger = setup_logger(log_dir=RESULTS_DIR)
+logger = setup_logger()
 
 COMBINATORIAL_MAX_STATES_PER_PROTEIN = 1 << 16
 COMBINATORIAL_MAX_TOTAL_STATE_DIM = 5_000_000
