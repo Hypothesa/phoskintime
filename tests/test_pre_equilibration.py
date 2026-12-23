@@ -40,9 +40,13 @@ def test_network_steady_state_is_a_rest_point_of_the_model(model_id):
 
 
 def test_config_key_and_default():
+    import importlib
+
     from phoskintime.config_loader import load_config_toml
     import phoskintime.networkmodel.run.config as nm_config
 
+    # the module as the session config gives it, whatever an earlier test of this process loaded into it
+    nm_config = importlib.reload(nm_config)
     cfg = load_config_toml("configs/config.toml")
     assert cfg.initial_condition_policy == "per_layer" and cfg.steady_state_tol == 1e-8  # N18 (2026-12-21)
     assert nm_config.INITIAL_CONDITION_POLICY == "per_layer"
