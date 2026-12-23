@@ -63,6 +63,7 @@ SITE_RE = re.compile(r"^[STY]_[0-9]+$")
 ALPHA_SUM_TOL = 1e-6
 
 #: The inputs of one dataset: role -> the adapter that reads it (phoskintime.networkmodel.data.io).
+REQUIRED_INPUTS = ("kinase_net", "tf_net", "ms")  # rna, kinopt, tfopt, collectri and conditions are optional
 ADAPTERS = {"kinase_net": "net_input2", "tf_net": "net_input4", "ms": "wide_input1", "rna": "wide_input3",
             "kinopt": "kinopt_workbook", "tfopt": "tfopt_workbook", "collectri": "collectri_csv",
             "conditions": "conditions_csv"}
@@ -382,6 +383,17 @@ def load_dataset(spec: DatasetSpec) -> Dataset:
 
     if spec.strictness not in (*STRICTNESS, REBUILD_ONLY):
         raise nm_io.InputError(f"input_strictness must be one of {STRICTNESS}, got {spec.strictness!r}")
+    missing = [k for k in REQUIRED_INPUTS if nm_io._is_missing_input_path(getattr(spec, k))]
+    if missing:
+        raise nm_io.InputError(f"[networkmodel] {', '.join(missing)} not set: give the path of each required input "
+                               f"file ({', '.join(REQUIRED_INPUTS)}) in the config, or run a study folder "
+                               "(phoskintime study run <folder>), which sets them")
+    if not len(spec.time_points.get("protein", ())):
+        raise nm_io.InputError("[networkmodel.timepoints] protein is empty: list the times (in minutes) of the MS "
+                               "columns; a study folder takes them from its data")
+    if not nm_io._is_missing_input_path(spec.rna) and not len(spec.time_points.get("rna", ())):
+        raise nm_io.InputError("[networkmodel.timepoints] rna is empty, but rna is set: list the times (in minutes) "
+                               "of the RNA columns")
     unit = str(spec.option("time_unit", "unset") or "unset").strip().lower()
     assumed_unit = False
     if unit == "unset":  # round 4: no unit is assumed under strict inputs

@@ -28,8 +28,9 @@ data_dir = ""
 # ------------------------------------------------------------
 # INPUT FILES
 # ------------------------------------------------------------
-# Relative paths are relative to the folder of this file (here configs/, so the repository's data/ is ../data/),
-# not to the working directory; absolute paths are used as they are. The same holds for output_dir, collectri,
+# PhosKinTime ships no data: every input below is empty and must be set for a run (kinase_net, tf_net and ms are
+# required, the others optional). A study folder sets them itself (phoskintime study init / run; its config.toml
+# leaves these keys out). Relative paths are relative to the folder of this file, not to the working directory; absolute paths are used as they are. The same holds for output_dir, collectri,
 # conditions, dataset_manifest, kinopt_run_dir, mechanism, bounds_table and prior_file (KNOWN_ISSUES N37).
 #
 # The inputs are read by phoskintime.networkmodel.data.io.load_data() (one loader per input; documented in phoskintime/networkmodel/io.py and on
@@ -42,27 +43,27 @@ data_dir = ""
 # Required.
 # Columns GeneID, Psite, Kinase ("{K1, K2}" lists one edge per kinase).
 # Builds the kinase -> site inflow S = W·(c_k·K) of every site.
-kinase_net = "../results_node_subnetworks/ABL2/ABL2_input2.csv"
+kinase_net = ""
 
 # TF-gene regulatory network: columns Source, Target.
 # Without TF regulation, give a file with the header line only (Source,Target); an empty string is not accepted.
-tf_net = "../results_node_subnetworks/ABL2/ABL2_input4.csv"
+tf_net = ""
 
 # Mass-spec input table.
-# The mass-spectrometry observations (input1).
+# The mass-spectrometry observations.
 #
 # Scenario A: mixed protein + phospho MS file
-#   ms = "../data/input1.csv"
+#   ms = "data/ms.csv"
 #   - protein rows: Psite empty
 #   - phospho rows: Psite non-empty
 #
 # Scenario B: protein-only MS file
-#   ms = "../data/input1_protein_only.csv"
+#   ms = "data/ms_protein_only.csv"
 #   - all retained rows have empty Psite
 #   - protein observations only; set lambda_phospho = 0.0
 #
 # Scenario C: phospho-only MS file
-#   ms = "../data/input1_phospho_only.csv"
+#   ms = "data/ms_phospho_only.csv"
 #   - all retained rows have non-empty Psite
 #   - phosphosite observations only; set lambda_protein = 0.0
 #
@@ -71,19 +72,19 @@ tf_net = "../results_node_subnetworks/ABL2/ABL2_input4.csv"
 # Time columns (MS and RNA): one column per time, named by the time (0, 0.5, 4, 960), in time_unit below; each must
 # be a time of its grid in [networkmodel.timepoints]. Columns x1, x2, ... (by position, up to v0.7.2) are refused;
 # convert such a file once: phoskintime convert-times old.csv --times 0,0.5,... --out new.csv
-ms = "../data/input1.csv"
+ms = ""
 
 # RNA / transcriptomics input table.
 #
 # Scenario A: RNA available
-#   rna = "../data/rna.csv"
+#   rna = "data/rna.csv"
 #   - columns GeneID and one column per time, named by the time, on [networkmodel.timepoints] rna
 #   - contributes to the data term if lambda_rna > 0
 #
 # Scenario B: RNA unavailable
 #   rna = ""
 #   - the run has no mRNA observations (an empty table); set lambda_rna = 0.0
-rna = "../data/input3.csv"
+rna = ""
 
 # Unit of the time headers of ms and rna: "min" (default) | "h" | "s". The headers are converted to minutes, the
 # model's unit, and matched to the grids in [networkmodel.timepoints], which are always in minutes.
@@ -105,8 +106,8 @@ time_unit = "min"
 #
 # Leave as "" if no results are available: every edge then gets alpha = 1.0 (logged, metadata.json
 # "external_results").
-kinopt = "../data/kinopt_results.xlsx"
-tfopt  = "../data/tfopt_results.xlsx"
+kinopt = ""
+tfopt  = ""
 
 # Mechanism file: the reactions and rate laws of the model, per protein (models/*.toml, format
 # phoskintime-mechanism/2; phoskintime/networkmodel/mechanism.py). Empty (default): PhosKinTime's own file of default_model
@@ -143,7 +144,7 @@ kinopt_ensemble_member = -1
 # tf_sign_policy_missing: an edge without a CollecTRI sign is "activating" (default) | "drop" | "error".
 tf_sign_source = "beta"
 tf_sign_policy_missing = "activating"
-collectri = "../processing/raw/CollecTRI.csv"
+collectri = ""
 
 # Centre of the c_k prior and c_k's starting value: "kinopt_beta" (default: KinOpt's kinase-level beta) | "design" (the
 # geometric middle of the c_k design box). KinOpt's beta is a share inside its activity mixture, not a scale (N38).
@@ -158,7 +159,7 @@ ck_prior_centre = "kinopt_beta"
 #
 # Use a scenario-specific name to avoid overwriting previous runs. Relative to this file's folder (configs/), as every
 # path here; --output-dir on the command line is relative to the runner's working directory.
-output_dir = "../results_ABL2_network_hybrid"
+output_dir = "results"
 
 # Number of CPU cores/workers used for parallel parts of the workflow.
 #
@@ -448,7 +449,7 @@ laplace_draws = 1000
 # The zeus sampler (used only with method = "mcmc").
 [networkmodel.posterior.mcmc]
 # gene symbols, or "all" (every protein with estimated parameters)
-proteins = ["EGFR"]
+proteins = "all"
 # protein: the protein's own rates, the rest fixed at the best fit (conditional posterior) | network: every
 # estimated parameter jointly
 scope = "protein"
@@ -544,10 +545,14 @@ max_triplets = 0
 #
 # If a modality is absent, its time grid can remain defined, but the
 # corresponding input table should be empty and its lambda should usually be 0.0.
+#
+# They are empty here: they belong to the data. A run refuses an empty protein grid (and an empty rna grid when rna is
+# set); a study folder takes its grids from data.xlsx. Example: protein = [0.0, 5.0, 15.0, 30.0, 60.0].
+# phospho_protein empty: the protein grid.
 [networkmodel.timepoints]
-protein = [0.0, 0.5, 0.75, 1.0, 2.0, 4.0, 8.0, 16.0, 30.0, 60.0, 120.0, 240.0, 480.0, 960.0]
-phospho_protein = [0.0, 0.5, 0.75, 1.0, 2.0, 4.0, 8.0, 16.0, 30.0, 60.0, 120.0, 240.0, 480.0, 960.0]
-rna = [4.0, 8.0, 15.0, 30.0, 60.0, 120.0, 240.0, 480.0, 960.0]
+protein = []
+phospho_protein = []
+rna = []
 
 
 # ------------------------------------------------------------
@@ -614,7 +619,7 @@ max_timesteps = 200000
 # fitted equations (phoskintime analyze ensemble --run <run folder>; pixi run ensemble).
 [analysis.ensemble]
 # gene symbols, or "all"
-proteins = ["EGFR"]
+proteins = "all"
 # which posterior the draws come from: mcmc | laplace
 source = "mcmc"
 # hours simulated

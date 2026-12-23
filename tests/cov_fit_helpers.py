@@ -22,6 +22,8 @@ import numpy as np
 from phoskintime.networkmodel.run.example import write_inputs
 from tests.synthetic_network import write_config
 
+SESSION_CONFIG = os.environ["PHOSKINTIME_NETWORKMODEL_CONFIG"]  # tests/conftest.py: the example's grids
+
 ROOT = Path(__file__).resolve().parents[1]
 _RUNTIME = ("phoskintime.networkmodel.run.config", "phoskintime.networkmodel.utils", "phoskintime.networkmodel.data.io", "phoskintime.networkmodel.model.params",
             "phoskintime.networkmodel.model.network", "phoskintime.networkmodel.sim.trajectory", "phoskintime.networkmodel.fit.posterior_objective", "phoskintime.networkmodel.fit.problem",
@@ -29,14 +31,14 @@ _RUNTIME = ("phoskintime.networkmodel.run.config", "phoskintime.networkmodel.uti
 
 
 @contextlib.contextmanager
-def isolated_runtime():
+def isolated_runtime():  # noqa: D401
     """Run code that selects its own networkmodel config; restore the process state afterwards."""
     from phoskintime.config import logconf
     from phoskintime.networkmodel.model import parameterisation
 
     saved = dict(os.environ)
     argv, cwd = list(sys.argv), os.getcwd()
-    os.environ["PHOSKINTIME_NETWORKMODEL_CONFIG"] = str(ROOT / "configs" / "config.toml")
+    os.environ["PHOSKINTIME_NETWORKMODEL_CONFIG"] = SESSION_CONFIG
     for name in _RUNTIME:
         importlib.import_module(name)
     mode = parameterisation.get_mode()
@@ -47,7 +49,7 @@ def isolated_runtime():
     finally:
         sys.argv[:] = argv
         os.chdir(cwd)
-        os.environ["PHOSKINTIME_NETWORKMODEL_CONFIG"] = str(ROOT / "configs" / "config.toml")
+        os.environ["PHOSKINTIME_NETWORKMODEL_CONFIG"] = SESSION_CONFIG
         importlib.reload(sys.modules["phoskintime.networkmodel.run.config"])
         os.environ.clear()
         os.environ.update(saved)

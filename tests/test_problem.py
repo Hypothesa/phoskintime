@@ -2,6 +2,8 @@
 (D1, D2 P2). Synthetic data only (phoskintime.networkmodel.run.example)."""
 from __future__ import annotations
 
+import os
+
 import json
 import shutil
 
@@ -82,10 +84,10 @@ def build_synthetic(tmp_path, monkeypatch, *, extra=(), prior_file="priors_logno
     from phoskintime.networkmodel.run.runner import _record_effective_settings, initialize_run_contract, parse_runtime_args
     from tests.synthetic_network import ROOT
 
-    monkeypatch.setenv("PHOSKINTIME_NETWORKMODEL_CONFIG", str(ROOT / "configs" / "config.toml"))
+    conf = os.environ["PHOSKINTIME_NETWORKMODEL_CONFIG"]  # tests/conftest.py: the shipped config, example grids
     run = tmp_path / "run"
     p = write_inputs(run / "in")
-    argv = ["--conf", str(ROOT / "configs" / "config.toml"), "--output-dir", str(run), "--cores", "1",
+    argv = ["--conf", conf, "--output-dir", str(run), "--cores", "1",
             *[x for k in ("kinase_net", "tf_net", "ms", "rna", "kinopt", "tfopt")
               for x in (f"--{k.replace('_', '-')}", str(p[k]))], *extra]
     args, _ = parse_runtime_args(argv)

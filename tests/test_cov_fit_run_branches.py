@@ -280,8 +280,11 @@ def test_runtime_arguments_helpers(tmp_path):
     assert value["1"] == {"path": "a/b"} and value["s"] == [1, [2]] and value["a"] == [0, 1]
     assert isinstance(value["o"], str)
     assert [runner._as_bool(v) for v in (True, " YES ", "off", 0, 2)] == [True, True, False, False, True]
-    assert [runner._model_code(m) for m in (7, "Distributive", "successive", "combinatorial", "saturating", "?")] == \
-        [7, 0, 1, 2, 4, 4]
+    assert [runner._model_code(m) for m in (2, "Distributive", "successive", "combinatorial", "saturating")] == \
+        [2, 0, 1, 2, 4]
+    for bad in (7, "?"):  # an unknown model is refused, never replaced by saturation (up to v0.7.3)
+        with pytest.raises(ValueError, match="unknown model"):
+            runner._model_code(bad)
     assert runner.parse_config_path(["--other", "1"]) is None
     assert runner.parse_config_path(["--conf", "x.toml", "--other"]) == Path("x.toml")
     assert runner._resolve_config_path(None) == (ROOT / "configs" / "config.toml").resolve()

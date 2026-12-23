@@ -16,6 +16,7 @@ Synthetic inputs only (``phoskintime.networkmodel.run.example``); no real data.
 """
 from __future__ import annotations
 
+from phoskintime.networkmodel.run.example import example_config_text
 import argparse
 import json
 import logging
@@ -36,7 +37,7 @@ SIGMA_MODES = ("estimated", "fixed")
 
 
 def _config(tmp: Path, family: str, noise_sigma: str) -> Path:
-    text = (ROOT / "configs" / "config.toml").read_text(encoding="utf-8")
+    text = example_config_text()
     for key, value in (("default_model", family), ("observation_model", "log_fc_gaussian"),
                        ("noise_sigma", noise_sigma)):
         text, n = re.subn(rf'(?m)^{key}\s*=.*$', f'{key} = "{value}"', text, count=1)

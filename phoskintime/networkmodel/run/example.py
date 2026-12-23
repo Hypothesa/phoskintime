@@ -132,11 +132,46 @@ def config_text(template: str, settings: dict) -> str:
     return text
 
 
+def with_example_grids(template: str) -> str:
+    """Return ``template`` (a config.toml) with the example's time grids in ``[networkmodel.timepoints]``.
+
+    The shipped config leaves the grids empty (they belong to the data); the example's are ``PROTEIN_TIMES`` (protein
+    and phospho_protein) and ``RNA_TIMES`` (rna), in minutes.
+
+    Args:
+        template (str): The config.toml text; must have a ``[networkmodel.timepoints]`` table with the lines
+            ``protein =``, ``phospho_protein =`` and ``rna =``.
+
+    Returns:
+        str: The edited config text.
+
+    Raises:
+        KeyError: ``template`` has no such table or line.
+    """
+    head = re.search(r"(?m)^\[networkmodel\.timepoints\][ \t]*$", template)
+    if head is None:
+        raise KeyError("config template has no [networkmodel.timepoints] table")
+    nxt = re.search(r"(?m)^\[", template[head.end():])
+    end = head.end() + (nxt.start() if nxt else len(template) - head.end())
+    body = template[head.end():end]
+    for key, times in (("protein", PROTEIN_TIMES), ("phospho_protein", PROTEIN_TIMES), ("rna", RNA_TIMES)):
+        body, n = re.subn(rf"(?m)^{key}\s*=.*$", f"{key} = {[float(t) for t in times]}", body, count=1)
+        if n != 1:
+            raise KeyError(f"[networkmodel.timepoints] of the config template has no line for {key!r}")
+    return template[:head.end()] + body + template[end:]
+
+
+def example_config_text() -> str:
+    """The shipped config.toml with the example's time grids (``with_example_grids``): the template of the example
+    project, and of every test that runs the synthetic inputs of ``write_inputs``."""
+    return with_example_grids(shipped_file("config.toml").read_text(encoding="utf-8"))
+
+
 def write_example_project(folder, *, n_starts: int = 4, cores: int | None = None) -> Path:
     """Write an example project.
 
     The project holds ``data/`` (inputs and workbooks), ``priors_lognormal.toml``, ``config.toml`` (the repository's
-    config.toml with input paths ``data/...`` and output ``results``, relative to the project folder where the
+    config.toml with the example's time grids, input paths ``data/...`` and output ``results``, relative to the project folder where the
     config file lies (N37), a few starts, no profiles) and ``README.md``. The MS and RNA files name their time
     columns by the time in minutes.
 
@@ -162,7 +197,7 @@ def write_example_project(folder, *, n_starts: int = 4, cores: int | None = None
                 "n_starts": int(n_starts), "cores": int(cores or min(4, os.cpu_count() or 1)),
                 "profile_likelihood": False, "prior_file": "priors_lognormal.toml"}
     conf = folder / "config.toml"
-    conf.write_text(config_text(shipped_file("config.toml").read_text(encoding="utf-8"), settings), encoding="utf-8")
+    conf.write_text(config_text(example_config_text(), settings), encoding="utf-8")
     (folder / "README.md").write_text(
         "# PhosKinTime example project (synthetic data)\n\n"
         "The inputs in `data/` are invented curves for trying PhosKinTime, not measurements.\n\n"

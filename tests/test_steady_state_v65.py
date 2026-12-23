@@ -9,6 +9,7 @@ which resets the model time to 0) is kept only to rebuild old runs.
 """
 from __future__ import annotations
 
+from phoskintime.networkmodel.run.example import example_config_text
 import argparse
 import json
 import re
@@ -44,7 +45,7 @@ def test_the_library_refuses_newton_for_a_new_run():
 def test_the_config_key_refuses_newton(tmp_path):
     from phoskintime.config_loader import load_config_toml
 
-    text = (ROOT / "configs" / "config.toml").read_text(encoding="utf-8")
+    text = example_config_text()
     (tmp_path / "c.toml").write_text(text.replace('initial_condition_policy = "per_layer"', 'initial_condition_policy = '
                                                   '"per_layer"\nsteady_state_method = "newton"', 1), encoding="utf-8")
     with pytest.raises(ValueError, match=MESSAGE):

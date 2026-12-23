@@ -7,7 +7,7 @@ clone, ``config.toml`` in a project folder of your own).
 
 Relative paths in a config.toml resolve against the folder of that config file, not the working directory (owner
 decision N37, 2026-12-21): ``load_config_toml`` makes every key of ``CONFIG_RELATIVE_KEYS`` absolute, given or
-default, so ``configs/config.toml`` names ``../data/input1.csv``. Absolute paths and the markers of an absent input
+default, so a config file names its inputs relative to its own folder (``ms = "data/ms.csv"``). Absolute paths and the markers of an absent input
 ("", "NA", "-", ...) are kept. ``mechanism``, ``bounds_table`` and ``prior_file`` keep their own lookup, which already
 starts in the config file's folder (then PhosKinTime's own files). Paths given on the command line stay relative to
 the working directory.
@@ -553,7 +553,8 @@ def check_config_keys(cfg: dict, strictness: str | None = None) -> list[str]:
 def load_config_toml(path: str | Path) -> PhosKinConfig:
     """Parse and validate the `[networkmodel]` table of a config.toml.
 
-    Missing keys take the defaults of the code (e.g. inputs ``data/input1.csv`` to ``data/input4.csv``). Relative paths
+    Missing keys take the defaults of the code; an input file has none (an absent input key is ``""``, and the
+    required ones -- kinase_net, tf_net, ms -- are refused when the inputs are read). Relative paths
     of ``CONFIG_RELATIVE_KEYS``, given or default, resolve against the config file's folder (N37). The deprecated
     key ``phospho`` gives a ``FutureWarning``; known keys in a sub-table give a ``UserWarning``; keys removed in v0.7.0
     (``RETIRED_KEYS``) are refused.
@@ -593,10 +594,13 @@ def load_config_toml(path: str | Path) -> PhosKinConfig:
     # -------------------------
     # 1) Inputs
     # -------------------------
-    kinase_net = _here(cfg.get("kinase_net", "data/input2.csv"))
-    tf_net = _here(cfg.get("tf_net", "data/input4.csv"))
-    ms_data = _here(cfg.get("ms", "data/input1.csv"))
-    rna_data = _here(cfg.get("rna", "data/input3.csv"))
+    # No input has a default file: a key that is absent is "" (not given). kinase_net, tf_net and ms are required
+    # when the inputs are read (phoskintime.networkmodel.data.dataset.load_dataset); rna, kinopt and tfopt are
+    # optional. A study folder sets them all (phoskintime.study.materialize).
+    kinase_net = _here(cfg.get("kinase_net", ""))
+    tf_net = _here(cfg.get("tf_net", ""))
+    ms_data = _here(cfg.get("ms", ""))
+    rna_data = _here(cfg.get("rna", ""))
 
     if "phospho" in cfg:
         import warnings
@@ -605,13 +609,13 @@ def load_config_toml(path: str | Path) -> PhosKinConfig:
         warnings.warn("[networkmodel] phospho is not an input any more and is ignored: phosphosite rows are read from "
                       "the MS file (ms); remove the key.", FutureWarning, stacklevel=2)
 
-    kinopt_res = _here(cfg.get("kinopt", "data/kinopt_results.xlsx"))
-    tfopt_res = _here(cfg.get("tfopt", "data/tfopt_results.xlsx"))
+    kinopt_res = _here(cfg.get("kinopt", ""))
+    tfopt_res = _here(cfg.get("tfopt", ""))
 
     # -------------------------
     # 2) Output & Run Settings
     # -------------------------
-    res_dir = _here(cfg.get("output_dir", cfg.get("output_directory", "results_global")))
+    res_dir = _here(cfg.get("output_dir", cfg.get("output_directory", "results")))
     cores = int(cfg.get("cores", 0))
     seed = int(cfg.get("seed", 42))
 
@@ -640,7 +644,13 @@ def load_config_toml(path: str | Path) -> PhosKinConfig:
     # 5) Model(s)
     # -------------------------
     models_cfg = cfg.get("models", {}) or {}
-    model = models_cfg.get("default_model", cfg.get("model", "combinatorial"))
+    model = models_cfg.get("default_model", cfg.get("model", "distributive"))
+    from phoskintime.networkmodel.model.families import family as _family
+
+    try:
+        model = _family(model)  # an unknown name is refused, never replaced by another family
+    except ValueError as exc:
+        raise ValueError(f"{path} [networkmodel.models] default_model: {exc}") from exc
 
     # -------------------------
     # 6) Fit and post-fit analyses

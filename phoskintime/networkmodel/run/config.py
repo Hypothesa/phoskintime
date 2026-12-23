@@ -6,12 +6,13 @@ import with `phoskintime.config_loader.load_config_toml` into ``cfg``; importing
 the file does not exist. phoskintime.networkmodel.run.runner sets the environment variable after parsing --conf and before importing
 the modules that read these constants. The constants cover input paths, time grids, model selection, solver
 controls, optimization controls, regularization weights, inference options, sensitivity options and metadata; each
-is commented where it is defined. No other networkmodel module is imported.
+is commented where it is defined. Of networkmodel it imports only ``model.families`` (no imports of its own).
 """
 import os
 from pathlib import Path
 
 from phoskintime.config_loader import find_config, load_config_toml
+from phoskintime.networkmodel.model.families import model_code as _model_code
 
 CONFIG_ENV_VAR = "PHOSKINTIME_NETWORKMODEL_CONFIG"
 CONFIG_PATH = os.environ.get(CONFIG_ENV_VAR) or str(find_config(Path()) or "config.toml")
@@ -62,9 +63,7 @@ TIME_POINTS_PHOSPHO = cfg.time_points_phospho
 
 
 # MODEL: int; default derived from cfg.model; controls internal topology code where 0 distributive, 1 sequential, 2 combinatorial, and 4 saturation.
-MODEL = 0 if cfg.model == "distributive" else (
-    1 if cfg.model == "sequential" else (2 if cfg.model == "combinatorial" else 4)
-)
+MODEL = _model_code(cfg.model)  # an unknown name was refused by load_config_toml
 
 # ODE_ABS_TOL: float; default cfg.ode_abs_tol; absolute tolerance of every simulation (roadrunner / sbmlsim).
 ODE_ABS_TOL = cfg.ode_abs_tol

@@ -4,6 +4,23 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **PhosKinTime ships no dataset** (owner decision 2026-12-23: data- and model-agnostic). `configs/config.toml` no
+  longer names the files of the earlier TNBC study: the inputs (`kinase_net`, `tf_net`, `ms`, `rna`, `kinopt`, `tfopt`,
+  `collectri`) are empty, the time grids `[networkmodel.timepoints]` are empty, `output_dir = "results"`, and the
+  analysis sections take every protein (`proteins = "all"` in `[networkmodel.posterior.mcmc]`, `[analysis.ensemble]`,
+  `[analysis.cbc_dec_26]`; the code's defaults too). A study folder sets all of these itself.
+- **An input key that is absent has no default file.** The loader used to fall back to `data/input1.csv` …
+  `data/input4.csv`, `data/kinopt_results.xlsx`, `data/tfopt_results.xlsx` and `results_global`; an absent key is
+  now `""`. A run refuses `kinase_net`, `tf_net` or `ms` when not set, an empty protein grid, and an empty RNA grid
+  when `rna` is set, each with the key's name (`phoskintime.networkmodel.data.dataset.REQUIRED_INPUTS`). `rna`,
+  `kinopt` and `tfopt` stay optional. The default output folder is `results` (was `results_global`).
+- **An unknown model name is refused.** `default_model = "distributiv"` used to become the saturation model
+  (code 4) without a message; it is now an error naming the file and key. The four families, their codes and the
+  accepted aliases (`successive`, `saturating`) are in one place, `phoskintime.networkmodel.model.families` (six
+  copies before). A config without `default_model` takes `distributive`, as the shipped config always did; the
+  loader's own default was `combinatorial`.
+- The example project writes its own time grids (`example.example_config_text`, the grids the shipped config held up
+  to v0.7.3), so its runs and every golden record are unchanged.
 - **Worker processes exit when their parent dies** (`phoskintime.common.workers`). A multiprocessing worker of
   phoskintime (process pools, pyPESTO's engine, the profile walk, the posterior sampler, the tutorial builder) used to
   outlive a killed run and keep the pixi environment open for days. Each worker now checks its parent every 2 s and

@@ -137,14 +137,11 @@ def load_networkmodel_config(conf_path: Path | None):
 
 
 def _model_code(model: Any) -> int:
-    """Model code of a model name: distributive 0, sequential/successive 1, combinatorial 2, saturating 4 (also for
-    unknown names); an int is returned as is."""
-    if isinstance(model, int):
-        return model
-    name = str(model).strip().lower()
-    mapping = {"distributive": 0, "sequential": 1, "successive": 1, "combinatorial": 2, "saturating": 4,
-               "saturation": 4}
-    return mapping.get(name, 4)
+    """Model code of a model name or code (``model.families.model_code``: distributive 0, sequential/successive 1,
+    combinatorial 2, saturation/saturating 4); an unknown name or code raises ValueError."""
+    from phoskintime.networkmodel.model.families import model_code
+
+    return model_code(model)
 
 
 def _config_defaults(config: Any, resolved_config_path: Path, supplied_conf_path: Path | None) -> dict[str, Any]:
@@ -180,7 +177,7 @@ def _config_defaults(config: Any, resolved_config_path: Path, supplied_conf_path
         **_project_info(),  # name, version, citation, DOI, URLs: from the package and CITATION.cff (no config keys)
         "available_models": tuple(_FAMILIES),
         "model": getattr(config, "model", "combinatorial"),
-        "model_code": _model_code(getattr(config, "model", "combinatorial")),
+        "model_code": _model_code(getattr(config, "model", "distributive")),
         "time_points_protein": config.time_points_prot,
         "time_points_rna": config.time_points_rna,
         "time_points_phospho": config.time_points_phospho,

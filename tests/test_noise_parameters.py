@@ -4,6 +4,7 @@
 profiles and the PEtab export, and LK-2 samples it. Synthetic data only."""
 from __future__ import annotations
 
+from phoskintime.networkmodel.run.example import example_config_text
 import math
 
 import numpy as np
@@ -21,9 +22,7 @@ def test_noise_sigma_option_estimated_replaces_profiled():
 
 
 def test_config_documents_the_estimated_noise():
-    from tests.synthetic_network import ROOT
-
-    text = (ROOT / "configs" / "config.toml").read_text(encoding="utf-8")
+    text = example_config_text()
     assert 'noise_sigma = "estimated"' in text and '"profiled"' not in text
 
 

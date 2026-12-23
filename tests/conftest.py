@@ -1,7 +1,31 @@
 """Shared pytest configuration."""
 
+import os as _os
+import tempfile as _tempfile
+from pathlib import Path as _Path
 
 import pytest as _pytest_env_guard
+
+
+def _session_config() -> str:
+    """The test session's default networkmodel config: the shipped config.toml with the example's time grids.
+
+    The shipped config has empty grids (PhosKinTime ships no data); the synthetic inputs of
+    ``phoskintime.networkmodel.run.example`` use PROTEIN_TIMES and RNA_TIMES, which the shipped config held up to
+    v0.7.3, so every value a test reads is the one it read before. It lives in a temporary folder, so the module
+    logs and outputs of an import (output_dir = "results", relative to the config's folder) never land in the
+    repository.
+    """
+    from phoskintime.networkmodel.run.example import example_config_text
+
+    folder = _Path(_tempfile.mkdtemp(prefix="phoskintime-tests-config-"))
+    path = folder / "config.toml"
+    path.write_text(example_config_text(), encoding="utf-8")
+    return str(path)
+
+
+SESSION_CONFIG = _os.environ.get("PHOSKINTIME_NETWORKMODEL_CONFIG") or _os.environ.setdefault(
+    "PHOSKINTIME_NETWORKMODEL_CONFIG", _session_config())
 
 
 @_pytest_env_guard.fixture(autouse=True)

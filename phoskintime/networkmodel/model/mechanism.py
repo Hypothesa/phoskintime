@@ -81,7 +81,7 @@ def _models_dir() -> Path:
 MODELS_DIR = _models_dir()
 #: Records only: the model code v0.7.1 wrote for each shipped file's ``family`` label (run settings, spec.json, the
 #: bundle's ``variant``, the config's ``default_model``). No code path branches on it; a file of another label has none.
-MODEL_CODES = {"distributive": 0, "sequential": 1, "combinatorial": 2, "saturation": 4}
+from phoskintime.networkmodel.model.families import MODEL_CODES  # noqa: E402  (the one table, model.families)
 #: The reaction scopes of each form set (``[forms] sets``, model.forms).
 #: ``form`` and ``move`` are the generator's scopes (model.form_table): every table has them.
 SCOPES = {"singletons": ("protein", "site", "form", "move"), "prefixes": ("protein", "site", "form", "move"),
