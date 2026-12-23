@@ -4,6 +4,12 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **A protein with 64 or more sites no longer stops the study** (#111). Site j's code is 2^j, which past 63 sites
+  does not fit an int64, so `study check` and `study run` failed with "Python int too large to convert to C long"
+  and no protein name, even under `distributive`. The codes are now Python integers when they need it
+  (`form_table.code_array`); state ids, forms and initial states of proteins with up to 63 sites are unchanged.
+  `subsets` with 63 or more sites is refused with the protein's name.
+
 - **`phoskintime analyze` rebuilds a run from the config the run was made with.** `profiles`, `temporal`, `design` and
   `insights` used the repository's `configs/config.toml`, which names no data since v0.7.4, so on a study run they
   stopped at once ("index 0 is out of bounds"). Without `PHOSKINTIME_NETWORKMODEL_CONFIG`, an analysis now takes the

@@ -24,6 +24,9 @@ a file of your own. The ODE system of each shipped family, generated from its SB
 | `models/examples/activator_repressor_n2.toml` | `singletons` | `distributive` (0) | example T3 with n = 2: Σ (w/deg)(x/Kd_tf)², one Kd per TF |
 | `models/examples/constant_mrna.toml` | `singletons` | `constant_mrna` | example: the skeleton preset without transcription and mRNA decay (R constant) |
 
+A protein may have any number of sites under `singletons` and `prefixes` (1 + n forms). `subsets` has 2ⁿ forms and
+is refused at 63 sites by protein name; the combinatorial model stops much earlier, above 2¹⁶ forms per protein.
+
 The three T examples are the brief's expressiveness targets, not defaults: each declares its own parameter groups
 with priors (below) and its header says how it differs from the brief and how it reduces to the distributive model.
 
