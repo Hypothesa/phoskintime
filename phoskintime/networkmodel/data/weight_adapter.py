@@ -10,7 +10,8 @@ set it supplies
 - the edge weights (α, already joined to the edges by ``data.io.load_data``; the matrices are built from them),
 - the source-level β (one per kinase, or per TF): the start of the kinase drive's gain and the centre of its prior
   (``ck_prior_centre = "kinopt_beta"``), the sign and scale of a TF edge;
-- the site-level β ((kinase, psite) -> β; the ``kinopt_activity`` input and ``value = "kinopt_beta"`` groups);
+- the site-level β ((source, psite) -> β: a kinase's own sites for the ``kinopt_activity`` input and ``value =
+  "kinopt_beta"`` groups, a TF's own sites for ``value = "tfopt_beta"`` groups, #87);
 - where they come from (tool, sha256 of the file, sheet): the ``from_tool`` provenance of a value.
 
 ``ROLES``: the run input (the ``[networkmodel]`` key of the file) of each built-in edge set. The tool names come
@@ -41,7 +42,7 @@ class EdgeWeights:
     tool: str
     #: source -> β (kinase-level or TF-level)
     source_beta: dict = field(default_factory=dict)
-    #: (source, psite) -> β (site-level; the kinase set only)
+    #: (source, psite) -> β (site-level: the source's own phosphosites)
     site_beta: dict = field(default_factory=dict)
     #: the input file (empty: absent)
     path: str = ""
@@ -104,7 +105,7 @@ def from_load(args, *, source_beta: dict, site_beta: dict | None = None) -> Weig
         args: The run's inputs (``kinopt``, ``tfopt``: the files, possibly absent).
         source_beta (dict): edge set -> {source: β} (``site_kinases``: the kinase-level β; ``regulators``: the
             TF-level β).
-        site_beta (dict | None): (kinase, psite) -> β of the kinase set.
+        site_beta (dict | None): edge set -> {(source, psite): β} (the site-level β of each set's tool).
     """
     from phoskintime.common.external_results import KINOPT, TFOPT
 
@@ -114,6 +115,6 @@ def from_load(args, *, source_beta: dict, site_beta: dict | None = None) -> Weig
         path = getattr(args, role, None) or ""
         sets[edge_set] = EdgeWeights(edge_set=edge_set, role=role, tool=tools[role],
                                      source_beta=dict(source_beta.get(edge_set) or {}),
-                                     site_beta=dict(site_beta or {}) if edge_set == "site_kinases" else {},
+                                     site_beta=dict((site_beta or {}).get(edge_set) or {}),
                                      path=str(path))
     return WeightAdapter(sets)

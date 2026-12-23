@@ -68,8 +68,9 @@ OPTIONS: tuple[Option, ...] = (
     # --- the fit engine (owner decision, AMICI_PYPESTO_WIRING) --------------------------------------------------
     _opt("fit_engine", "choice", "sbmlsim",
          "Engine of the main fit: sbmlsim (least squares on the run's PEtab problem; phoskintime.networkmodel.fit.fit_sbmlsim) | "
-         "pypesto (AMICI forward/adjoint sensitivities with fides; phoskintime.networkmodel.fit.fit_pypesto; the amici environment). "
-         "Profiles, the posterior and empirical Bayes run in sbmlsim either way.", choices=("sbmlsim", "pypesto"),
+         "pypesto (AMICI forward/adjoint sensitivities with fides; phoskintime.networkmodel.fit.fit_pypesto; the amici environment) | "
+         "scipy (SciPy's least squares, trf, on the sbmlsim problem's residuals and Jacobian; phoskintime.networkmodel.fit.fit_scipy; #109). "
+         "Profiles, the posterior and empirical Bayes run in sbmlsim either way.", choices=("sbmlsim", "pypesto", "scipy"),
          run_default="sbmlsim"),
     # --- the model's reactions (phoskintime.networkmodel.model.mechanism; PHASE_FINAL_ADD5) ---------------------------------------
     _opt("fit_tolerance", "float", 1e-12,
@@ -362,6 +363,11 @@ OPTIONS: tuple[Option, ...] = (
          "there) | control (data are FC vs the unstimulated control as given; model divided by its pre-stimulus steady "
          "state; needs initial_condition_policy steady_state_all and scaling_method none).",
          choices=("baseline_time", "control")),
+    _opt("stimulus_time", "str", "",
+         "Time (min) of the stimulus when the data start after it (#112), e.g. fold changes against a time-matched "
+         "control without a t = 0 sample. It heads every time grid: the solver starts there from the steady state, "
+         "every data drive is 1 there (the control's fold change, an assumption, not data) and no observation is "
+         "added. Empty (default): the first time of each grid. Needs observable_reference = control."),
     # --- the fold change (no-hardcoding phase 2; today's values are the defaults) ---------------------------------
     _opt("fc_floor", "float", 1e-12,
          "Floor of every model fold change: max(x, fc_floor) / max(x_ref, fc_floor), and of the predictions under "

@@ -138,31 +138,39 @@ def dirichlet_rows(mechanism, idx, W_global, *, weight_smoothing: bool = False, 
     return out
 
 
-def declared_from_kinopt(g, entities, kinase_beta: dict, site_beta: dict, *, held: bool, log=None) -> np.ndarray:
-    """The values of a file's own group with ``value = "kinopt_beta"`` (model.mechanism VALUE_SOURCES): KinOpt's β of
-    each entity: per protein or kinase the kinase-level β (``Beta Values`` rows without a Psite), per site the β of
-    the kinase's own phosphosite (rows with one; 0 for a site without a row). A held group (``estimate = false``)
-    takes them as they are (signed: KinOpt's β of one kinase sum to 1 and may be negative); a fitted group starts at
-    max(|β|, ``model.mechanism.VALUE_FLOOR``), its θ coordinate being log / softplus (positive).
+#: value source -> (the tool's name, its [networkmodel] key, the adapter's edge set, the source's kind)
+BETA_SOURCES = {"kinopt_beta": ("KinOpt", "kinopt", "site_kinases", "kinase"),
+                "tfopt_beta": ("TFOpt", "tfopt", "regulators", "TF")}
+
+
+def declared_from_tool(g, entities, source_beta: dict, site_beta: dict, *, held: bool, source: str = "kinopt_beta",
+                       log=None) -> np.ndarray:
+    """The values of a file's own group with ``value = "kinopt_beta"`` or ``"tfopt_beta"`` (model.mechanism
+    VALUE_SOURCES; ``BETA_SOURCES``): the tool's β of each entity: per protein or kinase the source-level β (``Beta
+    Values`` rows without a Psite: a kinase's, or a TF's), per site the β of the source's own phosphosite (rows with
+    one; 0 for a site without a row). A held group (``estimate = false``) takes them as they are (signed: the β of one
+    source sum to 1 and may be negative); a fitted group starts at max(|β|, ``model.mechanism.VALUE_FLOOR``), its θ
+    coordinate being log / softplus (positive).
 
     Raises:
-        ValueError: No KinOpt workbook (no β at all).
+        ValueError: No workbook of the tool (no β at all).
     """
     from phoskintime.networkmodel.model.mechanism import VALUE_FLOOR
 
-    if not kinase_beta and not site_beta:
-        raise ValueError(f"the mechanism file's group {g.id} takes value = \"kinopt_beta\", but the run has no KinOpt "
-                         "workbook ([networkmodel] kinopt): give the workbook, or a number")
+    tool, key, _, _ = BETA_SOURCES[source]
+    if not source_beta and not site_beta:
+        raise ValueError(f"the mechanism file's group {g.id} takes value = \"{source}\", but the run has no {tool} "
+                         f"workbook ([networkmodel] {key}): give the workbook, or a number")
     if g.per == "site":
         vals = [float(site_beta.get((str(p), str(s)), 0.0)) for p, s in entities]
     else:
-        vals = [float(kinase_beta.get(str(e), 0.0)) for e in entities]
+        vals = [float(source_beta.get(str(e), 0.0)) for e in entities]
     arr = np.asarray(vals, dtype=float)
     if held:
         return arr
     negative, floored = int((arr < 0).sum()), int((np.abs(arr) < VALUE_FLOOR).sum())
     if (negative or floored) and log is not None:
-        log.warning(f"[Model] {g.id} is fitted from KinOpt's β: {negative} of {arr.size} are negative (started at "
+        log.warning(f"[Model] {g.id} is fitted from {tool}'s β: {negative} of {arr.size} are negative (started at "
                     f"their magnitude; a fitted group is positive) and {floored} are below {VALUE_FLOOR:g} (0 for an "
                     f"entity without a row; started at {VALUE_FLOOR:g})")
     return np.maximum(np.abs(arr), VALUE_FLOOR)
@@ -214,6 +222,8 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
             f"The run used model {run_eff['model_code']} but the loaded configuration selects model {_current_model}; "
             "rebuild with the run's configuration (--conf / PHOSKINTIME_NETWORKMODEL_CONFIG) (N7, 6a)."
         )
+    from phoskintime.config_loader import stimulus_time_of
+
     opts = _options.from_run(run_eff)
     for key, value in opts.items():  # the run's options drive load_data (missing_alpha_policy, signs, KinOpt α)
         setattr(args, key, value)
@@ -238,7 +248,8 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
     # the one adapter between the external network-weight results and the model (data.weight_adapter): per built-in
     # edge set its β (and the provenance of values read from them)
     weights = _weights.from_load(args, source_beta={"site_kinases": kin_beta_map, "regulators": tf_beta_map},
-                                 site_beta=dict(_nm_io.KINOPT_SITE_BETA))
+                                 site_beta={"site_kinases": dict(_nm_io.KINOPT_SITE_BETA),
+                                            "regulators": dict(_nm_io.TFOPT_SITE_BETA)})
     # Issue #82: the conditions of this input set. Without a conditions table and without a Condition column in the
     # observation files this is the one implicit condition "default" and nothing below changes.
     from phoskintime.networkmodel.data import conditions as _conditions
@@ -344,7 +355,8 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
         forms=mechanism.forms, negative_kinase=negative_kinase, no_kinase=no_kinase, kin_starts=kin_starts,
         entities=data_entities, kinase_fallback=str(opts["kinase_data_fallback"]),
         kinase_input=mechanism.inputs.get("kinase_drive"), finished_run=finished_run,
-        kinase_has_data=str(opts["kinase_has_data"]), site_beta=dict(_nm_io.KINOPT_SITE_BETA))
+        kinase_has_data=str(opts["kinase_has_data"]), site_beta=dict(_nm_io.KINOPT_SITE_BETA),
+        stimulus_time=stimulus_time_of(opts))
     _kwd = tf_info.get("kinases_without_data") or {}
     if any(_kwd.get(k) for k in ("kinases", "kinases_sites_only", "sites_driven")):  # owner decisions 2026-12-22
         report["kinases_without_data"] = _kwd
@@ -512,9 +524,11 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
         if getattr(g, "where", "") == "no_kinase" and not ents:  # N32: no site without kinase weight: not in θ
             empty[gid] = np.zeros(0)
             continue
-        if d.get("source") == "kinopt_beta":
-            vals = declared_from_kinopt(g, ents, kinase_beta, weights.site_beta("site_kinases"),
-                                        held=not d["estimate"], log=log)
+        if d.get("source") in BETA_SOURCES:
+            edge_set = BETA_SOURCES[d["source"]][2]
+            level = kinase_beta if edge_set == "site_kinases" else weights.source_beta(edge_set)
+            vals = declared_from_tool(g, ents, level, weights.site_beta(edge_set), held=not d["estimate"],
+                                      source=d["source"], log=log)
         elif d.get("source") == "design_geomean":
             vals = np.full(len(ents), _geomean(gid))
         else:
@@ -559,11 +573,12 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
     sys_obj.dirichlet = dirichlet  # λ option 4 (fit.dirichlet): the fitted rows; System.update rebuilds W from v
     sys_obj.held_groups = dict(held)  # the mechanism file's held groups (model constants; exchange.sbml.make_plan)
     sys_obj.removed_groups = removed  # V73 (2): group -> why it has no parameter (metadata, bundle manifest)
-    # where a held kinopt_beta group's values come from (fit.problem.value_provenance: from_tool)
+    # where a kinopt_beta / tfopt_beta group's values come from (fit.problem.value_provenance: from_tool)
     sys_obj.value_tools = {}
-    if any(d.get("source") == "kinopt_beta" for d in (getattr(mechanism, "declared", None) or {}).values()) \
-            and weights.provenance("site_kinases") is not None:
-        sys_obj.value_tools["kinopt_beta"] = weights.provenance("site_kinases")
+    for source, (_, _, edge_set, _) in BETA_SOURCES.items():
+        if any(d.get("source") == source for d in (getattr(mechanism, "declared", None) or {}).values()) \
+                and weights.provenance(edge_set) is not None:
+            sys_obj.value_tools[source] = weights.provenance(edge_set)
     for gid, vals in {**empty, **held}.items():
         setattr(sys_obj, gid, vals)
     # the shared System's drives are the first condition's (kinase and TF alike); with one condition all of the data

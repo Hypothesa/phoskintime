@@ -8,7 +8,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "phoskintime"
-version = "0.7.4"
+version = "0.7.5"
 description = "PhosKinTime: ODE-based modeling of phosphorylation kinetics and transcriptional time-series."
 readme = "README.md"
 authors = [{ name = "Abhinav Mishra", email = "mishraabhinav36@gmail.com" }]
@@ -46,6 +46,7 @@ dependencies = [
     "sbmlutils==0.28.0",
     "pymetadata==0.10.0",
     "libsbgnpy==0.8.0",
+    "lxml>=6,<7",  # exchange.sbgn_rules: libsbgnpy's schematron rules, compiled in linear time
     "sbmlode==0.3.4",
     "sbml2cellml==0.7.2",
     "sbmlsim==0.84.0",

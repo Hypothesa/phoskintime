@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from phoskintime.networkmodel.exchange.sbml import sid
-from phoskintime.networkmodel.model.form_table import initial_amounts, preset_table
+from phoskintime.networkmodel.model.form_table import FormTableError, initial_amounts, preset_table
 from phoskintime.networkmodel.model.forms import Forms
 
 
@@ -85,3 +85,26 @@ def test_initial_rules_are_v071_bit_for_bit(sets):
             y0 = np.zeros(1 + new.size)
             forms.assign(y0, 0, P_tot, mass, eps=1e-9, gene="G")
             assert y0[1:].tobytes() == old.tobytes()
+
+
+@pytest.mark.parametrize("sets", ["singletons", "prefixes"])
+@pytest.mark.parametrize("n", [63, 64, 116])
+def test_a_protein_with_64_or_more_sites_has_its_forms(sets, n):
+    """#111: site j's bit is 2^j, past int64 from 64 sites on; the codes are then Python integers, the forms, ids,
+    moves and initial state those of fewer sites."""
+    sites = [f"S{k}" for k in range(n)]
+    t = preset_table(sets, "G1", sites)
+    assert t.codes.dtype == (np.int64 if n < 64 else object)
+    assert t.n_forms == 1 + n and t.ids(sid) == [sid("P", "G1")] + [sid("X", "G1", s) for s in sites]
+    assert [t.position(int(c)) for c in t.codes] == list(range(1 + n))
+    for s in (0, n // 2, n - 1):
+        assert t.with_site(s) == _v071_with_site(sets, n, s)
+        assert t.forward_move(s).to == 1 + s
+    mass = np.full(n, 0.001)
+    y0 = initial_amounts(t, 1.0, mass, eps=1e-9, gene="G1")
+    assert y0.tobytes() == _v071_assign(sets, 1.0, mass, 1e-9, gene="G1").tobytes()
+
+
+def test_subsets_of_63_or_more_sites_are_refused_by_name():
+    with pytest.raises(FormTableError, match="protein G1: 63 sites"):
+        preset_table("subsets", "G1", [f"S{k}" for k in range(63)])

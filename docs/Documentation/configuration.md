@@ -10,7 +10,7 @@ The comments in the repository's `configs/config.toml` explain each key; this pa
   removed in v0.7.0 (see [Removed keys](#removed-keys)) and warns about a known key placed in a sub-table, where it is
   never read.
 - **`phoskintime/networkmodel/run/config.py`** exposes the parsed values as module constants. The runner points it at the run's file
-  through the environment variable `PHOSKINTIME_NETWORKMODEL_CONFIG`.
+  through the environment variable `PHOSKINTIME_NETWORKMODEL_CONFIG`, and `phoskintime analyze` points it at the config in the analysed run's `command.txt`.
 - **`phoskintime/networkmodel/run/options.py`** declares every run option added in v0.7.0 once: key, type, allowed values, default and
   help. The command-line flag of an option is `--<key-with-dashes>`. The values used are recorded in `metadata.json`
   `effective_settings`, and a rebuild of the run reads them back from there.
@@ -144,7 +144,7 @@ time column when it reads as a number; the numbers are in `time_unit` and are co
 | `output_dir` | — | the run folder |
 | `cores` | `0` | worker processes and sbmlsim-core threads; `0`: all cores available to the process but one (results do not depend on it) |
 | `seed` | `42` | seed of the start values and other random steps |
-| `fit_engine` | `sbmlsim` | `sbmlsim`: sbmlsim's least-squares fit (trust-region reflective) \| `pypesto`: AMICI sensitivities with pyPESTO's fides optimizer; needs the `amici` environment (`pixi run -e amici ...`) |
+| `fit_engine` | `sbmlsim` | `sbmlsim`: sbmlsim's least-squares fit (trust-region reflective) \| `pypesto`: AMICI sensitivities with pyPESTO's fides optimizer; needs the `amici` environment (`pixi run -e amici ...`) \| `scipy`: SciPy's `least_squares` (trust-region reflective, LAPACK) on the same problem, residuals, Jacobian, start values and tolerances as `sbmlsim`; faster on large networks (#109), repeats in `optimization/scipy_runs`; `fit_algorithm` must be `least_square` and `fit_timeout` does not apply |
 | `fit_tolerance` | `1e-12` | `ftol`, `xtol` and `gtol` of sbmlsim's least squares in every fit (main fit, profile reference refits, empirical Bayes); sbmlsim's own default (1e-8) stops above the minimum (KNOWN_ISSUES V40) |
 | `fit_evaluations_per_parameter` | `100` | the evaluation budget of one least-squares fit per estimated parameter (sbmlsim's own rule, the budget earlier runs had): the budget scales with the problem, never one global number |
 | `fit_max_evaluations` | `0` | a fixed budget instead (0: the per-parameter rule). A start that uses up its budget has the status `budget_exhausted` ("budget exhausted, not converged") in `optimization/multistart_summary.csv`, `metadata.json` (`multistart.budget_exhausted`, `multistart.evaluation_budget`) and the console; it is never selected as a fit |
@@ -167,6 +167,7 @@ successful ones is kept. Profiles, the posterior and empirical Bayes run in sbml
 | `noise_delta_protein`, `noise_delta_mrna`, `noise_delta_phospho` | `0.1` | δ_m: the fixed σ_m and the centre of the σ_m prior |
 | `sigma_prior_sd` | `1.0` | sd of the σ_m prior |
 | `observable_reference` | `baseline_time` | `baseline_time` \| `control` |
+| `stimulus_time` | `""` | time (min, ≥ 0) of the stimulus when the data start after it (#112), e.g. fold changes against a time-matched control without a t = 0 sample. It heads every time grid: the solver starts there from the steady state, every data drive (kinase and TF) is 1 there, the control's fold change (recorded in `metadata.json` `effective_settings.stimulus` as an assumption, not data), and no observation is added, so the first sample is an ordinary observation. Needs `observable_reference = "control"`. Empty: the first time of each grid. A drive the mechanism file prescribes (`[[inputs]]`) keeps its own value there. `study check` warns when the data start after 0 and this is empty. Not in `config.toml` |
 | `fc_floor` | `1e-12` | floor of every model fold change, `max(x, fc_floor) / max(x_ref, fc_floor)`, and of a prediction under a log transformation. Not in `config.toml`; the default is the value in use since N7 |
 | `rna_reference_time` | `""` | time (min) the model's mRNA fold change is taken against. Empty: the first RNA time (the first protein time under `observable_reference = "control"`). A number must be a time of the observation grids, and with `scaling_method = "fc_start"` the first RNA time (the data are scaled to it). The PEtab export's `R4_<gene>` event fires at this time. Not in `config.toml` |
 | `lambda_protein`, `lambda_rna`, `lambda_phospho` | `1.0` | weight of each modality; `0` leaves it out (under `log_fc_gaussian` they only select modalities) |

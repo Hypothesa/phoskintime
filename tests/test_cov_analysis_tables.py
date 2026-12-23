@@ -390,3 +390,42 @@ def test_kinopt_ensemble_command(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(ke.subprocess, "call", lambda cmd: 1)
     assert ke.main([*argv[:7], str(tmp_path / "empty")]) == 1
     assert "no member finished" in capsys.readouterr().out
+
+
+# ------------------------------------------------------------------------------------------------ the run's config
+
+def _run_made_with(tmp_path, name, conf):
+    run = tmp_path / name
+    run.mkdir()
+    (run / "command.txt").write_text(f"runner.py --conf {conf} --output-dir {run}", encoding="utf-8")
+    return run
+
+
+def test_an_analysis_reads_the_config_its_run_was_made_with(monkeypatch, tmp_path):
+    seen = {}
+    monkeypatch.setattr(analysis.subprocess, "run",
+                        lambda cmd, cwd=None, env=None, **kw: seen.update(env=env) or type("R", (), {"returncode": 0})())
+    monkeypatch.delenv(analysis.CONFIG_ENV_VAR, raising=False)
+    conf = tmp_path / "study.toml"
+    conf.write_text("", encoding="utf-8")
+    run = _run_made_with(tmp_path, "run", conf)
+    for argv in (["--runs", str(run)], ["--runs", f"A={run}"], [f"--results-dir={run}", "--out", "o"],
+                 ["--output-dir", str(run)], ["--run", str(run), "--samples", "16"]):
+        analysis.run_analysis("summary", argv)
+        assert seen["env"][analysis.CONFIG_ENV_VAR] == str(conf), argv
+    monkeypatch.setenv(analysis.CONFIG_ENV_VAR, "/mine.toml")  # set by the user: kept
+    analysis.run_analysis("summary", ["--runs", str(run)])
+    assert seen["env"][analysis.CONFIG_ENV_VAR] == "/mine.toml"
+
+
+def test_runs_of_different_configs_or_none_leave_the_choice_to_the_user(tmp_path):
+    a, b = tmp_path / "a.toml", tmp_path / "b.toml"
+    for f in (a, b):
+        f.write_text("", encoding="utf-8")
+    ra, rb = _run_made_with(tmp_path, "ra", a), _run_made_with(tmp_path, "rb", b)
+    assert analysis.analysed_run_config(["--runs", str(ra), str(ra)]) == a
+    assert analysis.analysed_run_config(["--runs", str(ra), str(rb)]) is None
+    assert analysis.analysed_run_config(["--out", str(ra)]) is None  # not a run option
+    assert analysis.analysed_run_config(["--runs", str(tmp_path / "missing")]) is None
+    a.unlink()
+    assert analysis.analysed_run_config(["--runs", str(ra)]) is None  # the named config is gone

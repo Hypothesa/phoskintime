@@ -32,6 +32,53 @@ __all__ = ["INITIAL_CONDITION_POLICIES", "PhosKinConfig", "check_retired_keys", 
            "load_config_toml", "project_info", "shipped_file"]
 
 
+
+def stimulus_time_of(cfg: dict) -> float | None:
+    """``[networkmodel] stimulus_time`` (#112, owner decision 2026-12-23): the time of the stimulus (minutes, the
+    grids' unit) when the data start after it, e.g. fold changes against a time-matched control without a t = 0
+    sample. Empty (default): None, the first time of each grid is the start (today's behaviour).
+
+    Raises:
+        ValueError: Not a number >= 0 (a PEtab problem starts at 0), or set without ``observable_reference =
+            "control"`` (only data that are fold changes against a control have a known value before the stimulus:
+            1).
+    """
+    raw = cfg.get("stimulus_time", "")
+    if raw is None or (isinstance(raw, str) and not raw.strip()):
+        return None
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        raise ValueError(f"[networkmodel] stimulus_time = {raw!r}: a time in minutes, or empty") from None
+    if not np.isfinite(value) or value < 0:
+        # a PEtab problem simulates from t = 0: a stimulus before 0 has no form there
+        raise ValueError(f"[networkmodel] stimulus_time = {raw!r}: a time >= 0 in minutes, or empty")
+    if str(cfg.get("observable_reference", "baseline_time")) != "control":
+        raise ValueError("[networkmodel] stimulus_time needs observable_reference = \"control\": the model starts at "
+                         "the stimulus from its rest state and every data drive is 1 there, which holds for fold "
+                         "changes against an unstimulated control only")
+    return value
+
+
+def stimulus_grids(stimulus_time: float | None, *grids: np.ndarray) -> tuple[np.ndarray, ...]:
+    """Each time grid with the stimulus time in front (#112): the drives get a knot there (fold change 1, the
+    control's), the steady state, the baselines and the solver start move there, and no observation is added (the
+    data have no rows at that time). A grid that already starts there is unchanged; an empty grid stays empty.
+
+    Raises:
+        ValueError: The stimulus time is after the first time of a grid.
+    """
+    if stimulus_time is None:
+        return grids
+    out = []
+    for grid in grids:
+        if grid.size and float(grid.min()) < stimulus_time:
+            raise ValueError(f"[networkmodel] stimulus_time = {stimulus_time:g} is after the first measured time "
+                             f"{float(grid.min()):g}: it must come before every sample")
+        out.append(grid if not grid.size or float(grid.min()) == stimulus_time
+                   else np.concatenate(([stimulus_time], grid)))
+    return tuple(out)
+
 def find_config(folder: Path) -> Path | None:
     """The configuration file of the project folder ``folder``: ``configs/config.toml`` (a clone of PhosKinTime), else
     ``config.toml`` (a project of your own, e.g. from ``phoskintime example``).
@@ -243,6 +290,8 @@ class PhosKinConfig:
         time_points_rna (np.ndarray): mRNA times (``timepoints.rna``).
         time_points_phospho (np.ndarray): Phosphosite times (``timepoints.phospho_protein``; the protein times if
             empty).
+        stimulus_time (float | None): ``stimulus_time`` (#112): the time of the stimulus, before the first sample;
+            it heads every time grid (``stimulus_grids``). None: the first time of each grid (today's behaviour).
         bounds_config (dict[str, tuple[float, float]]): Always empty (the table ``[networkmodel.bounds]`` is refused;
             KNOWN_ISSUES N2).
         model (str): ``[networkmodel.models] default_model``, else key ``model``.
@@ -275,6 +324,7 @@ class PhosKinConfig:
     time_points_prot: np.ndarray
     time_points_rna: np.ndarray
     time_points_phospho: np.ndarray
+    stimulus_time: float | None
 
     bounds_config: dict[str, tuple[float, float]]
     model: str
@@ -673,6 +723,9 @@ def load_config_toml(path: str | Path) -> PhosKinConfig:
     time_points_prot = np.asarray(tp_prot, dtype=float)
     time_points_rna = np.asarray(tp_rna, dtype=float)
     time_points_phospho = np.asarray(tp_phospho, dtype=float)
+    stimulus_time = stimulus_time_of(cfg)
+    time_points_prot, time_points_rna, time_points_phospho = stimulus_grids(
+        stimulus_time, time_points_prot, time_points_rna, time_points_phospho)
 
     # -------------------------
     # 5) Model(s)
@@ -800,6 +853,7 @@ def load_config_toml(path: str | Path) -> PhosKinConfig:
         time_points_prot=time_points_prot,
         time_points_rna=time_points_rna,
         time_points_phospho=time_points_phospho,
+        stimulus_time=stimulus_time,
 
         bounds_config=bounds_config,
 

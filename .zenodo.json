@@ -2,7 +2,7 @@
   "title": "phoskintime: ODE-based modeling of phosphorylation kinetics and transcriptional time-series",
   "description": "phoskintime is a research software package for ODE-based modeling of phosphorylation kinetics and transcriptional time-series. It provides tools for parameter estimation, multi-objective optimization, sensitivity analysis, and network-level modeling in a systems biology context.",
   "upload_type": "software",
-  "version": "0.7.4",
+  "version": "0.7.5",
   "access_right": "open",
   "license": "BSD-3-Clause",
   "language": "eng",

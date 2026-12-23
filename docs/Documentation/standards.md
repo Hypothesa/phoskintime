@@ -15,7 +15,7 @@ community. PhosKinTime itself keeps what is specific to it: building the model f
 | simulation of every evaluation (CVODE) | libRoadRunner | `phoskintime/networkmodel/sim/simulate_sbml.py` |
 | the fit, profile likelihoods, Laplace posterior, empirical Bayes | sbmlsim | `phoskintime/networkmodel/fit/fit_sbmlsim.py`, `profiles_sbmlsim.py`, `posterior_sbmlsim.py` |
 | simulation experiments, global and temporal sensitivity | sbmlsim | `phoskintime/networkmodel/exchange/experiments.py`, `phoskintime/networkmodel/analysis/temporal_sensitivity.py` |
-| SBGN Process Description and Activity Flow maps | libsbgnpy | `phoskintime/networkmodel/exchange/sbgn.py` |
+| SBGN Process Description and Activity Flow maps | libsbgnpy | `phoskintime/networkmodel/exchange/sbgn.py`, `sbgn_rules.py` |
 | the ordinary differential equations of a model | sbmlode | `tools/build_equations.py` (the [model equations](equations/index.md) pages), the standards archive |
 | CellML | sbml2cellml, libCellML | `phoskintime/networkmodel/exchange/cellml.py` |
 | SBML reading, writing and consistency checks | libSBML | throughout |
@@ -47,7 +47,10 @@ exits with code 1 if one fails:
 - every annotation is valid in the identifiers.org registry;
 - every GO term the model names is a current `biological_process` that the Gene Ontology itself defines (see
   [What the annotations carry](#what-the-annotations-carry));
-- the SBGN maps pass libsbgnpy's validation (XSD, specification rules, schematron);
+- the SBGN maps pass libsbgnpy's validation (XSD, specification rules, schematron). The schematron rules are
+  libsbgnpy's own, checked in linear time (`exchange/sbgn_rules.py`: their whole-document lookups go through XSLT
+  keys and the predicates of their rule contexts move into the assertions; the issues are libsbgnpy's, tested on
+  mutated maps). libsbgnpy's own check is quadratic in the size of the map: 9 minutes for one protein with 116 sites;
 - the CellML model passes libCellML's validator and analyser without errors;
 - the SED-ML document passes libSEDML's reader without an error and every reference in it resolves (each `modelReference`, `simulationReference`, `taskReference` and `dataReference`, and the model's `source`);
 - the archive reads back: every file is in `manifest.xml` with its format, and the master is the SBML model;

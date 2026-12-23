@@ -89,6 +89,8 @@ INPUT_REPORT: dict[str, dict] = {}
 #: KinOpt's site-level β, {(kinase, psite): β}: the "Beta Values" rows with a Psite (the kinase's own phosphosites),
 #: filled by read_kinopt (a mechanism file's group with value = "kinopt_beta": T1's beta_site)
 KINOPT_SITE_BETA: dict[tuple[str, str], float] = {}
+#: filled by read_tfopt: (TF, psite) -> TFOpt's β of the TF's own phosphosite (a group with value = "tfopt_beta", #87)
+TFOPT_SITE_BETA: dict[tuple[str, str], float] = {}
 #: (protein, psite) of the sites in the KinOpt result's α table: the sites it fitted (tf_orphans.compare_kinopt_fallback)
 KINOPT_FITTED_SITES: set[tuple[str, str]] = set()
 #: (protein, psite, kinase) of the edges in the KinOpt result's α table (tf_orphans.declared_drive_sites)
@@ -566,6 +568,7 @@ def read_tfopt(path, report: dict | None = None):
         EXTERNAL_RESULTS_PROVENANCE.append(absent_provenance(TFOPT, path, role="TF priors (networkmodel)"))
         report["workbook"] = "absent"
         TFOPT_FITTED_EDGES.clear()
+        TFOPT_SITE_BETA.clear()
         return None, {}
     contract = bundle_contract_for(path)
     if contract is not None:
@@ -586,6 +589,10 @@ def read_tfopt(path, report: dict | None = None):
     b["tf"] = _norm_upper(b["tf"])
     level = b[_level_rows(b, "psite")]
     beta = dict(zip(level["tf"], level["beta"]))
+    sites = b[~_level_rows(b, "psite")]
+    TFOPT_SITE_BETA.clear()
+    TFOPT_SITE_BETA.update({(str(t), str(s).strip()): float(v)
+                            for t, s, v in zip(sites["tf"], sites["psite"], sites["beta"])})
     report.update({"workbook": str(res.path), "sha256": res.sha256, "alpha_rows": int(len(alpha)),
                    "tf_level_beta": len(beta), "site_level_beta_rows_not_used": int(len(b) - len(level)),
                    "negative_tf_level_beta": int(sum(float(v) < 0 for v in beta.values()))})

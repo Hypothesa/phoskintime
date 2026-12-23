@@ -821,7 +821,8 @@ def build_problem(net, settings: dict, *, lambdas: dict, optimizer: str, max_ite
     for g in held:
         if log is not None:
             log.info(f"[Fit] {g}: estimate = false in the mechanism file; a model constant, not estimated"
-                     + (" (KinOpt's β)" if declared[g].get("source") == "kinopt_beta" else ""))
+                     + ({"kinopt_beta": " (KinOpt's β)", "tfopt_beta": " (TFOpt's β)"}.get(
+                         str(declared[g].get("source")), "")))
     zi["held_by_mechanism"] = held
     zi["names"] = list(zi_names)
     # owner decision 2026-12-22: the shipped start values are constants while the bounds follow the time grid, so a

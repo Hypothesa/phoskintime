@@ -4,6 +4,64 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.7.5] - 2026-12-23 - Data without a t = 0 sample, a SciPy fit engine, TF activity from its sites, fast SBGN
+
+- `lxml` is a declared dependency (`exchange.sbgn_rules` imports it; before, it came only through libsbgnpy).
+
+- **`value = "tfopt_beta"` (#87):** a mechanism file's group can take TFOpt's β as KinOpt's (`kinopt_beta`): the
+  TF-level row per protein, the row of the TF's own phosphosite per site, signed when held, at least 1e-12 as a
+  fitted start, recorded `from_tool` TFOpt. The TFOpt reader now keeps the TF-site rows; the file contract is
+  unchanged. New example `models/examples/tf_site_weighted_activity_tfopt_beta.toml`. KinOpt and TFOpt need no
+  change for #87: a kinase → TF-site edge is an ordinary kinase → site edge, and TFOpt already weights a TF by its
+  sites.
+
+- **`stimulus_time` (#112, owner decision 2026-12-23): data without a t = 0 sample.** Fold changes against a
+  time-matched control usually start at, say, 5 min. Before, the first sample became the reference and the model's
+  start, so its measured change was lost. `[networkmodel] stimulus_time` (minutes, empty by default) puts the stimulus
+  in front of every time grid. The solver starts there from the steady state; every data drive (kinase and TF) is 1
+  there, recorded in `effective_settings.stimulus` as an assumption; no observation is added. It needs
+  `observable_reference = "control"`. On synthetic data, a study without its t = 0 column and with
+  `stimulus_time = 0` predicts what the study with a typed t = 0 column of 1 predicts, within 3e-8. Its PEtab problem
+  has no t = 0 measurement, and sbmlsim's cost and PhosKinTime's objective agree to one constant. `study check` warns
+  when the data start after 0 and no stimulus time is set. Without the setting nothing changes.
+
+- **A TF's activity from its own phosphosites (#87, the model side).** In `sum(regulators, ...)`, `{tf.<id>}` reads the
+  regulator's own per-protein assignments too (before: its parameters only), as `{kinase.<id>}` does in
+  `site_kinases`. The new example `models/examples/tf_site_weighted_activity.toml` computes each TF's activity from its
+  protein level and its sites (β-weighted, fitted, 1 at t0) and writes TFinput from it, so kinases drive
+  transcription through the TF's forms. The shipped files are unchanged. The kinase → TF-site network (#87 tasks 1,
+  2 and 4) is open.
+
+- **`fit_engine = "scipy"` (#109):** SciPy's `least_squares` (trust-region reflective, LAPACK) on the sbmlsim
+  engine's problem: the same PEtab problem, residuals, sbmlsim-core Jacobian, start values (start k is sbmlsim's start
+  k), bounds and tolerances. Only the optimizer differs; sbmlsim-core's single-threaded Jacobi SVD dominated a fit of
+  100 proteins. The starts are stored as sbmlsim runs in `optimization/scipy_runs` (resumable) and scored like every
+  engine's (`multistart_summary.csv`, `best_fit.csv`). sbmlsim stays the default. On the synthetic network scipy
+  reached a lower optimum than sbmlsim from the same four starts, about 10× faster per start. The engines are one
+  registry now (`phoskintime.networkmodel.fit.ENGINES`, `fit.engine(name)`), in place of three if/else branches.
+
+- **The SBGN check of a run is linear in the size of the map.** libsbgnpy's schematron check is quadratic: its rules
+  scan the whole document for every arc (`//sbgn:glyph[@id = $source]`), and libxslt matches a rule context with a
+  predicate by walking the siblings of every node. A protein with 116 sites spent 9 of its run's 16 minutes there.
+  `exchange/sbgn_rules.validate_schematron` checks libsbgnpy's own rules, changed in memory: the lookups go through
+  XSLT keys and the predicates of the rule contexts move into the assertions (every pattern has one rule, so the
+  check is the same). 100× faster on a 0.7 MB map, linear above (the 116-site run: 16 → 7.5 minutes, both maps in 13 s); the issues are libsbgnpy's, compared on 600 mutated
+  maps that break 35 rules (`tests/test_sbgn_rules.py` keeps 80).
+
+- **A protein with 64 or more sites no longer stops the study** (#111). Site j's code is 2^j, which past 63 sites
+  does not fit an int64, so `study check` and `study run` failed with "Python int too large to convert to C long"
+  and no protein name, even under `distributive`. The codes are now Python integers when they need it
+  (`form_table.code_array`); state ids, forms and initial states of proteins with up to 63 sites are unchanged.
+  `subsets` with 63 or more sites is refused with the protein's name.
+
+- **`phoskintime analyze` rebuilds a run from the config the run was made with.** `profiles`, `temporal`, `design` and
+  `insights` used the repository's `configs/config.toml`, which names no data since v0.7.4, so on a study run they
+  stopped at once ("index 0 is out of bounds"). Without `PHOSKINTIME_NETWORKMODEL_CONFIG`, an analysis now takes the
+  `--conf` of the analysed run's `command.txt` (`phoskintime.networkmodel.analysis.analysed_run_config`); `ensemble`
+  already did. Runs made with different configs still need the variable.
+- `tests/test_pre_equilibration.py::test_config_key_and_default` reloads `run.config` itself; it failed in the v0.7.4
+  release job after an earlier test left another config loaded.
+
 ## [0.7.4] - 2026-12-23 - Data- and model-agnostic: no shipped dataset; assumptions in the mechanism file
 
 - **A study whose network has no TF edges runs with `tf_sign_source = "network"`.** The study wrote no sign table

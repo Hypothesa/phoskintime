@@ -67,8 +67,8 @@ ZERO = 1e-12  # |weight| at or below this counts as no edge (the zero-influence 
 
 def apply_orphan_policy(df_tf, df_kin, df_prot, df_pho, df_rna, *, policy: str = "data_drive", kin_beta_map=None,
                         tf_beta_map=None, measurement: str = "mrna", fallback: str = "drop", drive_pho=None,
-                        log=None, finished_run: bool = False):
-    """Apply ``tf_orphan_policy`` to the TF network.
+                        log=None, finished_run: bool = False, stimulus_time: float | None = None):
+    """Apply ``tf_orphan_policy`` to the TF network (``stimulus_time``: the run's, #112: a knot of 1 there).
 
     ``finished_run``: the rebuild of a finished run (fit.problem.load_problem, posterior_objective.load_run_system).
     The V29 refusal of "state" for an unregulated TF is a rule for new runs; a run made before it rebuilds as it ran,
@@ -169,12 +169,12 @@ def apply_orphan_policy(df_tf, df_kin, df_prot, df_pho, df_rna, *, policy: str =
         model = model[~model["tf"].isin(without)].copy()
         driven = {tf: v for tf, v in driven.items() if tf in set(model["tf"])}
         if driven:
-            grid, values = drive_knots({tf: series[tf] for tf in driven})
+            grid, values = drive_knots({tf: series[tf] for tf in driven}, stimulus_time)
 
     keep = [c for c in model.columns if c in ("tf", "target", "alpha", "sign")]  # sign: tf_sign_source network/none
     model = model[keep].drop_duplicates()
     info = {"policy": policy, "orphans": orphans, "proxy_map": proxy_map, "dropped_edges": dropped, "driven": driven,
-            "drive_grid": grid, "drive_values": values, "fallback": fell_back,
+            "drive_grid": grid, "drive_values": values, "fallback": fell_back, "stimulus_time": stimulus_time,
             # V71: the orphans whose activity is a fitted latent curve (model.latent_tf; the knots come later, from
             # the data the fit reads)
             "latent": sorted(tf for tf, how in fell_back.items() if how == "latent" and tf in set(model["tf"]))}
@@ -183,16 +183,22 @@ def apply_orphan_policy(df_tf, df_kin, df_prot, df_pho, df_rna, *, policy: str =
     return model, info
 
 
-def drive_knots(series: dict):
+def drive_knots(series: dict, stimulus_time: float | None = None):
     """The knots of the data drives: the union of the series' times, each series (mean fc per time) linearly
-    interpolated onto it and floored at 1e-6 (``apply_orphan_policy``).
+    interpolated onto it and floored at 1e-6 (``apply_orphan_policy``). With a stimulus time before the data (#112),
+    every series gets the knot (stimulus_time, 1): the control's fold change, an assumption, not data.
 
     Args:
         series (dict): TF -> pd.Series of fc indexed by time (sorted).
+        stimulus_time (float | None): The run's ``[networkmodel] stimulus_time`` (None: none).
 
     Returns:
         tuple: ``(grid, {TF: values})``.
     """
+    if stimulus_time is not None:
+        series = {tf: (s if float(s.index.min()) <= stimulus_time
+                       else pd.concat([pd.Series([1.0], index=[float(stimulus_time)]), s.astype(float)]))
+                  for tf, s in series.items()}
     grid = np.unique(np.concatenate([s.index.to_numpy(float) for s in series.values()]))
     values = {tf: np.maximum(np.interp(grid, s.index.to_numpy(float), s.to_numpy(float)), 1e-6)
               for tf, s in series.items()}
@@ -228,7 +234,7 @@ def condition_drive(info, frames: dict, *, condition: str) -> dict:
         series[tf] = sub.groupby("time")["fc"].mean().sort_index()
     if not series:
         return dict(info)
-    grid, values = drive_knots(series)
+    grid, values = drive_knots(series, info.get("stimulus_time"))
     return {**info, "drive_grid": grid, "drive_values": values}
 
 
@@ -978,8 +984,8 @@ def prepare_regulators(df_kin, df_tf, df_prot, df_pho, df_rna, *, kin_beta_map=N
                        signed: str = "exclude", estimate: bool = False, forms=None,
                        negative_kinase: str = "keep", no_kinase: str = "keep", kin_starts=None, entities=None,
                        kinase_fallback: str = "error", kinase_input=None, finished_run: bool = False,
-                       kinase_has_data: str = "protein", site_beta=None):
-    """Build the model's regulators for a run: (kinase edges, TF edges, Index, info).
+                       kinase_has_data: str = "protein", site_beta=None, stimulus_time: float | None = None):
+    """Build the model's regulators for a run: (kinase edges, TF edges, Index, info) (``stimulus_time``: #112).
 
     ``forms``: the mechanism file's ``[forms]`` (model.forms) for the Index; None: the run's configured mechanism's.
 
@@ -1037,7 +1043,7 @@ def prepare_regulators(df_kin, df_tf, df_prot, df_pho, df_rna, *, kin_beta_map=N
         df_tf_model, info = apply_orphan_policy(df_tf, df_kin, df_prot, df_pho, df_rna, policy=policy,
                                                 kin_beta_map=kin_beta_map, tf_beta_map=tf_beta_map,
                                                 measurement=measurement, fallback=fallback, drive_pho=drive_pho,
-                                                log=log, finished_run=finished_run)
+                                                log=log, finished_run=finished_run, stimulus_time=stimulus_time)
     df_kin, info["kinases_without_data"] = kinases_without_data(df_kin, df_prot, kinase_fallback,
                                                                 kinase_input=kinase_input, log=log, sites=drive_pho,
                                                                 site_beta=site_beta, has_data=kinase_has_data)

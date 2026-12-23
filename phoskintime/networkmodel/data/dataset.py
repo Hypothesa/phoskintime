@@ -409,6 +409,7 @@ def load_dataset(spec: DatasetSpec) -> Dataset:
     nm_io.SCALING_REPORT.clear()
     nm_io.INPUT_REPORT.clear()
     nm_io.KINOPT_SITE_BETA.clear()
+    nm_io.TFOPT_SITE_BETA.clear()
     rep = {k: {} for k in ("kinase_network", "kinopt", "kinase_alpha", "tf_network", "tfopt", "tf_alpha", "ms", "rna",
                            "collectri", "conditions")}
     policy = spec.option("missing_alpha_policy", "one")
@@ -601,8 +602,10 @@ def validate(ds: Dataset, *, alpha_tables: Mapping[str, Any] | None = None) -> V
           f"{len(missing_kin)} kinase(s) without protein data (constant drive), {len(missing_sites)} network "
           f"site(s) without phospho data, {len(missing_targets)} target(s) without mRNA",
           [*missing_kin[:4], *[f"{p}:{s}" for p, s in missing_sites[:3]], *missing_targets[:3]])
-    # a blank cell in a kinase's protein row: the drive knot there silently stays 1.0
-    grid = [float(t) for t in ds.spec.time_points.get("protein", ())]
+    # a blank cell in a kinase's protein row: the drive knot there silently stays 1.0; a grid time before every
+    # protein sample is not a blank cell (#112: the stimulus time, where 1 is the control's fold change by assumption)
+    first = float(ds.protein["time"].min()) if not ds.protein.empty else float("-inf")
+    grid = [float(t) for t in ds.spec.time_points.get("protein", ()) if float(t) >= first]
     if grid and kinases and not ds.protein.empty:
         prot = ds.protein[ds.protein["protein"].isin(kinases)]
         by = ["condition"] if "condition" in prot.columns else []

@@ -5,6 +5,7 @@ formula on the synthetic network, as a model without data and as the example pro
   kinase that is not a protein of the model).
 - T2 ``saturating_drive``: a non-negative, saturating drive; rho, sigma_e -> 0 give the distributive model.
 - T3 ``activator_repressor``: synthesis from activators and repressors without the abs()/piecewise kink.
+- ``tf_site_weighted_activity`` (#87): a TF's activity from its own forms, read by its targets as ``{tf.tfact}``.
 """
 from __future__ import annotations
 
@@ -21,7 +22,11 @@ DECLARED = {"site_weighted_activity": {"beta0": 1.0, "beta_site": 1.0},
             "site_weighted_activity_fit_beta": {"beta0": 1.0, "beta_site": 1.0},
             "saturating_drive": {"rho": 1e-3, "sigma_e": 1e-3},
             "activator_repressor": {"rho_tx": 2.0, "Ktf": 1.0},
-            "activator_repressor_n2": {"rho_tx": 2.0, "Kd": 1.0}}
+            "activator_repressor_n2": {"rho_tx": 2.0, "Kd": 1.0},
+            "tf_site_weighted_activity": {"beta_tf": 1.0},
+            "tf_site_weighted_activity_tfopt_beta": {"beta0_tf": 1.0, "beta_tf": 1.0}}
+#: groups of the shipped files an example keeps (k_basal: only sites without a kinase have one; none here)
+SHIPPED = {"tf_site_weighted_activity": {"k_basal": 0.01}, "tf_site_weighted_activity_tfopt_beta": {"k_basal": 0.01}}
 
 
 def _rr(tmp_path, name, **values):
@@ -34,7 +39,7 @@ def _rr(tmp_path, name, **values):
     # no data here: the file's own kinase_drive (T1: kinopt_activity) is replaced by the expression input
     text = re.sub(r"\n\[\[inputs\]\]\n(?:(?!\[).*\n?)*", "\n", text)
     path.write_text(text + EXPR, encoding="utf-8")
-    vals = {**VALUES, **(DECLARED.get(name) or {}), **values}
+    vals = {**VALUES, **(DECLARED.get(name) or {}), **SHIPPED.get(name, {}), **values}
     kin, tf = _example_edges()
     model = U.build(path, kin, tf, parameters=vals, provenance={g: "estimate" for g in vals})
     import roadrunner
@@ -45,7 +50,7 @@ def _rr(tmp_path, name, **values):
 @pytest.mark.parametrize("name", sorted(DECLARED))
 def test_the_example_loads_and_declares_its_groups(name):
     mech = M.load(EXAMPLES / f"{name}.toml")
-    assert set(mech.declared) == set(DECLARED[name])
+    assert set(mech.declared) == set(DECLARED[name]) | set(SHIPPED.get(name, {}))
     assert mech.forms.sets == "singletons"
 
 
@@ -74,6 +79,57 @@ def test_t1_the_initial_amounts_follow_the_initial_state(tmp_path):
     rr.model.setFloatingSpeciesInitAmounts(np.asarray(rr.model.getFloatingSpeciesAmounts()) * 1.7)
     rr.resetAll()
     assert rr["act_K1"] == pytest.approx(1.0, rel=1e-12)
+
+
+def test_a_tf_is_driven_by_its_own_sites(tmp_path):
+    """#87, the model side: a TF's activity from its own forms, read by its targets as {tf.tfact}."""
+    rr = _rr(tmp_path, "tf_site_weighted_activity", beta_tf={"A_S_1": 0.5, "A_S_2": 2.0})
+    ids = set(rr.model.getGlobalParameterIds())
+    # where = "tf": tfact and beta_tf exist for A (a protein of the model and a TF of B), not for B or K1
+    assert {"tfact_A", "beta_tf_A_S_1", "beta_tf_A_S_2"} <= ids
+    assert not {i for i in ids if i.startswith(("tfact_B", "tfact_K1", "beta_tf_B", "beta_tf_K1"))}
+    assert rr["tfact_A"] == pytest.approx(1.0, rel=1e-12)  # 1 at t0: Ptotal0 and x0 are the initial state
+    for _ in range(2):
+        own = (rr["Ptotal_A"] / rr["Ptotal0_A"] + 0.5 * rr["X_A_S_1"] / rr["x0_A_S_1"]
+               + 2.0 * rr["X_A_S_2"] / rr["x0_A_S_2"]) / 3.5
+        assert rr["tfact_A"] == pytest.approx(own, rel=1e-12)
+        assert np.isfinite(np.asarray(rr.simulate(0.0, 30.0, 7))).all()
+    assert rr["tfact_A"] != pytest.approx(1.0, rel=1e-9)  # it moves with A's own sites
+    # B's TF input reads A's site-weighted activity, not A's total protein (the shipped files' driver)
+    tf_b = rr["TFinput_B"]
+    rr["beta_tf_A_S_2"] = 20.0
+    assert rr["TFinput_B"] != pytest.approx(tf_b, rel=1e-9)
+
+
+def test_tf_reads_a_parameter_and_an_assignment_of_one_id_only_once(tmp_path):
+    path = tmp_path / "clash.toml"
+    text = (EXAMPLES / "tf_site_weighted_activity.toml").read_text(encoding="utf-8")
+    path.write_text(text + '''
+[[parameters]]
+id = "tfact_i"
+per = "protein"
+where = "tf"
+sbml = "tfact"
+unit = "dimensionless"
+tags = ["shape"]
+label = "clash"
+bounds = { lower = "1e-3", upper = "1e3" }
+value = 1.0
+''', encoding="utf-8")
+    with pytest.raises(Exception, match="tfact"):
+        _rr_path(tmp_path, path)
+
+
+def _rr_path(tmp_path, path):
+    from tests.test_unfitted import EXPR, VALUES, _example_edges
+
+    from phoskintime.networkmodel.model import unfitted as U
+
+    full = tmp_path / f"{path.stem}_expr.toml"
+    full.write_text(path.read_text(encoding="utf-8") + EXPR, encoding="utf-8")
+    kin, tf = _example_edges()
+    vals = {**VALUES, "beta_tf": 1.0, "tfact_i": 1.0}
+    return U.build(full, kin, tf, parameters=vals, provenance={g: "estimate" for g in vals}).write(tmp_path / "o")
 
 
 def test_t2_reduces_to_the_distributive_model(tmp_path):
@@ -153,6 +209,43 @@ def test_t1_takes_kinopts_beta_and_holds_it(tmp_path):
     assert fit.zero_influence["held_by_mechanism"] == ["beta0"]
     assert np.array_equal(fit.sys.beta0, [-0.4]) and np.allclose(fit.sys.beta_site, [1.4])
     assert "beta_site[K1_T_3]" in fit.parameter_names
+
+
+def test_a_tf_takes_tfopts_beta(tmp_path):
+    """#87: value = "tfopt_beta", TFOpt's TF-level β held and its TF-site β the start of the fitted weights."""
+    from phoskintime.networkmodel.fit.problem import value_provenance
+    from phoskintime.networkmodel.run import api
+    from phoskintime.networkmodel.sim.simulate_sbml import model_of
+
+    conf = pin_data(api.write_example(tmp_path / "proj"))
+    prob = api.problem(conf, ["--mechanism", str(EXAMPLES / "tf_site_weighted_activity_tfopt_beta.toml")],
+                       work_dir=tmp_path / "w")
+    sys_ = prob.sys
+    # the example workbook: TF-level rows A -0.7, T1 0.6 (signed, as TFOpt writes them) and A's site S_1 1.7; A's
+    # site S_2 has no row, so its fitted weight starts at the floor
+    assert prob.zero_influence["held_by_mechanism"] == ["beta0_tf"]
+    assert np.array_equal(sys_.beta0_tf, [-0.7, 0.6])
+    assert np.allclose(sys_.beta_tf, [1.7, 1e-12], rtol=1e-12)
+    assert {"beta_tf[A_S_1]", "beta_tf[A_S_2]"} <= set(prob.parameter_names)
+    m = model_of(sys_)
+    for policy in ("data", "steady_state_all"):
+        sys_.ic_policy = policy
+        m.start(sys_, 0.0, sys_.y0())
+        assert m.rr["tfact_A"] == pytest.approx(1.0, rel=1e-12), policy
+    sys_.ic_policy = "data"
+    held = [r for r in value_provenance(prob) if r["group"] == "beta0_tf"]
+    assert held and all(r["provenance"] == "from_tool" and r["tool"] == "TFOpt" for r in held)
+
+
+def test_tfopt_beta_without_a_tfopt_workbook_is_refused(tmp_path):
+    from phoskintime.networkmodel.run import api
+
+    conf = pin_data(api.write_example(tmp_path / "proj"))
+    text = conf.read_text(encoding="utf-8")
+    conf.write_text(re.sub(r'(?m)^tfopt\s*=.*$', 'tfopt = ""', text, count=1), encoding="utf-8")
+    with pytest.raises(Exception, match="no TFOpt workbook"):
+        api.problem(conf, ["--mechanism", str(EXAMPLES / "tf_site_weighted_activity_tfopt_beta.toml")],
+                    work_dir=tmp_path / "w")
 
 
 def test_t3_inputs_are_degree_normalised(tmp_path):

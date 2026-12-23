@@ -39,10 +39,19 @@ def test_network_steady_state_is_a_rest_point_of_the_model(model_id):
     assert rep["max_abs_rate"] <= 1e-8 and rep["min_state"] >= -1e-8 and rep["max_real_eigenvalue"] < 0.0
 
 
-def test_config_key_and_default():
+def test_config_key_and_default(monkeypatch):
+    import importlib
+
+    from tests.conftest import SESSION_CONFIG
+
     from phoskintime.config_loader import load_config_toml
     import phoskintime.networkmodel.run.config as nm_config
 
+    # the module as the session config gives it, whatever an earlier test of this process loaded into it: a
+    # module-scoped fixture that called api.problem ran before the per-test guard saved the environment, so the
+    # variable itself may still name that fixture's config
+    monkeypatch.setenv("PHOSKINTIME_NETWORKMODEL_CONFIG", SESSION_CONFIG)
+    nm_config = importlib.reload(nm_config)
     cfg = load_config_toml("configs/config.toml")
     assert cfg.initial_condition_policy == "per_layer" and cfg.steady_state_tol == 1e-8  # N18 (2026-12-21)
     assert nm_config.INITIAL_CONDITION_POLICY == "per_layer"

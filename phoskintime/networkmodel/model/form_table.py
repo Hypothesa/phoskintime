@@ -560,6 +560,23 @@ def _holds(table: FormTable, s: int, d: int, state) -> bool:
 _PRESET_ORDER = {"singletons": "exclusive", "prefixes": "sequential", "subsets": "combinatorial"}
 
 
+def code_array(codes) -> np.ndarray:
+    """The forms' codes as an array: int64 while they fit, Python integers above (a protein with 64 or more binary
+    sites: site j's bit is 2^j). Every reader takes ``int(code)``, so the two hold the same codes.
+
+    Args:
+        codes (Iterable[int]): The codes in state order.
+
+    Returns:
+        np.ndarray: dtype int64, or object when a code needs more than 63 bits.
+    """
+    codes = list(codes)
+    try:
+        return np.asarray(codes, dtype=np.int64)
+    except OverflowError:
+        return np.asarray(codes, dtype=object)
+
+
 def preset_table(sets: str, gene: str, sites) -> FormTable:
     """The table of a shipped form set (``singletons``, ``prefixes``, ``subsets``): v0.7.1's forms in v0.7.1's order.
 
@@ -581,11 +598,14 @@ def preset_table(sets: str, gene: str, sites) -> FormTable:
     sites = tuple(map(str, sites))
     n = len(sites)
     if sets == "subsets":
+        if n >= 63:
+            raise FormTableError(f"protein {gene}: {n} sites give 2^{n} forms under sets = \"subsets\"; use "
+                                 "\"singletons\" or \"prefixes\", or fewer sites")
         codes = np.arange(1 << n, dtype=np.int64)
     elif sets == "singletons":
-        codes = np.asarray([0] + [1 << j for j in range(n)], dtype=np.int64)
+        codes = code_array([0] + [1 << j for j in range(n)])
     elif sets == "prefixes":
-        codes = np.asarray([(1 << j) - 1 for j in range(n + 1)], dtype=np.int64)
+        codes = code_array([(1 << j) - 1 for j in range(n + 1)])
     else:
         raise FormTableError(f"no shipped form set {sets!r}")
     group = SiteGroup("sites", BINARY.name, _PRESET_ORDER[sets], DEFAULT_INITIAL[_PRESET_ORDER[sets]])
@@ -732,7 +752,7 @@ def generate(spec: Spec, gene: str, sites) -> FormTable:
             mult *= r
         return c
 
-    codes = np.asarray(sorted(code(d) for d in seen), dtype=np.int64)
+    codes = code_array(sorted(code(d) for d in seen))
     table = FormTable(gene=gene, sites=sites, kind="generated", radix=radix, ptms=ptms, group_of=group_of,
                       groups=groups, codes=codes)
     moves = [Move(table.position(code(a)), table.position(code(b)), k, kind, da, db, rule)
