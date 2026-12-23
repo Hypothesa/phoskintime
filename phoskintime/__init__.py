@@ -8,6 +8,10 @@ __description__ = "A Python package for modeling and optimizing kinase-phosphory
 __url__ = "https://github.com/bibymaths/phoskintime"
 __project_name__ = "phoskintime"
 
+from phoskintime.common import workers as _workers
+
+_workers.install()  # a multiprocessing worker of phoskintime exits when its parent dies
+
 
 def main(*args, **kwargs):
     """The phoskintime command line (phoskintime.config.cli: prep, networkmodel, clean)."""

@@ -4,6 +4,11 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Worker processes exit when their parent dies** (`phoskintime.common.workers`). A multiprocessing worker of
+  phoskintime (process pools, pyPESTO's engine, the profile walk, the posterior sampler, the tutorial builder) used to
+  outlive a killed run and keep the pixi environment open for days. Each worker now checks its parent every 2 s and
+  exits once it is gone. Results do not change.
+
 ## [0.7.3] - 2026-12-23 - TF edge comparison with TFOpt; faster CI
 
 - **A TFOpt run bundle must fit the same TF edges as the run** (issue #107, owner decision 2026-12-22). On the
