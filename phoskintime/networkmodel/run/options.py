@@ -68,8 +68,9 @@ OPTIONS: tuple[Option, ...] = (
     # --- the fit engine (owner decision, AMICI_PYPESTO_WIRING) --------------------------------------------------
     _opt("fit_engine", "choice", "sbmlsim",
          "Engine of the main fit: sbmlsim (least squares on the run's PEtab problem; phoskintime.networkmodel.fit.fit_sbmlsim) | "
-         "pypesto (AMICI forward/adjoint sensitivities with fides; phoskintime.networkmodel.fit.fit_pypesto; the amici environment). "
-         "Profiles, the posterior and empirical Bayes run in sbmlsim either way.", choices=("sbmlsim", "pypesto"),
+         "pypesto (AMICI forward/adjoint sensitivities with fides; phoskintime.networkmodel.fit.fit_pypesto; the amici environment) | "
+         "scipy (SciPy's least squares, trf, on the sbmlsim problem's residuals and Jacobian; phoskintime.networkmodel.fit.fit_scipy; #109). "
+         "Profiles, the posterior and empirical Bayes run in sbmlsim either way.", choices=("sbmlsim", "pypesto", "scipy"),
          run_default="sbmlsim"),
     # --- the model's reactions (phoskintime.networkmodel.model.mechanism; PHASE_FINAL_ADD5) ---------------------------------------
     _opt("fit_tolerance", "float", 1e-12,

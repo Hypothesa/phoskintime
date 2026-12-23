@@ -4,6 +4,14 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **`fit_engine = "scipy"` (#109):** SciPy's `least_squares` (trust-region reflective, LAPACK) on the sbmlsim
+  engine's problem: the same PEtab problem, residuals, sbmlsim-core Jacobian, start values (start k is sbmlsim's start
+  k), bounds and tolerances. Only the optimizer differs; sbmlsim-core's single-threaded Jacobi SVD dominated a fit of
+  100 proteins. The starts are stored as sbmlsim runs in `optimization/scipy_runs` (resumable) and scored like every
+  engine's (`multistart_summary.csv`, `best_fit.csv`). sbmlsim stays the default. On the synthetic network scipy
+  reached a lower optimum than sbmlsim from the same four starts, about 10× faster per start. The engines are one
+  registry now (`phoskintime.networkmodel.fit.ENGINES`, `fit.engine(name)`), in place of three if/else branches.
+
 - **The SBGN check of a run is linear in the size of the map.** libsbgnpy's schematron check is quadratic: its rules
   scan the whole document for every arc (`//sbgn:glyph[@id = $source]`), and libxslt matches a rule context with a
   predicate by walking the siblings of every node. A protein with 116 sites spent 9 of its run's 16 minutes there.

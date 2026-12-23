@@ -163,7 +163,9 @@ seed = 42
 #   "sbmlsim" (default): trust-region reflective least squares in sbmlsim (phoskintime.networkmodel.fit.fit_sbmlsim).
 #   "pypesto": AMICI forward/adjoint sensitivities with the fides optimizer (phoskintime.networkmodel.fit.fit_pypesto); needs the
 #              amici environment (pixi run -e amici ...). Profiles, the posterior and empirical Bayes run in sbmlsim.
-# Both engines score every repeat with PhosKinTime's own objective. Keys of the former JAX optimizers (optimizer,
+#   "scipy": SciPy's least_squares (trf, LAPACK) on sbmlsim's residuals, Jacobian, starts and tolerances
+#            (phoskintime.networkmodel.fit.fit_scipy; #109): faster on large networks; fit_algorithm = "least_square" only.
+# Every engine scores every repeat with PhosKinTime's own objective. Keys of the former JAX optimizers (optimizer,
 # max_iter, lbfgsb_*, slsqp_*, multistart_parallel; fit_engine = "jax") were removed in v0.7.0 and are refused.
 fit_engine = "sbmlsim"
 # ftol, xtol and gtol of sbmlsim's least squares in every fit (main fit, profile reference refits, empirical Bayes).

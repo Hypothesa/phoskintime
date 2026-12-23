@@ -1036,6 +1036,11 @@ ENGINE_TEXT = {
                 "start_rule": "log-uniform Latin hypercube in the bounds of ln θ (sbmlsim SamplingType.LOGUNIFORM_LHS), "
                               "seeded with seed",
                 "acceptance_rule": "sbmlsim reports success and a finite cost"},
+    "scipy": {"algorithm": "SciPy least_squares (trust region reflective, LAPACK) on sbmlsim's residuals and "
+                           "sbmlsim-core Jacobian (#109)",
+              "start_rule": "sbmlsim's start values: log-uniform Latin hypercube in the bounds of ln θ "
+                            "(OptimizationProblem.start_values), seeded with seed: start k as in the sbmlsim engine",
+              "acceptance_rule": "SciPy status > 0 and a finite cost"},
     "pypesto": {"algorithm": "pyPESTO fides (trust region) with AMICI forward/adjoint sensitivities",
                 "start_rule": "Latin hypercube in the bounds of ln θ (log-uniform θ), seeded with seed "
                               "(phoskintime.networkmodel.fit.fit_pypesto.starts)",
@@ -1054,11 +1059,11 @@ def _run_fit_sbmlsim(problem_def, theta_start, args) -> dict:
         dict: The result of the engine's ``fit``.
     """
     from phoskintime.common.results import update_metadata
-    from phoskintime.networkmodel.fit import fit_pypesto, fit_sbmlsim
+    from phoskintime.networkmodel.fit import engine as engine_module, fit_sbmlsim
     from phoskintime.networkmodel.run.run_settings import load_run_settings
 
     engine = str(getattr(args, "fit_engine", "sbmlsim"))
-    module = fit_pypesto if engine == "pypesto" else fit_sbmlsim
+    module = engine_module(engine)
     eff = load_run_settings(args.output_dir)
     base = {"engine": engine, "n_starts": int(args.n_starts), "seed": int(args.seed),
             "requested": int(args.n_starts), "runs_dir": module.RUNS_DIR}
@@ -1184,7 +1189,6 @@ def _unobserved_rate_prior(args, problem_def, net, theta0):
     problem's prior is replaced and metadata "unobserved" recorded. Returns (prior, warm start) or None (no such TF,
     or ``unobserved_rate_prior = "file"``)."""
     from phoskintime.common.results import update_metadata
-    from phoskintime.networkmodel.fit import fit_pypesto, fit_sbmlsim
     from phoskintime.networkmodel.fit import unobserved as U
     from phoskintime.networkmodel.model import parameterisation as P
     from phoskintime.networkmodel.run.run_settings import load_run_settings
@@ -1198,8 +1202,9 @@ def _unobserved_rate_prior(args, problem_def, net, theta0):
     if record["rate_prior"] != "measured":
         update_metadata(args.output_dir, {"unobserved": record})
         return None
-    engine = str(getattr(args, "fit_engine", "sbmlsim"))
-    module = fit_pypesto if engine == "pypesto" else fit_sbmlsim
+    from phoskintime.networkmodel.fit import engine as engine_module
+
+    module = engine_module(str(getattr(args, "fit_engine", "sbmlsim")))
     folder = Path(args.output_dir) / "unobserved_pilot"
     logger.info("[Unobserved] %d TF(s) without data in their own state (%s): pilot fit for the A-D prior from the "
                 "measured proteins (V29)", len(tfs), ", ".join(tfs))
@@ -1800,11 +1805,10 @@ def main():
 
     # The fit (PHASE_FINAL_ADD4/ADD6): the run's PEtab problem fitted in sbmlsim (networkmodel.fit.fit_sbmlsim);
     # what has no PEtab form is refused before any fit, the V29 pilot's included.
-    from phoskintime.networkmodel.fit import fit_sbmlsim as _fs
+    from phoskintime.networkmodel.fit import engine as _engine
     from phoskintime.networkmodel.run.run_settings import load_run_settings as _lrs
 
-    if str(getattr(args, "fit_engine", "sbmlsim")) == "pypesto":
-        from phoskintime.networkmodel.fit import fit_pypesto as _fs
+    _fs = _engine(str(getattr(args, "fit_engine", "sbmlsim")))
     _why = _fs.unsupported(problem_def, _lrs(args.output_dir))
     if _why:
         raise SystemExit("This run cannot be fitted: " + "; ".join(_why) + " has no form in the run's PEtab problem.")

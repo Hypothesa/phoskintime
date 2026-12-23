@@ -103,7 +103,7 @@ def run_posterior(run_dir, out_dir, *, draws: int = 1000, seed: int = 0, cores: 
     """Laplace posterior of the run's sbmlsim fit (see the module docstring).
 
     Args:
-        run_dir (str | Path): The run folder (problem/petab_v2, optimization/sbmlsim_runs, best_fit.csv).
+        run_dir (str | Path): The run folder (problem/petab_v2, optimization/sbmlsim_runs or scipy_runs, best_fit.csv).
         out_dir (str | Path): Output folder (created).
         draws (int): Independent draws written to posterior_samples.csv (``[networkmodel.posterior]
             laplace_draws``; one "chain" 0, the layout the run bundle reads).
@@ -153,8 +153,11 @@ def run_posterior(run_dir, out_dir, *, draws: int = 1000, seed: int = 0, cores: 
     problem, settings = load_sbmlsim(yaml_file)
     settings = replace(settings, objective=objective, relative_tolerance=float(rtol), absolute_tolerance=float(atol))
 
-    fits = OptimizationResult.from_directory(run / fs.RUNS_DIR).df_fits
-    best_id = int(json.loads((run / "metadata.json").read_text())["multistart"]["best_start_id"])
+    multistart = json.loads((run / "metadata.json").read_text())["multistart"]
+    # the scipy engine stores its starts as sbmlsim runs in a folder of its own (fit_scipy.RUNS_DIR)
+    runs = multistart.get("runs_dir", fs.RUNS_DIR) if multistart.get("engine") == "scipy" else fs.RUNS_DIR
+    fits = OptimizationResult.from_directory(run / runs).df_fits
+    best_id = int(multistart["best_start_id"])
     best = fits[fits["run"] == best_id].iloc[0]
     pids = [p.pid for p in problem.parameters]
     ps = ParameterSet(sid=f"run_{best_id}", values={pid: float(best[pid]) for pid in pids})
