@@ -62,7 +62,6 @@ import json
 import math
 import os
 import re
-import shlex
 import shutil
 import subprocess
 import time
@@ -246,17 +245,9 @@ def run_config(run: Path, explicit: str | None, conf: Path) -> Path:
     env = os.environ.get("PHOSKINTIME_NETWORKMODEL_CONFIG")
     if env:
         return Path(env)
-    cmd = run / "command.txt"
-    if cmd.is_file():
-        try:
-            words = shlex.split(cmd.read_text(encoding="utf-8"))
-        except ValueError:
-            words = []
-        if "--conf" in words and words.index("--conf") + 1 < len(words):
-            p = Path(words[words.index("--conf") + 1])
-            if p.is_file():
-                return p
-    return Path(conf)
+    from phoskintime.networkmodel.analysis import run_config as made_with
+
+    return made_with(run) or Path(conf)
 
 
 def draw_sources(run: Path, source: str, proteins: list[str]) -> dict[str, list[str]]:

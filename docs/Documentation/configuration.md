@@ -10,7 +10,7 @@ The comments in the repository's `configs/config.toml` explain each key; this pa
   removed in v0.7.0 (see [Removed keys](#removed-keys)) and warns about a known key placed in a sub-table, where it is
   never read.
 - **`phoskintime/networkmodel/run/config.py`** exposes the parsed values as module constants. The runner points it at the run's file
-  through the environment variable `PHOSKINTIME_NETWORKMODEL_CONFIG`.
+  through the environment variable `PHOSKINTIME_NETWORKMODEL_CONFIG`, and `phoskintime analyze` points it at the config in the analysed run's `command.txt`.
 - **`phoskintime/networkmodel/run/options.py`** declares every run option added in v0.7.0 once: key, type, allowed values, default and
   help. The command-line flag of an option is `--<key-with-dashes>`. The values used are recorded in `metadata.json`
   `effective_settings`, and a rebuild of the run reads them back from there.

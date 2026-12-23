@@ -7,6 +7,7 @@ process setup (multiprocessing start method, solver state).
 from __future__ import annotations
 
 import os
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -40,6 +41,11 @@ ANALYSES = {
                      "Proteins whose predicted protein rises while mRNA does not (the run's model_trajectories.csv)."),
 }
 
+#: the variable naming the network model's config file (phoskintime.networkmodel.run.config.CONFIG_ENV_VAR)
+CONFIG_ENV_VAR = "PHOSKINTIME_NETWORKMODEL_CONFIG"
+#: the options through which an analysis names the finished run(s) it reads
+RUN_OPTIONS = ("--runs", "--results-dir", "--output-dir", "--run")
+
 
 def command(module: str, argv=()) -> list[str]:
     """The subprocess command of ``python -m <module> <argv>``.
@@ -54,7 +60,7 @@ def command(module: str, argv=()) -> list[str]:
     return [sys.executable, "-m", module, *[str(a) for a in argv]]
 
 
-def run_module(module: str, argv=(), **kwargs) -> int:
+def run_module(module: str, argv=(), *, config=None, **kwargs) -> int:
     """Run ``python -m <module> <argv>`` with the repository root on the path; returns the exit code.
 
     The repository root is prepended to ``PYTHONPATH``; the working directory is ``cwd`` from ``kwargs`` (default:
@@ -63,12 +69,16 @@ def run_module(module: str, argv=(), **kwargs) -> int:
     Args:
         module (str): Dotted module name.
         argv: Arguments for the module.
+        config: The network model's config file for the subprocess ($PHOSKINTIME_NETWORKMODEL_CONFIG); None keeps
+            this process's environment.
         **kwargs: ``cwd`` and further ``subprocess.run`` options.
 
     Returns:
         int: Exit code of the subprocess.
     """
     env = {**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, [str(ROOT), os.environ.get("PYTHONPATH")]))}
+    if config is not None:
+        env[CONFIG_ENV_VAR] = str(config)
     return subprocess.run(command(module, argv), cwd=kwargs.pop("cwd", None), env=env, **kwargs).returncode
 
 
@@ -88,4 +98,53 @@ def run_analysis(name: str, argv=(), **kwargs) -> int:
     """
     if name not in ANALYSES:
         raise KeyError(f"unknown analysis {name!r}; known: {', '.join(ANALYSES)}")
-    return run_module(ANALYSES[name][0], argv, **kwargs)
+    config = None if os.environ.get(CONFIG_ENV_VAR) else analysed_run_config(argv)
+    return run_module(ANALYSES[name][0], argv, config=config, **kwargs)
+
+
+def run_config(run) -> Path | None:
+    """The config file a finished run was made with: the ``--conf`` of its ``command.txt``, when that file exists.
+
+    Args:
+        run: The run folder.
+
+    Returns:
+        Path | None: The config file, or None when the run does not name one that exists.
+    """
+    cmd = Path(run) / "command.txt"
+    if not cmd.is_file():
+        return None
+    try:
+        words = shlex.split(cmd.read_text(encoding="utf-8"))
+    except ValueError:
+        return None
+    if "--conf" in words and words.index("--conf") + 1 < len(words):
+        p = Path(words[words.index("--conf") + 1])
+        return p if p.is_file() else None
+    return None
+
+
+def analysed_run_config(argv) -> Path | None:
+    """The config of the run(s) an analysis reads, for an analysis started without $PHOSKINTIME_NETWORKMODEL_CONFIG.
+
+    The runs are the values of `RUN_OPTIONS` in ``argv`` (``--runs`` takes several, each ``DIR`` or ``NAME=DIR``).
+    Without this, the analysis would rebuild a run from the repository's configs/config.toml, which names no data.
+
+    Args:
+        argv: The analysis's command-line arguments.
+
+    Returns:
+        Path | None: The one config file all named runs were made with; None when no run names one, or when the runs
+        name different files (the caller then sets $PHOSKINTIME_NETWORKMODEL_CONFIG itself).
+    """
+    runs, option = [], None
+    for word in map(str, argv):
+        if word.startswith("-"):
+            option, _, value = word.partition("=")
+            if value and option in RUN_OPTIONS:
+                runs.append(value)
+        elif option in RUN_OPTIONS:
+            runs.append(word)
+            option = option if option == "--runs" else None  # only --runs takes several
+    confs = {run_config(r.split("=", 1)[-1]) for r in runs} - {None}
+    return confs.pop() if len(confs) == 1 else None

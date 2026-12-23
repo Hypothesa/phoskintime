@@ -46,6 +46,10 @@ former name `networkmodel` (`pixi run networkmodel`, `phoskintime networkmodel`)
 
 Every analysis reads finished runs or the KinOpt/TFOpt workbooks and writes into the folder you give it.
 
+An analysis of a run rebuilds it from the config the run was made with: the `--conf` in the run's `command.txt`
+(for a study run, `<run>/study/config.toml`). Runs made with different configs in one call need
+`PHOSKINTIME_NETWORKMODEL_CONFIG`, which always takes precedence.
+
 | name | input | output |
 |---|---|---|
 | `summary` | `--runs NAME=RUN …` | one row per run: objective, convergence, accepted starts, KKT, wall time, labels (`--out STEM`: .md and .csv) |

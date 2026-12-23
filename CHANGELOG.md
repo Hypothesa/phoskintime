@@ -4,6 +4,14 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **`phoskintime analyze` rebuilds a run from the config the run was made with.** `profiles`, `temporal`, `design` and
+  `insights` used the repository's `configs/config.toml`, which names no data since v0.7.4, so on a study run they
+  stopped at once ("index 0 is out of bounds"). Without `PHOSKINTIME_NETWORKMODEL_CONFIG`, an analysis now takes the
+  `--conf` of the analysed run's `command.txt` (`phoskintime.networkmodel.analysis.analysed_run_config`); `ensemble`
+  already did. Runs made with different configs still need the variable.
+- `tests/test_pre_equilibration.py::test_config_key_and_default` reloads `run.config` itself; it failed in the v0.7.4
+  release job after an earlier test left another config loaded.
+
 ## [0.7.4] - 2026-12-23 - Data- and model-agnostic: no shipped dataset; assumptions in the mechanism file
 
 - **A study whose network has no TF edges runs with `tf_sign_source = "network"`.** The study wrote no sign table
