@@ -4,9 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
-## [0.8.0] - 2026-12-24 - Findings of a full example study (#118, #119)
+## [0.8.0] - 2026-12-24 - Findings of a full example study (#118, #119); model extensions (#83, #84, #85)
 
-From phoskintime-models' report of a study built and fitted end to end on 0.7.6.
+From phoskintime-models' report of a study built and fitted end to end on 0.7.6, and the model extensions the
+owner chose for this release (2026-12-24). Every extension is opt-in: a run that does not use one fits as before.
 
 - **A finished run is rebuilt with its own config (P-21).** `api.run_config_of(run)` is a block in which the config
   named by the run's `command.txt` (`--conf`) is the current one; the selection before it is restored afterwards. A
@@ -75,6 +76,35 @@ From phoskintime-models' report of a study built and fitted end to end on 0.7.6.
   `value =` per `[[parameters]]` entry (a number, or one of the start sources). A file that worked on 0.7.2 without
   them is refused by `study check` with a message that names the groups. Take the values from
   `models/examples/primed_site.toml` or from the shipped family closest to yours.
+- **The TF Hill exponent set by the user (#83 T2.4).** `models/examples/activator_repressor_hill.toml` is
+  `activator_repressor_n2.toml` with the exponent as a parameter, `n_tf` (one for every TF edge, `per = "global"`,
+  `value = 2.0`, `estimate = false`). Set `value` in a copy of the file; `n_tf = 2` gives the n2 model exactly. It is
+  a model constant (provenance `estimate`), not fitted.
+- **Delays by the linear chain trick (#83 T2.3).** An `[[assignments]]` entry takes `delay = { mean = "<expr>",
+  stages = N }` (N from 1 to 50): the value reaches the model through N first-order stages with total mean delay
+  `mean` (a gamma-distributed delay), as rate rules and initial assignments in the SBML model; libroadrunner does not
+  support SBML `delay()`. The stages start at the assignment's value at t0. The assignment's record has
+  `delay {mean, stages}`; a parameter in `mean` is fitted like any other. The unit `min` is allowed for parameters.
+  Example: `models/examples/delayed_transcription.toml` (transcription delayed by `tau_tx`).
+- **A kinase drive from a ptmcurve bundle (#83 T2.2; CONTRACTS.md §3).** `[[inputs]] id = "kinase_drive" kind =
+  "ptmcurve"` with `bundle`, `series = { <kinase> = "<site_id>" }`, `condition` and `draw`. It reads the mean curve
+  of `curves.csv`, or with `draw` one posterior sample of `samples.csv` (format 3, ptmcurve >= 0.5.0), as fold
+  changes by the bundle's value type, with PCHIP between the curve's times. The curve is a prescribed input, never
+  data: the fit reads the raw observations only. `metadata.json` `kinase_drive_input` records it (`role = "input"`,
+  `observed = false`, and `origin`: the bundle, its version and format, the files' sha256, the series, the curve or
+  draw, and the 95 % band of the mean curve).
+- **The phosphosite that drives a TF (#85).** `tf_data_drive_site = { SMAD3 = "S_423" }` (`[networkmodel]`; on the
+  command line `--tf-data-drive-site SMAD3:S_423`) chooses the one site whose phospho series drives an orphan TF
+  under `tf_data_drive_measurement = "phospho"`; before, every measured site of the TF was used. A site without data,
+  a TF that is not an orphan, or another measurement is refused. Recorded as `regulators.data_driven.<TF>.site`.
+- **The experiment-design candidates from the study (#84).** The design report's times were one study's, built into
+  the code (D1 at 1.5, 3, 6, 12, 20, 45 min; D2 at 1440 and 2880 min). They now come from `[analysis.design]`
+  (`designs`, `early_times`, `late_times`, `perturbation_factor`) of `--conf` or of the config the run was made with.
+  `"auto"`, the default, takes them from the run's own grid: D1 the midpoints of the first half of the measured
+  intervals, D2 2 and 4 times the last measured time. **Changed results:** with the defaults, D1's and D2's scores
+  change; give the old lists to reproduce them. `experiment_design.json` records the settings and each design's
+  times, and `.lab.next_experiment()` has a `times` column. A synthetic validation checks that a design's predicted
+  information equals that of the problem with the design's data.
 - Bundles made by 0.7.x still pass `check_bundle` unchanged; the bundle schema is unchanged.
 
 ## [0.7.6] - 2026-12-24 - phoskintime.Model from Python, the run config as an object, release assets
