@@ -103,6 +103,8 @@ class Study:
     unmapped: list[dict] = field(default_factory=list)
     id_table: bool = False
     tools: dict = field(default_factory=dict)  # kinopt / tfopt / kinopt_run_dir: paths in the folder ([study])
+    #: the KinOpt/TFOpt results found in results_kinopt/ / results_tfopt/ because [study] named none (``found_tools``)
+    tools_found: dict = field(default_factory=dict)
     #: per KinOpt/TFOpt result: was it fitted on the study's network (study.tool_network; owner decision 2026-12-22)
     tool_networks: dict = field(default_factory=dict)
     #: [study] allow_network_mismatch or load(..., allow_network_mismatch=True): passed to the run (KinOpt's kinases)
@@ -126,6 +128,7 @@ class Study:
                            for k, v in self.layers.items()},
                 "network_record": self.network_record, "files_sha256": self.files, "warnings": self.warnings,
                 "tools": {k: Path(v).relative_to(self.root).as_posix() for k, v in self.tools.items()},
+                **({"tools_found": self.tools_found} if self.tools_found else {}),
                 "tool_networks": self.tool_networks,
                 "ids": {"table": "ids.csv (ptmweave map)" if self.id_table else None,
                         "unmapped": _unmapped_summary(self.unmapped)}}
@@ -220,6 +223,8 @@ def load(path, *, rebuild_network: bool = False, allow_network_mismatch: bool = 
     tools = {k: _rel(root, st[k], k, must_exist=True) for k in ("kinopt", "tfopt", "kinopt_run_dir") if st.get(k)}
     if "kinopt_run_dir" in tools and "kinopt" not in tools:
         raise StudyError("[study] kinopt_run_dir names KinOpt's run folder; it needs [study] kinopt (its workbook)")
+    tools_found = found_tools(root, tools)
+    tools.update({tool: root / rec["path"] for tool, rec in tools_found.items()})
     declared = st.get("sources", {}) or {}
     sheets = pd.ExcelFile(data).sheet_names if data else []
     meta = sources.read_meta(data) if data else {}
@@ -311,6 +316,8 @@ def load(path, *, rebuild_network: bool = False, allow_network_mismatch: bool = 
     except ValueError as err:  # NetworkMismatch, or a result whose record is not readable
         raise StudyError(f"{conf}: {err}") from None
     warnings.extend(tool_warnings)
+    warnings.extend(f"{tool} result {rec['path']} found in {RESULT_DIRS[tool]}/, not named in [study] (the newest "
+                    f"there; name one with [study] {tool} = \"...\")" for tool, rec in tools_found.items())
     conditions = sources.read_conditions(data) if data else None
     _check_conditions(conditions, layers)
     ent = pd.concat([v.rows[["id", "protein", "psite", "gene", "ptm"]] for v in layers.values()], ignore_index=True)
@@ -318,8 +325,42 @@ def load(path, *, rebuild_network: bool = False, allow_network_mismatch: bool = 
     return Study(root=root, name=str(st.get("name") or root.name), config_path=conf, config=cfg, mechanism=mech,
                  data=data, network=network, layers=layers, conditions=conditions, kinase_edges=kin, tf_edges=tf,
                  network_record=net_rec, entities=ent, files=folder_files(root), warnings=warnings,
-                 unmapped=unmapped, id_table=id_map is not None, tools=tools, tool_networks=tool_networks,
+                 unmapped=unmapped, id_table=id_map is not None, tools=tools, tools_found=tools_found,
+                 tool_networks=tool_networks,
                  allow_network_mismatch=bool(allow or allow_network_mismatch))
+
+
+#: where KinOpt and TFOpt write their results in a study folder
+RESULT_DIRS = {"kinopt": "results_kinopt", "tfopt": "results_tfopt"}
+#: the files of a result there: a run bundle, or the result workbook (common.external_results)
+RESULT_PATTERNS = {"kinopt": ("*.kinopt.zip", "kinopt_results.xlsx"), "tfopt": ("*.tfopt.zip", "tfopt_results.xlsx")}
+
+
+def found_tools(root: Path, named: dict) -> dict:
+    """The KinOpt/TFOpt results a study uses without naming them (approved change, owner 2026-12-24).
+
+    For a tool that ``[study]`` does not name, the newest result (by modification time) in the folder's
+    ``results_kinopt/`` or ``results_tfopt/``, at any depth: a run bundle (``*.kinopt.zip``, ``*.tfopt.zip``) or the
+    result workbook (``kinopt_results.xlsx``, ``tfopt_results.xlsx``). A named result always wins; without one there
+    nothing changes. The found result goes through the same network check as a named one (``tool_network.check``).
+
+    Args:
+        root (Path): The study folder.
+        named (dict): The results ``[study]`` names (``Study.tools``).
+
+    Returns:
+        dict: ``{tool: {"path": relative path, "sha256": ..., "how": "found"}}`` for each result found.
+    """
+    out = {}
+    for tool, folder in RESULT_DIRS.items():
+        base = root / folder
+        if tool in named or not base.is_dir():
+            continue
+        hits = [p for pat in RESULT_PATTERNS[tool] for p in base.rglob(pat) if p.is_file()]
+        if hits:
+            newest = max(hits, key=lambda p: (p.stat().st_mtime_ns, p.suffix == ".zip", p.as_posix()))
+            out[tool] = {"path": newest.relative_to(root).as_posix(), "sha256": sha256(newest), "how": "found"}
+    return out
 
 
 REFERENCE = "network_reference.json"
