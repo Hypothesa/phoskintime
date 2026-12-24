@@ -124,7 +124,7 @@ def _runtime_args(config, extra_args=(), output_dir=None):
     argv = ["--conf", str(config)] + [str(a) for a in extra_args]
     if output_dir is not None:
         argv += ["--output-dir", str(output_dir)]
-    args, _ = parse_runtime_args(argv)
+    args, _ = parse_runtime_args(argv, export_env=False)  # this process only; the environment stays (issue #115)
     return args
 
 
@@ -150,8 +150,10 @@ def validate_inputs(config=None, extra_args=()) -> ValidationReport:
             breaks the contract, or the network cannot be built.
     """
     config = Path(config).expanduser().resolve() if config else default_config()
-    os.environ["PHOSKINTIME_NETWORKMODEL_CONFIG"] = str(config)  # read when phoskintime.networkmodel.run.config is first imported
-    try:  # the import reads the config: removed keys and TOML errors are reported, not raised
+    from phoskintime.networkmodel.run import config as _run_config
+
+    try:  # the config of this check, in this process only (issue #115): a missing file, removed keys and TOML errors
+        _run_config.use(config)  # are reported, not raised
         import phoskintime.networkmodel.data.io as nm_io
     except Exception as exc:  # noqa: BLE001
         return ValidationReport(False, [f"{config}: {exc}"])
@@ -312,7 +314,9 @@ def problem(config=None, extra_args=(), *, work_dir=None):
     import logging
 
     config = Path(config).expanduser().resolve() if config else default_config()
-    os.environ["PHOSKINTIME_NETWORKMODEL_CONFIG"] = str(config)  # read when phoskintime.networkmodel.run.config is first imported
+    from phoskintime.networkmodel.run import config as _run_config
+
+    _run_config.use(config)  # in this process only (issue #115); the problem's System keeps it (``run_config``)
     from phoskintime.networkmodel.fit import problem as pm
     from phoskintime.networkmodel.fit.posterior_objective import build_run_system, live_settings
 
@@ -826,13 +830,14 @@ def build_model(mechanism, kinase_edges, tf_edges=None, *, parameters: dict, pro
 
 
 def _default_model_config() -> None:
-    """As ``phoskintime build``: without a config.toml set or in the working folder, the model layer's settings
-    module (read at its first import) reads PhosKinTime's own config.toml; none of its data or fit settings are
-    used by a model without data."""
+    """As ``phoskintime build``: without a config.toml set or in the working folder, the model layer reads
+    PhosKinTime's own config.toml (none of its data or fit settings are used by a model without data); selected in
+    this process only, without touching the environment (issue #115)."""
     from phoskintime.config_loader import find_config
+    from phoskintime.networkmodel.run import config as _run_config
 
-    if not os.environ.get("PHOSKINTIME_NETWORKMODEL_CONFIG") and find_config(Path()) is None:
-        os.environ["PHOSKINTIME_NETWORKMODEL_CONFIG"] = str(default_config())
+    if _run_config.selected() is None and not os.environ.get(_run_config.CONFIG_ENV_VAR) and find_config(Path()) is None:
+        _run_config.use(default_config())
 
 
 def model_parameters(model):

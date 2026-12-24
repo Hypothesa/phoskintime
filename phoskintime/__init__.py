@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-__version__ = "0.7.5"
+__version__ = "0.7.6"
 __author__ = "Abhinav Mishra"
 __email__ = "mishraabhinav36@gmail.com"
 __license__ = "BSD-3-Clause"
@@ -19,4 +19,17 @@ def main(*args, **kwargs):
     return app(*args, **kwargs)
 
 
-__all__ = ["main", "__version__", "__author__", "__email__", "__license__", "__description__", "__url__", "__project_name__"]
+_FACADE = ("Model", "Lab", "NotFitted", "compare", "overview")
+
+
+def __getattr__(name):
+    """``phoskintime.Model``, ``Lab``, ``NotFitted`` and ``compare`` (``phoskintime.facade``), loaded on first use so
+    that ``import phoskintime`` stays light."""
+    if name in _FACADE:
+        from phoskintime import facade
+
+        return getattr(facade, name)
+    raise AttributeError(f"module 'phoskintime' has no attribute {name!r}")
+
+
+__all__ = ["main", *_FACADE, "__version__", "__author__", "__email__", "__license__", "__description__", "__url__", "__project_name__"]

@@ -285,7 +285,11 @@ class Run:
         self.problem = load_problem(self.dir)
         if self.problem.theta_hat is None:
             raise EnsembleError(f"{self.dir} has no fitted θ̂ (model_spec/theta_hat.npy)")
-        from phoskintime.networkmodel.run.config import DRIVE_EXTRAPOLATION, ODE_ABS_TOL, ODE_MAX_STEPS, ODE_REL_TOL
+        from phoskintime.networkmodel.run import config as _run_config
+
+        _rc = _run_config.of(self.problem)  # the rebuilt problem's own config (issue #115)
+        DRIVE_EXTRAPOLATION, ODE_ABS_TOL, ODE_MAX_STEPS, ODE_REL_TOL = (
+            _rc.DRIVE_EXTRAPOLATION, _rc.ODE_ABS_TOL, _rc.ODE_MAX_STEPS, _rc.ODE_REL_TOL)
         from phoskintime.networkmodel.sim.simulate_sbml import model_of
 
         self.obj = self.problem.numpy_objective()

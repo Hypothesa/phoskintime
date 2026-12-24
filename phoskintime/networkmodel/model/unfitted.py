@@ -408,8 +408,11 @@ def series(model: Unfitted, times) -> pd.DataFrame:
         pandas.DataFrame: One row per series and time.
     """
     from phoskintime.networkmodel.data.baselines import FC_FLOOR
-    from phoskintime.networkmodel.run.config import ODE_ABS_TOL, ODE_MAX_STEPS, ODE_REL_TOL
+    from phoskintime.networkmodel.run import config as _run_config
     from phoskintime.networkmodel.sim.simulate_sbml import simulate
+
+    _rc = _run_config.of(model.sys)  # the System's own config (issue #115)
+    ODE_ABS_TOL, ODE_MAX_STEPS, ODE_REL_TOL = _rc.ODE_ABS_TOL, _rc.ODE_MAX_STEPS, _rc.ODE_REL_TOL
 
     idx, forms = model.sys.idx, model.mechanism.forms
     idx.observables.require_plain("a model without data (its series are plain fold changes)")

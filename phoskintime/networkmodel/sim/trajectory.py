@@ -15,11 +15,22 @@ import pandas as pd
 warnings.filterwarnings("ignore", category=RuntimeWarning)
 warnings.filterwarnings("ignore", category=UserWarning)
 
-from phoskintime.networkmodel.run.config import ODE_ABS_TOL, ODE_MAX_STEPS, ODE_REL_TOL  # noqa: E402
+from phoskintime.networkmodel.run import config as _run_config  # noqa: E402
 
-# Solver settings of the observation-time export (simulate_and_measure) = the fit's (N5); recorded in metadata.
-EXPORT_SOLVER_SETTINGS = {"solver": "roadrunner CVODE (SBML model)", "rtol": float(ODE_REL_TOL),
-                          "atol": float(ODE_ABS_TOL), "max_steps": int(ODE_MAX_STEPS)}
+
+def solver_settings(obj=None) -> dict:
+    """The solver settings of the observation-time export (simulate_and_measure) = the fit's (N5): the tolerances of ``obj``'s config (a System or a
+    Problem; `phoskintime.networkmodel.run.config.of`), else of the current one. Recorded in metadata."""
+    rc = _run_config.of(obj)
+    return {"solver": "roadrunner CVODE (SBML model)", "rtol": float(rc.ODE_REL_TOL), "atol": float(rc.ODE_ABS_TOL),
+            "max_steps": int(rc.ODE_MAX_STEPS)}
+
+
+def __getattr__(name):
+    """``EXPORT_SOLVER_SETTINGS``: `solver_settings` of the current config, read when it is used (issue #115)."""
+    if name == "EXPORT_SOLVER_SETTINGS":
+        return solver_settings()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 def combinatorial_site_signals_streaming(states, n_sites):
     """Return per-site combinatorial signals without building an ns x n_sites bit matrix.
@@ -55,7 +66,8 @@ def _warn_past_last_knot(sys, t_eval):
     """Simulations past the last kinase knot use the extrapolation policy: say so (N17, item 4)."""
     import logging
 
-    from phoskintime.networkmodel.run.config import DRIVE_BASELINE_TAU, DRIVE_EXTRAPOLATION
+    rc = _run_config.of(sys)
+    DRIVE_BASELINE_TAU, DRIVE_EXTRAPOLATION = rc.DRIVE_BASELINE_TAU, rc.DRIVE_EXTRAPOLATION
 
     last = float(np.asarray(sys.kin.grid, dtype=float)[-1])
     t_end = float(np.asarray(t_eval, dtype=float)[-1])
@@ -73,9 +85,9 @@ def simulate_trajectory(sys, t_eval, rtol=None, atol=None, max_steps=None):
     Args:
         sys: The network system.
         t_eval (array-like): Output times, from the first to the last.
-        rtol (float | None): Relative tolerance; None uses ``config.ODE_REL_TOL``.
-        atol (float | None): Absolute tolerance; None uses ``config.ODE_ABS_TOL``.
-        max_steps (int | None): Step limit; None uses ``config.ODE_MAX_STEPS``.
+        rtol (float | None): Relative tolerance; None uses ``ODE_REL_TOL`` of the System's config.
+        atol (float | None): Absolute tolerance; None uses ``ODE_ABS_TOL`` of the System's config.
+        max_steps (int | None): Step limit; None uses ``ODE_MAX_STEPS`` of the System's config.
 
     Returns:
         np.ndarray: The trajectory, one row per time in ``t_eval``, PhosKinTime's state order (float64).
@@ -83,9 +95,10 @@ def simulate_trajectory(sys, t_eval, rtol=None, atol=None, max_steps=None):
     from phoskintime.networkmodel.sim import simulate_sbml
 
     _warn_past_last_knot(sys, t_eval)
-    return simulate_sbml.simulate(sys, t_eval, rtol=float(ODE_REL_TOL if rtol is None else rtol),
-                                  atol=float(ODE_ABS_TOL if atol is None else atol),
-                                  max_steps=int(ODE_MAX_STEPS if max_steps is None else max_steps))
+    rc = _run_config.of(sys)
+    return simulate_sbml.simulate(sys, t_eval, rtol=float(rc.ODE_REL_TOL if rtol is None else rtol),
+                                  atol=float(rc.ODE_ABS_TOL if atol is None else atol),
+                                  max_steps=int(rc.ODE_MAX_STEPS if max_steps is None else max_steps))
 
 
 def rhs_value(sys, t, y):
@@ -288,8 +301,8 @@ def simulate_and_measure(sys, idx, t_points_p, t_points_r, t_points_pho):
         ``measure_trajectory``.
     """
     times = np.unique(np.concatenate([t_points_p, t_points_r, t_points_pho]).astype(np.float64))
-    Y = simulate_trajectory(sys, times, rtol=EXPORT_SOLVER_SETTINGS["rtol"], atol=EXPORT_SOLVER_SETTINGS["atol"],
-                            max_steps=EXPORT_SOLVER_SETTINGS["max_steps"])
+    s = solver_settings(sys)
+    Y = simulate_trajectory(sys, times, rtol=s["rtol"], atol=s["atol"], max_steps=s["max_steps"])
     groups = getattr(getattr(idx, "observables", None), "scale_offset_groups", None) or ()
     return measure_trajectory(Y, idx, times, t_points_p, t_points_r, t_points_pho,
                               baseline_times=getattr(sys, "baseline_times", None),
@@ -352,8 +365,8 @@ def simulate_state_series(sys, idx, rows, t_points_p, t_points_r, t_points_pho) 
     rows = rows[state.ne("")]
     times = np.unique(np.concatenate([t_points_p, t_points_r, t_points_pho,
                                       rows["time"].to_numpy(dtype=float)]).astype(np.float64))
-    Y = simulate_trajectory(sys, times, rtol=EXPORT_SOLVER_SETTINGS["rtol"], atol=EXPORT_SOLVER_SETTINGS["atol"],
-                            max_steps=EXPORT_SOLVER_SETTINGS["max_steps"])
+    s = solver_settings(sys)
+    Y = simulate_trajectory(sys, times, rtol=s["rtol"], atol=s["atol"], max_steps=s["max_steps"])
     groups = getattr(getattr(idx, "observables", None), "scale_offset_groups", None) or ()
     return measure_state_series(Y, idx, times, rows, baseline_times=getattr(sys, "baseline_times", None),
                                 params={g: getattr(sys, g) for g in groups} if groups else None)

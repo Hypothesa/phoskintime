@@ -142,12 +142,13 @@ def run_posterior(run_dir, out_dir, *, draws: int = 1000, seed: int = 0, cores: 
         raise FileNotFoundError(f"{yaml_file} not found: the Laplace posterior needs the run's sbmlsim fit "
                                 "(runs of v0.7.0 and later).")
     out.mkdir(parents=True, exist_ok=True)
-    if rtol is None or atol is None:
-        from phoskintime.networkmodel.run.config import ODE_ABS_TOL, ODE_REL_TOL
-
-        rtol = float(ODE_REL_TOL) if rtol is None else rtol
-        atol = float(ODE_ABS_TOL) if atol is None else atol
     problem_def = load_problem(run)
+    if rtol is None or atol is None:  # the rebuilt problem's own config (issue #115)
+        from phoskintime.networkmodel.run import config as _run_config
+
+        rc = _run_config.of(problem_def)
+        rtol = float(rc.ODE_REL_TOL) if rtol is None else rtol
+        atol = float(rc.ODE_ABS_TOL) if atol is None else atol
     prior_on = problem_def.prior is not None and bool(getattr(problem_def.prior, "active", False))
     objective = ObjectiveType.POSTERIOR if prior_on else ObjectiveType.LIKELIHOOD
     problem, settings = load_sbmlsim(yaml_file)

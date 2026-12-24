@@ -564,7 +564,10 @@ def run_mcmc(run_dir, settings: dict, *, log=None, chainmanager=None, pool=None,
         if chainmanager is None and int(settings.get("processes", 1)) > 1:  # zeus's multiprocessing route
             import multiprocessing as mp
 
-            local_pool = mp.get_context("spawn").Pool(int(settings["processes"]))
+            from phoskintime.common.workers import single_threaded_children
+
+            with single_threaded_children():  # the workers start here, with one BLAS thread each
+                local_pool = mp.get_context("spawn").Pool(int(settings["processes"]))
         for k in chain_ids:
             # every draw of the chain from this one generator: the start, then zeus's streams (zeus_streams; V63)
             rng = np.random.default_rng(int(settings["seed"]) + 1000 * k + int(rank))

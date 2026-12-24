@@ -28,11 +28,22 @@ from phoskintime.config.logconf import setup_logger
 logger = setup_logger()
 
 
-# Solver settings of the 14-day steady-state simulation = the fit's (N5); the dense grid is a SaveAt only.
-from phoskintime.networkmodel.run.config import ODE_ABS_TOL as _ATOL, ODE_MAX_STEPS as _MAXS, ODE_REL_TOL as _RTOL  # noqa: E402
+from phoskintime.networkmodel.run import config as _run_config  # noqa: E402
 
-STEADY_STATE_SOLVER_SETTINGS = {"solver": "roadrunner CVODE (SBML model)", "rtol": float(_RTOL), "atol": float(_ATOL),
-                                "max_steps": int(_MAXS)}
+
+def solver_settings(obj=None) -> dict:
+    """The solver settings of the 14-day steady-state simulation (the dense grid is a SaveAt only) = the fit's (N5): the tolerances of ``obj``'s config (a System or a
+    Problem; `phoskintime.networkmodel.run.config.of`), else of the current one. Recorded in metadata."""
+    rc = _run_config.of(obj)
+    return {"solver": "roadrunner CVODE (SBML model)", "rtol": float(rc.ODE_REL_TOL), "atol": float(rc.ODE_ABS_TOL),
+            "max_steps": int(rc.ODE_MAX_STEPS)}
+
+
+def __getattr__(name):
+    """``STEADY_STATE_SOLVER_SETTINGS``: `solver_settings` of the current config, read when it is used (issue #115)."""
+    if name == "STEADY_STATE_SOLVER_SETTINGS":
+        return solver_settings()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 #: the last simulate_until_steady: its time grid and wall time (plot_steady_state_all's method record)
 _LAST_SIMULATION: dict = {}
@@ -74,9 +85,8 @@ def simulate_until_steady(sys, t_max=1440.0, n_points=1000):
     t_eval = np.concatenate(([0.0], t_log))
     logger.info("[SteadyState] Simulating the SBML model for %g minutes...", float(t_max))
     start = time.perf_counter()
-    Y = simulate_trajectory(sys, t_eval, rtol=STEADY_STATE_SOLVER_SETTINGS["rtol"],
-                            atol=STEADY_STATE_SOLVER_SETTINGS["atol"],
-                            max_steps=STEADY_STATE_SOLVER_SETTINGS["max_steps"])
+    s = solver_settings(sys)
+    Y = simulate_trajectory(sys, t_eval, rtol=s["rtol"], atol=s["atol"], max_steps=s["max_steps"])
     # the wall time of this simulation, for the method record of plot_steady_state_all (matched by its time grid)
     _LAST_SIMULATION.update(t=t_eval, wall_time_s=time.perf_counter() - start)
 

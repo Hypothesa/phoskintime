@@ -37,6 +37,7 @@ nav = [
   { "Command line" = "Documentation/cli.md" },
   { "The PhosKinTime app" = "Documentation/app.md" },
   { "Library" = "Documentation/library.md" },
+  { "Use it from Python" = "Documentation/python.md" },
   { "Run bundle" = "Documentation/bundle.md" },
   { "Interactive web app" = "Documentation/webapp.md" },
   { "Tutorials" = [

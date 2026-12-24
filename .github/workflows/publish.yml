@@ -1,9 +1,15 @@
 # Release on a vX.Y.Z tag.
-#   release: tests, then a GitHub release with the source archive, pixi.toml/pixi.lock, README, LICENSE, CITATION.cff.
-#   pypi:    builds the sdist and wheel, checks them (twine check; the installed wheel must import and run its command
-#            line in a clean venv), then uploads them to PyPI as `phoskintime` by trusted publishing (OIDC) from the
-#            GitHub environment `pypi`; no token is stored in the repository. The PyPI project must list this
-#            repository, this workflow (publish.yml) and the environment `pypi` as a trusted publisher.
+#   build:   builds the sdist and wheel once, checks them (twine check; the installed wheel must import and run its
+#            command line in a clean venv), and makes the example project and the SBOM from that installed wheel.
+#   release: the release checks and tests, then a GitHub release with the wheel and sdist, the source archive,
+#            pixi.toml/pixi.lock, README, LICENSE, CITATION.cff, the release notes, the run-bundle contract, the
+#            documentation site, the example project, the SBOM and SHA256SUMS; the wheel and sdist carry GitHub build
+#            provenance (`gh attestation verify <file> --repo bibymaths/phoskintime`).
+#   pypi:    uploads the same wheel and sdist to PyPI as `phoskintime` by trusted publishing (OIDC) from the GitHub
+#            environment `pypi`, with PyPI attestations; no token is stored in the repository. The PyPI project must
+#            list this repository, this workflow (publish.yml) and the environment `pypi` as a trusted publisher.
+# The study data of the shared ecosystem (licensed) are never assets: every asset comes from this repository or from
+# the synthetic example project.
 name: Create GitHub Release
 
 on:
@@ -12,12 +18,80 @@ on:
       - "v*"
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
+  build:
+    name: Build and smoke-test the package
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      # Build tools on the runner only (not part of the project's pixi environments or pixi.lock).
+      - name: Build the sdist and wheel
+        run: |
+          python -m pip install --upgrade build twine
+          python -m build
+          python -m twine check dist/*
+
+      # Nothing is published unless the installed wheel imports, runs its command line and validates its example
+      # project in a clean venv, from an empty folder (no clone, no config.toml next to the code).
+      - name: Smoke-test the installed wheel
+        run: |
+          python -m venv /tmp/smoke
+          /tmp/smoke/bin/pip install --quiet dist/*.whl
+          mkdir -p /tmp/smoke-project
+          cd /tmp/smoke-project
+          /tmp/smoke/bin/python -c "import phoskintime.networkmodel.run.api, phoskintime.common.bundle, phoskintime.config.cli; print('installed package imports ok')"
+          /tmp/smoke/bin/phoskintime --help
+          /tmp/smoke/bin/phoskintime example proj
+          /tmp/smoke/bin/phoskintime validate --conf proj/config.toml
+
+      # The synthetic example project of the released wheel (no study data), ready to run.
+      - name: Example project
+        run: |
+          mkdir -p extra_assets
+          cd /tmp/smoke-project
+          zip -qr "$GITHUB_WORKSPACE/extra_assets/phoskintime-${GITHUB_REF_NAME}-example-project.zip" proj
+
+      # The software bill of materials: what the installed wheel resolved to (CycloneDX JSON).
+      - name: SBOM
+        run: |
+          python -m venv /tmp/sbom
+          /tmp/sbom/bin/pip install --quiet cyclonedx-bom
+          /tmp/sbom/bin/cyclonedx-py environment /tmp/smoke/bin/python \
+            --output-format JSON --output-file "extra_assets/phoskintime-${GITHUB_REF_NAME}-sbom.cdx.json"
+
+      - name: Keep the built files
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+      - name: Keep the extra assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: extra-assets
+          path: extra_assets/
+          if-no-files-found: error
+
+  release:
+    name: GitHub release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      contents: write       # the release
+      id-token: write       # build provenance (Sigstore)
+      attestations: write   # build provenance
 
     steps:
       - name: Checkout repository
@@ -31,8 +105,10 @@ jobs:
 
       # The dev environment has pytest; --locked fails if pixi.lock does not match pixi.toml, so the lock attached
       # to the release is the one the tests ran with.
-      - name: Install Pixi dev environment
-        run: pixi install -e dev --locked
+      - name: Install Pixi dev and docs environments
+        run: |
+          pixi install -e dev --locked
+          pixi install -e docs --locked
 
       # Versions, Zenodo metadata, changelog and release notes must agree before anything is built or published.
       - name: Check the release
@@ -42,6 +118,24 @@ jobs:
       - name: Run tests
         # In parallel on the runner's CPUs, as in tests.yml; a test that runs over 15 min fails with its stacks.
         run: pixi run -e dev test -n auto --dist loadfile --timeout 900
+
+      - name: Built files
+        uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+      - name: Extra assets
+        uses: actions/download-artifact@v4
+        with:
+          name: extra-assets
+          path: release_assets/
+
+      # Signed provenance of the wheel and sdist: which workflow, commit and runner built them.
+      - name: Build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/*
 
       - name: Create release archive
         run: |
@@ -55,12 +149,27 @@ jobs:
 
       - name: Copy reproducibility files
         run: |
+          cp dist/* release_assets/
           cp pixi.toml release_assets/
           if [ -f pixi.lock ]; then cp pixi.lock release_assets/; fi
           if [ -f README.md ]; then cp README.md release_assets/; fi
           if [ -f LICENSE ]; then cp LICENSE release_assets/; fi
           if [ -f CITATION.cff ]; then cp CITATION.cff release_assets/; fi
           cp "release-notes/${GITHUB_REF_NAME}.md" release_assets/
+
+      # The run-bundle contract of this release (the published schemas, contracts/phoskintime/<version>/), for the
+      # tools that read bundles, and the documentation site of this release for offline reading.
+      - name: Contract and documentation
+        run: |
+          (cd contracts && zip -qr "../release_assets/phoskintime-${GITHUB_REF_NAME}-bundle-contract.zip" phoskintime)
+          pixi run -e docs docs-build
+          (cd site && zip -qr "../release_assets/phoskintime-${GITHUB_REF_NAME}-docs.zip" .)
+
+      - name: Checksums
+        run: |
+          cd release_assets
+          sha256sum -- * > SHA256SUMS
+          cat SHA256SUMS
 
       - name: Create GitHub release and upload assets
         env:
@@ -84,33 +193,14 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v5
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      # The files the release job attached and attested, not a second build.
+      - name: Built files
+        uses: actions/download-artifact@v4
         with:
-          python-version: "3.14"
+          name: dist
+          path: dist/
 
-      # Build tools on the runner only (not part of the project's pixi environments or pixi.lock).
-      - name: Build the sdist and wheel
-        run: |
-          python -m pip install --upgrade build twine
-          python -m build
-          python -m twine check dist/*
-
-      # Nothing reaches PyPI unless the installed wheel imports, runs its command line and validates its example
-      # project in a clean venv, from an empty folder (no clone, no config.toml next to the code).
-      - name: Smoke-test the installed wheel
-        run: |
-          python -m venv /tmp/smoke
-          /tmp/smoke/bin/pip install --quiet dist/*.whl
-          mkdir -p /tmp/smoke-project
-          cd /tmp/smoke-project
-          /tmp/smoke/bin/python -c "import phoskintime.networkmodel.run.api, phoskintime.common.bundle, phoskintime.config.cli; print('installed package imports ok')"
-          /tmp/smoke/bin/phoskintime --help
-          /tmp/smoke/bin/phoskintime example proj
-          /tmp/smoke/bin/phoskintime validate --conf proj/config.toml
-
-      - name: Upload to PyPI (trusted publishing)
+      - name: Upload to PyPI (trusted publishing, with attestations)
         uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          attestations: true

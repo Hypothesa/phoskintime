@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 
 from phoskintime.networkmodel.model.build_matrix import site_key
-from phoskintime.networkmodel.run.config import TIME_POINTS_PROTEIN
+from phoskintime.networkmodel.run import config as _run_config
 from phoskintime.networkmodel.model.initial_conditions import build_y0_from_data, rest_layers
 from phoskintime.config.logconf import setup_logger
 
@@ -185,7 +185,7 @@ class Index:
                 )
             transition_count = int(sum((int(ns) * (1 << (int(ns) - 1))) if int(ns) > 0 else 0 for ns in self.n_sites))
             dense_transition_mb = transition_count * 3 * np.dtype(np.int32).itemsize / (1024 ** 2)
-            traj_mb = self.state_dim * len(TIME_POINTS_PROTEIN) * np.dtype(np.float64).itemsize / (1024 ** 2)
+            traj_mb = self.state_dim * len(_run_config.current().TIME_POINTS_PROTEIN) * np.dtype(np.float64).itemsize / (1024 ** 2)
             logger.warning(
                 "[Model] Combinatorial MODEL=2 diagnostics: proteins=%d n_sites=%s n_states=%s "
                 "total_state_dim=%d estimated_trajectory=%.2f MiB dense_transition_arrays=%.2f MiB. "
@@ -380,7 +380,7 @@ class KinaseInput:
             KinaseDataError: A kinase has neither protein data nor a declared input (owner decision V52: an error,
                 not a drive of 1).
         """
-        self.grid = TIME_POINTS_PROTEIN if grid is None else np.asarray(grid, dtype=float)
+        self.grid = _run_config.current().TIME_POINTS_PROTEIN if grid is None else np.asarray(grid, dtype=float)
         self.Kmat = np.ones((len(kinases), len(self.grid)), float)
         from phoskintime.networkmodel.model.inputs import FROM_DATA
 
@@ -479,6 +479,12 @@ class System:
             tf_deg (array-like): TF in-degree normaliser per target.
         """
         self._ic_data = None
+        #: the settings this System was built with (issue #115): its solves read them (`run.config.of`), whichever
+        #: config is current later. None when no config file exists (the current one is read then, as before).
+        try:
+            self.run_config = _run_config.current()
+        except FileNotFoundError:
+            self.run_config = None
         self.idx = idx
         self.W_global = W_global
         self.tf_mat = tf_mat

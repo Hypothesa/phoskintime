@@ -4,6 +4,48 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.7.6] - 2026-12-24 - phoskintime.Model from Python, the run config as an object, release assets
+
+- **`phoskintime.Model`: PhosKinTime from Python in a few lines** (docs: Use it from Python). `Model(study_folder)`
+  opens a study folder and its newest finished run; `.fit(likelihood=, posterior=, priors=)` runs it
+  (`study.run`). `.explain()`, `.equations()`, `.parameters()`, `.trajectories()`, `.sensitivity()`,
+  `.steady_state()`, `.tables()` and `.plot_fit()` / `.plot_sensitivity()` read the run. `Model.lab` runs the
+  in-silico experiments (`knockout`, `inhibit`, `knockdown`, `dose_response`, `pulse`, `cut`, `next_experiment`).
+  `.export()`, `.make_bundle()`, `.explore()` and `phoskintime.compare(models)` complete it. Every method calls the
+  existing function; nothing new is computed. `import phoskintime` stays light (the facade loads on first use).
+- **`phoskintime.Model`, round 2: the rest of a run by name.** Tables (`.activity()`, `.starts()`, `.quality()`,
+  `.dense()`, `.forms()`), the run's files (`.rates()`, `.bounds()`, `.coverage()`, `.figures()`), the analyses
+  (`.profiles()`, `.ensemble()` with `.phase()` and `.flux()`, `.temporal()`, `.insights()`, `.accumulators()`,
+  `.subnetworks()`, `.motifs()`), `.posterior()`, `.check()`, `.verify()`, the single exports (`.sbml()`, `.petab()`,
+  `.sbgn()`, `.webapp()`), `Model.lab.interventions()`, `.timecourse()`, `.run(file)`, `.write()`, and
+  `phoskintime.overview(models)`. Each calls the existing function or analysis and returns what it wrote.
+- **A study uses the KinOpt/TFOpt result it holds** (approved change). When `[study]` names no `kinopt` or `tfopt`,
+  the newest result in the folder's `results_kinopt/` or `results_tfopt/` is used, with the same network check,
+  and recorded as found (`study.json` `tools_found`, and a warning). A named result always wins.
+- **The run's config is an object (#115).** `run.config` holds the settings of one file as a `RunConfig`
+  (`run/run_config.py`), and its names (`ODE_REL_TOL`, `MODEL`, ...) are the current config's, read when they are
+  used. Six modules copied them when they were imported (`sim/trajectory.py`, `data/baselines.py`,
+  `model/network.py`, `uncertainty/sensitivity.py`, `uncertainty/steady_state_analysis.py`, `run/export.py`), so a
+  second config in the same process did not reach them (KNOWN_ISSUES V75); they now read at call time.
+  `EXPORT_SOLVER_SETTINGS`, `STEADY_STATE_SOLVER_SETTINGS` and `BASELINE_TIMES` stay importable.
+- **Every System keeps the config it was built with** (`sys.run_config`). Its fits, solves and exports read their
+  tolerances and model from there (`run.config.of`), and so do the Laplace posterior, the profiles, the posterior
+  ensemble and the mechanistic insights of a rebuilt run. Two problems of one process, from configs with other
+  tolerances, each solve with their own.
+- **`api.problem`, `api.validate_inputs`, `study.check` and `api.build_model` leave the environment alone.** They
+  select their config in the calling process (`run.config.use`) instead of writing `PHOSKINTIME_NETWORKMODEL_CONFIG`
+  and reloading the module. A run (`phoskintime run`) still sets the variable for the processes it starts. A caller
+  that relied on the variable left behind by `api.problem` should pass its config explicitly.
+- **Importing PhosKinTime sets no thread variable.** The runner sets `OMP_NUM_THREADS` and the other BLAS thread
+  counts to 1 only in its own process (`python -m ...runner`), as before. The process pools PhosKinTime starts (the
+  W blocks, the SciPy fit, the MCMC) give their workers one thread each, keeping any value you set, and restore the
+  environment (`common.workers.single_threaded_children`). `XLA_FLAGS`, left from the former JAX engine, is no
+  longer set. No result changes: the goldens and objective rows are bit-identical.
+- **Release assets.** A GitHub release now carries the wheel and sdist (the files uploaded to PyPI, built once), the
+  run-bundle contract, the documentation site and the synthetic example project as zips, a CycloneDX SBOM and
+  `SHA256SUMS`. The wheel and sdist have GitHub build provenance (`gh attestation verify <file> --repo
+  bibymaths/phoskintime`) and PyPI attestations. The PyPI "Changelog" link points to `main`.
+
 ## [0.7.5] - 2026-12-23 - Data without a t = 0 sample, a SciPy fit engine, TF activity from its sites, fast SBGN
 
 - `lxml` is a declared dependency (`exchange.sbgn_rules` imports it; before, it came only through libsbgnpy).

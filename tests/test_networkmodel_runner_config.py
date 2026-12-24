@@ -48,8 +48,15 @@ max_timesteps = 12345
     )
 
 
-def test_importing_runner_does_not_import_networkmodel_config_eagerly():
-    sys.modules.pop("phoskintime.networkmodel.run.config", None)
+def test_importing_runner_does_not_import_networkmodel_config_eagerly(monkeypatch):
+    # the module is put back afterwards, in sys.modules and on its package: a second copy imported by later tests
+    # would hold its own current config (issue #115) beside the copy the modules imported before use
+    import phoskintime.networkmodel.run as run_pkg
+
+    name = "phoskintime.networkmodel.run.config"
+    if name in sys.modules:
+        monkeypatch.setattr(run_pkg, "config", sys.modules[name])
+    monkeypatch.delitem(sys.modules, name, raising=False)
 
     import phoskintime.networkmodel.run.runner as runner
 

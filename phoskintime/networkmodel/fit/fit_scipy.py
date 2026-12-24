@@ -133,7 +133,10 @@ def fit(problem_def, theta_start, *, output_dir: Path, eff: dict, n_starts: int,
     prior_on = problem_def.prior is not None and bool(getattr(problem_def.prior, "active", False))
     objective = ObjectiveType.POSTERIOR if prior_on else ObjectiveType.LIKELIHOOD
     if rtol is None or atol is None:
-        from phoskintime.networkmodel.run.config import ODE_ABS_TOL, ODE_REL_TOL
+        from phoskintime.networkmodel.run import config as _run_config
+
+        rc = _run_config.of(problem_def)  # the problem's own settings (issue #115)
+        ODE_ABS_TOL, ODE_REL_TOL = rc.ODE_ABS_TOL, rc.ODE_REL_TOL
 
         rtol = float(ODE_REL_TOL) if rtol is None else rtol
         atol = float(ODE_ABS_TOL) if atol is None else atol
@@ -162,7 +165,10 @@ def fit(problem_def, theta_start, *, output_dir: Path, eff: dict, n_starts: int,
             for job in jobs:
                 _one_start(*job)
         else:
-            with ProcessPoolExecutor(max_workers=workers, mp_context=multiprocessing.get_context("spawn")) as pool:
+            from phoskintime.common.workers import single_threaded_children
+
+            with single_threaded_children(), ProcessPoolExecutor(
+                    max_workers=workers, mp_context=multiprocessing.get_context("spawn")) as pool:
                 for _ in pool.map(_one_start, *zip(*jobs)):
                     pass
     df = OptimizationResult.from_directory(runs).df_fits.sort_values("run").reset_index(drop=True)

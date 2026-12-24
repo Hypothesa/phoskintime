@@ -327,9 +327,10 @@ class SbmlModel:
 
     def _simulate_solve(self, sys, t0, y, tol, rec, opts, deadline):
         """``steady_state``'s simulation (and polish): the state, or None with ``rec["status"]`` and the error."""
-        from phoskintime.networkmodel.run import config as _cfg
+        from phoskintime.networkmodel.run import config as _run_config
         from phoskintime.networkmodel.sim import steady as S
 
+        _cfg = _run_config.of(sys)
         rr = self._frozen_runner()
         order = self._order_of(rr)
         total_t, steps = 0.0, 0
@@ -563,8 +564,9 @@ class SbmlModel:
 
 def model_of(sys) -> SbmlModel:
     """The System's SbmlModel (built once and kept on the System)."""
-    from phoskintime.networkmodel.run.config import MODEL
+    from phoskintime.networkmodel.run import config as _run_config
 
+    MODEL = _run_config.of(sys).MODEL
     m = getattr(sys, "_sbml_model", None)
     if m is not None:
         return m

@@ -62,7 +62,10 @@ def _transcription_gain(ode_sys, idx, time_grid):
     Returns:
         np.ndarray: One gain per protein.
     """
-    from phoskintime.networkmodel.run.config import ODE_ABS_TOL, ODE_MAX_STEPS, ODE_REL_TOL
+    from phoskintime.networkmodel.run import config as _run_config
+
+    _rc = _run_config.of(ode_sys)  # the System's own config (issue #115)
+    ODE_ABS_TOL, ODE_MAX_STEPS, ODE_REL_TOL = _rc.ODE_ABS_TOL, _rc.ODE_MAX_STEPS, _rc.ODE_REL_TOL
     from phoskintime.networkmodel.exchange.sbml import sid
     from phoskintime.networkmodel.sim.simulate_sbml import model_of
 

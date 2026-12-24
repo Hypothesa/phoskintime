@@ -8,20 +8,8 @@ run's model specification are ``phoskintime.networkmodel.fit.problem``.
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from types import SimpleNamespace
-
-
-os.environ.setdefault("OMP_NUM_THREADS", "1")
-os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
-os.environ.setdefault("MKL_NUM_THREADS", "1")
-os.environ.setdefault("VECLIB_MAXIMUM_THREADS", "1")
-os.environ.setdefault("NUMEXPR_NUM_THREADS", "1")
-os.environ.setdefault(
-    "XLA_FLAGS",
-    "--xla_cpu_multi_thread_eigen=false intra_op_parallelism_threads=1",
-)
 
 import numpy as np
 import pandas as pd

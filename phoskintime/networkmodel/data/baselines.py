@@ -16,14 +16,23 @@ from __future__ import annotations
 
 import numpy as np
 
-from phoskintime.networkmodel.run.config import TIME_POINTS_PHOSPHO, TIME_POINTS_PROTEIN, TIME_POINTS_RNA
+from phoskintime.networkmodel.run import config as _run_config
 from phoskintime.networkmodel.utils import _base_idx
 
-BASELINE_TIMES = {
-    "protein": float(np.asarray(TIME_POINTS_PROTEIN, dtype=float)[0]),
-    "phospho": float(np.asarray(TIME_POINTS_PHOSPHO, dtype=float)[0]),
-    "rna": float(np.asarray(TIME_POINTS_RNA, dtype=float)[0]),
-}
+
+def baseline_times_of(rc=None) -> dict:
+    """The first time of each layer's grid in the config ``rc`` (default: the current one; issue #115)."""
+    rc = _run_config.current() if rc is None else rc
+    return {"protein": float(np.asarray(rc.TIME_POINTS_PROTEIN, dtype=float)[0]),
+            "phospho": float(np.asarray(rc.TIME_POINTS_PHOSPHO, dtype=float)[0]),
+            "rna": float(np.asarray(rc.TIME_POINTS_RNA, dtype=float)[0])}
+
+
+def __getattr__(name):
+    """``BASELINE_TIMES``: `baseline_times_of` of the current config, read when it is used (not at import)."""
+    if name == "BASELINE_TIMES":
+        return baseline_times_of()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 # Model fold changes use this floor on numerator and denominator (unchanged from the former inline code). The default
 # of the run setting fc_floor (a run reads its own: ``fc_floor_of``).
@@ -45,7 +54,7 @@ def baseline_index(times, layer: str, baseline_times=None):
     Returns:
         np.int32: Index of the time in ``times`` nearest to the layer's baseline time.
     """
-    bt = BASELINE_TIMES if baseline_times is None else baseline_times
+    bt = baseline_times_of() if baseline_times is None else baseline_times
     return _base_idx(np.asarray(times, dtype=float), float(bt[layer]))
 
 
