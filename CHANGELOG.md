@@ -4,6 +4,71 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-24 - Findings of a full example study (#118, #119)
+
+From phoskintime-models' report of a study built and fitted end to end on 0.7.6.
+
+- **A finished run is rebuilt with its own config (P-21).** `api.run_config_of(run)` is a block in which the config
+  named by the run's `command.txt` (`--conf`) is the current one; the selection before it is restored afterwards. A
+  run is only reproduced by its own config, so it wins over an earlier selection and
+  `PHOSKINTIME_NETWORKMODEL_CONFIG`. `api.export_sbml`, `api.export_petab` and `api.export_standards` (on a run
+  folder) and `Model.webapp` use it, so `.equations()`, `.sbml()`, `.sbgn()` and the exports work in a new Python
+  process. Reading a run's files (`.tables()`, `.parameters()`, ...) loads no config.
+- **`compare_runs` over several conditions (P-22, approved).** A run with several experimental conditions has its
+  likelihood rows per condition (`fit.json` `per_condition`), and its data term is already their sum. `n` now counts
+  the rows of every condition, where such a run was refused before ("records no likelihood rows"). The table has a
+  `conditions` column.
+- **A study's own priors file (P-23, approved).** `[networkmodel] prior_file` names a file in the study folder; the
+  run reads the run's copy of it (`<run>/study/folder/`, recorded in `study.json` `config_set`). Before, a relative
+  name was looked up next to the run config and then among PhosKinTime's shipped files, so an edited
+  `priors_lognormal.toml` in the folder was ignored. A name that is not in the folder still falls back to the shipped
+  file, and `study check` now warns about it; so does a path that leaves the folder, or a file under a dot folder or
+  a top-level `results*` folder, which a run does not copy.
+- **A draw from the prior without data (P-24).** `api.build_model(..., draw_from_prior=True, time_points={"protein":
+  [...], "rna": [...], "phospho": [...]})` and `unfitted.Draw(time_points=...)` take the planned observation grids
+  (minutes) that set the bounds the draw is truncated to. They are recorded in the manifest's `draw`. Without them,
+  the selected config's `[networkmodel.timepoints]` are used, and a grid with fewer than two distinct points is
+  refused by name, where a deep `design_rate_bounds` error was raised before. `phoskintime build --draw-from-prior`
+  takes them as `--time-points protein=0,10,60 --time-points rna=... --time-points phospho=...`.
+- **The draw's default priors file in a wheel (P-26).** `draw_from_prior` reads `priors_lognormal.toml` with
+  `config_loader.shipped_file`, which finds it in a clone and in an installed wheel.
+- **`Model.sensitivity(site, reduction=None)` (P-27).** The per-observable table names its observables
+  `<state>__<reduction>` (`X_P10001_S_5__mean`); a site, its state or the full id match. `reduction` picks `mean`,
+  `max`, `min` or `last`; the default is the only one the table has, else `mean`. `plot_sensitivity` takes it too.
+- **`Model.fit(**settings)`.** Runner options by name (`cores=2`, `fit_evaluations_per_parameter=500`,
+  `sensitivity=True`, `sensitivity_by_observable=True`), mapped by the runner's own parser
+  (`phoskintime.facade.runner_settings`). A switch (`sensitivity`) takes only True: it cannot turn off what the
+  config turns on, so False is refused with a pointer to config.toml. An unknown name, or one the study folder sets,
+  is a `TypeError`. `extra_args` is unchanged.
+- **`Model.explore(block=False)`** serves the run's app in a background thread and returns a `phoskintime.facade.Served`
+  (`.url`, `.stop()`, a context manager). `block=True`, the default, is unchanged.
+- **A script read from standard input (P-8).** The multistart, the profiles and the network build start worker
+  processes that run the main script again; from `python - < script.py` they failed with only
+  `ConnectionResetError`. That is now refused up front with a message: run the script as a file, its code under
+  `if __name__ == "__main__":` (`common.workers.require_importable_main`; a zipapp is not refused).
+- **Portable bundles of a study run (P-9, P-13).** With `portable_paths = true`, the paths of a study run are relative
+  to the study folder (`results/<run>/...`, `data.xlsx`), or `<study>/...` when the run lies outside it. The study's
+  own records in `provenance/study/` (`config.toml`, `study.json`) are rewritten too. The folder copy and the inputs
+  keep their bytes, since their sha256 are in `study.json`. A new study's README names no absolute path.
+- **A network by reference keeps its edges out of `provenance/metadata.json` (P-16).** The edge lists of the
+  `regulators` record (`dropped_edges`, `kinases_without_data.dropped_edges`, `zero_weight_edges`,
+  `negative_kinase_weights`) and of the KinOpt/TFOpt comparisons in `inputs_report` (`kinases_without_data`,
+  `kinopt_kinase_fallback`, `tfopt_tf_edges`) become `{"n_edges", "regulators"}` in the bundle, and the bundle's
+  warnings are written from that summary. The run folder is not changed. `console.log` still carries the run's log
+  lines, which name up to ten such edges per warning.
+- **`--rebuild-network` accepts an identical rebuild (P-19).** A rebuilt `manifest.json` that differs from the
+  reference only in its build time (`created`) is accepted. The manifest the folder held before the build must have
+  the reference's sha256, and it is put back, so the folder matches its reference on the next check too.
+- **`study check` with no KinOpt or TFOpt (P-15).** A KinOpt/TFOpt input that is not named is not checked, since
+  both are optional. One that is named and missing still warns.
+- **`study init` writes `exports = "all"`** with the choices in a comment (P-10); the default is unchanged.
+- **Migration note for mechanism files of their own family (P-25).** Since 0.7.4 (the mechanism file gives the start
+  values, owner decision 2026-12-23), a mechanism file whose family is not one of the four shipped ones needs a
+  `value =` per `[[parameters]]` entry (a number, or one of the start sources). A file that worked on 0.7.2 without
+  them is refused by `study check` with a message that names the groups. Take the values from
+  `models/examples/primed_site.toml` or from the shipped family closest to yours.
+- Bundles made by 0.7.x still pass `check_bundle` unchanged; the bundle schema is unchanged.
+
 ## [0.7.6] - 2026-12-24 - phoskintime.Model from Python, the run config as an object, release assets
 
 - **`phoskintime.Model`: PhosKinTime from Python in a few lines** (docs: Use it from Python). `Model(study_folder)`
