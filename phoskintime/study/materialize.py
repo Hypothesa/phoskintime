@@ -31,7 +31,7 @@ import pandas as pd
 import tomlkit
 
 from phoskintime.networkmodel.data.time_columns import format_time
-from phoskintime.study.folder import REFERENCE, Study, StudyError, folder_files
+from phoskintime.study.folder import REFERENCE, Study, StudyError, folder_files, study_prior_file
 
 #: [networkmodel] keys the study sets (a study config must not set them)
 SET_KEYS = ("kinase_net", "tf_net", "ms", "rna", "kinopt", "tfopt", "conditions", "collectri", "mechanism",
@@ -114,16 +114,6 @@ def write_inputs(study: Study, folder: Path) -> dict:
              "phospho_protein": _grid(pho_rows) if pho_rows is not None else grid_ms,
              "rna": _grid(rna_rows) if rna_rows is not None else grid_ms}
     return {"files": out, "grids": grids}
-
-
-def study_prior_file(root: Path, value) -> Path | None:
-    """The study folder's own priors file named by ``[networkmodel] prior_file``: a relative path that is a file in
-    the folder; None for an empty or absolute value, or a name the folder does not have (the engine then looks it up
-    as before: next to the run config, else among the shipped files; ``folder.load`` warns about the latter)."""
-    if not value or Path(str(value)).is_absolute():
-        return None
-    cand = (Path(root) / str(value)).resolve()
-    return cand if cand.is_file() and Path(root).resolve() in cand.parents else None
 
 
 def run_config(study: Study, inputs: dict, *, output_dir: Path) -> tuple[str, dict]:

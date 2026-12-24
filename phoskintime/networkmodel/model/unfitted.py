@@ -237,8 +237,10 @@ def _draw_grids(time_points) -> dict:
     if short:
         raise UnfittedError(f"--draw-from-prior: the rate bounds of the draw come from the planned observation grids, "
                             f"and {where} has fewer than two distinct points in {short}. Give the grids (minutes): "
-                            "build_model(..., time_points={'protein': [...], 'rna': [...], 'phospho': [...]}), or "
-                            "[networkmodel.timepoints] in the config")
+                            "build_model(..., time_points={'protein': [...], 'rna': [...], 'phospho': [...]}), "
+                            "phoskintime build --time-points protein=0,10,60 --time-points rna=... --time-points "
+                            "phospho=..., or [networkmodel.timepoints] in a config selected for the build (not a "
+                            "study's config.toml, whose grids come from its data)")
     return {k: [float(t) for t in time_points[k]] for k in ("protein", "rna", "phospho")}
 
 

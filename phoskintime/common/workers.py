@@ -116,7 +116,8 @@ def require_importable_main(context: str | None = None) -> None:
         context (str | None): The ``multiprocessing`` start method the caller uses (default: the process default).
 
     Raises:
-        RuntimeError: The main script is not a file and the start method would run it again.
+        RuntimeError: The main script was read from standard input (``<stdin>``) and the start method would run
+            it again.
     """
     import multiprocessing
 
@@ -124,7 +125,9 @@ def require_importable_main(context: str | None = None) -> None:
     if method == "fork":
         return
     main_file = getattr(sys.modules.get("__main__"), "__file__", None)
-    if main_file is not None and not os.path.isfile(main_file):
+    # "<stdin>" (python -) and the like: no file to run again. A zipapp's "app.pyz/__main__.py" is not a file either,
+    # but the start methods run it, so only a pseudo-file name is refused
+    if main_file is not None and os.path.basename(str(main_file)).startswith("<"):
         raise RuntimeError(
             f"PhosKinTime starts worker processes here ({method!r} start method), which run the main script again, "
             f"and the main script {main_file!r} is not a file (a script read from standard input). Save the script "

@@ -319,9 +319,10 @@ def load(path, *, rebuild_network: bool = False, allow_network_mismatch: bool = 
     warnings.extend(f"{tool} result {rec['path']} found in {RESULT_DIRS[tool]}/, not named in [study] (the newest "
                     f"there; name one with [study] {tool} = \"...\")" for tool, rec in tools_found.items())
     pf = (cfg.get("networkmodel") or {}).get("prior_file")
-    if pf and not Path(str(pf)).is_absolute() and not (root / str(pf)).is_file():
-        warnings.append(f"{CONFIG} [networkmodel] prior_file = {str(pf)!r} is not in the study folder; the run looks it up "
-                        "among PhosKinTime's shipped files (put the file in the folder to use your own)")
+    if pf and not Path(str(pf)).is_absolute() and study_prior_file(root, pf) is None:
+        warnings.append(f"{CONFIG} [networkmodel] prior_file = {str(pf)!r} is not a file of the study folder that a run "
+                        "copies (not under a dot folder or results*); the run looks it up among PhosKinTime's "
+                        "shipped files (put the file in the folder to use your own)")
     conditions = sources.read_conditions(data) if data else None
     _check_conditions(conditions, layers)
     ent = pd.concat([v.rows[["id", "protein", "psite", "gene", "ptm"]] for v in layers.values()], ignore_index=True)
@@ -422,7 +423,11 @@ def _network(root: Path, st: dict, network: Path, *, rebuild: bool):
         want = ref.get("files_sha256") or {}
         diff = sorted(k for k, v in want.items() if net["files"].get(k) != v)
         if diff == ["manifest.json"] and _same_build(kept_manifest, want["manifest.json"], network / "manifest.json"):
-            diff = []  # a rebuild writes its own build time, `created` (P-19)
+            # a rebuild writes its own build time, `created` (P-19): the folder keeps the reference's manifest, so
+            # the next check finds the folder equal to the reference
+            (network / "manifest.json").write_bytes(kept_manifest)
+            net = ptmweave.read(network)
+            diff = sorted(k for k, v in want.items() if net["files"].get(k) != v)
         if diff:
             raise StudyError(f"{network}: {diff} differ from {REFERENCE} (sha256); the network is not the one the "
                              "study was run with")
@@ -438,6 +443,23 @@ def _network(root: Path, st: dict, network: Path, *, rebuild: bool):
                  "ptmweave_version": net["manifest"].get("ptmweave_version"),
                  "input": net["manifest"].get("input"), "licences": licences}
     return net, storage, reference
+
+
+def study_prior_file(root: Path, value) -> Path | None:
+    """The study folder's own priors file named by ``[networkmodel] prior_file`` (P-23): a relative path to a file
+    inside the folder (symbolic links resolved) that a run copies, so not under a dot folder or a top-level
+    ``results*`` folder. None for an empty or absolute value or any other name; the engine then looks it up as before
+    (next to the run config, else among the shipped files), and ``load`` warns about such a name."""
+    if not value or Path(str(value)).is_absolute():
+        return None
+    base = Path(root).resolve()
+    cand = (base / str(value)).resolve()
+    if not cand.is_file() or base not in cand.parents:
+        return None
+    rel = cand.relative_to(base).parts
+    if any(p.startswith(".") for p in rel) or rel[0].startswith("results"):
+        return None
+    return cand
 
 
 def _same_build(kept: bytes | None, kept_sha256: str, rebuilt: Path) -> bool:

@@ -43,6 +43,7 @@ import subprocess
 import sys
 import tempfile
 import tomllib
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -959,39 +960,34 @@ def _problem_settings(problem) -> dict:
     return {**dict(problem.settings), "baseline_times": dict(problem.sys.baseline_times)}
 
 
-#: the configs `open_run_config` selected for a run (a config the caller selected is never replaced)
-_OPENED_RUN_CONFIGS: set = set()
+@contextmanager
+def run_config_of(run):
+    """Rebuild a finished run with the config it was made with (P-21).
 
-
-def open_run_config(run):
-    """Select the config a finished run was made with, so it can be read again in a fresh process (P-21).
-
-    The run's own config is the ``--conf`` of its ``command.txt`` (`phoskintime.networkmodel.analysis.run_config`,
-    as ``phoskintime analyze`` uses it). It is selected in this process (``run.config.use``) unless the caller chose
-    one: ``$PHOSKINTIME_NETWORKMODEL_CONFIG`` is set, or a config is selected that this function did not select for
-    an earlier run. Nothing is written to the environment.
+    The run's config is the ``--conf`` of its ``command.txt`` (`phoskintime.networkmodel.analysis.run_config`, as
+    ``phoskintime analyze`` reads it). Inside the block it is the current config (``run.config.use``); the selection
+    before it is restored afterwards. A run is only reproduced by its own config, so it wins over a selection or
+    ``$PHOSKINTIME_NETWORKMODEL_CONFIG``; a run that names no config, or one whose file is gone, leaves the current
+    selection as it is. Nothing is written to the environment.
 
     Args:
         run (str | Path): The run folder.
 
-    Returns:
-        RunConfig | None: The config selected now, or None (the caller's choice stands, or the run names no config).
+    Yields:
+        RunConfig | None: The run's config, or None (the current selection is used).
     """
     from phoskintime.networkmodel.analysis import run_config as _of_run
     from phoskintime.networkmodel.run import config as _run_config
 
-    if os.environ.get(_run_config.CONFIG_ENV_VAR):
-        return None
-    cur = _run_config.selected()
-    if cur is not None and cur.path not in _OPENED_RUN_CONFIGS:
-        return None
     conf = _of_run(run)
     if conf is None:
-        return None
-    if cur is not None and Path(cur.path).resolve() == conf.resolve():
-        return cur
-    _OPENED_RUN_CONFIGS.add(str(conf))
-    return _run_config.use(str(conf))
+        yield None
+        return
+    before = _run_config.selected()
+    try:
+        yield _run_config.use(str(conf))
+    finally:
+        _run_config._CURRENT = before
 
 
 def export_sbml(source, out, *, theta=None, overwrite: bool = False) -> Path:
@@ -1029,8 +1025,8 @@ def export_sbml(source, out, *, theta=None, overwrite: bool = False) -> Path:
             raise FileExistsError(f"{xml} exists; pass overwrite=True")
         from phoskintime.networkmodel.exchange import sbml
 
-        open_run_config(source)
-        sbml.main(["--run", str(source), "--out", str(out), *(["--overwrite"] if overwrite else [])])
+        with run_config_of(source):
+            sbml.main(["--run", str(source), "--out", str(out), *(["--overwrite"] if overwrite else [])])
         return xml
     from phoskintime.networkmodel.exchange import sbml_model as sm
     from phoskintime.networkmodel.exchange.sbml import plan_at, write_form_table
@@ -1087,8 +1083,8 @@ def export_petab(source, out, *, theta=None, overwrite: bool = False, log_parame
     if not _is_problem(source):
         if theta is not None or log_parameters:
             raise ValueError("theta and log_parameters are for a problem; a run folder is exported at its θ̂")
-        open_run_config(source)
-        return petab.export(Path(source), out, overwrite=True)
+        with run_config_of(source):
+            return petab.export(Path(source), out, overwrite=True)
     if theta is None:
         theta = source.theta_hat if source.theta_hat is not None else source.theta_start
     return petab.export_problem(source, np.asarray(theta, dtype=float), out, eff=_problem_settings(source),
@@ -1428,10 +1424,9 @@ def export_standards(run_dir, out, *, sensitivity: str = "morris", sensitivity_n
     """
     from phoskintime.networkmodel.exchange.standards import export as _export
 
-    open_run_config(run_dir)
-
-    return _export(Path(run_dir), Path(out), sensitivity=sensitivity, sensitivity_n=sensitivity_n, petab=petab,
-                   overwrite=overwrite, uniprot=uniprot, gene_ontology=gene_ontology)
+    with run_config_of(run_dir):
+        return _export(Path(run_dir), Path(out), sensitivity=sensitivity, sensitivity_n=sensitivity_n, petab=petab,
+                       overwrite=overwrite, uniprot=uniprot, gene_ontology=gene_ontology)
 
 
 def load_draws(run_dir, source: str = "laplace", *, n: int = 200, seed: int = 0, protein: str | None = None):

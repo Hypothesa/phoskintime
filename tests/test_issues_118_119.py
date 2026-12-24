@@ -69,6 +69,12 @@ def test_the_study_priors_file_is_the_one_the_run_reads(tmp_path):
     root = write_study(tmp_path / "s")
     assert study_prior_file(root, "priors_lognormal.toml") == (root / "priors_lognormal.toml").resolve()
     assert study_prior_file(root, "../elsewhere.toml") is None and study_prior_file(root, "") is None
+    (tmp_path / "elsewhere.toml").write_text("x")
+    assert study_prior_file(root, "../elsewhere.toml") is None, "outside the folder"
+    for hidden in ("results/p.toml", ".cache/p.toml"):  # a run does not copy these folders
+        (root / hidden).parent.mkdir(exist_ok=True)
+        (root / hidden).write_text("x")
+        assert study_prior_file(root, hidden) is None
     run = tmp_path / "run"
     conf = materialize(load(root), run)
     text = conf.read_text(encoding="utf-8")
@@ -88,6 +94,10 @@ def test_a_priors_file_outside_the_folder_is_a_warning(tmp_path):
     cfg["networkmodel"]["prior_file"] = "priors_none_here.toml"
     (root / "config.toml").write_text(tomlkit.dumps(cfg), encoding="utf-8")
     assert any("priors_none_here.toml" in w and "shipped" in w for w in load(root).warnings)
+    (tmp_path / "outside.toml").write_text((root / "priors_lognormal.toml").read_text())
+    cfg["networkmodel"]["prior_file"] = "../outside.toml"  # a file, but not one of the folder
+    (root / "config.toml").write_text(tomlkit.dumps(cfg), encoding="utf-8")
+    assert any("../outside.toml" in w and "shipped" in w for w in load(root).warnings)
 
 
 # ---- P-22: compare_runs over several conditions -------------------------------------------------------------------------
@@ -131,25 +141,38 @@ def test_a_site_matches_its_reduced_observables(tmp_path):
 
 
 # ---- P-21: a finished run is read with its own config --------------------------------------------------------------------
-def test_a_run_selects_its_own_config_unless_the_caller_chose_one(tmp_path, monkeypatch):
+def test_a_run_is_rebuilt_with_its_own_config_and_the_selection_is_restored(tmp_path):
     from phoskintime.networkmodel.run import api
     from phoskintime.networkmodel.run import config as rc
 
-    conf = tmp_path / "config.toml"
-    conf.write_text((Path(rc.current().path)).read_text(encoding="utf-8"), encoding="utf-8")
+    text = Path(rc.current().path).read_text(encoding="utf-8")
+    conf, other = tmp_path / "config.toml", tmp_path / "other.toml"
+    conf.write_text(text, encoding="utf-8")
+    other.write_text(text, encoding="utf-8")
     run = tmp_path / "run"
     run.mkdir()
     (run / "command.txt").write_text(f"python -m phoskintime.networkmodel.run.runner --conf {conf}\n")
-    assert api.open_run_config(run) is None, "the session's environment variable is the caller's choice"
-    monkeypatch.delenv(rc.CONFIG_ENV_VAR)
-    monkeypatch.setattr(rc, "_CURRENT", None)
-    monkeypatch.setattr(api, "_OPENED_RUN_CONFIGS", set())
-    assert api.open_run_config(run).path == str(conf)
-    assert rc.selected().path == str(conf)
-    other = tmp_path / "other.toml"
-    other.write_text(conf.read_text(encoding="utf-8"), encoding="utf-8")
-    rc.use(str(other))
-    assert api.open_run_config(run) is None and rc.selected().path == str(other), "a selected config stands"
+    before = rc.selected()
+    try:
+        rc.use(str(other))  # an earlier selection (a check, a problem, build_model) does not win
+        with api.run_config_of(run) as cfg:
+            assert cfg.path == str(conf) and rc.selected().path == str(conf)
+        assert rc.selected().path == str(other), "the selection before the block is restored"
+        bare = tmp_path / "bare"
+        bare.mkdir()
+        with api.run_config_of(bare) as cfg:  # no command.txt: the current selection stands
+            assert cfg is None and rc.selected().path == str(other)
+    finally:
+        rc._CURRENT = before
+
+
+def test_reading_a_run_does_not_load_its_config(tmp_path):
+    """Plain reads (tables, parameters) read files only: a run whose config this version refuses is still read."""
+    import inspect
+
+    from phoskintime.facade import Model
+
+    assert "run_config_of" not in inspect.getsource(Model._run.fget)
 
 
 # ---- Model.fit(**settings) ----------------------------------------------------------------------------------------------------
@@ -159,13 +182,15 @@ def test_runner_settings_by_name():
     assert runner_settings(fit_evaluations_per_parameter=500, sensitivity=True, sensitivity_by_observable=True,
                            cores=2) == ["--fit-evaluations-per-parameter", "500", "--sensitivity",
                                         "--sensitivity-by-observable", "true", "--cores", "2"]
-    assert runner_settings(sensitivity=False) == []
+    with pytest.raises(TypeError, match="takes only True.*config.toml"):
+        runner_settings(sensitivity=False)  # a switch cannot turn off what the config turns on
     with pytest.raises(TypeError, match="did you mean observation_model"):
         runner_settings(observation_modl="x")
     with pytest.raises(TypeError, match="set by the study folder"):
         runner_settings(ms="a.csv")
     with pytest.raises(TypeError, match="switch"):
         runner_settings(sensitivity="yes")
+    assert runner_settings(sensitivity_by_observable=False) == ["--sensitivity-by-observable", "false"]
 
 
 # ---- P-8: a script read from standard input ------------------------------------------------------------------------------------
@@ -250,3 +275,70 @@ def test_a_rebuilt_manifest_is_the_same_build_but_for_its_time(tmp_path):
     rebuilt.write_text(json.dumps({"ptmweave_version": "0.3.1", "created": "x", "counts": {"edges": 4}}))
     assert not _same_build(kept, sha, rebuilt)
     assert not _same_build(None, sha, rebuilt)
+
+
+def test_a_rebuild_with_a_new_build_time_is_accepted_and_stays_accepted(tmp_path):
+    """P-19 end to end: the build command writes its own `created`; the copy loads after the rebuild, and again."""
+    import shutil
+
+    from phoskintime.study import load
+    from phoskintime.study.materialize import materialize
+    from tests.study_synthetic import write_network
+
+    root = write_study(tmp_path / "s", network=False)
+    shutil.rmtree(root / "network", ignore_errors=True)
+    write_network(root / "network", csv=True)
+    script = tmp_path / "build_net.py"  # stands in for `ptmweave build ... -o network`, with its build time
+    script.write_text("import json, sys, time\nsys.path.insert(0, sys.argv[1])\nfrom pathlib import Path\n"
+                      "from tests.study_synthetic import write_network\nwrite_network(Path('network'), csv=True)\n"
+                      "m = Path('network/manifest.json'); d = json.loads(m.read_text())\n"
+                      "d['created'] = repr(time.time())\nm.write_text(json.dumps(d))\n")
+    build = f"{sys.executable} {script} {Path(__file__).resolve().parents[1]}"
+    subprocess.run(build.split(), cwd=root, check=True)  # the folder's network, made by the same command
+    cfg = root / "config.toml"
+    text = cfg.read_text().replace('network = "none"\n', "")
+    cfg.write_text(text.replace("[study]\n", f"[study]\nnetwork_storage = \"reference\"\n"
+                                             f"network_build = {json.dumps(build)}\n", 1))
+    materialize(load(root), tmp_path / "run")
+    got = tmp_path / "got"
+    shutil.copytree(tmp_path / "run" / "study" / "folder", got)
+    first = load(got, rebuild_network=True)  # a new `created`: accepted
+    assert first.network_record["storage"] == "reference"
+    load(got)  # the tables are there now, and the folder still matches its reference
+
+
+def test_the_kinopt_and_tfopt_comparisons_and_their_warnings_keep_only_counts():
+    from phoskintime.common.bundle.build import edge_counts, metadata_warnings
+
+    meta = {"inputs_report": {
+        "tfopt_tf_edges": {"status": "mismatch_allowed", "only_tfopt": [["T1", "P2"]], "only_phoskintime": []},
+        "kinopt_kinase_fallback": {"status": "mismatch_allowed", "only_kinopt": [["P3", "S_1", "K1"]],
+                                   "only_phoskintime": [], "expected": [["P4", "S_2", "K2"], ["P4", "T_3", "K2"]]}}}
+    out = edge_counts(meta)
+    assert out["inputs_report"]["tfopt_tf_edges"]["only_tfopt"] == {"n_edges": 1, "regulators": ["T1"]}
+    assert out["inputs_report"]["kinopt_kinase_fallback"]["expected"]["n_edges"] == 2
+    assert meta["inputs_report"]["tfopt_tf_edges"]["only_tfopt"] == [["T1", "P2"]], "the run's record is not changed"
+    text = json.dumps(metadata_warnings(out))
+    assert "P2" not in text and "P3" not in text and "P4" not in text
+    assert "2 kinase edge(s)" in text
+
+
+def test_the_build_command_takes_the_grids_of_a_draw(tmp_path):
+    from typer.testing import CliRunner
+
+    from phoskintime.config.cli import app
+    from tests.test_unfitted import VALUES, _example_edges, _mechanism
+
+    kin, _ = _example_edges()
+    kin.to_csv(tmp_path / "kin.csv", index=False)
+    (tmp_path / "p.toml").write_text("provenance = \"estimate\"\n[values]\n"
+                                     + "".join(f"{k} = {v}\n" for k, v in VALUES.items() if k != "A_i"))
+    args = ["build", "--mechanism", str(_mechanism(tmp_path)), "--kinase-edges", str(tmp_path / "kin.csv"),
+            "--parameters", str(tmp_path / "p.toml"), "--out", str(tmp_path / "m"), "--draw-from-prior", "--seed",
+            "3", *[a for k, v in GRIDS.items() for a in ("--time-points", f"{k}={','.join(map(str, v))}")]]
+    res = CliRunner().invoke(app, args)
+    assert res.exit_code == 0, res.output
+    man = json.loads((tmp_path / "m" / "manifest.json").read_text())
+    assert man["parameters"]["draw"]["time_points"] == GRIDS
+    res = CliRunner().invoke(app, args[:-2] + ["--time-points", "mrna=0,1"])
+    assert res.exit_code == 1 and "LAYER=t1,t2" in res.output

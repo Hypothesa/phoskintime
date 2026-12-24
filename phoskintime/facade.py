@@ -82,12 +82,13 @@ def runner_settings(**settings) -> list[str]:
     its name the option's (``fit_evaluations_per_parameter=500``, ``sensitivity=True``,
     ``sensitivity_by_observable=True``).
 
-    A switch (``--sensitivity``) is given with True and left out with False; a ``true``/``false`` option takes a
-    bool; a value is written as it is (a list for an option that takes several).
+    A switch (``--sensitivity``) takes only the value it sets (True); the other value is the config's to give, so
+    passing it is refused rather than ignored. A ``true``/``false`` option takes a bool; a value is written as it is
+    (a list for an option that takes several).
 
     Raises:
-        TypeError: An unknown name (the message names close ones), or a key the study folder sets itself (its data,
-            mechanism, network, config and output folder).
+        TypeError: An unknown name (the message names close ones), a key the study folder sets itself (its data,
+            mechanism, network, config and output folder), or a switch given the value it cannot set.
     """
     import argparse
     import difflib
@@ -108,10 +109,11 @@ def runner_settings(**settings) -> list[str]:
                                                                  "--help lists them)"))
         flag = act.option_strings[0]
         if isinstance(act, (argparse._StoreTrueAction, argparse._StoreFalseAction)):
-            if not isinstance(value, bool):
-                raise TypeError(f"{key} is a switch ({flag}): True or False")
-            if value == isinstance(act, argparse._StoreTrueAction):
-                out.append(flag)
+            on = isinstance(act, argparse._StoreTrueAction)
+            if value is not on:  # a switch only sets its value; it cannot undo what the config sets
+                raise TypeError(f"{key} is a switch ({flag}) and takes only {on}; to set it to {not on}, set it in "
+                                "the study's config.toml")
+            out.append(flag)
         elif isinstance(value, bool):
             out += [flag, "true" if value else "false"]
         elif isinstance(value, (list, tuple)):
@@ -175,9 +177,6 @@ class Model:
     def _run(self) -> Path:
         if self.run_dir is None:
             raise NotFitted(f"{self.root}: no finished run in results/; call .fit() first")
-        from phoskintime.networkmodel.run import api
-
-        api.open_run_config(self.run_dir)  # the run's own config, unless the caller selected one (P-21)
         return self.run_dir
 
     # ---- reading the run --------------------------------------------------------------------------------------------
@@ -629,7 +628,8 @@ class Model:
         args = ["--results", str(self._run), "--out", str(folder)]
         for key, value in options.items():
             args += ["--" + key.replace("_", "-"), str(value)]
-        code = api.export("webapp", args)
+        with api.run_config_of(self._run):  # the webapp rebuilds the run (P-21)
+            code = api.export("webapp", args)
         if code != 0:
             raise RuntimeError(f"phoskintime export webapp failed (exit {code}) on {self._run}")
         pages = sorted(folder.rglob("index.html"), key=lambda p: len(p.parts))
