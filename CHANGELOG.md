@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.7.6] - 2026-12-24 - phoskintime.Model from Python, the run config as an object, release assets
+
 - **`phoskintime.Model`: PhosKinTime from Python in a few lines** (docs: Use it from Python). `Model(study_folder)`
   opens a study folder and its newest finished run; `.fit(likelihood=, posterior=, priors=)` runs it
   (`study.run`). `.explain()`, `.equations()`, `.parameters()`, `.trajectories()`, `.sensitivity()`,

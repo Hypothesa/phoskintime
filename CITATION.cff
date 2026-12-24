@@ -10,7 +10,7 @@ authors:
 repository-code: "https://github.com/bibymaths/phoskintime"
 url: "https://bibymaths.github.io/phoskintime"
 license: BSD-3-Clause
-version: "0.7.5"
+version: "0.7.6"
 keywords:
   - phosphorylation
   - kinetics
