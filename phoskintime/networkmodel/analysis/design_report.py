@@ -6,7 +6,9 @@ then at θ̂, at the data-only profile reference (``profile_reference_file``: th
 post-hoc profiles of ``phoskintime analyze profiles`` under --profiles-dir or <run>/analysis/profiles/; the file used is
 recorded) and at ``--points``
 seeded log-uniform draws in the design box: the sensitivity matrix of the standardised observables, its spectrum and
-near-null directions, the predicted labels, and the scores of designs D1–D6. Noise per modality: the LK-1 σ̂_m at θ̂
+near-null directions, the predicted labels, and the scores of designs D1–D6 (which designs, D1's and D2's times and
+D5's factor: ``[analysis.design]`` of ``--conf``, else of the config the run was made with, else the defaults: times
+from the run's own grid; #84). Noise per modality: the LK-1 σ̂_m at θ̂
 (observation_model log_fc_gaussian), else the PROFILE_RULE approximation σ_m² = f·n_m / (λ_m·n_eff) of the legacy data
 term (f its value at θ̂; stated in the report).
 
@@ -21,6 +23,7 @@ Usage:
 
     pixi run phoskintime analyze design --runs <run1> [<run2> ...] [--out <folder>]
              [--points 10] [--seed 0] [--rank-tol 1e-6] [--profiles-dir <analyze profiles --out>]
+             [--conf <config with [analysis.design]>]
 """
 from __future__ import annotations
 
@@ -79,8 +82,25 @@ def profile_reference_file(run: Path, profiles_dir: Path | None = None) -> Path 
     return next((c / "profile_reference.json" for c in cands if (c / "profile_reference.json").is_file()), None)
 
 
+def design_settings(run: Path, conf: Path | None = None) -> tuple[dict, str | None]:
+    """``[analysis.design]`` for ``run`` and the file it came from: ``conf``, else the config the run was made with
+    (``analysis.run_config``), else the defaults (``run.sections.DESIGN``; file None).
+
+    Raises:
+        phoskintime.networkmodel.run.sections.SectionError: The file's section is invalid.
+    """
+    from phoskintime.networkmodel.analysis import run_config
+    from phoskintime.networkmodel.run import sections
+
+    path = Path(conf) if conf is not None else run_config(run)
+    if path is None:
+        return sections.from_toml({})["design"], None
+    return sections.read(path)["design"], str(path)
+
+
 def analyse_run(run: Path, out: Path, points: int, seed: int, rank_tol: float,
-                profiles_dir: Path | None = None, design: Path | None = None) -> dict:
+                profiles_dir: Path | None = None, design: Path | None = None, settings: dict | None = None,
+                settings_file: str | None = None) -> dict:
     """Score the experiment designs for one finished run and write ``<out>/experiment_design.json``.
 
     Evaluates ``phoskintime.networkmodel.uncertainty.experiment_design.score_designs`` at θ̂, at the profile reference (if present) and at
@@ -97,10 +117,13 @@ def analyse_run(run: Path, out: Path, points: int, seed: int, rank_tol: float,
         profiles_dir (Path | None): Output folder of a post-hoc profile run (see ``profile_reference_file``).
         design (Path | None): A design file (``uncertainty.design_file``, V53): its plan is scored at θ̂ with the
             same prior precision, under ``design_file``.
+        settings (dict | None): ``[analysis.design]`` (``design_settings``; None: the defaults).
+        settings_file (str | None): The file ``settings`` came from (recorded).
 
     Returns:
         dict: ``run``, ``sigma``, ``sigma_rule``, ``reference_file`` (the profile reference used, or None),
-        ``points`` (label to scores) and, with ``design``, ``design_file`` (its path and score).
+        ``settings`` (``[analysis.design]`` and its file), ``points`` (label to scores) and, with ``design``,
+        ``design_file`` (its path and score).
 
     Raises:
         FileNotFoundError: If the run has no model specification.
@@ -134,11 +157,12 @@ def analyse_run(run: Path, out: Path, points: int, seed: int, rank_tol: float,
         phys = np.exp(rng.uniform(np.log(lo_p), np.log(hi_p)))
         pts[f"draw{k + 1}"] = np.clip(P.to_raw_np(phys), lo, hi)
     res = {"run": str(run), "sigma": sigma, "sigma_rule": sigma_rule,
-           "reference_file": None if ref is None else str(ref), "points": {}}
+           "reference_file": None if ref is None else str(ref),
+           "settings": {"file": settings_file, **(settings or {})}, "points": {}}
     for label, th in pts.items():
         try:
             res["points"][label] = score_designs(problem, th, sigma, names=names, prior_precision=pp,
-                                                 rank_tol=rank_tol)
+                                                 rank_tol=rank_tol, settings=settings)
         except Exception as exc:  # a stiff point may fail; reported, not dropped
             res["points"][label] = {"failed": repr(exc)}
     if design is not None:
@@ -166,6 +190,13 @@ def report_lines(name: str, res: dict) -> list[str]:
     hat = res["points"].get("theta_hat", {})
     if "current" not in hat:
         return lines + [f"θ̂: {hat.get('failed', 'not computed')}", ""]
+    used = hat.get("settings") or {}
+    if used:
+        src = (res.get("settings") or {}).get("file") or "the defaults"
+        lines += [f"Designs {', '.join(used['designs'])} ([analysis.design] of {src}): D1 at "
+                  f"{_times(used['times']['D1'])} min ({used['times_from']['D1']}), D2 at "
+                  f"{_times(used['times']['D2'])} min ({used['times_from']['D2']}), D5 factor "
+                  f"{used['perturbation_factor']:g}.", ""]
     cur = hat["current"]
     lines += [f"Current design at θ̂: rank {cur['rank']} of {cur['n_params']}, condition number "
               f"{cur['condition_number']:.3g}, predicted two-sided {cur['two_sided']}, flat dimension "
@@ -173,7 +204,7 @@ def report_lines(name: str, res: dict) -> list[str]:
     lines += [f"- σ/σ₁ = {n['singular_value_rel']:.2g}: {n['loadings']}" for n in cur["near_null"]] or ["- none"]
     lines += ["", "| design | rank | Δ log det F | min eigenvalue on the flat subspace | predicted two-sided |",
               "|---|---|---|---|---|"]
-    for d in ("D1", "D2", "D3", "D4", "D5", "D6"):
+    for d in (hat.get("settings") or {}).get("designs", ("D1", "D2", "D3", "D4", "D5", "D6")):
         r = hat.get(d, {})
         if "rank" not in r:
             lines.append(f"| {d} | {r.get('failed', r.get('skipped', '—'))} | | | |")
@@ -184,6 +215,10 @@ def report_lines(name: str, res: dict) -> list[str]:
     lines += ["", f"Rank over {len(ranks)} points (θ̂, reference, draws): min {min(ranks) if ranks else '—'}, max "
                   f"{max(ranks) if ranks else '—'} (generic rank = max).", ""]
     return lines
+
+
+def _times(times) -> str:
+    return ", ".join(f"{t:g}" for t in times) or "none"
 
 
 def main(argv=None) -> int:
@@ -209,6 +244,9 @@ def main(argv=None) -> int:
     ap.add_argument("--profiles-dir", default=None,
                     help="output folder of 'phoskintime analyze profiles' whose reference to use (default: the "
                          "run's in-run profiles/, else <run>/analysis/profiles/)")
+    ap.add_argument("--conf", default=None,
+                    help="config file with [analysis.design] (default: the config each run was made with, else the "
+                         "defaults: D1 and D2 times from the run's own time grid)")
     ap.add_argument("--design", default=None,
                     help="a design file (phoskintime-design/1: a PEtab measurement table without measurements and "
                          "its observables' noise a + b|y|) to score at θ̂ as well")
@@ -216,7 +254,7 @@ def main(argv=None) -> int:
     try:
         ph = PostHoc("design", runs=args.runs, out=args.out,
                      settings={"points": args.points, "seed": args.seed, "rank_tol": args.rank_tol,
-                               "profiles_dir": args.profiles_dir, "design": args.design})
+                               "profiles_dir": args.profiles_dir, "design": args.design, "conf": args.conf})
     except ValueError as exc:
         ap.error(str(exc))
     with ph:
@@ -229,17 +267,20 @@ def _report(args, ph) -> None:
     out = ph.dir
     profiles_dir = None if args.profiles_dir is None else Path(args.profiles_dir)
     lines = ["# T1.6 experiment-design report (local Fisher information; report only)", "",
-             "Designs: D1 denser early protein/phospho sampling; D2 1440 and 2880 min; D3 RNA at t = 0; D4 absolute "
-             "mRNA and protein levels; D5 the strongest single perturbation (a kinase inhibited to 50 % or a "
-             "transcription halved) as a second condition; D6 replicates (σ/√2). Local (linear) predictions: optimistic "
-             "on a flat, multimodal landscape (N29); compare with the profile labels.", ""]
+             "Designs: D1 denser early protein/phospho sampling; D2 later times; D3 RNA at t = 0; D4 absolute "
+             "mRNA and protein levels; D5 the strongest single perturbation (a kinase gain or a basal transcription "
+             "times a factor) as a second condition; D6 replicates (σ/√2). Each run's times and factor are listed "
+             "with it ([analysis.design]). Local (linear) predictions: optimistic on a flat, multimodal landscape "
+             "(N29); compare with the profile labels.", ""]
     for run in args.runs:
         run = Path(run)
         sub = ph.path(run.name)
         sub.mkdir(parents=True, exist_ok=True)
         try:
+            settings, settings_file = design_settings(run, None if args.conf is None else Path(args.conf))
             res = analyse_run(run, sub, args.points, args.seed, args.rank_tol, profiles_dir=profiles_dir,
-                              design=None if args.design is None else Path(args.design))
+                              design=None if args.design is None else Path(args.design), settings=settings,
+                              settings_file=settings_file)
             lines += report_lines(run.name, res)
             if "design_file" in res:
                 sc = res["design_file"]["score"]

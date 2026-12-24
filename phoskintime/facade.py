@@ -814,12 +814,17 @@ class Lab:
         """The experiment designs D1-D6 scored at the fitted parameters (``api.analyze("design")``, written to
         ``<run>/analysis/design/``): one row per design, in the report's order.
 
+        Which designs, D1's and D2's times and D5's factor are the study config.toml's ``[analysis.design]`` (the
+        config the run was made with; #84); its ``"auto"`` times come from the run's own time grid.
+
         Args:
-            **options: The analysis's options by name (``points=10``, ``seed=0``, ``rank_tol=1e-6``, ``design=file``).
+            **options: The analysis's options by name (``points=10``, ``seed=0``, ``rank_tol=1e-6``, ``design=file``,
+                ``conf=file``: another config's ``[analysis.design]``).
 
         Returns:
             pandas.DataFrame: ``design``, ``description``, ``rank``, ``delta_log_det``, ``flat_min_eigenvalue``,
-                ``two_sided``, and ``status`` (``ok``, or why a design was not scored).
+                ``two_sided``, ``times`` (D1 and D2: the extra times, min), and ``status`` (``ok``, or why a design
+                was not scored).
 
         Raises:
             RuntimeError: The analysis failed (its exit code; its output says why).
@@ -844,7 +849,7 @@ class Lab:
             r = hat.get(d, {})
             rows.append({"design": d, "description": r.get("design", ""), "rank": r.get("rank"),
                          "delta_log_det": r.get("delta_log_det"), "flat_min_eigenvalue": r.get("flat_min_eigenvalue"),
-                         "two_sided": r.get("two_sided"),
+                         "two_sided": r.get("two_sided"), "times": r.get("times"),
                          "status": "ok" if "rank" in r else str(r.get("failed", r.get("skipped", "not scored")))})
         return pd.DataFrame(rows)
 

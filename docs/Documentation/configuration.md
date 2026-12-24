@@ -374,6 +374,23 @@ dense time grid.
 | `chunk_points` | `10000` | points per simulation chunk |
 | `seed` | `0` | seed of the draw selection |
 
+## `[analysis.design]`
+
+Read by `phoskintime analyze design --runs <run folder>` (and `.lab.next_experiment()`): the candidate designs of the
+experiment-design report (#84). Without `--conf` each run's own config is used (a study's `config.toml`), else the
+defaults below.
+
+| key | default in `config.toml` | meaning |
+|---|---|---|
+| `designs` | all six | the designs scored, any of `D1` (denser early sampling), `D2` (later times), `D3` (RNA at t = 0), `D4` (absolute levels), `D5` (a perturbation as a second condition), `D6` (replicates) |
+| `early_times` | `"auto"` | D1's extra protein and phospho times (min); `"auto"`: the midpoints of the first half of the intervals between the measured times (√(a·b), or b/2 after t = 0) |
+| `late_times` | `"auto"` | D2's extra times of every series (min); `"auto"`: 2 and 4 times the last measured time |
+| `perturbation_factor` | `0.5` | D5: a kinase gain c_k or a basal transcription A_i times this factor |
+
+The report lists the times it used and where they came from (`settings` in `experiment_design.json`). Until v0.7.6
+D1 was 1.5, 3, 6, 12, 20 and 45 min and D2 1440 and 2880 min, the times of one study: set those lists to score the
+same designs.
+
 ## CBC December 2026 poster figures
 
 `pixi run cbc-dec-26 --run <run folder>` (`tools/cbc_dec_26.py`) draws the poster figures for any protein of a run.
