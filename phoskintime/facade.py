@@ -174,18 +174,19 @@ class Model:
         """The steady state of each protein (table ``steady_state``)."""
         return self._table("steady_state")
 
-    def sensitivity(self, observable: str | None = None):
+    def sensitivity(self, site: str | None = None):
         """Morris indices of the run.
 
         Args:
-            observable (str | None): None: the run-wide table ``sensitivity`` (one metric over the model). An
-                observable's SBML id (``X_A_S_1``): its rows of the per-observable analysis
-                (``sensitivity_indices_by_observable.csv``, written with ``sensitivity_by_observable = true``).
+            site (str | None): None: the run-wide table ``sensitivity`` (one metric over the model). A site: its rows
+                of the per-observable analysis (``sensitivity_indices_by_observable.csv``, written with
+                ``sensitivity_by_observable = true``), the observable whose id is ``site`` or the one whose id ends
+                in ``_<site>`` (``P10001_S_5`` for ``X_P10001_S_5``).
 
         Raises:
-            KeyError: The run has no such table, or no such observable (the message says which exist).
+            KeyError: The run has no such table, or no such observable (the message lists those there are).
         """
-        if observable is None:
+        if site is None:
             return self._table("sensitivity")
         import pandas as pd
 
@@ -196,11 +197,12 @@ class Model:
             raise KeyError(f"{self._run.name} has no {BY_OBSERVABLE_CSV}: run with sensitivity = true and "
                            "sensitivity_by_observable = true")
         df = pd.read_csv(hits[0])
-        rows = df[df["observable"].astype(str) == str(observable)]
-        if rows.empty:
-            raise KeyError(f"no observable {observable!r} in {hits[0].name}; it has "
-                           f"{sorted(df['observable'].astype(str).unique())[:20]}")
-        return rows.reset_index(drop=True)
+        names = sorted(df["observable"].astype(str).unique())
+        match = [n for n in names if n == str(site)] or [n for n in names if n.endswith(f"_{site}")]
+        if len(match) != 1:
+            raise KeyError(f"{'no' if not match else 'more than one'} observable for {site!r} in {hits[0].name}"
+                           f"{': ' + ', '.join(match) if match else ''}; it has {names[:20]}")
+        return df[df["observable"].astype(str) == match[0]].reset_index(drop=True)
 
     # ---- figures ----------------------------------------------------------------------------------------------------
     def plot_fit(self, layer: str | None = None, site: str | None = None):
@@ -236,21 +238,21 @@ class Model:
                 ax.legend(fontsize=7)
         return fig
 
-    def plot_sensitivity(self, observable: str | None = None, top: int = 15):
-        """The Morris mu* of the parameters, largest first, from ``sensitivity(observable)``.
+    def plot_sensitivity(self, site: str | None = None, top: int = 15):
+        """The Morris mu* of the parameters for ``site``, largest first, from ``sensitivity(site)`` (None: run-wide).
 
         Returns:
             matplotlib.figure.Figure
         """
         from matplotlib.figure import Figure
 
-        df = self.sensitivity(observable)
+        df = self.sensitivity(site)
         pcol = "parameter" if "parameter" in df else "Parameter"
         df = df.sort_values("mu_star", ascending=False).head(int(top))
         fig = Figure(figsize=(6, 0.3 * len(df) + 1.2), layout="constrained")
         ax = fig.subplots()
         ax.barh(df[pcol].astype(str)[::-1], df["mu_star"][::-1])
-        ax.set(xlabel="mu*", title=observable or "run-wide")
+        ax.set(xlabel="mu*", title=site or "run-wide")
         return fig
 
     # ---- experiments, exports ---------------------------------------------------------------------------------------

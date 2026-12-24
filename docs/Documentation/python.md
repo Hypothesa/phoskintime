@@ -27,8 +27,8 @@ print(phoskintime.compare([model]))               # AIC, AICc, BIC
 | `.explain()` | `api.explain_mechanism` on the study's mechanism |
 | `.equations()` | the ODEs as the standards export writes `equations.md` (sbmlode on `api.export_sbml`) |
 | `.parameters()`, `.trajectories()`, `.steady_state()`, `.tables()` | `api.read_results`; `parameters` joined with `parameter_provenance` |
-| `.sensitivity(observable=None)` | `read_results`' run-wide `sensitivity`; with an observable, its rows of `sensitivity_indices_by_observable.csv` (`sensitivity_by_observable = true`) |
-| `.plot_fit(layer=None, site=None)`, `.plot_sensitivity(observable=None)` | figures of those tables |
+| `.sensitivity(site=None)` | `read_results`' run-wide `sensitivity`; with a site (`P10001_S_5`, or its observable id), its rows of `sensitivity_indices_by_observable.csv` (`sensitivity_by_observable = true`) |
+| `.plot_fit(layer=None, site=None)`, `.plot_sensitivity(site)` | figures of those tables |
 | `.lab.knockout(t)`, `.inhibit(t, f)`, `.knockdown(t, f)`, `.dose_response(t)`, `.pulse(t, off, tau)` | `api.simulate` with the preset of that name and `timecourse`; bands when the run has Laplace or MCMC draws. `off` and `tau` have no default |
 | `.lab.cut(kinase, site)` | `api.simulate` with `Perturbation("remove_edge")` |
 | `.lab.next_experiment()` | `phoskintime analyze design`; the designs D1–D6 at θ̂ |

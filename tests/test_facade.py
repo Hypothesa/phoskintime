@@ -169,18 +169,19 @@ def test_sensitivity_of_one_observable(fitted):
     from phoskintime.networkmodel.sim.sensitivity import BY_OBSERVABLE_CSV
 
     f = fitted.run_dir / BY_OBSERVABLE_CSV  # the file sensitivity_by_observable = true writes, invented here
-    pd.DataFrame({"Parameter": ["a", "b", "a"], "observable": ["X_1", "X_1", "X_2"],
+    pd.DataFrame({"Parameter": ["a", "b", "a"], "observable": ["X_P1_S_1", "X_P1_S_1", "X_P1_S_2"],
                   "mu_star": [0.5, 0.1, 0.2], "sigma": [0.1, 0.1, 0.1]}).to_csv(f, index=False)
     try:
-        rows = fitted.sensitivity("X_1")
-        pd.testing.assert_frame_equal(rows, pd.read_csv(f).query("observable == 'X_1'").reset_index(drop=True))
-        assert isinstance(fitted.plot_sensitivity("X_1"), Figure)
-        with pytest.raises(KeyError, match="X_9"):
-            fitted.sensitivity("X_9")
+        want = pd.read_csv(f).query("observable == 'X_P1_S_1'").reset_index(drop=True)
+        pd.testing.assert_frame_equal(fitted.sensitivity("P1_S_1"), want)  # a site
+        pd.testing.assert_frame_equal(fitted.sensitivity("X_P1_S_1"), want)  # its observable id
+        assert isinstance(fitted.plot_sensitivity("P1_S_1"), Figure)
+        with pytest.raises(KeyError, match="P1_S_9"):
+            fitted.sensitivity("P1_S_9")
     finally:
         f.unlink()
     with pytest.raises(KeyError, match="sensitivity_by_observable"):
-        fitted.sensitivity("X_1")
+        fitted.sensitivity("P1_S_1")
 
 
 def test_export_is_export_standards(fitted, tmp_path, monkeypatch):
