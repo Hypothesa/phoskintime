@@ -9,12 +9,36 @@ The comments in the repository's `configs/config.toml` explain each key; this pa
 - **`phoskintime/config_loader.py`** parses and checks the `[networkmodel]` table (`load_config_toml`). It refuses keys that were
   removed in v0.7.0 (see [Removed keys](#removed-keys)) and warns about a known key placed in a sub-table, where it is
   never read.
-- **`phoskintime/networkmodel/run/config.py`** exposes the parsed values as module constants. The runner points it at the run's file
-  through the environment variable `PHOSKINTIME_NETWORKMODEL_CONFIG`, and `phoskintime analyze` points it at the config in the analysed run's `command.txt`.
+- **`phoskintime/networkmodel/run/config.py`** holds the settings of one config file as a `RunConfig`
+  (`phoskintime/networkmodel/run/run_config.py`), and its names (`ODE_REL_TOL`, `MODEL`, ...) are the *current*
+  config's, read when they are used (v0.7.6, issue #115). See [Which config a process reads](#which-config-a-process-reads).
 - **`phoskintime/networkmodel/run/options.py`** declares every run option added in v0.7.0 once: key, type, allowed values, default and
   help. The command-line flag of an option is `--<key-with-dashes>`. The values used are recorded in `metadata.json`
   `effective_settings`, and a rebuild of the run reads them back from there.
 - **`[analysis.*]`** sections are read by the analyses on a finished run (`phoskintime analyze ...`).
+
+### Which config a process reads
+
+- **A run** (`phoskintime run`, `phoskintime study run`) reads its `--conf`. It also sets
+  `PHOSKINTIME_NETWORKMODEL_CONFIG`, so the processes it starts read the same file.
+- **The library** (`api.problem`, `api.validate_inputs`, `study.check`, `api.build_model`) selects its config in
+  the calling process only (`run.config.use`). It leaves the environment as it was.
+- **Each System and Problem keeps the config it was built with** (`sys.run_config`), and its solves, fits and
+  exports read their tolerances, time grids and model from there (`run.config.of(problem)`). Two problems of one
+  process, from configs with other tolerances, each solve with their own.
+- **Without a selection**, the current config is `PHOSKINTIME_NETWORKMODEL_CONFIG`, else `configs/config.toml` or
+  `config.toml` in the working directory, read on first use. `importlib.reload` of `run.config` forgets the
+  selection; a Problem keeps its own.
+- **`phoskintime analyze`** rebuilds a run from the config in the run's `command.txt`.
+
+### Environment variables
+
+| Variable | Set by | Meaning |
+|---|---|---|
+| `PHOSKINTIME_NETWORKMODEL_CONFIG` | you, or a run for the processes it starts | the config read when none is selected; the library never writes it |
+| `OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS`, `MKL_NUM_THREADS`, `VECLIB_MAXIMUM_THREADS`, `NUMEXPR_NUM_THREADS`, `RAYON_NUM_THREADS` | you; otherwise PhosKinTime sets 1 in a run's own process and in the worker processes it starts | one thread per process, so n workers use n cores. A value you set is kept. Importing PhosKinTime sets none |
+| `MPLBACKEND` | you; otherwise `Agg` in the posterior-ensemble analysis's own process | the plotting backend |
+| `PHOSKINTIME_LOG_DIR` | you | the folder of the file log without a run |
 
 KinOpt and TFOpt are separate tools with their own configuration; PhosKinTime reads only their result workbooks
 ([External tools](external_tools.md)).
