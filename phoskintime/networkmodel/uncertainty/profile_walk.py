@@ -312,6 +312,10 @@ class Refitter:
         return np.asarray(self.problem.to_scale(np.asarray(values, float)), float)
 
     def __enter__(self):
+        if self.workers > 1:  # before the environment changes: a refusal here leaves it as it was
+            from phoskintime.common.workers import require_importable_main
+
+            require_importable_main("spawn")
         # one BLAS thread per process: the processes are the parallelism
         self._env = {k: os.environ.get(k) for k in _THREAD_VARS}
         os.environ.update({k: "1" for k in _THREAD_VARS})
