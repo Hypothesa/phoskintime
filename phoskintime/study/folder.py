@@ -318,6 +318,10 @@ def load(path, *, rebuild_network: bool = False, allow_network_mismatch: bool = 
     warnings.extend(tool_warnings)
     warnings.extend(f"{tool} result {rec['path']} found in {RESULT_DIRS[tool]}/, not named in [study] (the newest "
                     f"there; name one with [study] {tool} = \"...\")" for tool, rec in tools_found.items())
+    pf = (cfg.get("networkmodel") or {}).get("prior_file")
+    if pf and not Path(str(pf)).is_absolute() and not (root / str(pf)).is_file():
+        warnings.append(f"{CONFIG} [networkmodel] prior_file = {str(pf)!r} is not in the study folder; the run looks it up "
+                        "among PhosKinTime's shipped files (put the file in the folder to use your own)")
     conditions = sources.read_conditions(data) if data else None
     _check_conditions(conditions, layers)
     ent = pd.concat([v.rows[["id", "protein", "psite", "gene", "ptm"]] for v in layers.values()], ignore_index=True)
@@ -406,12 +410,19 @@ def _network(root: Path, st: dict, network: Path, *, rebuild: bool):
             raise StudyError(f"{network}: the network is stored by reference (its tables are not in this folder). "
                              f"Build it with: {build}  (in {root}), or pass rebuild_network=True "
                              "(--rebuild-network) to run that command")
+        kept = network / "manifest.json"
+        kept_manifest = kept.read_bytes() if kept.is_file() else None  # the copy's manifest, before the build
         res = subprocess.run(shlex.split(build), cwd=root, capture_output=True, text=True)
         if res.returncode != 0:
             raise StudyError(f"network build failed ({res.returncode}): {build}: {res.stderr.strip()[-600:]}")
+    else:
+        kept_manifest = None
     net = ptmweave.read(network)
     if ref is not None:
-        diff = sorted(k for k, v in (ref.get("files_sha256") or {}).items() if net["files"].get(k) != v)
+        want = ref.get("files_sha256") or {}
+        diff = sorted(k for k, v in want.items() if net["files"].get(k) != v)
+        if diff == ["manifest.json"] and _same_build(kept_manifest, want["manifest.json"], network / "manifest.json"):
+            diff = []  # a rebuild writes its own build time, `created` (P-19)
         if diff:
             raise StudyError(f"{network}: {diff} differ from {REFERENCE} (sha256); the network is not the one the "
                              "study was run with")
@@ -427,6 +438,22 @@ def _network(root: Path, st: dict, network: Path, *, rebuild: bool):
                  "ptmweave_version": net["manifest"].get("ptmweave_version"),
                  "input": net["manifest"].get("input"), "licences": licences}
     return net, storage, reference
+
+
+def _same_build(kept: bytes | None, kept_sha256: str, rebuilt: Path) -> bool:
+    """Whether a rebuilt network manifest is the reference's but for its build time (``created``): the manifest the
+    folder held before the build has the reference's sha256, and the two are equal without ``created``."""
+    if kept is None or hashlib.sha256(kept).hexdigest() != kept_sha256 or not rebuilt.is_file():
+        return False
+    try:
+        old, new = json.loads(kept), json.loads(rebuilt.read_text(encoding="utf-8"))
+    except ValueError:
+        return False
+    if not (isinstance(old, dict) and isinstance(new, dict)):
+        return False
+    old.pop("created", None)
+    new.pop("created", None)
+    return old == new
 
 
 def _xlsx_plan(mech: Path, sheets: list) -> list[tuple]:

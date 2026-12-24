@@ -42,6 +42,10 @@ def _config(name: str, network: bool) -> str:
             del nm[k]
     if not network:
         nm["sites_without_kinase"] = "basal"
+    if "exports" not in nm:  # P-10: shown in a new study (its default, unchanged)
+        nm.add(tomlkit.comment("what a finished run exports after its bundle: all (the COMBINE archive and the web app; "
+                               "the archive's own sensitivity is the slow part) | standards | webapp | none"))
+        nm["exports"] = "all"
     study = tomlkit.table()
     study.add(tomlkit.comment("the study folder (phoskintime.study): paths relative to this folder"))
     study["name"] = name
@@ -112,8 +116,10 @@ def init(path, *, network: bool = True, name: str | None = None) -> Path:
         "`log2_intensity`; intensities need a `baseline`). Remove the `conditions` sheet, or fill it.\n"
         f"- `network/`: {'a ptmweave network (ptmweave build ... --out network)' if network else 'none: this study has no network (the mechanism writes constant synthesis and basal site inflow)'}.\n"
         "- `mechanism.toml`: the reactions; `[[observables]]` name the sheet (or ptmcurve bundle) of each layer.\n\n"
+        "From the folder that holds this one (the README names no absolute path, so a bundle of a run does not "
+        "carry one either):\n\n"
         "```bash\n"
-        f"pixi run phoskintime study check {root}\n"
-        f"pixi run phoskintime study run {root}\n"
+        f"phoskintime study check {root.name}\n"
+        f"phoskintime study run {root.name}\n"
         "```\n", encoding="utf-8")
     return root / "config.toml"

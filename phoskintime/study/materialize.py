@@ -116,6 +116,16 @@ def write_inputs(study: Study, folder: Path) -> dict:
     return {"files": out, "grids": grids}
 
 
+def study_prior_file(root: Path, value) -> Path | None:
+    """The study folder's own priors file named by ``[networkmodel] prior_file``: a relative path that is a file in
+    the folder; None for an empty or absolute value, or a name the folder does not have (the engine then looks it up
+    as before: next to the run config, else among the shipped files; ``folder.load`` warns about the latter)."""
+    if not value or Path(str(value)).is_absolute():
+        return None
+    cand = (Path(root) / str(value)).resolve()
+    return cand if cand.is_file() and Path(root).resolve() in cand.parents else None
+
+
 def run_config(study: Study, inputs: dict, *, output_dir: Path) -> tuple[str, dict]:
     """The run config text (the study's config.toml with the study's keys set) and the keys set."""
     doc = tomlkit.parse(study.config_path.read_text(encoding="utf-8"))
@@ -144,6 +154,9 @@ def run_config(study: Study, inputs: dict, *, output_dir: Path) -> tuple[str, di
         setting["kinopt_run_dir"] = str(study.tools["kinopt_run_dir"])
     if study.no_network:
         setting["entities_from"] = "data"
+    prior = study_prior_file(study.root, nm.get("prior_file"))
+    if prior is not None:  # the study's own priors file, as the run copies it (P-23)
+        setting["prior_file"] = str(output_dir / "study" / "folder" / prior.relative_to(study.root))
     setting["allow_network_mismatch"] = bool(study.allow_network_mismatch)  # [study] or the argument (tool_network)
     for k, v in setting.items():
         nm[k] = v
