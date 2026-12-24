@@ -24,7 +24,7 @@ import tempfile
 import tomllib
 from pathlib import Path
 
-__all__ = ["Lab", "Model", "NotFitted", "compare", "overview"]
+__all__ = ["Lab", "Model", "NotFitted", "Served", "compare", "overview", "runner_settings"]
 
 #: fit(...) keyword -> the runner option it sets (the config keys of the study, for this run only)
 SETTINGS = {"likelihood": "--observation-model", "posterior": "--posterior-method", "priors": "--prior-file"}
@@ -70,6 +70,57 @@ def runner_args(likelihood=None, posterior=None, priors=None) -> list[str]:
     return out
 
 
+class _AnyDefault(dict):
+    """Config defaults for building the runner's parser only to read its options (every default is None)."""
+
+    def __missing__(self, key):
+        return None
+
+
+def runner_settings(**settings) -> list[str]:
+    """Runner options from keywords, by the runner's own parser (``runner.build_parser``): one keyword per option,
+    its name the option's (``fit_evaluations_per_parameter=500``, ``sensitivity=True``,
+    ``sensitivity_by_observable=True``).
+
+    A switch (``--sensitivity``) is given with True and left out with False; a ``true``/``false`` option takes a
+    bool; a value is written as it is (a list for an option that takes several).
+
+    Raises:
+        TypeError: An unknown name (the message names close ones), or a key the study folder sets itself (its data,
+            mechanism, network, config and output folder).
+    """
+    import argparse
+    import difflib
+
+    from phoskintime.networkmodel.run.runner import build_parser
+    from phoskintime.study.materialize import SET_KEYS
+
+    actions = {a.dest: a for a in build_parser(_AnyDefault())._actions if a.option_strings and a.dest != "help"}
+    out = []
+    for key, value in settings.items():
+        if key in SET_KEYS or key in ("conf", "output_dir", "kinase_net", "tf_net", "ms", "rna"):
+            raise TypeError(f"{key!r} is set by the study folder (its config.toml, data, mechanism and network)")
+        act = actions.get(key)
+        if act is None:
+            close = difflib.get_close_matches(key, actions, n=3)
+            raise TypeError(f"unknown runner setting {key!r}" + (f"; did you mean {', '.join(close)}?" if close else
+                                                                 " (python -m phoskintime.networkmodel.run.runner "
+                                                                 "--help lists them)"))
+        flag = act.option_strings[0]
+        if isinstance(act, (argparse._StoreTrueAction, argparse._StoreFalseAction)):
+            if not isinstance(value, bool):
+                raise TypeError(f"{key} is a switch ({flag}): True or False")
+            if value == isinstance(act, argparse._StoreTrueAction):
+                out.append(flag)
+        elif isinstance(value, bool):
+            out += [flag, "true" if value else "false"]
+        elif isinstance(value, (list, tuple)):
+            out += [flag, *(str(v) for v in value)] if act.nargs in ("+", "*") else [flag, ",".join(map(str, value))]
+        else:
+            out += [flag, str(value)]
+    return out
+
+
 class Model:
     """A study folder and its fitted run.
 
@@ -94,7 +145,7 @@ class Model:
 
     # ---- the fit ------------------------------------------------------------------------------------------------
     def fit(self, *, likelihood: str | None = None, posterior: str | None = None, priors=None, extra_args=(),
-            output_dir=None, log=None) -> "Model":
+            output_dir=None, log=None, **settings) -> "Model":
         """Run the study (``phoskintime.study.run``) and open its run.
 
         Args:
@@ -105,6 +156,8 @@ class Model:
             priors (str | Path | None): The priors file of this run (``prior_file``).
             extra_args (Iterable): Further runner options as on the command line (``["--cores", "2"]``;
                 ``python -m phoskintime.networkmodel.run.runner --help``).
+            **settings: Further runner options by name (`runner_settings`: ``cores=2``,
+                ``fit_evaluations_per_parameter=500``, ``sensitivity=True``, ``sensitivity_by_observable=True``).
 
             A setting left out is the study's config.toml's, as ``phoskintime study run``; none is written to it.
 
@@ -113,7 +166,7 @@ class Model:
         """
         from phoskintime import study
 
-        args = [*runner_args(likelihood, posterior, priors), *[str(a) for a in extra_args]]
+        args = [*runner_args(likelihood, posterior, priors), *runner_settings(**settings), *[str(a) for a in extra_args]]
         self.run_dir = Path(study.run(self.root, output_dir, args, log=log))
         self._results = None
         return self
@@ -122,6 +175,9 @@ class Model:
     def _run(self) -> Path:
         if self.run_dir is None:
             raise NotFitted(f"{self.root}: no finished run in results/; call .fit() first")
+        from phoskintime.networkmodel.run import api
+
+        api.open_run_config(self.run_dir)  # the run's own config, unless the caller selected one (P-21)
         return self.run_dir
 
     # ---- reading the run --------------------------------------------------------------------------------------------
@@ -178,14 +234,17 @@ class Model:
         """The steady state of each protein (table ``steady_state``)."""
         return self._table("steady_state")
 
-    def sensitivity(self, site: str | None = None):
+    def sensitivity(self, site: str | None = None, reduction: str | None = None):
         """Morris indices of the run.
 
         Args:
             site (str | None): None: the run-wide table ``sensitivity`` (one metric over the model). A site: its rows
                 of the per-observable analysis (``sensitivity_indices_by_observable.csv``, written with
-                ``sensitivity_by_observable = true``), the observable whose id is ``site`` or the one whose id ends
-                in ``_<site>`` (``P10001_S_5`` for ``X_P10001_S_5``).
+                ``sensitivity_by_observable = true``). Its observables are named ``<state>__<reduction>``
+                (``X_P10001_S_5__mean``; ``sim.sensitivity.REDUCTIONS``): the site matches the observable whose id
+                is ``site``, or whose state is ``site`` or ends in ``_<site>`` (``P10001_S_5``).
+            reduction (str | None): The reduction (``mean``, ``max``, ``min``, ``last``); default: the only one the
+                table has for the site, else ``mean``.
 
         Raises:
             KeyError: The run has no such table, or no such observable (the message lists those there are).
@@ -194,7 +253,7 @@ class Model:
             return self._table("sensitivity")
         import pandas as pd
 
-        from phoskintime.networkmodel.sim.sensitivity import BY_OBSERVABLE_CSV
+        from phoskintime.networkmodel.sim.sensitivity import BY_OBSERVABLE_CSV, REDUCTIONS
 
         hits = sorted(self._run.rglob(BY_OBSERVABLE_CSV))
         if not hits:
@@ -202,10 +261,24 @@ class Model:
                            "sensitivity_by_observable = true")
         df = pd.read_csv(hits[0])
         names = sorted(df["observable"].astype(str).unique())
-        match = [n for n in names if n == str(site)] or [n for n in names if n.endswith(f"_{site}")]
+
+        def split(name):  # (state, reduction) of <state>__<reduction>; (name, None) otherwise
+            state, sep, red = name.rpartition("__")
+            return (state, red) if sep and red in REDUCTIONS else (name, None)
+
+        site = str(site)
+        match = [n for n in names if n == site]
+        if not match:
+            match = [n for n in names if split(n)[0] == site or split(n)[0].endswith(f"_{site}")]
+            if reduction is not None:
+                match = [n for n in match if split(n)[1] == reduction]
+            elif len({split(n)[1] for n in match}) > 1:
+                match = [n for n in match if split(n)[1] == "mean"]
         if len(match) != 1:
-            raise KeyError(f"{'no' if not match else 'more than one'} observable for {site!r} in {hits[0].name}"
-                           f"{': ' + ', '.join(match) if match else ''}; it has {names[:20]}")
+            raise KeyError(f"{'no' if not match else 'more than one'} observable for {site!r}"
+                           f"{'' if reduction is None else f' ({reduction})'} in {hits[0].name}"
+                           f"{': ' + ', '.join(match) if match else ''}; it has {names[:20]} "
+                           f"(reductions {', '.join(REDUCTIONS)})")
         return df[df["observable"].astype(str) == match[0]].reset_index(drop=True)
 
     # ---- figures ----------------------------------------------------------------------------------------------------
@@ -242,15 +315,16 @@ class Model:
                 ax.legend(fontsize=7)
         return fig
 
-    def plot_sensitivity(self, site: str | None = None, top: int = 15):
-        """The Morris mu* of the parameters for ``site``, largest first, from ``sensitivity(site)`` (None: run-wide).
+    def plot_sensitivity(self, site: str | None = None, top: int = 15, reduction: str | None = None):
+        """The Morris mu* of the parameters for ``site``, largest first, from ``sensitivity(site, reduction)`` (None:
+        run-wide).
 
         Returns:
             matplotlib.figure.Figure
         """
         from matplotlib.figure import Figure
 
-        df = self.sensitivity(site)
+        df = self.sensitivity(site, reduction)
         pcol = "parameter" if "parameter" in df else "Parameter"
         df = df.sort_values("mu_star", ascending=False).head(int(top))
         fig = Figure(figsize=(6, 0.3 * len(df) + 1.2), layout="constrained")
@@ -581,11 +655,67 @@ class Model:
 
         return api.make_bundle(self._run, out, **options)
 
-    def explore(self, **options) -> int:
-        """Open the run in the app and serve until Ctrl+C (``networkmodel.app.server.serve``)."""
-        from phoskintime.networkmodel.app.server import serve
+    def explore(self, *, block: bool = True, **options):
+        """Open the run in the app (``networkmodel.app.server``).
 
-        return serve(source=self._run, **options)
+        Args:
+            block (bool): True: serve until Ctrl+C (``server.serve``) and return its exit status. False: serve in a
+                background thread and return at once (``server.make_server``), so a script can go on and stop it.
+            **options: ``serve``'s options (``port``, ``open_browser``, ``workspace``).
+
+        Returns:
+            int | Served: ``serve``'s exit status, or with ``block=False`` the running app (``.url``, ``.stop()``).
+        """
+        from phoskintime.networkmodel.app import server
+
+        if block:
+            return server.serve(source=self._run, **options)
+        return Served.start(self._run, **options)
+
+
+class Served:
+    """The app of a run, served in a background thread (``Model.explore(block=False)``).
+
+    Attributes:
+        url (str): The page, with the session's token (do not share it).
+        server: The ``ThreadingHTTPServer`` (``server.make_server``).
+    """
+
+    def __init__(self, url: str, httpd, thread):
+        self.url, self.server, self._thread = url, httpd, thread
+
+    @classmethod
+    def start(cls, source, *, port: int = 0, open_browser: bool = False, workspace=None) -> "Served":
+        """Open ``source`` in a new session and serve it (as ``server.serve`` does, without blocking)."""
+        import threading
+        import webbrowser
+
+        from phoskintime.networkmodel.app import server
+
+        session = server.Session(Path(workspace) if workspace is not None else Path.cwd())
+        server.open_source(session, source)
+        httpd = server.make_server(session, port=port)
+        thread = threading.Thread(target=httpd.serve_forever, name="phoskintime-app", daemon=True)
+        thread.start()
+        link = server.url(httpd, session)
+        if open_browser:
+            webbrowser.open(link)
+        return cls(link, httpd, thread)
+
+    def stop(self) -> None:
+        """Stop serving and close the port."""
+        self.server.shutdown()
+        self.server.server_close()
+        self._thread.join(timeout=10)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.stop()
+
+    def __repr__(self) -> str:
+        return f"Served({self.url.split('?')[0]!r})"
 
 
 class Lab:
