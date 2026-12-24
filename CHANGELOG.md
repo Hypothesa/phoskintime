@@ -56,6 +56,14 @@ From phoskintime-models' report of a study built and fitted end to end on 0.7.6.
   `kinopt_kinase_fallback`, `tfopt_tf_edges`) become `{"n_edges", "regulators"}` in the bundle, and the bundle's
   warnings are written from that summary. The run folder is not changed. `console.log` still carries the run's log
   lines, which name up to ten such edges per warning.
+  **For readers of `provenance/metadata.json`:** in the bundle of a by-reference run these keys change from a list
+  to `{"n_edges": int, "regulators": [ids]}`, so `len()` of one of them is no longer the edge count and an empty
+  record is a truthy dict. `regulators.dropped_edges`, `regulators.kinases_without_data.dropped_edges`,
+  `regulators.zero_weight_edges.kinase`, `regulators.zero_weight_edges.tf`, `regulators.negative_kinase_weights.edges`,
+  `regulators.negative_kinase_weights.kept_at_zero`, `inputs_report.kinases_without_data.dropped_edges`,
+  `inputs_report.kinopt_kinase_fallback.only_kinopt`, `.only_phoskintime` and `.expected`,
+  `inputs_report.tfopt_tf_edges.only_tfopt` and `.only_phoskintime`. Unchanged: `sites_without_any_kinase` (sites,
+  not edges), `study.network_record` (`edges_left_out` included) and every key of a run stored by copy.
 - **`--rebuild-network` accepts an identical rebuild (P-19).** A rebuilt `manifest.json` that differs from the
   reference only in its build time (`created`) is accepted. The manifest the folder held before the build must have
   the reference's sha256, and it is put back, so the folder matches its reference on the next check too.
