@@ -4,6 +4,16 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **`phoskintime.Model`: PhosKinTime from Python in a few lines** (docs: Use it from Python). `Model(study_folder)`
+  opens a study folder and its newest finished run; `.fit(likelihood=, posterior=, priors=)` runs it
+  (`study.run`). `.explain()`, `.equations()`, `.parameters()`, `.trajectories()`, `.sensitivity()`,
+  `.steady_state()`, `.tables()` and `.plot_fit()` / `.plot_sensitivity()` read the run. `Model.lab` runs the
+  in-silico experiments (`knockout`, `inhibit`, `knockdown`, `dose_response`, `pulse`, `cut`, `next_experiment`).
+  `.export()`, `.make_bundle()`, `.explore()` and `phoskintime.compare(models)` complete it. Every method calls the
+  existing function; nothing new is computed. `import phoskintime` stays light (the facade loads on first use).
+- **A study uses the KinOpt/TFOpt result it holds** (approved change). When `[study]` names no `kinopt` or `tfopt`,
+  the newest result in the folder's `results_kinopt/` or `results_tfopt/` is used, with the same network check,
+  and recorded as found (`study.json` `tools_found`, and a warning). A named result always wins.
 - **The run's config is an object (#115).** `run.config` holds the settings of one file as a `RunConfig`
   (`run/run_config.py`), and its names (`ODE_REL_TOL`, `MODEL`, ...) are the current config's, read when they are
   used. Six modules copied them when they were imported (`sim/trajectory.py`, `data/baselines.py`,

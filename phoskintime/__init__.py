@@ -19,4 +19,17 @@ def main(*args, **kwargs):
     return app(*args, **kwargs)
 
 
-__all__ = ["main", "__version__", "__author__", "__email__", "__license__", "__description__", "__url__", "__project_name__"]
+_FACADE = ("Model", "Lab", "NotFitted", "compare")
+
+
+def __getattr__(name):
+    """``phoskintime.Model``, ``Lab``, ``NotFitted`` and ``compare`` (``phoskintime.facade``), loaded on first use so
+    that ``import phoskintime`` stays light."""
+    if name in _FACADE:
+        from phoskintime import facade
+
+        return getattr(facade, name)
+    raise AttributeError(f"module 'phoskintime' has no attribute {name!r}")
+
+
+__all__ = ["main", *_FACADE, "__version__", "__author__", "__email__", "__license__", "__description__", "__url__", "__project_name__"]
