@@ -23,7 +23,7 @@ The candidates are the study's (#84; owner decision 2026-12-24): ``[analysis.des
 run's own time grid (`design_times`), so no study's sampling is built in:
 
 - D1: the midpoints of the first half of the intervals between the measured protein and phospho times (geometric,
-  √(a·b); after t = 0 the arithmetic b/2), the times not measured yet;
+  √(a·b), when both ends are > 0; else the arithmetic (a + b)/2), the times not measured yet;
 - D2: 2 and 4 times the last measured time of any series.
 
 v0.7 scored D1 at 1.5, 3, 6, 12, 20, 45 min and D2 at 1440 and 2880 min, the times of one study; give those lists
@@ -45,21 +45,24 @@ DESIGNS = ("D1", "D2", "D3", "D4", "D5", "D6")
 
 
 def _measured(problem) -> dict:
-    """{"protein", "mrna", "phospho": the measured times} of the run (the solver times for a layer not recorded)."""
-    tp = getattr(problem.sys, "_time_points", None) or {}
+    """{"protein", "mrna", "phospho": the times the run's loss data have rows at} (``loss_data`` ``t_prot``, ``t_rna``,
+    ``t_pho``: indices into the solver grid); a layer without rows has none."""
+    ld = problem.loss_data
     grid0 = np.asarray(problem.solver_times, dtype=float)
-    return {m: np.unique(np.asarray(tp.get(k, grid0), dtype=float))
-            for m, k in (("protein", "protein"), ("mrna", "rna"), ("phospho", "phospho"))}
+    return {m: np.unique(grid0[np.asarray(ld.get(k, []), dtype=np.int64)])
+            for m, k in (("protein", "t_prot"), ("mrna", "t_rna"), ("phospho", "t_pho"))}
 
 
 def auto_early_times(times) -> tuple:
     """D1's ``"auto"`` times: the midpoints of the first half (rounded up) of the intervals between ``times``
-    (geometric √(a·b), or b/2 after a = 0), without the times already in ``times``."""
+    (geometric √(a·b) when both ends are > 0, else the arithmetic (a + b)/2), without the times already in
+    ``times``."""
     t = np.unique(np.asarray(times, dtype=float))
     n = len(t) - 1
     if n < 1:
         return ()
-    mids = [float(np.sqrt(a * b)) if a > 0 else float(b) / 2.0 for a, b in zip(t[:-1], t[1:])][: (n + 1) // 2]
+    mids = [float(np.sqrt(a * b)) if a > 0 else (float(a) + float(b)) / 2.0
+            for a, b in zip(t[:-1], t[1:])][: (n + 1) // 2]
     have = set(t.tolist())
     return tuple(sorted({round(m, 6) for m in mids} - have))
 
@@ -78,7 +81,8 @@ def design_times(problem, settings: dict | None = None) -> dict:
     tp = _measured(problem)
     early, late = st.get("early_times", "auto"), st.get("late_times", "auto")
     d1 = auto_early_times(np.concatenate([tp["protein"], tp["phospho"]])) if early == "auto" else tuple(early)
-    d2 = auto_late_times(np.concatenate(list(tp.values()))) if late == "auto" else tuple(late)
+    every = np.concatenate(list(tp.values()))
+    d2 = (auto_late_times(every) if every.size else ()) if late == "auto" else tuple(late)
     return {"D1": tuple(float(x) for x in d1), "D2": tuple(float(x) for x in d2)}
 
 

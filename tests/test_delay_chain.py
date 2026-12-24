@@ -106,6 +106,34 @@ def test_the_fit_estimates_the_delay_and_resets_the_chain(tmp_path):
     assert prob.value(th) == pytest.approx(f0, rel=1e-12)
 
 
+@pytest.mark.parametrize("policy", ["data", "per_layer", "model_defaults"])
+def test_the_chain_starts_at_the_current_parameters(tmp_path, policy):
+    """At every start the stages are the input at t0 for the θ being evaluated, not the θ the model was built with
+    (review of v0.8.0: under "data" the stages kept the build's values)."""
+    import re
+
+    from phoskintime.networkmodel.model.params import unpack_params
+    from phoskintime.networkmodel.run import api
+    from phoskintime.networkmodel.sim.simulate_sbml import model_of
+
+    conf = api.write_example(tmp_path / "proj")
+    conf.write_text(re.sub(r'(?m)^initial_condition_policy\s*=.*$', f'initial_condition_policy = "{policy}"',
+                           conf.read_text(encoding="utf-8")), encoding="utf-8")
+    prob = api.problem(conf, ["--mechanism", str(FILE)], work_dir=tmp_path / "w")
+    sys = prob.sys
+    m = model_of(sys)
+    th = np.array(prob.theta_start, dtype=float)
+    for scale in (1.0, 3.0):
+        raw = th.copy()
+        raw[prob.layout["A_i"]] = th[prob.layout["A_i"]] * scale
+        n_model = max(int(sl.stop) for sl in prob.layout.values())
+        sys.update(**unpack_params(raw[:n_model], prob.layout))
+        m.start(sys, float(np.asarray(prob.solver_times)[0]), sys.y0())
+        for g in _genes(m.rr):
+            for z in A.stage_ids(f"synthDelayed_{g}", 3):
+                assert m.rr[z] == pytest.approx(m.rr[f"synth_{g}"], rel=1e-12), (policy, scale, z)
+
+
 @pytest.mark.parametrize(("delay", "match"), [
     ('{ mean = "{tau_tx}", stages = 0 }', "whole number from 1"),
     ('{ mean = "{tau_tx}", stages = 2.5 }', "whole number from 1"),

@@ -94,10 +94,11 @@ it goes into the CHANGELOG, and for the bundle it needs a new schema version.
   - Opt-in: the mechanism file's `[[inputs]] id = "kinase_drive" kind = "ptmcurve"`, with `bundle`, `series =
     { <kinase> = "<site_id>" }`, optional `condition` and `draw`.
   - It reads `metadata.json` (`package`, `version`, `format_version` 3, `dataset.value_type`, `dataset.time_unit`,
-    `ref_time`), `curves.csv` (`site_id`, `condition`, `time`, `mean`, `sd`, by name) and, with `draw`,
+    `statistics.ref_time`), `contrasts.csv` (`ref_time`, when present), `curves.csv` (`site_id`, `condition`, `time`, `mean`, `sd`, by name) and, with `draw`,
     `samples.csv` (`site_id`, `condition`, `sample`, `time`, `value`; ptmcurve writes it only with `--samples N`).
   - `mean` and `value` are on the observations' value scale: they are turned into fold changes as the
-    observations are (an intensity over its value at `ref_time`, else at the first time). `sd` is the posterior SD
+    observations are (an intensity over its value at the observations' reference time, above, else at the curve's
+    first time; a sample over its own value there). `sd` is the posterior SD
     of the mean curve, not measurement noise.
   - The curve is a prescribed model input, never data. The run records it in `metadata.json` `kinase_drive_input`
     (`kind`, `role = "input"`, `observed = false`, `knots`, `values`, and `origin`: `package`, `version`,

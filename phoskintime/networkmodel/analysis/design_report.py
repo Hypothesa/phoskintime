@@ -87,15 +87,19 @@ def design_settings(run: Path, conf: Path | None = None) -> tuple[dict, str | No
     (``analysis.run_config``), else the defaults (``run.sections.DESIGN``; file None).
 
     Raises:
-        phoskintime.networkmodel.run.sections.SectionError: The file's section is invalid.
+        phoskintime.networkmodel.run.sections.SectionError: The file's ``[analysis.design]`` is invalid (the
+            file's other sections are not read).
     """
     from phoskintime.networkmodel.analysis import run_config
     from phoskintime.networkmodel.run import sections
 
+    import tomllib
+
     path = Path(conf) if conf is not None else run_config(run)
     if path is None:
-        return sections.from_toml({})["design"], None
-    return sections.read(path)["design"], str(path)
+        return sections.parse(None, sections.DESIGN, "analysis.design"), None
+    doc = tomllib.loads(path.read_text(encoding="utf-8"))  # only this section: the others are not the report's
+    return sections.parse((doc.get("analysis") or {}).get("design"), sections.DESIGN, "analysis.design"), str(path)
 
 
 def analyse_run(run: Path, out: Path, points: int, seed: int, rank_tol: float,

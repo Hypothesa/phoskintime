@@ -35,8 +35,9 @@ Kinds:
   3, ptmcurve >= 0.5.0): ``bundle`` the folder (relative to the mechanism file), ``series = {kinase = "<site_id>"}``,
   ``condition`` (needed when the bundle has more than one), and optionally ``draw = <n>``: that posterior sample of
   ``samples.csv`` instead of the mean curve of ``curves.csv``. The values are turned into fold changes by the
-  bundle's ``dataset.value_type`` (a log2 value by 2^v; an intensity over its value at the bundle's ``ref_time``,
-  else at the curve's first time), the times into minutes by ``dataset.time_unit``; the knots are the curve's grid,
+  bundle's ``dataset.value_type`` (a log2 value by 2^v; an intensity over its value at the observations' reference
+  time, read as the study reads it: ``contrasts.csv``, else ``statistics.ref_time``, else the curve's first time;
+  a sample over its own value there), the times into minutes by ``dataset.time_unit``; the knots are the curve's grid,
   PCHIP between them (as ``pchip``). A curve is a model of the data, not the data: it is a prescribed input, and the
   run's fit reads the raw observations only. The record (``origin``) names the bundle, its package version and
   format, the files' sha256, the series, the curve or draw, and the 95 % band of the mean curve (mean ± 1.96 sd,
@@ -359,8 +360,13 @@ def ptmcurve_curves(e: dict, what: str, base=None) -> tuple:
         if {"site_id", "condition", "sample", "time", "value"} - set(samples.columns):
             raise InputError(f"{what}: samples.csv lacks "
                              f"{sorted({'site_id', 'condition', 'sample', 'time', 'value'} - set(samples.columns))}")
-    ref_time = meta.get("ref_time")
-    knots, values, band = None, {}, {}
+    from phoskintime.study.sources import SourceError, reference_time
+
+    try:  # the observations' reference: contrasts.csv, else statistics.ref_time (study.sources, as the study reads)
+        ref_time, ref_from = reference_time(path, meta)
+    except SourceError as err:
+        raise InputError(f"{what}: {err}") from None
+    knots, values, band, refs = None, {}, {}, {}
     for kinase, sid in sorted(series.items()):
         rows = table[(table["site_id"] == sid) & (table["condition"] == cond)]
         if rows.empty:
@@ -370,9 +376,14 @@ def ptmcurve_curves(e: dict, what: str, base=None) -> tuple:
         mean, sd = pd.to_numeric(rows["mean"]).to_numpy(float), pd.to_numeric(rows["sd"]).to_numpy(float)
         if not (np.isfinite(mean).all() and np.isfinite(sd).all()):
             raise InputError(f"{what}: the curve of {kinase} ({sid!r}) has missing values")
-        tref = float(ref_time) * to_min if isinstance(ref_time, (int, float)) else float(t[0])
+        own = ref_time.get((sid, cond)) if isinstance(ref_time, dict) else ref_time
+        tref = float(own) * to_min if isinstance(own, (int, float)) else float(t[0])
+        if not t[0] - 1e-9 <= tref <= t[-1] + 1e-9:
+            raise InputError(f"{what}: the reference time {tref:g} min of {kinase} ({sid!r}) is outside its curve "
+                             f"({t[0]:g} to {t[-1]:g} min)")
+        refs[str(kinase)] = tref
         ref = float(np.interp(tref, t, mean))
-        v = mean
+        v, ref_v = mean, ref
         if samples is not None:
             got = samples[(samples["site_id"] == sid) & (samples["condition"] == cond)
                           & (pd.to_numeric(samples["sample"]) == draw)]
@@ -382,7 +393,8 @@ def ptmcurve_curves(e: dict, what: str, base=None) -> tuple:
             if not np.allclose(got["time"].to_numpy(float), t):
                 raise InputError(f"{what}: the sample times of {kinase} differ from its curve's")
             v = pd.to_numeric(got["value"]).to_numpy(float)
-        fc = _to_fc(v, vtype, ref)
+            ref_v = float(np.interp(tref, t, v))  # a sample is a fold change of its own value at the reference
+        fc = _to_fc(v, vtype, ref_v)
         if not (np.isfinite(fc).all() and (fc > 0).all()):
             raise InputError(f"{what}: the {'sample' if samples is not None else 'curve'} of {kinase} ({sid!r}) is "
                              "not a positive fold change at every time (a linear value type below 0?)")
@@ -400,7 +412,7 @@ def ptmcurve_curves(e: dict, what: str, base=None) -> tuple:
               "sha256": {n: hashlib.sha256(f.read_bytes()).hexdigest() for n, f in files.items()},
               "series": dict(sorted(series.items())), "condition": cond,
               "curve": "mean" if draw is None else f"sample {draw}", "value_type": vtype,
-              "reference_time": float(ref_time) * to_min if isinstance(ref_time, (int, float)) else "first time",
+              "reference_time": {"by_kinase": refs, "from": ref_from or "the curve's first time"},
               "band": {"level": 0.95, "of": "the mean curve (posterior SD of f(t), not measurement noise)",
                        "times": list(knots), "by_kinase": band}}
     return knots, values, origin

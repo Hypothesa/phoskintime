@@ -19,10 +19,17 @@ MEAN = {"K1": [10.0, 11.0, 12.0, 11.5, 10.5], "K2": [8.0, 8.0, 9.0, 9.5, 9.0]}  
 SD = 0.1
 
 
-def _bundle(folder, *, value_type="log2_intensity", fmt=3, ref_time=None, samples=True, conditions=("control",)):
+def _bundle(folder, *, value_type="log2_intensity", fmt=3, ref_time=None, contrasts=None, samples=True,
+            conditions=("control",)):
+    """``ref_time``: metadata.json statistics.ref_time; ``contrasts``: {site_id: ref_time} written as contrasts.csv."""
     folder.mkdir(parents=True, exist_ok=True)
-    meta = {"package": "ptmcurve", "version": "0.5.1", "format_version": fmt, "grid": TIMES, "ref_time": ref_time,
+    meta = {"package": "ptmcurve", "version": "0.5.1", "format_version": fmt, "grid": TIMES, "ref_time": None,
             "dataset": {"time_unit": "min", "value_type": value_type}}
+    if ref_time is not None:
+        meta["statistics"] = {"ref_time": ref_time}
+    if contrasts is not None:
+        pd.DataFrame([{"site_id": k, "condition": c, "ref_time": v} for k, v in contrasts.items()
+                      for c in conditions]).to_csv(folder / "contrasts.csv", index=False)
     (folder / "metadata.json").write_text(json.dumps(meta), encoding="utf-8")
     rows, srows = [], []
     for cond in conditions:
@@ -67,14 +74,24 @@ def test_a_draw_reads_that_sample(tmp_path):
     _bundle(tmp_path / "curves")
     inp = _parse(tmp_path, draw=2)
     assert inp.origin["curve"] == "sample 2" and "samples.csv" in inp.origin["sha256"]
-    want = np.exp2(np.asarray(MEAN["K2"]) + 0.05 - MEAN["K2"][0])  # sample 2 = mean + 0.05; ref: the mean curve's
-    assert np.allclose(inp.values_of("K2"), want)
+    # sample 2 = mean + 0.05 (log2): a fold change of its own value at the reference, 1 there as the data's
+    assert np.allclose(inp.values_of("K2"), np.exp2(np.asarray(MEAN["K2"]) - MEAN["K2"][0]))
+    assert inp.values_of("K2")[0] == pytest.approx(1.0)
 
 
 def test_the_bundles_reference_time_and_value_types(tmp_path):
-    _bundle(tmp_path / "curves", ref_time=10.0)
+    _bundle(tmp_path / "curves", ref_time=10.0)  # statistics.ref_time
     inp = _parse(tmp_path)
     assert np.allclose(inp.values_of("K1"), np.exp2(np.asarray(MEAN["K1"]) - MEAN["K1"][2]))
+    assert inp.origin["reference_time"] == {"by_kinase": {"K1": 10.0, "K2": 10.0},
+                                            "from": "metadata.json statistics.ref_time"}
+    _bundle(tmp_path / "per", contrasts={"P_K1": 5.0, "P_K2": 30.0})  # contrasts.csv, per series
+    inp = I.parse_inputs([_entry(bundle="per")], "test", base=tmp_path)["kinase_drive"]
+    assert np.allclose(inp.values_of("K1"), np.exp2(np.asarray(MEAN["K1"]) - MEAN["K1"][1]))
+    assert np.allclose(inp.values_of("K2"), np.exp2(np.asarray(MEAN["K2"]) - MEAN["K2"][3]))
+    _bundle(tmp_path / "late", contrasts={"P_K1": 120.0, "P_K2": 0.0})
+    with pytest.raises(I.InputError, match="outside its curve"):
+        I.parse_inputs([_entry(bundle="late")], "test", base=tmp_path)
     _bundle(tmp_path / "fc", value_type="log2_fc")
     inp = I.parse_inputs([_entry(bundle="fc")], "test", base=tmp_path)["kinase_drive"]
     assert np.allclose(inp.values_of("K1"), np.exp2(MEAN["K1"]))

@@ -50,6 +50,12 @@ def test_a_site_without_data_is_refused_with_the_tfs_sites():
         _drive(sites={"T": "S_7"})
 
 
+def test_a_named_tf_without_phospho_data_is_refused():
+    tf, kin, prot, pho, rna = _frames()
+    with pytest.raises(ValueError, match=r"T has no phospho data for 'S_5'; its measured sites are \[\]"):
+        apply_orphan_policy(tf, kin, prot, pho.iloc[0:0], rna, measurement="phospho", sites={"T": "S_5"})
+
+
 def test_a_tf_that_is_not_driven_is_refused():
     with pytest.raises(ValueError, match="A is not a TF driven by its own data"):
         _drive(sites={"A": "S_1"})

@@ -383,7 +383,7 @@ defaults below.
 | key | default in `config.toml` | meaning |
 |---|---|---|
 | `designs` | all six | the designs scored, any of `D1` (denser early sampling), `D2` (later times), `D3` (RNA at t = 0), `D4` (absolute levels), `D5` (a perturbation as a second condition), `D6` (replicates) |
-| `early_times` | `"auto"` | D1's extra protein and phospho times (min); `"auto"`: the midpoints of the first half of the intervals between the measured times (√(a·b), or b/2 after t = 0) |
+| `early_times` | `"auto"` | D1's extra protein and phospho times (min); `"auto"`: the midpoints of the first half of the intervals between the measured protein and phospho times (√(a·b) when both ends are > 0, else (a + b)/2) |
 | `late_times` | `"auto"` | D2's extra times of every series (min); `"auto"`: 2 and 4 times the last measured time |
 | `perturbation_factor` | `0.5` | D5: a kinase gain c_k or a basal transcription A_i times this factor |
 

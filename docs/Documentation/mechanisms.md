@@ -1038,8 +1038,9 @@ source = "ptmcurve"
 ```
 
 The knots are the curve's grid (minutes, from `dataset.time_unit`). The values become fold changes by the bundle's
-`dataset.value_type`: a log2 value by 2^v, an intensity over its value at the bundle's `ref_time` (else at the
-curve's first time). A curve that is not positive as a fold change, a kinase whose curve has another grid, or a
+`dataset.value_type`: a log2 value by 2^v, an intensity over its value at the observations' reference time
+(`contrasts.csv`, else `statistics.ref_time`, as the study reads it; else the curve's first time; a sample over its
+own value there). A curve that is not positive as a fold change, a kinase whose curve has another grid, or a
 missing file, series, condition or sample is refused. The kinases of `series` are driven; the others read their
 protein data. The run records the input in `metadata.json` `kinase_drive_input`, with `origin`: the bundle, its
 package version and format, each file's sha256, the series, the condition, `curve` (`mean` or `sample <n>`), and

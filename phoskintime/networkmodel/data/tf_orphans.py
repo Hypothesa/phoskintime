@@ -154,7 +154,7 @@ def apply_orphan_policy(df_tf, df_kin, df_prot, df_pho, df_rna, *, policy: str =
         series = {}
         for tf in orphans:
             sub = source[source["protein"] == tf].dropna(subset=["time", "fc"])
-            if tf in sites and not sub.empty:
+            if tf in sites:  # a named site must have data: no fallback for a TF the user chose a site of
                 have = sorted(sub["psite"].astype(str).unique())
                 if sites[tf] not in have:
                     raise ValueError(f"tf_data_drive_site: {tf} has no phospho data for {sites[tf]!r}; its measured "

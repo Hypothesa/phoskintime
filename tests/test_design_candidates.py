@@ -14,6 +14,7 @@ def test_auto_early_times_are_midpoints_of_the_first_half():
     assert ED.auto_early_times(t) == (0.5, 2.0)
     assert ED.auto_early_times([0.0, 2.0, 8.0]) == (1.0,)  # 2 intervals: the first
     assert ED.auto_early_times([5.0]) == ()
+    assert ED.auto_early_times([-60.0, -30.0, 0.0, 10.0]) == (-45.0, -15.0)  # arithmetic where an end is <= 0
 
 
 def test_auto_late_times_extend_the_last_time():
@@ -38,6 +39,13 @@ def test_the_settings_file_of_a_run(tmp_path):
     other.write_text("[analysis.design]\nperturbation_factor = 0.2\n", encoding="utf-8")
     st, src = design_settings(run, other)  # --conf wins
     assert src == str(other) and st["perturbation_factor"] == 0.2 and st["early_times"] == "auto"
+    other.write_text("[analysis.design]\ndesigns = [\"D2\"]\n[analysis.ensemble]\nn_draws = 0\n", encoding="utf-8")
+    assert design_settings(run, other)[0]["designs"] == ["D2"]  # another section's bad value is not this report's
+    other.write_text("[analysis.design]\nlate_times = []\n", encoding="utf-8")
+    from phoskintime.networkmodel.run.sections import SectionError
+
+    with pytest.raises(SectionError, match="late_times"):
+        design_settings(run, other)
 
 
 SIGMA = {"protein": 0.1, "mrna": 0.15, "phospho": 0.12}
@@ -68,8 +76,11 @@ def two_problems(tmp_path_factory):
 def test_d1_auto_times_are_new_and_early(two_problems):
     from tests.synthetic_network import PROTEIN_TIMES
 
-    _, _, early = two_problems
+    current, _, early = two_problems
     assert early and not set(early) & set(PROTEIN_TIMES) and max(early) < np.median(PROTEIN_TIMES) * 4
+    seen = ED._measured(current)  # each layer's own times, not the solver grid (RNA has 15 min, protein not)
+    assert list(seen["protein"]) == list(seen["phospho"]) == PROTEIN_TIMES and 15.0 not in seen["protein"]
+    assert early == ED.auto_early_times(PROTEIN_TIMES)
 
 
 def test_the_prediction_is_the_information_of_the_extended_data(two_problems):
