@@ -164,7 +164,10 @@ def fit(problem_def, theta_start, *, output_dir: Path, eff: dict, n_starts: int,
     import pypesto.optimize as optimize
 
     from phoskintime.networkmodel.fit import fit_sbmlsim
-    from phoskintime.networkmodel.run.config import ODE_ABS_TOL, ODE_MAX_STEPS, ODE_REL_TOL
+    from phoskintime.networkmodel.run import config as _run_config
+
+    rc = _run_config.of(problem_def)  # the problem's own settings (issue #115)
+    ODE_ABS_TOL, ODE_MAX_STEPS, ODE_REL_TOL = rc.ODE_ABS_TOL, rc.ODE_MAX_STEPS, rc.ODE_REL_TOL
 
     why = unsupported(problem_def, eff)
     if why:

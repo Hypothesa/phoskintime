@@ -50,9 +50,11 @@ def _restore_phoskintime_env():
             del os.environ[k]
     os.environ.update(saved)
     module = sys.modules.get("phoskintime.networkmodel.run.config")
-    # also when the module holds another config than the restored one: a caller that set and restored the variable
-    # itself (api.problem) leaves it unchanged, but the module was imported or reloaded from the test's config
-    held = getattr(module, "CONFIG_PATH", None)
+    # also when another config than the restored one is selected: api.problem and api.validate_inputs select theirs
+    # in the process (run.config.use) without the variable (issue #115). A Problem keeps its own (``run_config``),
+    # so forgetting the selection here changes nothing for a module-scoped fixture's Problem.
+    rc = module.selected() if module is not None and hasattr(module, "selected") else None
+    held = None if rc is None else rc.path
     stale = held is not None and os.environ.get(key) and os.path.abspath(str(held)) != os.path.abspath(os.environ[key])
     if module is not None and (changed or stale):
         importlib.reload(module)

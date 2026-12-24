@@ -319,8 +319,18 @@ def morris(monkeypatch):
 
     # af79066 moved the Morris samples from a process per sample to a thread pool
     monkeypatch.setattr(S, "ThreadPoolExecutor", H.SyncExecutor)
-    monkeypatch.setattr(S, "SENSITIVITY_TRAJECTORIES", 2)
-    monkeypatch.setattr(S, "SENSITIVITY_TOP_CURVES", 3)
+    # the settings come from the System's config (#115): a small design through run.config.of
+    small = {"SENSITIVITY_TRAJECTORIES": 2, "SENSITIVITY_TOP_CURVES": 3}
+    real_of = S._run_config.of
+
+    class _Small:
+        def __init__(self, rc):
+            self._rc = rc
+
+        def __getattr__(self, name):
+            return small[name] if name in small else getattr(self._rc, name)
+
+    monkeypatch.setattr(S._run_config, "of", lambda obj=None: _Small(real_of(obj)))
     return S
 
 

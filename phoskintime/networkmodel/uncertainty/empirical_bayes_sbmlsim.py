@@ -136,7 +136,10 @@ def fit_pools_sbmlsim(problem_def, *, theta0, output_dir, eff: dict, cores: int 
     from phoskintime.networkmodel.exchange.petab import name_map_of
 
     if rtol is None or atol is None:
-        from phoskintime.networkmodel.run.config import ODE_ABS_TOL, ODE_REL_TOL
+        from phoskintime.networkmodel.run import config as _run_config
+
+        rc = _run_config.of(problem_def)  # the problem's own settings (issue #115)
+        ODE_ABS_TOL, ODE_REL_TOL = rc.ODE_ABS_TOL, rc.ODE_REL_TOL
 
         rtol = float(ODE_REL_TOL) if rtol is None else rtol
         atol = float(ODE_ABS_TOL) if atol is None else atol

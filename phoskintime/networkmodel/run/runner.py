@@ -15,16 +15,15 @@ no workflow.
 
 import os
 
-os.environ.setdefault("OMP_NUM_THREADS", "1")
-os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
-os.environ.setdefault("MKL_NUM_THREADS", "1")
-os.environ.setdefault("VECLIB_MAXIMUM_THREADS", "1")
-os.environ.setdefault("NUMEXPR_NUM_THREADS", "1")
+if __name__ == "__main__":  # a run's own process (python -m ...runner), before numpy loads; a library import of this
+    from phoskintime.common.workers import THREAD_VARS  # module leaves the caller's environment alone (issue #115)
+
+    for _var in THREAD_VARS:
+        os.environ.setdefault(_var, "1")
 
 
 import argparse
 import atexit
-import importlib
 import json
 import logging
 import sys
@@ -115,25 +114,26 @@ def _resolve_config_path(conf_path: Path | None) -> Path:
     return (conf_path or _default_config_path()).expanduser().resolve()
 
 
-def load_networkmodel_config(conf_path: Path | None):
-    """Load selected networkmodel config and expose it to phoskintime.networkmodel.run.config importers.
+def load_networkmodel_config(conf_path: Path | None, *, export_env: bool = True):
+    """Load the selected networkmodel config and make it the current one (`phoskintime.networkmodel.run.config`).
 
-    Sets the ``PHOSKINTIME_NETWORKMODEL_CONFIG`` environment variable to the resolved path and reloads
-    ``phoskintime.networkmodel.run.config`` when it is already imported.
+    A run (``export_env`` True, the runner's own process) also sets ``PHOSKINTIME_NETWORKMODEL_CONFIG``, so the
+    processes it starts read the same file. The library (`phoskintime.networkmodel.run.api`, ``export_env`` False)
+    selects the config in this process only and leaves the environment as it was (issue #115).
 
     Args:
         conf_path (Path | None): The selected config file; None uses the default config.toml.
+        export_env (bool): Also set the environment variable (a process PhosKinTime owns).
 
     Returns:
         The config object of ``phoskintime.config_loader.load_config_toml``.
     """
-    resolved = _resolve_config_path(conf_path)
-    os.environ[NETWORKMODEL_CONFIG_ENV] = str(resolved)
-    if "phoskintime.networkmodel.run.config" in sys.modules:
-        importlib.reload(sys.modules["phoskintime.networkmodel.run.config"])
-    from phoskintime.config_loader import load_config_toml
+    from phoskintime.networkmodel.run import config as _run_config
 
-    return load_config_toml(resolved)
+    resolved = _resolve_config_path(conf_path)
+    if export_env:
+        os.environ[NETWORKMODEL_CONFIG_ENV] = str(resolved)
+    return _run_config.use(resolved).cfg
 
 
 def _model_code(model: Any) -> int:
@@ -337,11 +337,14 @@ def resolve_runtime_config(args: argparse.Namespace, config_defaults: dict[str, 
     return args
 
 
-def parse_runtime_args(argv: list[str] | None = None) -> tuple[argparse.Namespace, dict[str, Any]]:
+def parse_runtime_args(argv: list[str] | None = None, *,
+                       export_env: bool = True) -> tuple[argparse.Namespace, dict[str, Any]]:
     """Parse --conf first, load that config, then parse all args with selected defaults.
 
     Args:
         argv (list[str] | None): Command-line arguments; None reads ``sys.argv``.
+        export_env (bool): Also set ``PHOSKINTIME_NETWORKMODEL_CONFIG`` (`load_networkmodel_config`); the library
+            passes False.
 
     Returns:
         tuple[argparse.Namespace, dict[str, Any]]: The arguments (with the config-only defaults attached) and the
@@ -349,7 +352,7 @@ def parse_runtime_args(argv: list[str] | None = None) -> tuple[argparse.Namespac
     """
     supplied_conf_path = parse_config_path(argv)
     resolved_config_path = _resolve_config_path(supplied_conf_path)
-    config = load_networkmodel_config(supplied_conf_path)
+    config = load_networkmodel_config(supplied_conf_path, export_env=export_env)
     defaults = _config_defaults(config, resolved_config_path, supplied_conf_path)
     parser = build_parser(defaults)
     args = parser.parse_args(argv)

@@ -35,16 +35,7 @@ from SALib.sample import morris
 from SALib.analyze.morris import analyze
 import progressbar
 
-from phoskintime.networkmodel.run.config import (
-    SENSITIVITY_TRAJECTORIES,
-    SENSITIVITY_LEVELS,
-    SENSITIVITY_PERTURBATION,
-    SENSITIVITY_TOP_CURVES,
-    SEED,
-    TIME_POINTS_PROTEIN,
-    TIME_POINTS_RNA,
-    TIME_POINTS_PHOSPHO,
-)
+from phoskintime.networkmodel.run import config as _run_config
 from phoskintime.networkmodel.sim.trajectory import simulate_and_measure
 
 from phoskintime.config.logconf import setup_logger
@@ -73,7 +64,7 @@ def _as_array_like(value: Any) -> np.ndarray:
     return np.asarray(value, dtype=np.float64)
 
 
-def compute_bounds(params_dict, perturbation=SENSITIVITY_PERTURBATION):
+def compute_bounds(params_dict, perturbation=None):
     """Compute Morris perturbation bounds for fitted parameters.
 
     Parameters with biological non-negativity constraints are clipped at zero.
@@ -84,7 +75,7 @@ def compute_bounds(params_dict, perturbation=SENSITIVITY_PERTURBATION):
 
     Args:
         params_dict (dict): Fitted physical parameters (scalars or arrays).
-        perturbation (float): Relative half-width.
+        perturbation (float | None): Relative half-width; None: the current config's ``SENSITIVITY_PERTURBATION``.
 
     Returns:
         dict: SALib problem with ``num_vars``, ``names`` and ``bounds``.
@@ -95,7 +86,7 @@ def compute_bounds(params_dict, perturbation=SENSITIVITY_PERTURBATION):
     bounds = []
     names = []
 
-    perturbation = float(perturbation)
+    perturbation = float(_run_config.current().SENSITIVITY_PERTURBATION if perturbation is None else perturbation)
 
     for key, value in params_dict.items():
         if isinstance(value, (np.ndarray, list, tuple)):
@@ -377,15 +368,16 @@ def _make_task(
         hook=None,
 ):
     """Return the argument tuple of `_worker_simulation` for one sample (with the configured time grids)."""
+    rc = _run_config.of(sys_obj)  # the settings of the System's config (issue #115)
     return (
         int(sample_id),
         np.asarray(param_vector, dtype=np.float64),
         original_shapes,
         sys_obj,
         idx_obj,
-        TIME_POINTS_PROTEIN,
-        TIME_POINTS_RNA,
-        TIME_POINTS_PHOSPHO,
+        rc.TIME_POINTS_PROTEIN,
+        rc.TIME_POINTS_RNA,
+        rc.TIME_POINTS_PHOSPHO,
         metric,
         bool(keep_trajectory),
         *(() if hook is None else (hook,)),
@@ -426,22 +418,23 @@ def run_sensitivity_analysis(sys, idx, fitted_params, output_dir, metric="l2_nor
         - Morris method ([Morris 1991](https://doi.org/10.1080/00401706.1991.10484804)):
           [docs](https://salib.readthedocs.io/en/latest/user_guide/basics.html)
     """
+    rc = _run_config.of(sys)  # the settings of the System's config (issue #115)
     output_dir = str(output_dir)
     os.makedirs(output_dir, exist_ok=True)
     # One seed for Morris sampling and the bootstrap confidence intervals (S7); the runner passes --seed.
-    seed = int(SEED if seed is None else seed)
+    seed = int(rc.SEED if seed is None else seed)
 
     logger.info(      # the design, kept as provenance; the counts and the pace are the bar's job now
         "[Sensitivity] Morris analysis "
         "(N=%s, levels=%s, perturbation=%s).",
-        SENSITIVITY_TRAJECTORIES,
-        SENSITIVITY_LEVELS,
-        SENSITIVITY_PERTURBATION,
+        rc.SENSITIVITY_TRAJECTORIES,
+        rc.SENSITIVITY_LEVELS,
+        rc.SENSITIVITY_PERTURBATION,
     )
     logger.info("[Sensitivity] Metric: %s", metric)
 
     original_shapes = _infer_original_shapes(fitted_params)
-    problem = compute_bounds(fitted_params, perturbation=SENSITIVITY_PERTURBATION)
+    problem = compute_bounds(fitted_params, perturbation=rc.SENSITIVITY_PERTURBATION)
 
     bounds_df = pd.DataFrame(
         {
@@ -459,8 +452,8 @@ def run_sensitivity_analysis(sys, idx, fitted_params, output_dir, metric="l2_nor
 
     param_values = morris.sample(
         problem,
-        N=int(SENSITIVITY_TRAJECTORIES),
-        num_levels=int(SENSITIVITY_LEVELS),
+        N=int(rc.SENSITIVITY_TRAJECTORIES),
+        num_levels=int(rc.SENSITIVITY_LEVELS),
         local_optimization=True,
         seed=seed,
     )
@@ -518,10 +511,10 @@ def run_sensitivity_analysis(sys, idx, fitted_params, output_dir, metric="l2_nor
                     )
                     # Keep only the bounded set needed for identical top-curve
                     # reporting instead of retaining every trajectory DataFrame.
-                    if len(trajectory_storage) > int(SENSITIVITY_TOP_CURVES):
+                    if len(trajectory_storage) > int(rc.SENSITIVITY_TOP_CURVES):
                         trajectory_storage = _select_top_trajectories(
                             trajectory_storage,
-                            max_items=SENSITIVITY_TOP_CURVES,
+                            max_items=rc.SENSITIVITY_TOP_CURVES,
                         )
 
             except Exception as exc:
@@ -591,7 +584,7 @@ def run_sensitivity_analysis(sys, idx, fitted_params, output_dir, metric="l2_nor
 
     trajectory_storage = _select_top_trajectories(
         trajectory_storage,
-        max_items=SENSITIVITY_TOP_CURVES,
+        max_items=rc.SENSITIVITY_TOP_CURVES,
     )
 
     traj_summary = pd.DataFrame(

@@ -26,7 +26,7 @@ from matplotlib.backends.backend_pdf import PdfPages
 from scipy.stats import linregress
 
 from phoskintime.networkmodel.exchange.sbml import sid
-from phoskintime.networkmodel.run.config import ODE_ABS_TOL, ODE_MAX_STEPS, ODE_REL_TOL
+from phoskintime.networkmodel.run import config as _run_config
 from phoskintime.networkmodel.sim.trajectory import simulate_and_measure
 from phoskintime.config.logconf import setup_logger
 
@@ -599,9 +599,10 @@ def export_assignments(sys, ids, times) -> np.ndarray:
     m = model_of(sys)
     rr = m.rr
     m.start(sys, float(times[0]), np.asarray(sys.y0(), dtype=float))
-    rr.integrator.relative_tolerance = float(ODE_REL_TOL)
-    rr.integrator.absolute_tolerance = float(ODE_ABS_TOL)
-    rr.integrator.maximum_num_steps = int(ODE_MAX_STEPS)
+    rc = _run_config.of(sys)
+    rr.integrator.relative_tolerance = float(rc.ODE_REL_TOL)
+    rr.integrator.absolute_tolerance = float(rc.ODE_ABS_TOL)
+    rr.integrator.maximum_num_steps = int(rc.ODE_MAX_STEPS)
     rr.timeCourseSelections = ["time"] + list(ids)
     if times.size == 1:
         return np.array([[float(rr[i]) for i in ids]])

@@ -15,12 +15,17 @@ Pools that do not import ``phoskintime`` in their workers pass :func:`exit_with_
 """
 from __future__ import annotations
 
+import contextlib
 import os
 import sys
 import threading
 import time
 
 POLL_SECONDS = 2.0
+#: The thread counts of the numerical libraries (OpenMP, OpenBLAS, MKL, Accelerate, numexpr, Rayon). PhosKinTime's
+#: worker processes run one thread each, so a pool of n workers uses n cores, not n times the machine's.
+THREAD_VARS = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS",
+               "NUMEXPR_NUM_THREADS", "RAYON_NUM_THREADS")
 _THREAD_NAME = "phoskintime-exit-with-parent"
 _watching = False
 
@@ -79,3 +84,20 @@ def install() -> None:
         exit_with_parent()
     if hasattr(os, "register_at_fork"):
         os.register_at_fork(after_in_child=_after_fork_in_child)
+
+
+@contextlib.contextmanager
+def single_threaded_children():
+    """Around the start of a process pool: its workers inherit one thread for each library of `THREAD_VARS`.
+
+    Sets only the variables the user has not set, and removes them again on exit, so this process's environment is
+    the same afterwards (issue #115). A variable the user set is kept as it is.
+    """
+    added = [v for v in THREAD_VARS if v not in os.environ]
+    for v in added:
+        os.environ[v] = "1"
+    try:
+        yield
+    finally:
+        for v in added:
+            os.environ.pop(v, None)

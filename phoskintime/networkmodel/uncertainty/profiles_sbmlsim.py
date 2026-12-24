@@ -383,13 +383,14 @@ def run_profiles(run_dir, parameter_indices, *, cores: int | None = None, rtol: 
     root = run if out_dir is None else Path(out_dir).resolve()
     out = root / "profiles"
     out.mkdir(parents=True, exist_ok=True)
-    if rtol is None or atol is None:
-        from phoskintime.networkmodel.run.config import ODE_ABS_TOL, ODE_REL_TOL
-
-        rtol = float(ODE_REL_TOL) if rtol is None else rtol
-        atol = float(ODE_ABS_TOL) if atol is None else atol
     eff = load_run_settings(run)
     problem_def = load_problem(run, prior_off=True)
+    if rtol is None or atol is None:  # the rebuilt problem's own config (issue #115)
+        from phoskintime.networkmodel.run import config as _run_config
+
+        rc = _run_config.of(problem_def)
+        rtol = float(rc.ODE_REL_TOL) if rtol is None else rtol
+        atol = float(rc.ODE_ABS_TOL) if atol is None else atol
     from phoskintime.networkmodel.run.options import from_run
 
     opts = from_run(problem_def.settings)
