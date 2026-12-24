@@ -447,6 +447,8 @@ DESCRIPTIONS = {
     ("assignments", "per"): "`protein`, `site`, `kinase` or `global`",
     ("assignments", "unit"): "the assignment's unit, for the records",
     ("assignments", "where"): "`kinase` or `tf`: only for the proteins that are kinases (TFs) of the network",
+    ("assignments", "delay"): "`{ mean, stages }`: the formula delayed by a chain of first-order stages (the linear "
+                              "chain trick), mean delay `mean` in min",
     ("bounds", "fix"): "hold the parameter at this value (> 0): not estimated, no prior term",
     ("bounds", "id"): "one parameter: its SBML id or its name (`B_i[TP53]`)",
     ("bounds", "lower"): "the lower bound: a number or a bound-rule expression; one side may be inherited",
@@ -624,16 +626,6 @@ reactants = ["from"]
 products = ["to"]
 modifiers = "site_kinases"
 rate = "{S} * {from}"
-''', {}),
-    ('''[[parameters]]
-id = "k_basal"
-per = "global"
-sbml = "k_basal"
-unit = "per_min"
-bounds = { lower = "1e-4", upper = "1" }
-value = 0.01
-estimate = false
-value_source = { label = "literature", reference = "doi:10.5555/12345678" }
 ''', {}),
     ('''[[inputs]]
 id = "kinase_drive"

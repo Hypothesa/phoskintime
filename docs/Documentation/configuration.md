@@ -151,6 +151,7 @@ time column when it reads as a number; the numbers are in `time_unit` and are co
 | `unobserved_rate_prior` | `measured` | `measured` \| `file`: the A–D priors of a TF in `data_drive_fallback = "state"`, from a pilot fit's rates of the measured proteins (lognormal, width at least 0.25; KNOWN_ISSUES V29), or the prior file's |
 | `tf_kinase_input` | `drive` | `drive` \| `activity` (the former default): how a TF that is a kinase enters the TF input (KNOWN_ISSUES V33) |
 | `tf_data_drive_measurement` | `mrna` | `mrna` \| `protein` \| `phospho` |
+| `tf_data_drive_site` | `{}` | a table TF → site (`[networkmodel.tf_data_drive_site]` `SMAD3 = "S_423"`; flag `--tf-data-drive-site SMAD3:S_423`): the one phosphosite that drives the TF under `phospho`; a TF not listed is driven by the mean over its sites (#85) |
 | `weight_smoothing_kin`, `weight_smoothing_tf` | `0.0` | λ in [0, 1] |
 | `weight_smoothing_signed` | `groups` | `groups` (activators and repressors smoothed within their own sign group; signs never flip) \| `exclude` (the former default) \| `magnitude` |
 | `weight_smoothing_estimate` | `false` | fit λ_kin and λ_tf as parameters |

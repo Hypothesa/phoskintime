@@ -6,7 +6,8 @@ An "orphan" TF is a TF of the TF network that is not a protein with phosphosites
 and "drop" were removed for now, KNOWN_ISSUES N31): the orphan's activity is a monotone-cubic drive through its own
 measured data (tf_data_drive_measurement: "mrna" (default) | "protein" | "phospho"). Assumptions (DECISIONS_S6 3b):
 mRNA is the default source (TFOpt builds a TF's activity from its mRNA; .mx/reports/ALPHA_BETA_review.md); "phospho"
-is the mean over the TF's measured sites (choosing a site per TF: "Later"). An orphan without that measurement falls
+is the mean over the TF's measured sites, or the one site ``tf_data_drive_site`` names for it (#85). An orphan without
+that measurement falls
 back (data_drive_fallback): "drop" (default since round 4; it loses its edges, each listed in the run's
 regulators_dropped_edges.csv and metadata ``regulators.dropped_edges``) or "state" (it keeps its name and becomes its own
 mRNA + protein state, its activity the simulated protein; only for a TF with at least one regulating edge, else the
@@ -67,7 +68,8 @@ ZERO = 1e-12  # |weight| at or below this counts as no edge (the zero-influence 
 
 def apply_orphan_policy(df_tf, df_kin, df_prot, df_pho, df_rna, *, policy: str = "data_drive", kin_beta_map=None,
                         tf_beta_map=None, measurement: str = "mrna", fallback: str = "drop", drive_pho=None,
-                        log=None, finished_run: bool = False, stimulus_time: float | None = None):
+                        log=None, finished_run: bool = False, stimulus_time: float | None = None,
+                        sites: dict | None = None):
     """Apply ``tf_orphan_policy`` to the TF network (``stimulus_time``: the run's, #112: a knot of 1 there).
 
     ``finished_run``: the rebuild of a finished run (fit.problem.load_problem, posterior_objective.load_run_system).
@@ -98,6 +100,8 @@ def apply_orphan_policy(df_tf, df_kin, df_prot, df_pho, df_rna, *, policy: str =
         fallback (str): One of ``FALLBACKS``.
         drive_pho (pd.DataFrame | None): Phospho data for driving.
         log (logging.Logger | None): Logger (default: the module logger).
+        sites (dict | None): tf_data_drive_site (#85): TF -> the phosphosite that drives it (measurement "phospho");
+            a TF not in it is driven by the mean over its sites. ``driven[tf]["site"]`` records the choice.
 
     Returns:
         tuple: (pd.DataFrame, dict) as described above.
@@ -134,12 +138,28 @@ def apply_orphan_policy(df_tf, df_kin, df_prot, df_pho, df_rna, *, policy: str =
     orphans = sorted(set(model["tf"].unique()) - proteins_with_sites)
     proxy_map, driven, grid, values, fell_back = {}, {}, np.zeros(0), {}, {}
 
+    sites = dict(sites or {})
+    if sites and (policy != "data_drive" or measurement != "phospho"):
+        raise ValueError(f"tf_data_drive_site names the site that drives a TF by its phospho data; it needs "
+                         f"tf_data_drive_measurement = \"phospho\", got {measurement!r} (TFs: {sorted(sites)})")
     if policy == "data_drive":
         source = {"mrna": df_rna, "protein": df_prot,
                   "phospho": df_pho if drive_pho is None else drive_pho}[measurement]
+        not_orphans = sorted(set(sites) - set(orphans))
+        if not_orphans:
+            raise ValueError(f"tf_data_drive_site: {', '.join(not_orphans)} "
+                             f"{'is' if len(not_orphans) == 1 else 'are'} not a TF driven by its own data (a TF of "
+                             "the TF network that is not a protein with phosphosites in the kinase network); "
+                             f"driven TFs here: {orphans}")
         series = {}
         for tf in orphans:
             sub = source[source["protein"] == tf].dropna(subset=["time", "fc"])
+            if tf in sites and not sub.empty:
+                have = sorted(sub["psite"].astype(str).unique())
+                if sites[tf] not in have:
+                    raise ValueError(f"tf_data_drive_site: {tf} has no phospho data for {sites[tf]!r}; its measured "
+                                     f"sites are {have}")
+                sub = sub[sub["psite"].astype(str) == sites[tf]]
             if sub.empty:
                 fell_back[tf] = fallback
                 log.warning("[TF] orphan TF %s has no %s data to drive it: fallback %s (data_drive_fallback)", tf,
@@ -148,7 +168,8 @@ def apply_orphan_policy(df_tf, df_kin, df_prot, df_pho, df_rna, *, policy: str =
                 continue
             series[tf] = sub.groupby("time")["fc"].mean().sort_index()
             driven[tf] = {"measurement": measurement,
-                          "psites": sorted(sub["psite"].astype(str).unique()) if measurement == "phospho" else []}
+                          "psites": sorted(sub["psite"].astype(str).unique()) if measurement == "phospho" else [],
+                          **({"site": sites[tf]} if tf in sites else {})}
         # V29 (owner decision, round-4 review): "state" only for a TF that something regulates. A TF without data and
         # without a regulating edge starts at rest and stays there: a constant input whose rates the data cannot see.
         unregulated = sorted(tf for tf, how in fell_back.items() if how == "state"
@@ -231,6 +252,11 @@ def condition_drive(info, frames: dict, *, condition: str) -> dict:
                              f"has no {how['measurement']} data in this condition, so its drive is undefined there; "
                              "give the condition that TF's data, or give the TF a protein with phosphosites in the "
                              "network")
+        if how.get("site"):  # tf_data_drive_site (#85): the chosen site, in every condition
+            sub = sub[sub["psite"].astype(str) == how["site"]]
+            if sub.empty:
+                raise ValueError(f"condition {condition!r}: the data-driven TF {tf} has no phospho data for its "
+                                 f"chosen site {how['site']!r} (tf_data_drive_site) in this condition")
         series[tf] = sub.groupby("time")["fc"].mean().sort_index()
     if not series:
         return dict(info)
@@ -984,8 +1010,10 @@ def prepare_regulators(df_kin, df_tf, df_prot, df_pho, df_rna, *, kin_beta_map=N
                        signed: str = "exclude", estimate: bool = False, forms=None,
                        negative_kinase: str = "keep", no_kinase: str = "keep", kin_starts=None, entities=None,
                        kinase_fallback: str = "error", kinase_input=None, finished_run: bool = False,
-                       kinase_has_data: str = "protein", site_beta=None, stimulus_time: float | None = None):
-    """Build the model's regulators for a run: (kinase edges, TF edges, Index, info) (``stimulus_time``: #112).
+                       kinase_has_data: str = "protein", site_beta=None, stimulus_time: float | None = None,
+                       tf_sites: dict | None = None):
+    """Build the model's regulators for a run: (kinase edges, TF edges, Index, info) (``stimulus_time``: #112;
+    ``tf_sites``: tf_data_drive_site, #85).
 
     ``forms``: the mechanism file's ``[forms]`` (model.forms) for the Index; None: the run's configured mechanism's.
 
@@ -1043,7 +1071,8 @@ def prepare_regulators(df_kin, df_tf, df_prot, df_pho, df_rna, *, kin_beta_map=N
         df_tf_model, info = apply_orphan_policy(df_tf, df_kin, df_prot, df_pho, df_rna, policy=policy,
                                                 kin_beta_map=kin_beta_map, tf_beta_map=tf_beta_map,
                                                 measurement=measurement, fallback=fallback, drive_pho=drive_pho,
-                                                log=log, finished_run=finished_run, stimulus_time=stimulus_time)
+                                                log=log, finished_run=finished_run, stimulus_time=stimulus_time,
+                                                sites=tf_sites)
     df_kin, info["kinases_without_data"] = kinases_without_data(df_kin, df_prot, kinase_fallback,
                                                                 kinase_input=kinase_input, log=log, sites=drive_pho,
                                                                 site_beta=site_beta, has_data=kinase_has_data)
