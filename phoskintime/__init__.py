@@ -19,7 +19,7 @@ def main(*args, **kwargs):
     return app(*args, **kwargs)
 
 
-_FACADE = ("Model", "Lab", "NotFitted", "compare")
+_FACADE = ("Model", "Lab", "NotFitted", "compare", "overview")
 
 
 def __getattr__(name):

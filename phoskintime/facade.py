@@ -10,6 +10,10 @@ it returns. It adds no science: no model, objective, default or file format of i
 - ``Model.lab``: in-silico experiments on the fitted model (``api.simulate``): ``.knockout``, ``.inhibit``,
   ``.knockdown``, ``.dose_response``, ``.pulse``, ``.cut``, and ``.next_experiment()`` (``analyze design``).
 - ``.export(folder)``, ``.make_bundle()``, ``.explore()``; ``compare(models)`` (``api.compare_runs``).
+- Round 2, the rest by name: run tables and files (``.activity()``, ``.rates()``, ``.figures()``, ...), the
+  analyses (``.profiles()``, ``.ensemble()``, ``.temporal()``, ``.insights()``, ...; each runs ``phoskintime
+  analyze`` and reads what it wrote), checks and single exports, ``Lab.interventions``/``run``/``write``, and
+  ``overview(models)``.
 
 Ids are PhosKinTime's own: proteins as in the data, sites as ``psite`` (``S_15``), observables as SBML ids.
 Nothing here is imported by ``import phoskintime``: ``phoskintime.Model`` loads this module on first use.
@@ -20,7 +24,7 @@ import tempfile
 import tomllib
 from pathlib import Path
 
-__all__ = ["Lab", "Model", "NotFitted", "compare"]
+__all__ = ["Lab", "Model", "NotFitted", "compare", "overview"]
 
 #: fit(...) keyword -> the runner option it sets (the config keys of the study, for this run only)
 SETTINGS = {"likelihood": "--observation-model", "posterior": "--posterior-method", "priors": "--prior-file"}
@@ -255,6 +259,310 @@ class Model:
         ax.set(xlabel="mu*", title=site or "run-wide")
         return fig
 
+    # ---- run tables by name (round 2) -------------------------------------------------------------------------------
+    def activity(self):
+        """Each kinase's activity over time (table ``kinase_activity``)."""
+        return self._table("kinase_activity")
+
+    def starts(self):
+        """The multistart starts, to see whether they agree on the optimum (table ``multistart``)."""
+        return self._table("multistart")
+
+    def quality(self):
+        """Goodness of fit per layer and protein (table ``metrics``)."""
+        return self._table("metrics")
+
+    def dense(self):
+        """The model on the dense time grid, peaks between the observations (table ``trajectories_dense``; written
+        with ``dense_trajectory_points``)."""
+        return self._table("trajectories_dense")
+
+    def forms(self):
+        """The generated protein forms and their sites (table ``forms``; models with generated forms only)."""
+        return self._table("forms")
+
+    def _file(self, rel: str):
+        import pandas as pd
+
+        path = self._run / rel
+        if not path.is_file():
+            raise FileNotFoundError(f"{self._run.name} has no {rel}")
+        return pd.read_csv(path)
+
+    def rates(self):
+        """The phosphorylation input rate S of each site over time, as the run wrote it (``S_rates_picked.csv``,
+        ``run/export.py`` ``export_S_rates``)."""
+        return self._file("S_rates_picked.csv")
+
+    def bounds(self):
+        """The fitted parameters at or near their bounds, as the run wrote them
+        (``insights/parameters/raw_theta_parameters_near_bounds.csv``, ``networkmodel/insights.py``)."""
+        return self._file("insights/parameters/raw_theta_parameters_near_bounds.csv")
+
+    def coverage(self) -> dict:
+        """What the network covers, as the run wrote it (``insights/network/*.csv``: kinase_support,
+        protein_observability, site_topology, tf_support): name -> DataFrame."""
+        import pandas as pd
+
+        folder = self._run / "insights" / "network"
+        files = sorted(folder.glob("*.csv"))
+        if not files:
+            raise FileNotFoundError(f"{self._run.name} has no insights/network/*.csv")
+        return {f.stem: pd.read_csv(f) for f in files}
+
+    def figures(self) -> dict:
+        """The figure files the run wrote (``plots/``, ``steady_state_summary/``, ``insights/``, ``analysis/``):
+        relative path -> Path, PNG and PDF; nothing is drawn."""
+        run = self._run
+        return {str(p.relative_to(run)): p for p in sorted(run.rglob("*"))
+                if p.suffix in (".png", ".pdf") and p.is_file() and "problem" not in p.relative_to(run).parts}
+
+    # ---- analyses of the run (round 2; each runs ``phoskintime analyze <name>`` and reads what it wrote) ------------
+    def _analyze(self, name: str, args, **kwargs) -> None:
+        from phoskintime.networkmodel.run import api
+
+        code = api.analyze(name, [str(a) for a in args], **kwargs)
+        if code != 0:
+            raise RuntimeError(f"phoskintime analyze {name} failed (exit {code}) on {self._run}")
+
+    def profiles(self, *, indices=None, **options):
+        """Profile likelihoods: which parameters the data pin down, and their intervals. Slow (a walk of refits per
+        parameter, minutes each).
+
+        The run's own table ``profile_likelihood`` when the fit profiled; otherwise ``phoskintime analyze profiles``
+        (``analysis/milestone_profiles.py``) on the run, written to ``<run>/analysis/profiles/``, and its table.
+
+        Args:
+            indices (Iterable[int] | None): Parameter indices to profile (default: every free parameter).
+            **options: The analysis's options by name (``cores=2``, ``walk="restarts"``, ``restarts=8``).
+
+        Returns:
+            pandas.DataFrame: ``profile_likelihood``, or the analysis's ``<run>_labels.csv`` (parameter, label,
+                value_fit, value_data_only, lower, upper, ...).
+        """
+        import pandas as pd
+
+        if indices is None and not options and "profile_likelihood" in self.tables():
+            return self._table("profile_likelihood")
+        args = ["--runs", self._run]
+        if indices is not None:
+            args += ["--indices", ",".join(str(int(i)) for i in indices)]
+        for key, value in options.items():
+            args += ["--" + key.replace("_", "-"), value]
+        self._analyze("profiles", args)
+        return pd.read_csv(self._run / "analysis" / "profiles" / f"{self._run.name}_labels.csv")
+
+    def ensemble(self, **settings):
+        """Model bands over the posterior draws on a dense time grid. Slow (one simulation per draw); needs a fit
+        with ``posterior=``.
+
+        Runs ``phoskintime analyze ensemble`` (``analysis/posterior_ensemble.py``) on the run, written to
+        ``<run>/analysis/ensemble/``.
+
+        Args:
+            **settings: Keys of ``[analysis.ensemble]`` for this call (``source="laplace"``, ``n_draws=100``,
+                ``n_points=500``, ``proteins="P1"``); the rest are the study config.toml's, else the defaults.
+                Nothing is written to the study folder.
+
+        Returns:
+            pandas.DataFrame: The bands of every protein (``bands.csv``: time_min, time_h, per series ``__best_fit``
+                and ``__q<q>``), with a ``protein`` column.
+        """
+        import json
+
+        st = tomllib.loads((self.root / "config.toml").read_text(encoding="utf-8"))
+        merged = {**((st.get("analysis") or {}).get("ensemble") or {}), **settings}
+        with tempfile.TemporaryDirectory(prefix="phoskintime-ensemble-") as tmp:
+            conf = Path(tmp) / "ensemble.toml"
+            conf.write_text("[analysis.ensemble]\n" + "".join(f"{k} = {json.dumps(v)}\n" for k, v in merged.items()),
+                            encoding="utf-8")
+            self._analyze("ensemble", ["--run", self._run, "--conf", conf])
+        return self._ensemble_csv("bands.csv")
+
+    def _ensemble_csv(self, name: str):
+        import pandas as pd
+
+        folder = self._run / "analysis" / "ensemble"
+        files = sorted(folder.glob(f"*/{name}"))
+        if not files:
+            raise FileNotFoundError(f"{self._run.name} has no analysis/ensemble/*/{name}: run .ensemble() first")
+        return pd.concat([pd.read_csv(f).assign(protein=f.parent.name) for f in files], ignore_index=True)
+
+    def phase(self):
+        """Phase portraits of the ensemble (mRNA against protein, unmodified against modified, site against site):
+        ``analysis/ensemble/*/phase_trajectories.csv`` with a ``protein`` column; the figures are in ``figures()``
+        (``phase_portraits.png``). Needs ``.ensemble()`` first."""
+        return self._ensemble_csv("phase_trajectories.csv")
+
+    def flux(self):
+        """The phosphorylation drive and flux of each site over the draws, and each kinase's share of the drive:
+        ``analysis/ensemble/*/flux.csv`` with a ``protein`` column (proteins with sites). Needs ``.ensemble()``
+        first."""
+        return self._ensemble_csv("flux.csv")
+
+    def posterior(self, source: str = "laplace", **options):
+        """The posterior draws of the run (``api.load_draws``): one row per draw, one column per SBML parameter.
+
+        Args:
+            source (str): ``laplace`` or ``mcmc``.
+            **options: ``n`` (200), ``seed`` (0), ``protein`` (mcmc).
+        """
+        from phoskintime.networkmodel.run import api
+
+        return api.load_draws(self._run, source, **options)
+
+    def temporal(self, *, samples: int = 128, seed: int = 0):
+        """Which parameters drive each protein's total over time: Sobol indices (``phoskintime analyze temporal``,
+        ``analysis/temporal_sensitivity.py``), written to ``<run>/analysis/temporal/``. Slow (Saltelli design).
+
+        Returns:
+            pandas.DataFrame: The ``gsa_<protein>.csv`` tables with a ``protein`` column.
+        """
+        import pandas as pd
+
+        self._analyze("temporal", ["--results-dir", self._run, "--samples", int(samples), "--seed", int(seed)])
+        files = sorted((self._run / "analysis" / "temporal").glob("gsa_*.csv"))
+        if not files:
+            raise FileNotFoundError(f"{self._run.name}: the analysis wrote no gsa_*.csv (no protein varies)")
+        return pd.concat([pd.read_csv(f).assign(protein=f.stem[len("gsa_"):]) for f in files], ignore_index=True)
+
+    def insights(self) -> dict:
+        """Refractory period, kinetic lag, transcriptional saturation and feedback gain (``phoskintime analyze
+        insights``, ``analysis/mechanistic_insights.py``): the sheets of ``Mechanistic_Discovery_Report.xlsx`` in
+        ``<run>/analysis/insights/``, sheet -> DataFrame."""
+        import pandas as pd
+
+        self._analyze("insights", ["--output-dir", self._run])
+        return pd.read_excel(self._run / "analysis" / "insights" / "Mechanistic_Discovery_Report.xlsx",
+                             sheet_name=None, index_col=0)
+
+    def accumulators(self, threshold: float = 100.0) -> str:
+        """Proteins whose predicted protein rises while their mRNA does not (``phoskintime analyze accumulators``,
+        ``analysis/find_protein_accumulators.py`` on ``model_trajectories.csv``): what it prints."""
+        with tempfile.TemporaryFile("w+", encoding="utf-8") as out:
+            self._analyze("accumulators", ["--trajectories", self._run / "model_trajectories.csv",
+                                           "--threshold", float(threshold)], stdout=out)
+            out.seek(0)
+            return out.read()
+
+    def subnetworks(self, folder, hops=1) -> Path:
+        """The neighbourhood of each node shared by the kinase and TF networks of the run's study
+        (``phoskintime analyze subnetworks``, ``analysis/export_subnetworks.py``) written to ``folder``.
+
+        Args:
+            folder (str | Path): The output folder (outside the run).
+            hops (int | str): Hops around each node, or ``"auto"`` (its whole component).
+
+        Returns:
+            Path: ``<folder>/INDEX.csv``.
+        """
+        inputs = self._run / "study" / "inputs"
+        folder = Path(folder).expanduser().resolve()
+        self._analyze("subnetworks", ["--input2", inputs / "kinase_net.csv", "--input4", inputs / "tf_net.csv",
+                                      "--outdir", folder, "--hops", hops])
+        return folder / "INDEX.csv"
+
+    def motifs(self):
+        """Feed-forward motifs (a -> b -> c with a -> c) among the kinase -> substrate edges of the study's network,
+        as the network pruning finds them (``networkpruning.api.preprocess_network``, default settings, on the
+        retained triplets; its plots off). Nothing is refitted.
+
+        Returns:
+            pandas.DataFrame: ``motif_table.csv`` (motif_type, node_a, node_b, node_c, edge_mask, score and the node
+                labels); empty when there is none.
+        """
+        import pandas as pd
+
+        from phoskintime.networkpruning.api import preprocess_network
+        from phoskintime.networkpruning.dataclasses import NetworkPreprocessingConfig
+
+        edges = pd.read_csv(self._run / "study" / "inputs" / "kinase_net.csv")
+        edges = edges.rename(columns={"GeneID": "protein", "Psite": "psite", "Kinase": "kinase"})
+        config = NetworkPreprocessingConfig(generate_plots=False)
+        with tempfile.TemporaryDirectory(prefix="phoskintime-motifs-") as tmp:
+            preprocess_network(edges, config=config, output_dir=tmp)
+            hits = sorted(Path(tmp).rglob("motif_table.csv"))
+            if not hits:
+                return pd.DataFrame(columns=["motif_type", "node_a", "node_b", "node_c", "edge_mask", "score"])
+            return pd.read_csv(hits[0])
+
+    # ---- checks, single exports (round 2) ---------------------------------------------------------------------------
+    def check(self) -> dict:
+        """Whether the study folder will run, before fitting (``phoskintime.study.check``): ok, errors, warnings,
+        counts."""
+        from phoskintime import study
+
+        return study.check(self.root)
+
+    def verify(self, bundle=None):
+        """Whether the run bundle is intact (``api.check_bundle``), by default the run's own
+        (``<run>/<run name>.pkt.zip``, ``api.bundle_path``).
+
+        Returns:
+            BundleCheck: ``ok`` with the errors and warnings found.
+        """
+        from phoskintime.networkmodel.run import api
+
+        return api.check_bundle(bundle if bundle is not None else api.bundle_path(self._run))
+
+    def sbml(self, folder) -> Path:
+        """The fitted model as SBML (``api.export_sbml``): ``<folder>/networkmodel_reactions.xml``."""
+        from phoskintime.networkmodel.run import api
+
+        return api.export_sbml(self._run, Path(folder))
+
+    def petab(self, folder, **options) -> dict:
+        """The fit problem as PEtab (``api.export_petab``; ``log_parameters=True`` for log-scaled parameters)."""
+        from phoskintime.networkmodel.run import api
+
+        return api.export_petab(self._run, Path(folder), **options)
+
+    def sbgn(self, folder) -> dict:
+        """The SBGN Process Description and Activity Flow maps of the fitted model (``app/sbgn.py`` ``maps`` on
+        ``api.export_sbml``'s model), written as ``<folder>/<run name>_pd.sbgn`` and ``_af.sbgn``.
+
+        Returns:
+            dict: ``pd`` and ``af`` -> Path.
+        """
+        from phoskintime.networkmodel.app.sbgn import maps
+
+        folder = Path(folder).expanduser().resolve()
+        folder.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="phoskintime-sbgn-") as tmp:
+            xml = self.sbml(tmp)
+            res = maps(Path(xml).read_text(encoding="utf-8"), self._run.name)
+        out = {}
+        for key in ("pd", "af"):
+            out[key] = folder / f"{self._run.name}_{key}.sbgn"
+            out[key].write_bytes(res[key])
+        return out
+
+    def webapp(self, folder, **options) -> Path:
+        """The interactive web app of the run, a static folder to serve over HTTP (``phoskintime export webapp``,
+        ``exchange/webapp.py``). Slow (compiles the model).
+
+        Args:
+            folder (str | Path): The output folder.
+            **options: The export's options by name (``genes="P1,P2"``, ``points=300``, ``condition="c1"``).
+
+        Returns:
+            Path: The app's ``index.html`` (``<folder>/model/index.html``; serve its folder, e.g. ``python -m
+                http.server``: opening it from disk cannot work).
+        """
+        from phoskintime.networkmodel.run import api
+
+        folder = Path(folder).expanduser().resolve()
+        args = ["--results", str(self._run), "--out", str(folder)]
+        for key, value in options.items():
+            args += ["--" + key.replace("_", "-"), str(value)]
+        code = api.export("webapp", args)
+        if code != 0:
+            raise RuntimeError(f"phoskintime export webapp failed (exit {code}) on {self._run}")
+        pages = sorted(folder.rglob("index.html"), key=lambda p: len(p.parts))
+        if not pages:
+            raise FileNotFoundError(f"phoskintime export webapp wrote no index.html under {folder}")
+        return pages[0]
+
     # ---- experiments, exports ---------------------------------------------------------------------------------------
     @property
     def lab(self) -> "Lab":
@@ -343,6 +651,35 @@ class Lab:
         return self._run(lambda fitted: [Experiment(f"cut_{kinase}_{site}",
                                                     (Perturbation("remove_edge", kinase=kinase, site=site),))])
 
+    def interventions(self):
+        """Every intervention at once: each kinase inhibited to 50 % and each gene's transcription halved, one
+        experiment each (preset ``d5``, design D5 of the design report). Slow (one simulation per intervention)."""
+        return self._preset("d5")
+
+    def timecourse(self, times=None):
+        """The fitted model unperturbed (preset ``timecourse``), at ``times`` (minutes) or the preset's times."""
+        from phoskintime.networkmodel import sim
+        from phoskintime.networkmodel.run import api
+
+        fitted = sim.load(self.model._run)
+        exp = sim.preset("timecourse", fitted, **({} if times is None else {"times": tuple(times)}))
+        return api.simulate(fitted, exp, draws=self._draws())
+
+    def run(self, file):
+        """The experiments of a specification file (``phoskintime.experiment/1`` JSON; ``api.read_experiments``),
+        beside the unperturbed time course."""
+        from phoskintime.networkmodel.run import api
+
+        experiments = api.read_experiments(file)
+        return self._run(lambda fitted: experiments)
+
+    def write(self, result, path) -> Path:
+        """The experiment bundle of a result of this lab (``sim/bundle.py`` ``write_bundle``): a folder, or
+        ``.pke.zip``; read back with ``api.read_experiment_bundle``."""
+        from phoskintime.networkmodel.sim.bundle import write_bundle
+
+        return write_bundle(result, path)
+
     def next_experiment(self, **options):
         """The experiment designs D1-D6 scored at the fitted parameters (``api.analyze("design")``, written to
         ``<run>/analysis/design/``): one row per design, in the report's order.
@@ -394,3 +731,25 @@ def compare(models):
     from phoskintime.networkmodel.run import api
 
     return api.compare_runs([m._run if isinstance(m, Model) else Path(m) for m in models])
+
+
+def overview(models):
+    """One row per fitted model: optimizer, observation model, objective, starts, convergence, KKT, wall time
+    (``analysis/summary_table.py`` ``run_row``, the rows of ``phoskintime analyze summary``).
+
+    Args:
+        models (Iterable[Model | str | Path] | dict): Models or run folders; a dict gives the row labels.
+
+    Returns:
+        pandas.DataFrame
+    """
+    import pandas as pd
+
+    from phoskintime.networkmodel.analysis.summary_table import run_row
+
+    items = models.items() if isinstance(models, dict) else ((None, m) for m in models)
+    rows = []
+    for label, m in items:
+        run = m._run if isinstance(m, Model) else Path(m)
+        rows.append(run_row(label or run.name, run, None))
+    return pd.DataFrame(rows)

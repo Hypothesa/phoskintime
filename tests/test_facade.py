@@ -200,3 +200,149 @@ def test_the_docs_example_runs(fitted):
     page = (Path(__file__).resolve().parents[1] / "docs" / "Documentation" / "python.md").read_text(encoding="utf-8")
     code = re.search(r"```python\n(.*?)```", page, flags=re.S).group(1)
     exec(compile(code, "python.md", "exec"), {"STUDY": fitted.root, "PRIORS": PRIORS, "KINASE": KINASE})
+
+
+# ---- round 2: the rest of what PhosKinTime already computes, draws or writes ----------------------------------------
+@pytest.mark.parametrize("method,table", [("activity", "kinase_activity"), ("starts", "multistart"),
+                                          ("quality", "metrics"), ("dense", "trajectories_dense"),
+                                          ("forms", "forms")])
+def test_the_named_tables_are_read_results(fitted, method, table):
+    from phoskintime.networkmodel.run import api
+
+    res = api.read_results(fitted.run_dir)
+    if table in res:
+        pd.testing.assert_frame_equal(getattr(fitted, method)(), res[table])
+    else:  # the reason read_results gives (dense_trajectory_points = 0; a family without generated forms)
+        with pytest.raises(KeyError, match=table):
+            getattr(fitted, method)()
+
+
+def test_the_run_files_are_read_as_written(fitted):
+    run = fitted.run_dir
+    pd.testing.assert_frame_equal(fitted.rates(), pd.read_csv(run / "S_rates_picked.csv"))
+    pd.testing.assert_frame_equal(fitted.bounds(),
+                                  pd.read_csv(run / "insights/parameters/raw_theta_parameters_near_bounds.csv"))
+    cov = fitted.coverage()
+    assert set(cov) == {p.stem for p in (run / "insights" / "network").glob("*.csv")}
+    figs = fitted.figures()
+    assert "goodness_of_fit.png" in figs and all(p.is_file() for p in figs.values())
+
+
+def test_insights_accumulators_and_temporal_run_their_analyses(fitted):
+    sheets = fitted.insights()
+    assert list(sheets) == ["1_Refractory_Period", "2_Kinetic_Lag", "3_Saturation", "4_Feedback_Gain"]
+    assert "Accumulator" in fitted.accumulators()
+    gsa = fitted.temporal(samples=8)
+    files = sorted((fitted.run_dir / "analysis" / "temporal").glob("gsa_*.csv"))
+    assert set(gsa["protein"]) == {f.stem[4:] for f in files}
+    pd.testing.assert_frame_equal(gsa[gsa["protein"] == files[0].stem[4:]].drop(columns="protein")
+                                  .reset_index(drop=True), pd.read_csv(files[0]))
+
+
+def test_subnetworks_and_motifs_read_the_study_network(fitted, tmp_path):
+    from phoskintime.networkpruning.api import preprocess_network
+
+    index = fitted.subnetworks(tmp_path / "sub")
+    assert index == (tmp_path / "sub" / "INDEX.csv").resolve() and index.is_file()
+    edges = pd.read_csv(fitted.run_dir / "study/inputs/kinase_net.csv").rename(
+        columns={"GeneID": "protein", "Psite": "psite", "Kinase": "kinase"})
+    assert len(fitted.motifs()) == preprocess_network(edges).summary["n_motifs"]
+
+
+def test_check_verify_and_the_single_exports(fitted, tmp_path):
+    from phoskintime import study
+    from phoskintime.networkmodel.app.sbgn import maps
+    from phoskintime.networkmodel.run import api
+
+    assert fitted.check()["ok"] == study.check(fitted.root)["ok"]
+    assert fitted.verify().ok == api.check_bundle(api.bundle_path(fitted.run_dir)).ok
+    xml = fitted.sbml(tmp_path / "m")
+    def stamped(text):  # the export stamps dcterms created/modified with the time it ran
+        import re
+
+        return re.sub(r"<dcterms:W3CDTF>[^<]*</dcterms:W3CDTF>", "", text)
+
+    assert stamped(xml.read_text()) == stamped(api.export_sbml(fitted.run_dir, tmp_path / "m2").read_text())
+    assert fitted.petab(tmp_path / "p")["run"] == api.export_petab(fitted.run_dir, tmp_path / "p2")["run"]
+    files = fitted.sbgn(tmp_path / "g")
+    want = maps(xml.read_text(), fitted.run_dir.name)
+    assert {k: p.read_bytes() for k, p in files.items()} == {"pd": want["pd"], "af": want["af"]}
+
+
+def test_the_lab_runs_files_and_writes_bundles(fitted, tmp_path):
+    from phoskintime.networkmodel import sim
+    from phoskintime.networkmodel.run import api
+
+    fm = sim.load(fitted.run_dir)
+    pd.testing.assert_frame_equal(_frames(fitted.lab.timecourse()), _frames(api.simulate(fm, sim.preset("timecourse", fm))))
+    pd.testing.assert_frame_equal(_frames(fitted.lab.interventions()),
+                                  _frames(api.simulate(fm, sim.preset("timecourse", fm) + sim.preset("d5", fm))))
+    spec = api.write_experiments(sim.preset("knockout", fm, target=KINASE), tmp_path / "exp.json")
+    pd.testing.assert_frame_equal(_frames(fitted.lab.run(spec)), _frames(fitted.lab.knockout(KINASE)))
+    out = fitted.lab.write(fitted.lab.knockout(KINASE), tmp_path / "ko.pke.zip")
+    assert api.read_experiment_bundle(out)
+
+
+def test_overview_is_the_summary_row(fitted):
+    from phoskintime.networkmodel.analysis.summary_table import run_row
+
+    pd.testing.assert_frame_equal(phoskintime.overview({"a": fitted}),
+                                  pd.DataFrame([run_row("a", fitted.run_dir, None)]))
+
+
+def test_posterior_is_load_draws(fitted):
+    from phoskintime.networkmodel.sim.experiments import SpecError
+
+    with pytest.raises(SpecError):  # fitted without posterior=: no draws, the error load_draws gives
+        fitted.posterior()
+
+
+def test_the_slow_analyses_forward_their_options_and_read_what_they_wrote(fitted, monkeypatch):
+    """profiles, ensemble (phase, flux) and webapp take minutes: their calls are checked here, and the files they
+    write are read as written (invented files where the analysis would write them)."""
+    from phoskintime.networkmodel.run import api
+
+    run, seen = fitted.run_dir, []
+
+    def fake(name, args, **kw):
+        seen.append((name, [str(a) for a in args]))
+        if name == "profiles":
+            folder = run / "analysis" / "profiles"
+            folder.mkdir(parents=True, exist_ok=True)
+            pd.DataFrame({"parameter": ["A"], "label": ["two-sided"]}).to_csv(folder / f"{run.name}_labels.csv",
+                                                                              index=False)
+        if name == "ensemble":
+            conf = Path(args[args.index("--conf") + 1])
+            seen.append(("conf", conf.read_text()))
+            for prot in ("P1", "P2"):
+                folder = run / "analysis" / "ensemble" / prot
+                folder.mkdir(parents=True, exist_ok=True)
+                for f in ("bands.csv", "phase_trajectories.csv", "flux.csv"):
+                    pd.DataFrame({"time_min": [0.0, 1.0], "x": [1.0, 2.0]}).to_csv(folder / f, index=False)
+        return 0
+
+    monkeypatch.setattr(api, "analyze", fake)
+    def fake_export(name, args, **kw):
+        seen.append((name, list(args)))
+        page = Path(args[args.index("--out") + 1]) / "model" / "index.html"  # where panels_bundle.build puts it
+        page.parent.mkdir(parents=True, exist_ok=True)
+        page.write_text("<html></html>")
+        return 0
+
+    monkeypatch.setattr(api, "export", fake_export)
+    try:
+        assert list(fitted.profiles(indices=[0, 2], cores=2)["label"]) == ["two-sided"]
+        assert seen[-1] == ("profiles", ["--runs", str(run), "--indices", "0,2", "--cores", "2"])
+        bands = fitted.ensemble(source="laplace", n_draws=20)
+        assert 'source = "laplace"' in seen[-1][1] and "n_draws = 20" in seen[-1][1]
+        assert sorted(set(bands["protein"])) == ["P1", "P2"] and len(bands) == 4
+        assert len(fitted.phase()) == 4 and len(fitted.flux()) == 4
+        page = fitted.webapp(run.parent / "web", genes="P1")
+        assert seen[-1] == ("webapp", ["--results", str(run), "--out", str((run.parent / "web").resolve()),
+                                       "--genes", "P1"])
+        assert page == (run.parent / "web").resolve() / "model" / "index.html"
+    finally:
+        import shutil
+
+        for sub in ("profiles", "ensemble"):
+            shutil.rmtree(run / "analysis" / sub, ignore_errors=True)

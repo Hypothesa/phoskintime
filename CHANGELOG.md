@@ -11,6 +11,12 @@ All notable changes to this project are documented here.
   in-silico experiments (`knockout`, `inhibit`, `knockdown`, `dose_response`, `pulse`, `cut`, `next_experiment`).
   `.export()`, `.make_bundle()`, `.explore()` and `phoskintime.compare(models)` complete it. Every method calls the
   existing function; nothing new is computed. `import phoskintime` stays light (the facade loads on first use).
+- **`phoskintime.Model`, round 2: the rest of a run by name.** Tables (`.activity()`, `.starts()`, `.quality()`,
+  `.dense()`, `.forms()`), the run's files (`.rates()`, `.bounds()`, `.coverage()`, `.figures()`), the analyses
+  (`.profiles()`, `.ensemble()` with `.phase()` and `.flux()`, `.temporal()`, `.insights()`, `.accumulators()`,
+  `.subnetworks()`, `.motifs()`), `.posterior()`, `.check()`, `.verify()`, the single exports (`.sbml()`, `.petab()`,
+  `.sbgn()`, `.webapp()`), `Model.lab.interventions()`, `.timecourse()`, `.run(file)`, `.write()`, and
+  `phoskintime.overview(models)`. Each calls the existing function or analysis and returns what it wrote.
 - **A study uses the KinOpt/TFOpt result it holds** (approved change). When `[study]` names no `kinopt` or `tfopt`,
   the newest result in the folder's `results_kinopt/` or `results_tfopt/` is used, with the same network check,
   and recorded as found (`study.json` `tools_found`, and a warning). A named result always wins.

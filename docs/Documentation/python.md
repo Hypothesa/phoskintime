@@ -35,6 +35,27 @@ print(phoskintime.compare([model]))               # AIC, AICc, BIC
 | `.export(folder)`, `.make_bundle()`, `.explore()` | `api.export_standards`, `api.make_bundle`, `app.server.serve` |
 | `phoskintime.compare(models)` | `api.compare_runs` |
 
+More of what a run holds, or what an analysis of it writes. Methods marked **slow** take minutes on a real study.
+
+| Method | Calls |
+|---|---|
+| `.activity()`, `.starts()`, `.quality()`, `.dense()`, `.forms()` | `api.read_results` tables `kinase_activity`, `multistart`, `metrics`, `trajectories_dense`, `forms` |
+| `.rates()`, `.bounds()`, `.coverage()`, `.figures()` | files the run wrote: `S_rates_picked.csv`, `insights/parameters/raw_theta_parameters_near_bounds.csv`, `insights/network/*.csv`, every PNG and PDF |
+| `.profiles(indices=None, **options)` **slow** | the run's `profile_likelihood`, else `phoskintime analyze profiles` (`<run>/analysis/profiles/`) |
+| `.ensemble(**settings)` **slow**, `.phase()`, `.flux()` | `phoskintime analyze ensemble` with the study's `[analysis.ensemble]` and `settings` for this call (`source="laplace"`); bands, phase trajectories and fluxes per protein. Needs a fit with `posterior=` |
+| `.posterior(source="laplace")` | `api.load_draws` |
+| `.temporal(samples=128)` **slow** | `phoskintime analyze temporal` (Sobol indices over time) |
+| `.insights()` | `phoskintime analyze insights`: the four sheets of `Mechanistic_Discovery_Report.xlsx` |
+| `.accumulators(threshold=100)` | `phoskintime analyze accumulators`: what it prints |
+| `.subnetworks(folder, hops=1)` | `phoskintime analyze subnetworks` on the study's kinase and TF networks; `INDEX.csv` |
+| `.motifs()` | the network pruning's feed-forward motifs (`networkpruning.api.preprocess_network`) on the study's kinase network |
+| `.check()`, `.verify()` | `phoskintime.study.check`; `api.check_bundle` on the run's bundle |
+| `.sbml(folder)`, `.petab(folder)`, `.sbgn(folder)` | `api.export_sbml`, `api.export_petab`, the SBGN PD and AF maps (`app.sbgn.maps`) |
+| `.webapp(folder)` **slow** | `phoskintime export webapp`; the `index.html` to serve over HTTP |
+| `.lab.interventions()` **slow**, `.lab.timecourse(times=None)` | `api.simulate` with presets `d5` (every kinase at 50 %, every gene's transcription halved) and `timecourse` |
+| `.lab.run(file)`, `.lab.write(result, path)` | `api.read_experiments` then `api.simulate`; `sim.bundle.write_bundle` |
+| `phoskintime.overview(models)` | the rows of `phoskintime analyze summary` (`summary_table.run_row`) |
+
 A table the run does not have raises `KeyError` with the reason `read_results` gives under `missing`; a study without a
 run raises `phoskintime.NotFitted` until `.fit()`.
 
