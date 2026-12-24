@@ -1531,6 +1531,15 @@ def main():
     _mech_log = _mechanism_log.for_run(str(getattr(args, "mechanism", "") or ""), int(args.model_code))
     logger.info("[Model] Mechanism %s (family %s, forms %s): %s", _mech_log.name, _mech_log.family,
                 _mech_log.forms.sets, _mech_log.path)
+    _drive_in = (getattr(_mech_log, "inputs", None) or {}).get("kinase_drive")
+    if _drive_in is not None and getattr(_drive_in, "origin", None):  # T2.2: a prescribed curve (ptmcurve), recorded
+        from phoskintime.common.results import update_metadata as _um
+        from phoskintime.networkmodel.model.inputs import record as _input_record
+
+        _um(args.output_dir, {"kinase_drive_input": _input_record(_drive_in)})
+        logger.info("[Model] Kinase drive: %s curves (%s %s) of the bundle %s for %s; a prescribed input, not data",
+                    _drive_in.origin["curve"], _drive_in.origin["package"], _drive_in.origin["version"],
+                    _drive_in.origin["bundle"], ", ".join(_drive_in.origin["series"]))
 
     logger.info(f"[Args] Output directory: {args.output_dir}")
     logger.info(f"[Args] Number of cores: {args.cores}")

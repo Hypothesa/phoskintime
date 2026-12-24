@@ -400,18 +400,22 @@ DESCRIPTIONS = {
     ("parameters", "value"): "a file's own group: its start value, or `\"kinopt_beta\"` (from the KinOpt workbook)",
     ("parameters", "value_source"): "a held number's provenance label with its fields",
     ("parameters", "where"): "`kinase` or `tf`: values only for the network's kinases (and their sites) or TFs",
+    ("inputs", "bundle"): "`ptmcurve`: the bundle folder, relative to the mechanism file",
+    ("inputs", "condition"): "`ptmcurve`: the bundle's condition the curves come from",
     ("inputs", "doc"): _DOC,
+    ("inputs", "draw"): "`ptmcurve`: a posterior sample (samples.csv) instead of the mean curve",
     ("inputs", "extrapolate"): "`pchip`: the value after the last knot, `hold` or `baseline`",
     ("inputs", "gain"): "the kinase drive's gain: a per-kinase group of the file, or `\"none\"`; default the group "
                         "tagged `kinase_gain`",
     ("inputs", "grid"): "`expr`: the times (minutes) at which the input is recorded",
     ("inputs", "id"): "`kinase_drive`, or a global input's own id",
-    ("inputs", "kind"): "`data`, `expr`, `table`, `pchip`, `kinopt_activity` or `smoothing_spline` (global "
+    ("inputs", "kind"): "`data`, `expr`, `table`, `pchip`, `kinopt_activity`, `smoothing_spline` or `ptmcurve` (global "
                         "inputs: `expr`, `table`, `pchip`)",
     ("inputs", "kinases"): "the kinases the drive covers; the others read their protein data",
     ("inputs", "knots"): "`table`, `pchip`: the knot times",
     ("inputs", "lam"): "`smoothing_spline`: the smoothing λ (minutes³); default chosen by cross-validation",
     ("inputs", "per"): "`kinase` (the kinase drive) or `global` (one series for the model)",
+    ("inputs", "series"): "`ptmcurve`: the site_id of each kinase's series in the bundle",
     ("inputs", "source"): "where the values come from (a provenance word, e.g. `user`)",
     ("inputs", "value"): "`expr`: an expression in `t` (minutes)",
     ("inputs", "values"): "`table`, `pchip`: the values at the knots, one list or a table per kinase",
@@ -626,6 +630,14 @@ reactants = ["from"]
 products = ["to"]
 modifiers = "site_kinases"
 rate = "{S} * {from}"
+''', {}),
+    ('''[[inputs]]
+id = "kinase_drive"
+kind = "ptmcurve"
+bundle = "ptmcurve/kinases"
+series = { MAPK1 = "P28482" }
+condition = "control"
+draw = 12
 ''', {}),
     ('''[[inputs]]
 id = "kinase_drive"

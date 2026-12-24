@@ -990,7 +990,7 @@ before. A file may add global inputs (below).
 ```toml
 [[inputs]]
 id = "kinase_drive"
-kind = "expr"                       # data | expr | table | pchip | kinopt_activity | smoothing_spline
+kind = "expr"                       # data | expr | table | pchip | kinopt_activity | smoothing_spline | ptmcurve
 value = "1 + 2 * exp(-0.1 * t)"     # expr: an expression in t (minutes)
 grid = [0, 5, 10, 30, 60]           # expr: the times at which it is recorded
 source = "user"
@@ -1004,6 +1004,7 @@ source = "user"
 | `pchip` | the PCHIP cubic through the knots (as `data`) | `knots`, `values`, `extrapolate` (`hold`, `baseline`) |
 | `kinopt_activity` | PCHIP as `data`, the knots being KinOpt's β-weighted mean (β0·P(t) + Σ_s β_s·x_s(t)) / (β0 + Σ_s β_s) of the kinase's protein and own-site fold changes | `kinases` (optional) |
 | `smoothing_spline` | PCHIP as `data`, the knots being a cubic smoothing spline through the kinase's protein fold changes, evaluated at the protein time points | `kinases`, `lam` (both optional) |
+| `ptmcurve` | PCHIP through a ptmcurve bundle's smooth curve of each kinase (the mean curve, or one posterior sample), as fold changes | `bundle`, `series`, `condition`, `draw` (both optional), `extrapolate` |
 
 `kinopt_activity` is the input of T1's root kinases. It reads the KinOpt workbook (kinase-level and own-site rows of
 "Beta Values") and the run's phospho data before the site filters; a site series is PCHIP-interpolated onto the
@@ -1020,6 +1021,30 @@ The run log and `metadata.json` (`kinase_drive_smoothing`) give each kinase's λ
 degrees of freedom and the number of points. A kinase needs at least 5 time points; below 10, GCV is unreliable and
 the run warns (give `lam`). Without `kinases` it covers every kinase with protein data. Repeated times are averaged
 first.
+
+`ptmcurve` (T2.2, #83) drives each kinase by the smooth curve ptmcurve fitted to its series: a Gaussian-process
+posterior, so a drive with its uncertainty. It reads the bundle's curves, never its data: a curve is a model of the
+data, and the run's fit still reads the raw observations only (CONTRACTS.md §3).
+
+```toml
+[[inputs]]
+id = "kinase_drive"
+kind = "ptmcurve"
+bundle = "ptmcurve/kinases"          # the bundle folder, relative to the mechanism file (format 3, ptmcurve >= 0.5.0)
+series = { MAPK1 = "P28482", SMAD3 = "P84022" }   # kinase -> its series' site_id in the bundle
+condition = "control"                # needed when the bundle has several conditions
+# draw = 12                          # that posterior sample (samples.csv; ptmcurve smooth --samples N) instead of the mean
+source = "ptmcurve"
+```
+
+The knots are the curve's grid (minutes, from `dataset.time_unit`). The values become fold changes by the bundle's
+`dataset.value_type`: a log2 value by 2^v, an intensity over its value at the bundle's `ref_time` (else at the
+curve's first time). A curve that is not positive as a fold change, a kinase whose curve has another grid, or a
+missing file, series, condition or sample is refused. The kinases of `series` are driven; the others read their
+protein data. The run records the input in `metadata.json` `kinase_drive_input`, with `origin`: the bundle, its
+package version and format, each file's sha256, the series, the condition, `curve` (`mean` or `sample <n>`), and
+`band`, the 95 % band of the mean curve (mean ± 1.96 sd, where sd is the posterior SD of f(t), not measurement
+noise) per kinase as fold changes. To see what the drive's uncertainty does to a fit, run it once per `draw`.
 
 `values` is one list for every kinase or a table `{K1 = [...], K2 = [...]}`. `kinases = ["K2", ...]` limits the
 input to those kinases; the others read their protein data. Without `kinases`, a table input drives the kinases of

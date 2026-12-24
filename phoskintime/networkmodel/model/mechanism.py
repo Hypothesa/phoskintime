@@ -564,7 +564,7 @@ def _load(path) -> Mechanism:
     from phoskintime.networkmodel.model.inputs import InputError, parse_inputs
 
     try:
-        inputs = parse_inputs(doc.get("inputs") or [], where)
+        inputs = parse_inputs(doc.get("inputs") or [], where, base=path.parent)
         from phoskintime.networkmodel.model.edges import parse_edges
 
         edges = parse_edges(doc.get("edges") or [], where, base=path.parent,

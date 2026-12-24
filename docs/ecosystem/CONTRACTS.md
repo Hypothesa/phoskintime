@@ -88,7 +88,22 @@ it goes into the CHANGELOG, and for the bundle it needs a new schema version.
 - **Raw data only.**
   - The fit reads every replicate and every condition.
   - From a ptmcurve bundle it reads `observations.csv` rows with `used = true`.
-  - `curves.csv` and `series.csv` are not read.
+  - `series.csv` is not read, and the fit never reads `curves.csv` or `samples.csv` as data.
+- **A ptmcurve curve as a kinase drive** (PhosKinTime 0.8.0, #83 T2.2; owner decision 2026-12-24; ptmcurve
+  confirmed the columns on 0.5.1, format 3).
+  - Opt-in: the mechanism file's `[[inputs]] id = "kinase_drive" kind = "ptmcurve"`, with `bundle`, `series =
+    { <kinase> = "<site_id>" }`, optional `condition` and `draw`.
+  - It reads `metadata.json` (`package`, `version`, `format_version` 3, `dataset.value_type`, `dataset.time_unit`,
+    `ref_time`), `curves.csv` (`site_id`, `condition`, `time`, `mean`, `sd`, by name) and, with `draw`,
+    `samples.csv` (`site_id`, `condition`, `sample`, `time`, `value`; ptmcurve writes it only with `--samples N`).
+  - `mean` and `value` are on the observations' value scale: they are turned into fold changes as the
+    observations are (an intensity over its value at `ref_time`, else at the first time). `sd` is the posterior SD
+    of the mean curve, not measurement noise.
+  - The curve is a prescribed model input, never data. The run records it in `metadata.json` `kinase_drive_input`
+    (`kind`, `role = "input"`, `observed = false`, `knots`, `values`, and `origin`: `package`, `version`,
+    `format_version`, `bundle`, `sha256` per file, `series`, `condition`, `curve` (`mean` or `sample <n>`),
+    `value_type`, `reference_time`, `band`, the 95 % band of the mean curve per kinase as fold changes). The bundle
+    carries it in `provenance/metadata.json`.
 - **Noise (opt-in, `noise = "data"`).**
   - The sd comes from an xlsx `sd` column or from ptmcurve's `noise_sd`.
   - It is carried to the fold-change scale by the first-order delta method.
