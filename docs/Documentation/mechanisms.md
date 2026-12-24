@@ -24,6 +24,8 @@ a file of your own. The ODE system of each shipped family, generated from its SB
 | `models/examples/saturating_drive.toml` | `singletons` | `distributive` (0) | example T2: non-negative drive Σ₊/(1+Σ₋), saturating P/(1+ρP) and E·X/(1+σX) |
 | `models/examples/activator_repressor.toml` | `singletons` | `distributive` (0) | example T3: synth = A(1+ρ Σ_act)/(1+Σ_act+Σ_rep), no abs()/piecewise, n = 1, A computed at t0; declares `initial_condition_policy = "data"` |
 | `models/examples/activator_repressor_n2.toml` | `singletons` | `distributive` (0) | example T3 with n = 2: Σ (w/deg)(x/Kd_tf)², one Kd per TF |
+| `models/examples/activator_repressor_hill.toml` | `singletons` | `distributive` (0) | example T3 with the Hill exponent n set by the user (T2.4): Σ (w/deg)(x/Kd_tf)ⁿ, n = `n_tf` (default 2) |
+| `models/examples/delayed_transcription.toml` | `singletons` | `distributive` (0) | example T2.3: the transcription reads the synthesis delayed by a chain of 3 stages, mean delay `tau_tx` (fitted) |
 | `models/examples/constant_mrna.toml` | `singletons` | `constant_mrna` | example: the skeleton preset without transcription and mRNA decay (R constant) |
 
 A protein may have any number of sites under `singletons` and `prefixes` (1 + n forms). `subsets` has 2ⁿ forms and
@@ -197,6 +199,49 @@ the file's formulas: `S_rates_picked.csv` (S at the kinase knots) and the steady
 the `Kt` column of `steady_state_kinase_drive.csv`). The per-edge columns of the steady-state summary
 (`phospho_drive_sum`, the dominant kinase per site) are W times the model's Kt, which is a site's inflow only for
 v0.7.1's S. The insights read W as network structure only.
+
+### Delays (`delay`)
+
+An assignment may be its formula delayed in time (T2.3, #83): add `delay = { mean = "<formula, min>", stages = N }`.
+The value u(t) of the formula then passes through N first-order stages (the linear chain trick),
+
+    dz_1/dt = k (u - z_1),   dz_i/dt = k (z_(i-1) - z_i),   the assignment = z_N,   k = N / mean,
+
+so the assignment is u delayed by a gamma-distributed lag of mean `mean` and variance mean²/N. Each stage starts at
+u(t0), so a quantity at rest at t0 stays at rest. The stages are SBML rate rules on parameters `<id>_<entity>_d1` ..
+`_d<N>`: the model stays a system of ODEs, which every engine and the PEtab export simulate. SBML's `delay()` is not
+used, because libroadrunner refuses it ("Unable to support delay differential equations") and AMICI does not simulate
+it either.
+
+```toml
+[[reactions]]
+kind = "transcription"
+per = "protein"
+products = ["R"]
+modifiers = "regulators"
+rate = "{synthDelayed}"            # the mRNA is made at the synthesis rate of a moment ago
+
+[[assignments]]
+id = "synthDelayed"
+per = "protein"
+formula = "{synth}"
+delay = { mean = "{tau_tx}", stages = 3 }
+unit = "per_min"
+
+[[parameters]]
+id = "tau_tx"
+per = "global"                      # one delay for every gene; per = "protein" gives one per gene
+sbml = "tau_tx"
+unit = "min"
+bounds = { lower = "0.1", upper = "240" }
+value = 10.0
+prior = { family = "lognormal", center = 10.0, width = 1.5, source = "..." }
+```
+
+`stages` is a whole number from 1 to 50, fixed by the file: each stage is one more state per entity, and a larger N
+gives a sharper lag (N → ∞: a fixed delay). `mean` is a formula (a group the fit estimates, as above, or a number
+in min); the group's unit is `min`. K cannot be delayed (inhibit and knockout experiments scale it): delay an
+assignment that reads it. `models/examples/delayed_transcription.toml` is the complete file.
 
 ## Using a file in a run
 
@@ -653,7 +698,7 @@ instead of listing groups itself:
 |---|---|
 | `per` | what one parameter of the group belongs to: `protein`, `kinase`, `site` (named `<protein>_<site>`) or `global` (one parameter) |
 | `sbml` | the SBML id: a prefix (`A` gives `A_<gene>`, `Dp` gives `Dp_<gene>_<site>`), or the full id of a `global` group |
-| `unit` | `per_min` or `dimensionless` |
+| `unit` | `per_min`, `dimensionless` or `min` (a time, such as a delay's mean) |
 | `tags` | what the group is, e.g. `rate`, `decay`, `synthesis`, `kinase_gain`, `nonnegative` |
 | `label` | a short name for tables and the app |
 | `parameterisation` | optional: the group's own optimiser coordinate, `log`, `softplus` or `logit` (see below) |

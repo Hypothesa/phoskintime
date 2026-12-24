@@ -282,6 +282,11 @@ def build_model(plan, sys_obj, *, model_id: str | None = None, notes: str | None
             parameters.append(Parameter(key, value=float(value), unit=unit, constant=True,
                                         name="computed at t0 (initial assignment)"))
             initial_assignments.append(InitialAssignment(key, _wu(initial[key]), unit=unit))
+        elif key in initial and key in rate_targets:  # a stage of a delay chain (T2.3): starts at its input's t0
+            unit = getattr(U, explicit.get(key, "dimensionless"))
+            parameters.append(Parameter(key, value=float(value), unit=unit, constant=False,
+                                        name="stage of a delay chain (linear chain trick)"))
+            initial_assignments.append(InitialAssignment(key, _wu(initial[key]), unit=unit))
         elif key in initial:  # an initial amount a formula reads (P0_, R0_, x0_): the species' value at t0
             parameters.append(Parameter(key, value=float(value), unit=U.dimensionless, constant=True,
                                         name=f"initial amount ({initial[key]})"))

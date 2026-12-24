@@ -1206,6 +1206,7 @@ def unused_groups(mech: Mechanism) -> list[str]:
 
     read = set()
     texts = [r.rate for r in mech.reactions] + [a.formula for a in (mech.assignments or ())]
+    texts += [a.delay[0] for a in (mech.assignments or ()) if getattr(a, "delay", ())]  # T2.3: a delay's mean
     templates = getattr(mech.forms, "templates", None)
     texts += templates.texts() if templates is not None else []  # model.templates: transport and complex rates
     spec = getattr(mech.forms, "spec", None)  # the generator's [[crosstalk]] rates (model.form_table)

@@ -65,7 +65,9 @@ SETS = {
     "site_forms": ("site", ("state",)),
     "sites": ("protein", ("site", "x", "x0")),
 }
-_KEYS = {"id", "per", "formula", "doc", "export", "unit", "where"}
+_KEYS = {"id", "per", "formula", "doc", "export", "unit", "where", "delay"}
+#: the most stages a delay chain may have (T2.3): each is one ODE state per entity
+MAX_STAGES = 50
 _ID = re.compile(r"^[A-Za-z][A-Za-z0-9]*$")
 _AGG = re.compile(r"\b(sum|prod)\(")
 _FILTER = re.compile(r"^\s*([A-Za-z_]+)\s*(?:\[\s*w\s*([<>])\s*0\s*\])?\s*$")
@@ -88,6 +90,9 @@ class Assignment:
     unit: str = field(default="", compare=False)
     #: "kinase": only for the proteins that are kinases of the network (and their sites)
     where: str = ""
+    #: T2.3 (#83): (mean, stages) when the assignment is its formula delayed by a chain of ``stages`` first-order
+    #: stages with mean delay ``mean`` (a formula, in min; the linear chain trick); () for a plain assignment
+    delay: tuple = ()
 
 
 #: v0.7.1's derived quantities, written as assignments (exchange.sbml.make_plan expands them to its strings)
@@ -293,10 +298,49 @@ def parse_assignments(entries, where: str, *, parameter_ids=(), functions=None, 
                     raise AssignmentError(f"{formula!r}: the set {name!r} is read per {scope}, not per {per}")
         except AssignmentError as err:
             raise AssignmentError(f"{what}: {err}") from None
+        delay = _delay(e.get("delay"), what, aid, functions)
         declared[aid] = Assignment(aid, per, formula, str(e.get("doc", "")), bool(e.get("export", False)),
-                                   str(e.get("unit", "")), str(where_))
+                                   str(e.get("unit", "")), str(where_), delay)
     merged = [declared.pop(a.id, a) for a in base]
     return tuple(merged + list(declared.values()))
+
+
+def _delay(value, what: str, aid: str, functions) -> tuple:
+    """``delay = { mean = "<formula>", stages = <N> }`` of an assignment (T2.3, #83), as (mean, N); () without it.
+
+    The assignment is then its formula u(t) passed through N first-order stages z_1..z_N with rate k = N / mean:
+    dz_1/dt = k (u - z_1), dz_i/dt = k (z_(i-1) - z_i), the assignment being z_N (the linear chain trick: u delayed
+    by a gamma-distributed lag of mean ``mean`` and variance mean^2 / N). Each stage starts at u(t0), so a signal at
+    rest stays at rest. N is fixed by the file; ``mean`` is a formula, usually a parameter group ({tau_tx}) the fit
+    estimates or a number."""
+    if value is None:
+        return ()
+    if not isinstance(value, dict) or set(value) - {"mean", "stages", "doc"} or not {"mean", "stages"} <= set(value):
+        raise AssignmentError(f"{what}: delay must be {{ mean = \"<formula, min>\", stages = <N> }}, got {value!r}")
+    if aid == "K":
+        raise AssignmentError(f"{what}: K cannot be delayed (inhibit and knockout experiments scale it); delay an "
+                              "assignment that reads it")
+    n, mean = value["stages"], value["mean"]
+    if isinstance(n, bool) or not isinstance(n, int) or not 1 <= n <= MAX_STAGES:
+        raise AssignmentError(f"{what}: delay stages must be a whole number from 1 to {MAX_STAGES}, got {n!r}")
+    if isinstance(mean, (int, float)) and not isinstance(mean, bool):
+        if not mean > 0:
+            raise AssignmentError(f"{what}: delay mean must be > 0 min, got {mean!r}")
+        mean = repr(float(mean))
+    if not isinstance(mean, str) or not mean.strip():
+        raise AssignmentError(f"{what}: delay mean must be a formula or a number > 0, got {mean!r}")
+    from phoskintime.networkmodel.model.formula import FormulaError, parse as _parse_formula
+
+    try:
+        _parse_formula(mean, template=True, where=f"{what}: delay mean", functions=functions)
+    except FormulaError as err:
+        raise AssignmentError(str(err)) from None
+    return (mean, n)
+
+
+def stage_ids(key: str, n: int) -> list[str]:
+    """The SBML ids of the N stages of the delayed assignment ``key`` (T2.3): ``<key>_d1`` .. ``<key>_d<N>``."""
+    return [f"{key}_d{i}" for i in range(1, n + 1)]
 
 
 def is_shipped(a: Assignment) -> bool:
@@ -306,5 +350,5 @@ def is_shipped(a: Assignment) -> bool:
 
 def records(assignments) -> list[dict]:
     """The assignments as plain dicts (spec.json, the bundle, the docs)."""
-    return [{"id": a.id, "per": a.per, "formula": a.formula, "export": a.export, "unit": a.unit}
-            for a in assignments]
+    return [{"id": a.id, "per": a.per, "formula": a.formula, "export": a.export, "unit": a.unit,
+             **({"delay": {"mean": a.delay[0], "stages": a.delay[1]}} if a.delay else {})} for a in assignments]

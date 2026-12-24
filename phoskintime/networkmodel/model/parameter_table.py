@@ -37,7 +37,7 @@ PER = ("protein", "kinase", "site", "global")
 EDGE = "edge"
 #: V71: a latent TF's knot (``idx.latent_entities``: "<tf>|[<condition>|]k<i>")
 KNOT = "knot"
-UNITS = ("per_min", "dimensionless")
+UNITS = ("per_min", "dimensionless", "min")  # min: a time, e.g. a delay (T2.3)
 #: The smoothing strengths of the weight matrices (not mechanism parameters; params.AUX_SCALAR_GROUPS).
 AUX = ("lambda_kin", "lambda_tf")
 _NAME = re.compile(r"^(?P<group>[A-Za-z_][A-Za-z0-9_]*?)(?:\[(?P<entity>.+)\])?$")

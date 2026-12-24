@@ -1,0 +1,149 @@
+"""T2.3 (#83): a delayed assignment, the linear chain trick (``delay = { mean, stages }`` in [[assignments]]).
+
+``models/examples/delayed_transcription.toml``: the transcription reads synthDelayed, the synthesis passed through 3
+first-order stages with mean delay tau_tx. The model stays an ODE system (roadrunner refuses SBML delay()).
+"""
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from phoskintime.networkmodel.model import assignments as A
+from phoskintime.networkmodel.model import mechanism as M
+from tests.policy_pin import pin_data
+from tests.test_examples_t1_t3 import _rr
+
+FILE = M.MODELS_DIR / "examples" / "delayed_transcription.toml"
+
+
+def _state_rates(rr, ids, h: float = 1e-6) -> dict:
+    """d/dt of ``ids`` at the current time, by a forward difference over a step h (roadrunner integrates the stages)."""
+    t0 = rr.model.getTime()
+    before = {i: rr[i] for i in ids}
+    rr.integrator.absolute_tolerance, rr.integrator.relative_tolerance = 1e-14, 1e-12
+    rr.simulate(t0, t0 + h, 2)
+    return {i: (rr[i] - before[i]) / h for i in ids}
+
+
+def _genes(rr) -> list[str]:
+    return [s[2:] for s in rr.model.getFloatingSpeciesIds() if s.startswith("R_")]
+
+
+def _write(tmp_path, **edit) -> "pathlib.Path":  # noqa: F821
+    text = FILE.read_text(encoding="utf-8")
+    for old, new in edit.items():
+        assert old.replace("_", " ") in text or old in text
+        text = text.replace(old, new)
+    path = tmp_path / "delayed.toml"
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def test_the_file_declares_a_three_stage_delay():
+    mech = M.load(FILE)
+    delayed = [a for a in mech.assignments if a.delay]
+    assert [(a.id, a.per, a.delay) for a in delayed] == [("synthDelayed", "protein", ("{tau_tx}", 3))]
+    assert mech.declared["tau_tx"]["estimate"] is True
+    assert {"delay": {"mean": "{tau_tx}", "stages": 3}}.items() <= next(
+        r for r in A.records(mech.assignments) if r["id"] == "synthDelayed").items()
+
+
+def test_the_chain_is_rate_rules_starting_at_the_input(tmp_path):
+    rr = _rr(tmp_path, "delayed_transcription", tau_tx=10.0)
+    ids = set(rr.model.getGlobalParameterIds())
+    for g in _genes(rr):
+        stages = A.stage_ids(f"synthDelayed_{g}", 3)
+        assert set(stages) <= ids
+        for z in stages:  # each stage starts at the synthesis at t0: a gene at rest stays at rest
+            assert rr[z] == pytest.approx(rr[f"synth_{g}"], rel=1e-12)
+        assert rr[f"synthDelayed_{g}"] == pytest.approx(rr[stages[-1]], rel=1e-15)
+    stages = [z for g in _genes(rr) for z in A.stage_ids(f"synthDelayed_{g}", 3)]
+    assert all(abs(r) < 1e-8 for r in _state_rates(rr, stages).values())
+
+
+def test_the_chain_follows_its_equations(tmp_path):
+    rr = _rr(tmp_path, "delayed_transcription", tau_tx=10.0)
+    rr.simulate(0.0, 7.0, 8)
+    k = 3 / 10.0
+    for g in _genes(rr):
+        z = A.stage_ids(f"synthDelayed_{g}", 3)
+        prev = [f"synth_{g}", *z[:-1]]
+        expect = {zi: k * (rr[pi] - rr[zi]) for zi, pi in zip(z, prev)}
+        expect[f"R_{g}"] = rr[f"synthDelayed_{g}"] - rr[f"B_{g}"] * rr[f"R_{g}"]
+        rates = _state_rates(rr, list(expect))
+        for i, v in expect.items():
+            assert rates[i] == pytest.approx(v, rel=1e-3, abs=1e-9), i
+
+
+def test_a_short_delay_gives_the_undelayed_model(tmp_path, monkeypatch):
+    import tests.test_examples_t1_t3 as T
+
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    fast = _rr(tmp_path / "a", "delayed_transcription", tau_tx=1e-4)
+    monkeypatch.setattr(T, "EXAMPLES", M.MODELS_DIR)
+    plain = _rr(tmp_path / "b", "distributive")
+    sel = [s for s in fast.timeCourseSelections if s in plain.timeCourseSelections]
+    fast.timeCourseSelections = plain.timeCourseSelections = sel
+    np.testing.assert_allclose(np.asarray(fast.simulate(0.0, 60.0, 13)), np.asarray(plain.simulate(0.0, 60.0, 13)),
+                               rtol=1e-4, atol=1e-8)
+
+
+def test_the_fit_estimates_the_delay_and_resets_the_chain(tmp_path):
+    from phoskintime.networkmodel.run import api
+
+    conf = pin_data(api.write_example(tmp_path / "proj"))
+    prob = api.problem(conf, ["--mechanism", str(FILE)], work_dir=tmp_path / "w")
+    sl = prob.layout["tau_tx"]
+    assert not prob.fixed_mask[sl].any()
+    th = np.array(prob.theta_start, dtype=float)
+    f0 = prob.value(th)
+    assert np.isfinite(f0)
+    other = th.copy()
+    other[sl] = other[sl] * 3.0
+    assert prob.value(other) != pytest.approx(f0, rel=1e-9)
+    # the chain starts again at the input of each θ: no state carried from one evaluation to the next
+    assert prob.value(th) == pytest.approx(f0, rel=1e-12)
+
+
+@pytest.mark.parametrize(("delay", "match"), [
+    ('{ mean = "{tau_tx}", stages = 0 }', "whole number from 1"),
+    ('{ mean = "{tau_tx}", stages = 2.5 }', "whole number from 1"),
+    ('{ mean = -1.0, stages = 3 }', "> 0 min"),
+    ('{ mean = "{tau_tx}" }', "delay must be"),
+    ('{ mean = "{tau_tx}", stages = 3, lag = 1 }', "delay must be"),
+])
+def test_a_bad_delay_is_refused(tmp_path, delay, match):
+    path = _write(tmp_path, **{'delay = { mean = "{tau_tx}", stages = 3 }': f"delay = {delay}"})
+    with pytest.raises(M.MechanismError, match=match):
+        M.load(path)
+
+
+def test_k_cannot_be_delayed():
+    with pytest.raises(A.AssignmentError, match="K cannot be delayed"):
+        A.parse_assignments([{"id": "K", "per": "kinase", "formula": "{ck} * {drive}",
+                              "delay": {"mean": "5", "stages": 2}}], "test")
+
+
+def test_the_sbml_model_validates(tmp_path):
+    from phoskintime.networkmodel.exchange.sbml_model import validate_sbml
+
+    rr = _rr(tmp_path, "delayed_transcription", tau_tx=10.0)
+    path = next(tmp_path.glob("out_delayed_transcription*"))
+    path = path if path.is_file() else next(path.rglob("*.xml"))
+    report = validate_sbml(path)
+    assert not report.get("errors"), report
+    assert rr["tau_tx"] == 10.0
+
+
+def test_a_run_with_the_delay_fits_and_exports_to_petab(tmp_path):
+    """The synthetic network fitted with the delayed file: the run finishes and its PEtab export reproduces the
+    predictions at θ̂ (the chain's stages are rate rules there too, so AMICI and sbmlsim simulate them)."""
+    from phoskintime.networkmodel.exchange.petab import export
+    from tests.synthetic_network import run_networkmodel
+
+    out, _conf, rc = run_networkmodel(tmp_path / "run", flags=["--mechanism", str(FILE)])
+    assert rc == 0, (tmp_path / "run" / "run.log").read_text()[-4000:]
+    ref = export(out, tmp_path / "petab")
+    assert ref["observable_self_check_max_rel"] <= 1e-10 and ref["rhs_check"]["max_abs_rhs_error"] < 1e-8
+    assert 'variable="tau_tx"' not in (tmp_path / "petab" / "model.xml").read_text()
