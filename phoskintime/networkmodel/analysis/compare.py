@@ -6,8 +6,9 @@ From a run's files alone, without a rebuild:
 - the negative log-likelihood ``nll``: fit.json's data term at θ̂ (observation_model ``log_fc_gaussian``: −log p of
   the ln fold changes, constants included; ``fit.objective_np.log_fc_gaussian``). A run under ``linear_fc_mse`` has
   no likelihood and is refused;
-- ``n``: the likelihood's rows (fit.json's ``n_<modality>``), the raw count. Under n_eff_rule "autocorrelation" the
-  profiles use a smaller effective n; the criteria here do not;
+- ``n``: the likelihood's rows (fit.json's ``n_<modality>``), the raw count; a run with several conditions counts
+  the rows of every condition (fit.json's ``per_condition``; its data term is already their sum). Under n_eff_rule
+  "autocorrelation" the profiles use a smaller effective n; the criteria here do not;
 - ``k``: the estimated parameters, θ's entries that are free (not fixed, lower < upper), the estimated σ_m included.
 
 AIC = 2k + 2 nll, AICc = AIC + 2k(k + 1)/(n − k − 1), BIC = k ln n + 2 nll; Δ to the best run and the Akaike
@@ -47,6 +48,9 @@ def criteria(run_dir) -> dict:
                            "observation_model = \"log_fc_gaussian\" or \"likelihood\"")
     br = fit.get("breakdown") or {}
     n = int(sum(v for key, v in br.items() if key.startswith("n_")))
+    per = fit.get("per_condition") or {}
+    if n <= 0 and per:  # several conditions: the counts are per condition, the data term is their sum (P-22)
+        n = int(sum(v for terms in per.values() for key, v in terms.items() if key.startswith("n_")))
     if n <= 0:
         raise CompareError(f"{run_dir}: fit.json records no likelihood rows")
     lower = np.load(d / ARRAY_FILES["lower"])
@@ -59,7 +63,7 @@ def criteria(run_dir) -> dict:
     mech = (spec.get("inputs") or {}).get("mechanism") or {}
     has_prior = bool((spec.get("prior") or {}).get("file")) and float(fit.get("prior_term") or 0.0) != 0.0
     return {"run": str(run_dir), "mechanism": Path(str(mech.get("path", ""))).name or "(the shipped file)",
-            "n": n, "k": k, "nll": nll, "AIC": aic, "AICc": aicc, "BIC": k * math.log(n) + 2.0 * nll,
+            "conditions": max(1, len(per)), "n": n, "k": k, "nll": nll, "AIC": aic, "AICc": aicc, "BIC": k * math.log(n) + 2.0 * nll,
             "theta_hat": "posterior mode (prior on)" if has_prior else "maximum likelihood"}
 
 
