@@ -196,6 +196,29 @@ A network is the format `ptmweave-network/1`: `manifest.json`, `nodes` and `edge
   listed there too (`not_fitted`, warning `declared_drive_sites_not_fitted`). `use_kinopt_weights_with_declared_drives = true` keeps KinOpt's α
   (recorded there as `weights = "kinopt"`). This holds for a KinOpt workbook as for a bundle.
 - **A TF without data** loses its edges by default (`data_drive_fallback = "drop"`, V29).
+- **A declared TF drive** (decided by the owner 2026-12-24; TFOpt#31, the TF twin of KinOpt #22 step 1; in
+  PhosKinTime after 0.8.0). A TF without data has no curve to drive it, so it loses its edges in both tools by default.
+  `[[inputs]] id = "tf_drive"` in the study's mechanism file gives it one.
+  - **The input.** `per = "tf"`; kinds `expr`, `table`, `pchip` and `ptmcurve`, evaluated as for `kinase_drive`. Its
+    scope is `tfs = [...]`, else the keys of a `values` (or ptmcurve `series`) table, else every TF without data. No
+    `gain` and no `kinases`. Every value is above 0 (a fold change): at the knots, or for `expr` on its `grid`.
+  - **The scale.** There is no gain on it. The curve is divided by its own value at the run's reference time, so it is
+    1 there. The reference time is `[networkmodel] stimulus_time` when set, else the first time of the run's grids.
+    A value at or below 0 there is refused. TFOpt scales its series X the same way, so the two tools fit one series.
+  - **Which TFs.** A TF that the input covers and that has no data of `tf_data_drive_measurement` keeps its edges.
+    Its activity in the TF input is the curve: the SBML species `TFD_<tf>` with the input's formula, named "TF
+    declared drive <tf>". It is exclusive. A TF the input names is refused if it has that data, or if it is a protein
+    with phosphosites in the kinase network (a modelled protein), or if it is not a TF of the network. Without `tfs`
+    or a table, a TF with data keeps its data drive, with no warning. `tf_data_drive_site` (#85) applies to TFs
+    with phospho data only, so the two never overlap.
+  - **Conditions.** Every experimental condition reads the same curve (no condition key).
+  - **The record.** `metadata.json` `regulators.declared_drive`: `tfs` (TF -> `measurement`, `value_at_reference`),
+    `reference_time`, and `input` (the input as the file declares it, with `value_at_reference`). A run bundle marks
+    the TF's protein rows `role = "prescribed"`.
+  - **TFOpt** uses it as the series X of a TF without data. X is scaled to 1 at the reference time, and refused if it
+    is 0 there. Its β is 1, with `beta_status = "declared_drive"`, and its edges leave `tf_data.dropped_edges`. The
+    record is a `declared_drives` entry in `tf_data` (contract 1.3, additive). The TF-edge comparison with a TFOpt
+    bundle (#107, below) then matches on those edges.
 - **A TFOpt run bundle must fit the same TF edges** (issue #107, owner decision 2026-12-22). On the targets in the
   bundle's `edge_weights` (contract 1.1: `source_id`, `target_id`), the network's TF edges TFOpt did not fit are the
   ones it left out; they must be the TF edges the run drops on those targets.

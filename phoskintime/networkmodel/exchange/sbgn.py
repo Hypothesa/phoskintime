@@ -22,6 +22,7 @@ Two maps per model, built from the reaction plan of ``phoskintime.networkmodel.e
   copy ``<form>_in_<compartment>``  the form's glyph inside the compartment's glyph ([[compartments]]; every glyph
                                     of a model with two or more compartments has its compartment)
   TF data drive ``TFD_<name>``      macromolecule "<name>", unit of information "ct:data drive"
+  TF declared drive ``TFD_<name>``  macromolecule "<name>", unit of information "ct:declared drive" (TFOpt#31)
   reaction                          process (two ports); reactants by consumption arcs, products by production
                                     arcs; a reaction without reactants (synthesis) or products (decay) gets its own
                                     source and sink
@@ -98,6 +99,8 @@ def _species_roles(plan) -> dict[str, dict[str, Any]]:
         roles[sid("K", kinase)] = {"kind": "kinase", "name": str(kinase)}
     for key in getattr(plan, "tf_drives", {}) or {}:
         roles.setdefault(key, {"kind": "tf_drive", "name": key[len("TFD_"):] if key.startswith("TFD_") else key})
+    for key in getattr(plan, "declared_tf_drives", None) or {}:  # TFOpt#31: a TF without data, a declared curve
+        roles.setdefault(key, {"kind": "tf_declared", "name": key[len("TFD_"):] if key.startswith("TFD_") else key})
     for key in getattr(plan, "latent_drives", None) or {}:  # V71: a latent TF (no data; a fitted curve)
         roles.setdefault(key, {"kind": "tf_latent", "name": key[len("TFD_"):] if key.startswith("TFD_") else key})
     from phoskintime.networkmodel.model.forms import forms_of_plan
@@ -202,6 +205,7 @@ def pd_map(plan, map_id: str = "pd"):
         used = {x for rx in plan.reactions for x in (*rx.reactants, *rx.products, *rx.modifiers)}
         species = [x for x in species if roles[x]["kind"] != "kinase" or x in used]
     order = [sid("K", k) for k in plan.kinases] + list((getattr(plan, "tf_drives", {}) or {}).keys())
+    order += list((getattr(plan, "declared_tf_drives", None) or {}).keys())  # TFOpt#31
     order += list((getattr(plan, "latent_drives", None) or {}).keys())  # V71
     order += [s for s in species if roles.get(s, {}).get("kind") == "free_kinase"]
     rows = [order]
@@ -279,7 +283,8 @@ def pd_map(plan, map_id: str = "pd"):
         else:
             label = role.get("name", s)
             g = L.Glyph(id=gid[s], class_value=L.GlyphClass.MACROMOLECULE, label=L.Label(text=label), bbox=box)
-            unit = {"kinase": "ct:kinase drive", "tf_drive": "ct:data drive", "tf_latent": "ct:unobserved (latent)",
+            unit = {"kinase": "ct:kinase drive", "tf_drive": "ct:data drive", "tf_declared": "ct:declared drive",
+                    "tf_latent": "ct:unobserved (latent)",
                     "free_kinase": "ct:free kinase"}.get(role["kind"])
             if unit:
                 g.glyph.append(_unit(L, f"{gid[s]}_ui", unit, x + 10, y))
@@ -392,6 +397,10 @@ def af_map(plan, map_id: str = "af"):
     n_data = len(getattr(plan, "tf_drives", {}) or {})
     for c, key in enumerate((getattr(plan, "tf_drives", {}) or {}).keys()):
         node(key, key[len("TFD_"):] if key.startswith("TFD_") else key, "ct:data drive", len(plan.kinases) + c, 0)
+    for c, key in enumerate((getattr(plan, "declared_tf_drives", None) or {}).keys()):  # TFOpt#31: a declared drive
+        node(key, key[len("TFD_"):] if key.startswith("TFD_") else key, "ct:declared drive",
+             len(plan.kinases) + n_data + c, 0)
+    n_data += len(getattr(plan, "declared_tf_drives", None) or {})
     for c, key in enumerate((getattr(plan, "latent_drives", None) or {}).keys()):  # V71: a latent TF
         node(key, key[len("TFD_"):] if key.startswith("TFD_") else key, "ct:unobserved (latent)",
              len(plan.kinases) + n_data + c, 0)

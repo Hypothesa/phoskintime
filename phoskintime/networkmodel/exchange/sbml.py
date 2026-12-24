@@ -129,6 +129,9 @@ class ExportPlan:
     tf_drives: dict = field(default_factory=dict)
     #: V71: TFD_<tf> -> the latent TF's curve (model.latent_tf.symbolic_pchip; no units, time in min as a number)
     latent_drives: dict = field(default_factory=dict)
+    #: TFOpt#31: TFD_<tf> -> the declared tf_drive's formula of a TF without data (model.inputs.sbml_formula, in
+    #: ``time``; scaled to 1 at the run's reference time)
+    declared_tf_drives: dict = field(default_factory=dict)
     # initial_condition_policy steady_state_all in PEtab (PHASE_FINAL_ADD7 item 10): rate rules {target: formula},
     # explicit parameter units {id: "dimensionless" | "per_min" | "min"}, and the symbol the drives read instead of
     # ``time`` (t_drive = t0 + (time - t0)(1 - preeq_flag): the drive held at t0 during pre-equilibration)
@@ -584,6 +587,17 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
                                                 t_drive.tau))
             plan.tf_drives[key] = (t_grid.tolist(), t_vals[j].tolist(), str(t_drive.extrapolation),
                                    float(t_drive.tau))
+            driven[str(name)] = key
+    # TFOpt#31 (owner decision 2026-12-24): a TF without data that a declared [[inputs]] tf_drive covers: its activity
+    # is the input's own formula (model.inputs.sbml_formula), a boundary input like a data drive
+    dec = getattr(sys_obj, "tf_declared_drive", None)
+    if dec is not None:
+        for name in dec.names:
+            key = sid("TFD", name)
+            add_species(key, None)
+            formula = sbml_formula(dec.input, str(name))
+            add_assignment(key, formula)
+            plan.declared_tf_drives[key] = formula
             driven[str(name)] = key
     # V71 (owner decision 2026-12-22): a latent TF's activity is the PCHIP curve through its fitted knots
     # (model.latent_tf): the knots are the table's tf_latent parameters (t0's fixed at 1), the Fritsch-Carlson slopes
@@ -1755,6 +1769,8 @@ def smoothing_expressions(plan, sys_obj, fitted: dict, assignments=None) -> None
         driven = {str(n): sid("TFD", n) for n in (getattr(getattr(sys_obj, "tf_drive", None), "names", None) or [])}
         driven.update({str(n): sid("TFD", n)  # V71: the latent TFs
                        for n in (getattr(getattr(sys_obj, "tf_latent_drive", None), "names", None) or [])})
+        driven.update({str(n): sid("TFD", n)  # TFOpt#31: the declared TF drives
+                       for n in (getattr(getattr(sys_obj, "tf_declared_drive", None), "names", None) or [])})
         for i, gene in enumerate(genes if "TFinput" not in own else []):
             r0, r1 = TF0.getrow(i).toarray().ravel(), TF1.getrow(i).toarray().ravel()
             cols = np.flatnonzero((r0 != 0) | (r1 != 0))

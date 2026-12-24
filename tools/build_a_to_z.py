@@ -408,13 +408,15 @@ DESCRIPTIONS = {
     ("inputs", "gain"): "the kinase drive's gain: a per-kinase group of the file, or `\"none\"`; default the group "
                         "tagged `kinase_gain`",
     ("inputs", "grid"): "`expr`: the times (minutes) at which the input is recorded",
-    ("inputs", "id"): "`kinase_drive`, or a global input's own id",
+    ("inputs", "tfs"): "`tf_drive`: the TFs without data it drives; default a table's keys, else every TF without "
+                       "data",
+    ("inputs", "id"): "`kinase_drive`, `tf_drive`, or a global input's own id",
     ("inputs", "kind"): "`data`, `expr`, `table`, `pchip`, `kinopt_activity`, `smoothing_spline` or `ptmcurve` (global "
                         "inputs: `expr`, `table`, `pchip`)",
     ("inputs", "kinases"): "the kinases the drive covers; the others read their protein data",
     ("inputs", "knots"): "`table`, `pchip`: the knot times",
     ("inputs", "lam"): "`smoothing_spline`: the smoothing λ (minutes³); default chosen by cross-validation",
-    ("inputs", "per"): "`kinase` (the kinase drive) or `global` (one series for the model)",
+    ("inputs", "per"): "`kinase` (the kinase drive), `tf` (the TF drive) or `global` (one series for the model)",
     ("inputs", "series"): "`ptmcurve`: the site_id of each kinase's series in the bundle",
     ("inputs", "source"): "where the values come from (a provenance word, e.g. `user`)",
     ("inputs", "value"): "`expr`: an expression in `t` (minutes)",

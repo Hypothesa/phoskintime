@@ -164,7 +164,8 @@ def _kinase_drives(plan, sys_obj) -> dict[str, str]:
                          **(getattr(plan, "input_formulas", None) or {})}.items():  # global inputs U_<id>
         # numbers dimensionless, time in minutes as a dimensionless number (as in drive_formula)
         out[key] = _with_units(re.sub(r"\btime\b", "__t__", formula)).replace("__t__", "(time / 1 min)")
-    for key, formula in (getattr(plan, "latent_drives", None) or {}).items():  # V71: latent TFs' curves
+    for key, formula in {**(getattr(plan, "latent_drives", None) or {}),  # V71: latent TFs' curves
+                         **(getattr(plan, "declared_tf_drives", None) or {})}.items():  # TFOpt#31: declared TF drives
         out[key] = _with_units(re.sub(r"\btime\b", "__t__", formula)).replace("__t__", "(time / 1 min)")
     for key, (g, v, extrap, tau) in getattr(plan, "tf_drives", {}).items():  # data_drive TF activities (N31)
         tdrive = KinaseDrive(np.asarray(g, float), np.atleast_2d(np.asarray(v, float)), extrapolation=extrap, tau=tau)
@@ -245,6 +246,7 @@ def build_model(plan, sys_obj, *, model_id: str | None = None, notes: str | None
     for key, initial in plan.species.items():
         if key in kinase_species:
             label = (f"TF {key[4:]}, unobserved (latent)" if key in (getattr(plan, "latent_drives", None) or {})
+                     else f"TF declared drive {key[4:]}" if key in (getattr(plan, "declared_tf_drives", None) or {})
                      else f"TF data drive {key[4:]}") if key.startswith("TFD_") else (
                 f"input {key[2:]}" if key in (getattr(plan, "input_formulas", None) or {}) else f"kinase drive {key[2:]}")
             species.append(Species(key, compartment=home, initialAmount=None, hasOnlySubstanceUnits=True,
@@ -457,7 +459,7 @@ def _annotations(plan, uniprot: dict[str, str]) -> dict[str, list]:
                 ann[key] = protein(g) if m == 0 else version_of(g) + [(BQB.HAS_PROPERTY, "mod/MOD:00696")]
     for k in plan.kinases:
         ann[sid("K", k)] = version_of(k)
-    for key in getattr(plan, "tf_drives", {}):
+    for key in [*getattr(plan, "tf_drives", {}), *(getattr(plan, "declared_tf_drives", None) or {})]:
         ann[key] = version_of(key[4:])
     return ann
 
