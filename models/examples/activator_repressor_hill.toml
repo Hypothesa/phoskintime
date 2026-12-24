@@ -1,0 +1,293 @@
+# Example mechanism file (format phoskintime-mechanism/2), target T3 of the format-2 brief, with the Hill exponent n
+# set by the user (T2.4, #83): the n = 2 file (activator_repressor_n2.toml) with n as a model constant.
+#
+#   synth = A (1 + rho_tx ACT) / (1 + ACT + REP)
+#   ACT = sum_act (w / deg) (x / Kd_tf)^n,   REP = sum_rep (|w| / deg) (x / Kd_tf)^n
+#
+# n is the group n_tf below (per = "global", estimate = false): one exponent for every TF edge, held at its value, not
+# fitted. Set its value to your n (> 0); n_tf = 2 gives the equations of activator_repressor_n2.toml. To fit n, set
+# estimate = true and give it a prior (and remove value_source); n and the Kd are then correlated, so expect a wide
+# interval for both. With n = 1 the Kd are no longer a plain scale of the input only through the activator/repressor
+# split; for the n = 1 model with one K per target gene see activator_repressor.toml.
+#
+# Each TF has its own Kd (a group per protein with where = "tf"). A is computed at t0 as in the n = 1 file:
+# A = B R0 (1 + ACT + REP) / (1 + rho_tx ACT), so the mRNA is at rest at t0 for any n.
+#
+# Compare fits with different n with phoskintime compare (AIC/BIC; n held is not counted as a parameter).
+#
+# Use it with [networkmodel] mechanism = "models/examples/activator_repressor_hill.toml" and
+# [networkmodel.models] default_model = "distributive".
+
+format = "phoskintime-mechanism/2"
+
+[mechanism]
+name = "activator_repressor_hill"
+family = "distributive"   # state layout: distributive | sequential | combinatorial | saturation
+# A is computed from the mRNA's initial amount (initial = ... below), which per_layer would solve from A: a cycle.
+# The file declares the start it needs; a run that sets initial_condition_policy itself keeps its own (round 4).
+initial_condition_policy = "data"
+doc = "distributive, with smooth synthesis from separate activators and repressors, Hill exponent n_tf (T3, T2.4)"
+
+[forms]
+sets = "singletons"
+doc = "unmodified P and one form X_<site> per site"
+
+[ptm]
+name = "phosphorylation"
+modification = "phosphorylation"       # reaction kind of the modification step
+demodification = "dephosphorylation"   # reaction kind of the reverse step
+
+[[reactions]]
+kind = "transcription"
+per = "protein"
+products = ["R"]
+modifiers = "regulators"
+rate = "{synth}"
+sbo = "SBO:0000183"
+go = "GO:0006351"
+
+[[reactions]]
+kind = "mrna_decay"
+per = "protein"
+reactants = ["R"]
+rate = "{B} * {R}"
+sbo = "SBO:0000179"
+go = "GO:0006402"
+
+[[reactions]]
+kind = "translation"
+per = "protein"
+products = ["P"]
+modifiers = ["R"]
+rate = "{C} * {R}"
+sbo = "SBO:0000184"
+go = "GO:0006412"
+
+[[reactions]]
+kind = "protein_decay"
+per = "protein"
+reactants = ["P"]
+rate = "{D} * {P}"
+sbo = "SBO:0000179"
+go = "GO:0030163"
+
+[[reactions]]
+kind = "phosphorylation"
+per = "site"
+reactants = ["P"]
+products = ["X"]
+modifiers = "site_kinases"
+rate = "{S} * {P}"
+reversible_if_signed_drive = true
+sbo = "SBO:0000216"
+go = "GO:0006468"
+
+[[reactions]]
+kind = "dephosphorylation"
+per = "site"
+reactants = ["X"]
+products = ["P"]
+rate = "{E} * {X}"
+sbo = "SBO:0000330"
+go = "GO:0006470"
+
+[[reactions]]
+kind = "phospho_decay"
+per = "site"
+reactants = ["X"]
+rate = "({D} + {Dp}) * {X}"
+sbo = "SBO:0000179"
+go = "GO:0030163"
+
+# ---- parameter bounds (mechanism v2, step 3) ---------------------------------------------------------------------
+# v0.7.1's rules (networkmodel/utils.py::calculate_bio_bounds), written as text. Physical units; rates in 1/min.
+# Vocabulary (computed by PhosKinTime): k_min_<grid>, k_max_<grid> (sampling design of the observation grids,
+# utils.design_rate_bounds), tf_edges, tf_density, max_sites, R_lo, R_hi, P_lo, P_hi (the data's fold-change range
+# widened by 1.5, always containing 1) and kinase_drive (an array); references: <group>.lower, <group>.upper.
+# bounds_without_data: used when a model is built with no data; the data range is then [1/5, 5] (v0.7.1's range of
+# a modality without data) and the c_k gain at most 15 (the top of its data rule).
+# Docs: docs/Documentation/mechanisms.md (Parameter bounds).
+
+[[parameters]]
+id = "A_i"
+per = "protein"
+sbml = "A"
+unit = "per_min"
+tags = ["rate", "synthesis", "transcription", "nonnegative"]
+label = "transcription rate"
+doc = "mRNA synthesis, computed at t0 so that the mRNA is at rest there: A = B R0 / f(t0), f = synth / A"
+initial = "{B} * {R0} * (1 + {ACT} + {REP}) / (1 + {rho_tx} * {ACT})"
+bounds = { lower = "B_i.lower * R_lo / if_else(tf_edges > 0, 1.0 + if_else(tf_density < 2, 5.0, 2.5) / 2.0, 1.0)", upper = "B_i.upper * R_hi / if_else(tf_edges > 0, 1.0 / (1.0 + if_else(tf_density < 2, 5.0, 2.5)), 1.0)" }
+bounds_without_data = { lower = "B_i.lower * 0.2 / if_else(tf_edges > 0, 1.0 + if_else(tf_density < 2, 5.0, 2.5) / 2.0, 1.0)", upper = "B_i.upper * 5.0 / if_else(tf_edges > 0, 1.0 / (1.0 + if_else(tf_density < 2, 5.0, 2.5)), 1.0)" }
+
+[[parameters]]
+id = "B_i"
+per = "protein"
+sbml = "B"
+unit = "per_min"
+tags = ["rate", "decay", "mrna_decay", "nonnegative"]
+label = "mRNA decay rate"
+doc = "mRNA decay rate: sampling design of the RNA grid"
+bounds = { lower = "k_min_rna", upper = "k_max_rna" }
+
+[[parameters]]
+id = "C_i"
+per = "protein"
+sbml = "C"
+unit = "per_min"
+tags = ["rate", "translation", "nonnegative"]
+label = "translation rate"
+doc = "translation rate: protein: T_ss = trans / (D + Dp_eff), Dp_eff <= Dp_max (one Dp per state)"
+bounds = { lower = "D_i.lower * P_lo / R_hi", upper = "(D_i.upper + 1 * Dp_i.upper) * P_hi / R_lo" }
+bounds_without_data = { lower = "D_i.lower * 0.2 / 5.0", upper = "(D_i.upper + 1 * Dp_i.upper) * 5.0 / 0.2" }
+
+[[parameters]]
+id = "D_i"
+per = "protein"
+sbml = "D"
+unit = "per_min"
+tags = ["rate", "decay", "protein_decay", "nonnegative"]
+label = "protein decay rate"
+doc = "protein decay rate: sampling design of the protein grid"
+bounds = { lower = "k_min_protein", upper = "k_max_protein" }
+
+[[parameters]]
+id = "E_i"
+per = "protein"
+sbml = "E"
+unit = "per_min"
+tags = ["rate", "dephosphorylation", "nonnegative"]
+label = "dephosphorylation rate"
+doc = "dephosphorylation rate: sampling design of the phospho grid"
+bounds = { lower = "k_min_phospho", upper = "k_max_phospho" }
+
+[[parameters]]
+id = "c_k"
+per = "kinase"
+sbml = "ck"
+unit = "per_min"
+tags = ["gain", "kinase_gain"]
+label = "kinase gain"
+doc = "kinase gain: design lower bound; upper clip(0.1 / var(K), 5, 15), 15 for a constant drive (N25)"
+bounds = { lower = "k_min_phospho", upper = "if_else(var(kinase_drive) <= 0, 15, clip(0.1 / var(kinase_drive), 5, 15))" }
+bounds_without_data = { lower = "k_min_phospho", upper = "15" }
+
+[[parameters]]
+id = "Dp_i"
+per = "site"
+sbml = "Dp"
+unit = "per_min"
+tags = ["rate", "decay", "phospho_decay", "nonnegative"]
+label = "decay rate of a phosphorylated form"
+doc = "decay rate of a phosphorylated form: sampling design of the phospho grid"
+bounds = { lower = "k_min_phospho", upper = "k_max_phospho" }
+
+# ---- assignments: the derived quantities, SBML assignment rules (model.assignments). {name} placeholders are the
+# scope's parameters, assignments and species; sum(<set>, <term>) runs over the network's edges.
+[[assignments]]
+id = "K"
+per = "kinase"
+formula = "{ck} * {drive}"
+unit = "per_min"
+doc = "the kinase's activity: its gain times its drive (the kinase_drive input: its data, or [[inputs]])"
+
+[[assignments]]
+id = "S"
+per = "site"
+formula = "sum(site_kinases, ({w}) * {K})"
+export = true
+unit = "per_min"
+doc = "the site's kinase inflow: the W-weighted sum of its kinases' drives"
+
+[[assignments]]
+id = "Ptotal"
+per = "protein"
+formula = "sum(forms, {state})"
+doc = "the protein's total: the sum of its forms"
+
+[[assignments]]
+id = "TFinput"
+per = "protein"
+formula = "(sum(regulators, ({w}) * {driver})) / ({deg})"
+doc = "the TF input: the degree-normalised signed sum of the regulators' activities"
+
+[[assignments]]
+id = "q"
+per = "protein"
+formula = "{TFinput} / (1 + abs({TFinput}))"
+doc = "the bounded TF input"
+
+[[assignments]]
+id = "ACT"
+per = "protein"
+formula = "(sum(regulators[w > 0], ({w}) * ({driver} / {tf.Kd})^{n_tf})) / {deg}"
+doc = "the activators' input: their degree-normalised weighted activity over their Kd, to the power n_tf"
+
+[[assignments]]
+id = "REP"
+per = "protein"
+formula = "(sum(regulators[w < 0], ({abs_w}) * ({driver} / {tf.Kd})^{n_tf})) / {deg}"
+doc = "the repressors' input: their degree-normalised weighted activity over their Kd, to the power n_tf"
+
+[[assignments]]
+id = "synth"
+per = "protein"
+formula = "{A} * (1 + {rho_tx} * {ACT}) / (1 + {ACT} + {REP})"
+export = true
+unit = "per_min"
+doc = "the mRNA synthesis rate: A (1 + rho_tx ACT) / (1 + ACT + REP); A without TF edges"
+
+# ---- observables: what each data layer measures (model.observables; the objective, the PEtab export and the
+# models without data read these). Fold changes over the layer's baseline time.
+[[observables]]
+layer = "mrna"
+value = "R"
+normalise = "fold_change"
+doc = "the gene's mRNA"
+
+[[observables]]
+layer = "protein"
+value = "sum(forms)"
+normalise = "fold_change"
+doc = "the protein's total: the sum of its forms"
+
+[[observables]]
+layer = "phospho"
+value = "sum(forms_with_site)"
+normalise = "fold_change"
+doc = "a site's occupancy: the sum of the forms that carry the site"
+
+[[parameters]]
+id = "rho_tx"
+per = "protein"
+sbml = "rho_tx"
+unit = "dimensionless"
+tags = ["shape"]
+label = "maximal fold activation of synthesis by the activators"
+bounds = { lower = "1e-3", upper = "1e3" }
+value = 1.0
+prior = { family = "lognormal", center = 1.0, width = 2.0, source = "example: a broad prior; replace it with what you know" }
+
+[[parameters]]
+id = "Kd"
+per = "protein"
+where = "tf"
+sbml = "Kd"
+unit = "dimensionless"
+tags = ["shape"]
+label = "the TF's activity of half-maximal regulation (one per TF)"
+bounds = { lower = "1e-3", upper = "1e3" }
+value = 1.0
+prior = { family = "lognormal", center = 1.0, width = 1.0, source = "example: a broad prior; replace it with what you know" }
+
+[[parameters]]
+id = "n_tf"
+per = "global"
+sbml = "n_tf"
+unit = "dimensionless"
+tags = ["shape", "hill_exponent"]
+label = "Hill exponent of the TF regulation (one for every TF edge)"
+bounds = { lower = "0.1", upper = "10" }
+value = 2.0
+estimate = false
+value_source = { label = "estimate", reason = "the file's default, as activator_repressor_n2.toml; set your own n" }
