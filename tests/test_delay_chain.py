@@ -175,3 +175,38 @@ def test_a_run_with_the_delay_fits_and_exports_to_petab(tmp_path):
     ref = export(out, tmp_path / "petab")
     assert ref["observable_self_check_max_rel"] <= 1e-10 and ref["rhs_check"]["max_abs_rhs_error"] < 1e-8
     assert 'variable="tau_tx"' not in (tmp_path / "petab" / "model.xml").read_text()
+    # the stages are model states, never estimated: a fitted parameter's value would replace its initial assignment
+    import pandas as pd
+
+    pars = pd.read_csv(tmp_path / "petab" / "parameters.tsv", sep="\t")
+    assert "tau_tx" in set(pars["parameterId"]) and not pars["parameterId"].str.contains(r"Delayed_.*_d\d").any()
+
+
+def test_sbmlsim_core_starts_the_chain_at_changed_parameters(tmp_path):
+    """The sbmlsim engine sets θ as pre-initialisation changes: sbmlsim-core evaluates the stages' initial
+    assignments from them, so the chain starts at the input of the θ evaluated (as SbmlModel.start does)."""
+    import libsbml
+    from sbmlsim.simulation import Simulation
+    from sbmlsim.simulator import Simulator
+
+    from phoskintime.networkmodel.run import api
+    from phoskintime.networkmodel.sim.simulate_sbml import model_of
+
+    conf = pin_data(api.write_example(tmp_path / "proj"))
+    prob = api.problem(conf, ["--mechanism", str(FILE)], work_dir=tmp_path / "w")
+    sbml = tmp_path / "model.xml"
+    sbml.write_text(model_of(prob.sys).sbml, encoding="utf-8")
+    model = libsbml.readSBMLFromFile(str(sbml)).getModel()
+    g = next(model.getSpecies(i).getId()[2:] for i in range(model.getNumSpecies())
+             if model.getSpecies(i).getId().startswith("R_"))
+    base = model.getParameter(f"A_{g}").getValue()
+    sim = Simulator()
+    starts = []
+    for changes in ({}, {f"A_{g}": 3.0 * base}):
+        res = sim.simulate(sbml, Simulation(start=0.0, end=1.0, times=[0.0, 1.0], preinit_changes=changes))
+        cols, row = list(res.columns), np.asarray(res.values)[0]
+        synth = float(row[cols.index(f"synth_{g}")])
+        for z in A.stage_ids(f"synthDelayed_{g}", 3):
+            assert float(row[cols.index(z)]) == pytest.approx(synth, rel=1e-9)
+        starts.append(synth)
+    assert starts[1] > 2.0 * starts[0]  # the change reached the input
