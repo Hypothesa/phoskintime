@@ -4,6 +4,16 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **A declared drive for TFs without data (`[[inputs]] tf_drive`; TFOpt#31, #87 task 4; owner decision
+  2026-12-24).** A TF without data of the chosen measurement keeps its edges and follows the declared curve, in
+  place of `data_drive_fallback`. The input takes `per = "tf"`, the kinds `expr`, `table`, `pchip` or `ptmcurve`, and
+  `tfs` (else a table's keys, else every TF without data). It has no gain: the curve is divided by its value at the
+  run's reference time (`stimulus_time`, else the first time point), so it is 1 there, as TFOpt scales it. A named TF
+  with data, a modelled protein or a name outside the network is refused. Every condition reads the same curve. The
+  SBML species is `TFD_<tf>` with the input's formula (named "TF declared drive", SBGN "ct:declared drive"). The
+  record is `metadata.json` `regulators.declared_drive`, and a bundle marks the TF's protein rows `prescribed`. A run
+  without the input fits as before. `CONTRACTS.md` §5: TFOpt's proposal becomes the decided contract.
+
 ## [0.8.0] - 2026-12-24 - Findings of a full example study (#118, #119); model extensions (#83, #84, #85)
 
 From phoskintime-models' report of a study built and fitted end to end on 0.7.6, and the model extensions the

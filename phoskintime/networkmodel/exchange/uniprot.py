@@ -59,6 +59,7 @@ def symbols_of(plan) -> list[str]:
     out = {str(g) for g in getattr(plan, "genes", ())}
     out |= {str(k) for k in getattr(plan, "kinases", ())}
     out |= {str(key)[4:] for key in getattr(plan, "tf_drives", {}) or {}}
+    out |= {str(key)[4:] for key in getattr(plan, "declared_tf_drives", None) or {}}  # TFOpt#31
     return sorted(s for s in out if s)
 
 

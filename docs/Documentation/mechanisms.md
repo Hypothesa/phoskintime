@@ -1066,6 +1066,38 @@ files), as before. With `gain = "none"`, K is the drive itself: the file has no 
 `K_<kinase>`. Inhibit and knockout experiments scale the gain, so a model without one cannot run them.
 Example: `models/examples/drive_without_gain.toml`.
 
+### The TF drive (`tf_drive`)
+
+A TF without data of the chosen measurement (`tf_data_drive_measurement`) has no curve to drive it, so by default it
+loses its edges (`data_drive_fallback = "drop"`). `[[inputs]] tf_drive` gives such TFs a declared curve. The TF keeps
+its edges, and its activity in the TF input is the curve: the SBML species `TFD_<tf>`, as for a data-driven TF, with
+the input's own formula (TFOpt#31; owner decision 2026-12-24).
+
+```toml
+[[inputs]]
+id = "tf_drive"                     # per = "tf"
+kind = "expr"                       # expr | table | pchip | ptmcurve, evaluated as for the kinase drive
+value = "1 + 0.8 * (1 - exp(-t / 30))"
+grid = [0, 30, 60, 120, 240]
+tfs = ["SMAD4"]                     # optional: else a table's keys, else every TF without data
+source = "user"
+```
+
+- **Scope.** `tfs` names the TFs it drives. Without `tfs`, a `values` or `series` table drives the TFs of its
+  table. Any other input drives every TF without data. A TF with data keeps its data drive.
+- **Scale.** There is no gain: the curve is a fold change, like a data drive. The run divides it by its own value at
+  the reference time, so that it is 1 there, as TFOpt scales it. The reference time is `stimulus_time` when set,
+  else the first time of the run's grids. A curve at or below 0 there, or at a knot (for `expr`, on its grid), is
+  an error.
+- **Refusals.** A named TF must be a TF of the network that has no data of the chosen measurement. A TF with that
+  data is refused: it follows its data or a declared drive, not both. So is a protein with phosphosites in the
+  kinase network (a modelled protein, whose activity is its simulated protein), and so is a name outside the network.
+- **Conditions.** Every experimental condition reads the same curve.
+- **Data and record.** The TF's observations of other layers stay in the loss as observations of its own states,
+  which influence nothing else. The run records the input in `metadata.json` `regulators.declared_drive`: the TFs,
+  the reference time and each TF's value there (`value_at_reference`), and the input as the file declares it. A
+  bundle marks the TF's protein rows `prescribed`.
+
 ### Global inputs
 
 An input with `per = "global"` is one series for the whole model, not a kinase's drive: a ligand, a stimulus, a

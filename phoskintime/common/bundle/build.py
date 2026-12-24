@@ -236,7 +236,8 @@ _DRIVE_LAYERS = {"mrna": "rna", "rna": "rna", "protein": "protein"}
 def _prescribed(run: Path) -> set:
     """The rows that are model inputs, not observations: what the run's ``prescribed`` option names, and the
     series a data-driven regulator is driven by (``regulators.data_driven``: an orphan TF follows its own mRNA or
-    protein data, and its listed sites); empty for a run with neither."""
+    protein data, and its listed sites), and the protein of a TF with a declared drive (``regulators.declared_drive``);
+    empty for a run with none of them."""
     from phoskintime.networkmodel.run.options import prescribed_keys
 
     try:
@@ -251,6 +252,10 @@ def _prescribed(run: Path) -> set:
         if layer:
             out.add((layer, str(tf), None))
         out |= {("phospho", str(tf), str(site)) for site in (how.get("psites") or [])}
+    # TFOpt#31: a TF without data whose activity is a declared tf_drive (regulators.declared_drive): its activity in
+    # the TF input is prescribed, so its protein row is too (it has no data; its own states influence nothing)
+    for tf in (((meta.get("regulators") or {}).get("declared_drive") or {}).get("tfs") or {}):
+        out.add(("protein", str(tf), None))
     return out
 
 

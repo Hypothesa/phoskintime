@@ -164,6 +164,17 @@ def declared_from_tool(g, entities, source_beta: dict, site_beta: dict, *, held:
     return np.maximum(np.abs(arr), VALUE_FLOOR)
 
 
+def _reference_time(opts, args) -> float:
+    """The run's reference time, where a declared TF drive is 1 (TFOpt#31): its ``stimulus_time`` when set, else the
+    first time of its grids (as a latent TF's first knot, model.latent_tf)."""
+    from phoskintime.config_loader import stimulus_time_of
+
+    st = stimulus_time_of(opts)
+    if st is not None:
+        return float(st)
+    return float(min(np.min(args.time_points_protein), np.min(args.time_points_rna), np.min(args.time_points_phospho)))
+
+
 def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=None, finished_run: bool = False):
     """The run's network and System, built from its inputs and settings: the ONE path from the inputs to the model,
     used by the fit (runner), the posterior/profile/multistart-worker rebuild and the analysis scripts (DECISIONS_S6
@@ -344,7 +355,8 @@ def build_run_system(args, cfg: dict, run_eff: dict, *, preprocess=None, log=Non
         entities=data_entities, kinase_fallback=str(opts["kinase_data_fallback"]),
         kinase_input=mechanism.inputs.get("kinase_drive"), finished_run=finished_run,
         kinase_has_data=str(opts["kinase_has_data"]), site_beta=dict(_nm_io.KINOPT_SITE_BETA),
-        stimulus_time=stimulus_time_of(opts), tf_sites=dict(opts.get("tf_data_drive_site") or {}))
+        stimulus_time=stimulus_time_of(opts), tf_sites=dict(opts.get("tf_data_drive_site") or {}),
+        tf_input=mechanism.inputs.get("tf_drive"), reference_time=_reference_time(opts, args))
     _kwd = tf_info.get("kinases_without_data") or {}
     if any(_kwd.get(k) for k in ("kinases", "kinases_sites_only", "sites_driven")):  # owner decisions 2026-12-22
         report["kinases_without_data"] = _kwd

@@ -17,6 +17,13 @@ measured times, ``model.latent_tf``; labelled "unobserved (latent)"); one warnin
 its own rates are fixed (no circular use of data) and outside the prior term; once interaction data for those TFs are
 fed into the network they enter the model as modelled proteins.
 
+A declared TF drive (``[[inputs]] tf_drive`` of the mechanism file, model.inputs; TFOpt#31, owner decision
+2026-12-24) takes the place of the fallback for the TFs it covers that have no data of the chosen measurement: such a
+TF keeps its edges and its activity is the declared curve, divided by its value at the run's reference time so that
+it is 1 there (``regulators.declared_drive``). It is exclusive: a TF the input names must be an orphan without that
+data (a TF with its own data drive, or a modelled protein, is refused); without ``tfs`` or a table it covers every
+orphan without data, and a TF with data keeps its data drive.
+
 Weight smoothing (weight_smoothing_kin, weight_smoothing_tf; λ in ``[0, 1]``, default 0): per row (a phosphosite in W,
 a target gene in the TF matrix), over all edges of the row including zero-weight ones,
 w' = (1 − λ) w + λ · (row sum / number of edges). With λ > 0 a row whose weights are all zero gets uniform weights 1/n,
@@ -69,7 +76,7 @@ ZERO = 1e-12  # |weight| at or below this counts as no edge (the zero-influence 
 def apply_orphan_policy(df_tf, df_kin, df_prot, df_pho, df_rna, *, policy: str = "data_drive", kin_beta_map=None,
                         tf_beta_map=None, measurement: str = "mrna", fallback: str = "drop", drive_pho=None,
                         log=None, finished_run: bool = False, stimulus_time: float | None = None,
-                        sites: dict | None = None):
+                        sites: dict | None = None, declared=None, reference_time: float | None = None):
     """Apply ``tf_orphan_policy`` to the TF network (``stimulus_time``: the run's, #112: a knot of 1 there).
 
     ``finished_run``: the rebuild of a finished run (fit.problem.load_problem, posterior_objective.load_run_system).
@@ -102,6 +109,11 @@ def apply_orphan_policy(df_tf, df_kin, df_prot, df_pho, df_rna, *, policy: str =
         log (logging.Logger | None): Logger (default: the module logger).
         sites (dict | None): tf_data_drive_site (#85): TF -> the phosphosite that drives it (measurement "phospho");
             a TF not in it is driven by the mean over its sites. ``driven[tf]["site"]`` records the choice.
+        declared (model.inputs.Input | None): The mechanism file's ``[[inputs]] tf_drive``: the TFs it covers that
+            have no data of ``measurement`` follow it (info ``declared``, ``declared_input``: the input scaled to 1
+            at ``reference_time``) and keep their edges.
+        reference_time (float | None): The run's reference time (``stimulus_time``, else its first time point),
+            where a declared TF drive is 1. Needed with ``declared``.
 
     Returns:
         tuple: (pd.DataFrame, dict) as described above.
@@ -136,7 +148,7 @@ def apply_orphan_policy(df_tf, df_kin, df_prot, df_pho, df_rna, *, policy: str =
     _drop(df_tf[~df_tf["target"].isin(universe)], TARGET_NOT_IN_MODEL)
     model = df_tf[df_tf["target"].isin(universe)].copy()
     orphans = sorted(set(model["tf"].unique()) - proteins_with_sites)
-    proxy_map, driven, grid, values, fell_back = {}, {}, np.zeros(0), {}, {}
+    proxy_map, driven, grid, values, fell_back, dec = {}, {}, np.zeros(0), {}, {}, {}
 
     sites = dict(sites or {})
     if sites and (policy != "data_drive" or measurement != "phospho"):
@@ -145,6 +157,10 @@ def apply_orphan_policy(df_tf, df_kin, df_prot, df_pho, df_rna, *, policy: str =
     if policy == "data_drive":
         source = {"mrna": df_rna, "protein": df_prot,
                   "phospho": df_pho if drive_pho is None else drive_pho}[measurement]
+        named = set()
+        if declared is not None:
+            named = set(declared.scope or ()) | (set(declared.values) if isinstance(declared.values, dict) else set())
+            _check_declared(named, df_tf, model, proteins_with_sites)
         not_orphans = sorted(set(sites) - set(orphans))
         if not_orphans:
             raise ValueError(f"tf_data_drive_site: {', '.join(not_orphans)} "
@@ -160,6 +176,14 @@ def apply_orphan_policy(df_tf, df_kin, df_prot, df_pho, df_rna, *, policy: str =
                     raise ValueError(f"tf_data_drive_site: {tf} has no phospho data for {sites[tf]!r}; its measured "
                                      f"sites are {have}")
                 sub = sub[sub["psite"].astype(str) == sites[tf]]
+            if declared is not None and declared.covers(tf):
+                if not sub.empty and tf in named:
+                    raise ValueError(f"[[inputs]] tf_drive names {tf}, which has {measurement} data that drive it "
+                                     "(tf_data_drive_measurement): a TF follows its data or a declared drive, not both. "
+                                     f"Leave {tf} out of the tf_drive, or drive it by its data only")
+                if sub.empty:
+                    dec[tf] = {"measurement": measurement}
+                    continue
             if sub.empty:
                 fell_back[tf] = fallback
                 log.warning("[TF] orphan TF %s has no %s data to drive it: fallback %s (data_drive_fallback)", tf,
@@ -191,17 +215,64 @@ def apply_orphan_policy(df_tf, df_kin, df_prot, df_pho, df_rna, *, policy: str =
         driven = {tf: v for tf, v in driven.items() if tf in set(model["tf"])}
         if driven:
             grid, values = drive_knots({tf: series[tf] for tf in driven}, stimulus_time)
+        if declared is not None and not dec:
+            log.warning("[TF] [[inputs]] tf_drive drives no TF: every TF it covers has %s data or is a modelled "
+                        "protein", measurement)
 
     keep = [c for c in model.columns if c in ("tf", "target", "alpha", "sign")]  # sign: tf_sign_source network/none
     model = model[keep].drop_duplicates()
+    declared_input = None
+    if dec:
+        declared_input = declared.scaled(_reference_values(declared, sorted(dec), reference_time))
+        for tf in dec:
+            dec[tf]["value_at_reference"] = declared_input.divisors[tf]
+            log.warning("[TF] %s has no %s data: its activity is the declared tf_drive (%s), divided by %g, its value "
+                        "at the reference time t = %g; its edges stay", tf, measurement, declared.kind,
+                        declared_input.divisors[tf], reference_time)
     info = {"policy": policy, "orphans": orphans, "proxy_map": proxy_map, "dropped_edges": dropped, "driven": driven,
             "drive_grid": grid, "drive_values": values, "fallback": fell_back, "stimulus_time": stimulus_time,
+            # TFOpt#31 (owner decision 2026-12-24): the TFs a declared tf_drive drives, and the scaled input
+            "declared": dec, "declared_input": declared_input, "reference_time": reference_time,
             # V71: the orphans whose activity is a fitted latent curve (model.latent_tf; the knots come later, from
             # the data the fit reads)
             "latent": sorted(tf for tf, how in fell_back.items() if how == "latent" and tf in set(model["tf"]))}
     log.info("[TF] tf_orphan_policy %s: %d edges in, %d in the model; %d orphan TFs %s; %d edges dropped", policy,
              len(df_tf), len(model), len(orphans), orphans, len(dropped))
     return model, info
+
+
+def _check_declared(named: set, df_tf, model, proteins_with_sites) -> None:
+    """The TFs a ``tf_drive`` names must be orphans of the model's TF network (a modelled protein's activity is its
+    simulated protein; a name outside the network drives nothing)."""
+    unknown = sorted(named - set(df_tf["tf"].astype(str)))
+    if unknown:
+        raise ValueError(f"[[inputs]] tf_drive names {unknown}, which {'is' if len(unknown) == 1 else 'are'} not a TF of "
+                         "the TF network (a source of a TF edge)")
+    modelled = sorted(named & {str(p) for p in proteins_with_sites})
+    if modelled:
+        raise ValueError(f"[[inputs]] tf_drive names {modelled}: a protein with phosphosites in the kinase network is a "
+                         "modelled protein, whose activity is its simulated protein; a declared drive is for a TF "
+                         "without data")
+    outside = sorted(named - set(model["tf"].astype(str)))
+    if outside:
+        raise ValueError(f"[[inputs]] tf_drive names {outside}: none of {'its' if len(outside) == 1 else 'their'} "
+                         "edges targets a gene of the model")
+
+
+def _reference_values(inp, tfs: list, reference_time) -> dict:
+    """The declared TF drive's value at the reference time, per TF: what it is divided by (above 0, or an error)."""
+    from phoskintime.networkmodel.model.inputs import levels
+
+    if reference_time is None or not np.isfinite(float(reference_time)):
+        raise ValueError("[[inputs]] tf_drive: the run's reference time is needed to scale the drive to 1 there")
+    out = {}
+    for tf in tfs:
+        u = float(levels(inp, tf, np.asarray([float(reference_time)]))[0])
+        if not np.isfinite(u) or u <= ZERO:
+            raise ValueError(f"[[inputs]] tf_drive: the curve of {tf} is {u:g} at the reference time "
+                             f"t = {float(reference_time):g}; a TF drive is scaled to 1 there, so it must be above 0")
+        out[tf] = u
+    return out
 
 
 def drive_knots(series: dict, stimulus_time: float | None = None):
@@ -1011,9 +1082,10 @@ def prepare_regulators(df_kin, df_tf, df_prot, df_pho, df_rna, *, kin_beta_map=N
                        negative_kinase: str = "keep", no_kinase: str = "keep", kin_starts=None, entities=None,
                        kinase_fallback: str = "error", kinase_input=None, finished_run: bool = False,
                        kinase_has_data: str = "protein", site_beta=None, stimulus_time: float | None = None,
-                       tf_sites: dict | None = None):
+                       tf_sites: dict | None = None, tf_input=None, reference_time: float | None = None):
     """Build the model's regulators for a run: (kinase edges, TF edges, Index, info) (``stimulus_time``: #112;
-    ``tf_sites``: tf_data_drive_site, #85).
+    ``tf_sites``: tf_data_drive_site, #85; ``tf_input``: the mechanism file's ``[[inputs]] tf_drive`` and
+    ``reference_time`` the run's, TFOpt#31).
 
     ``forms``: the mechanism file's ``[forms]`` (model.forms) for the Index; None: the run's configured mechanism's.
 
@@ -1065,14 +1137,16 @@ def prepare_regulators(df_kin, df_tf, df_prot, df_pho, df_rna, *, kin_beta_map=N
     if df_tf is None or df_tf.empty:
         df_tf_model = df_tf
         info = {"policy": policy, "orphans": [], "proxy_map": {}, "dropped_edges": [], "driven": {},
-                "drive_grid": np.zeros(0), "drive_values": {}, "fallback": {}, "latent": []}
+                "drive_grid": np.zeros(0), "drive_values": {}, "fallback": {}, "latent": [], "declared": {},
+                "declared_input": None, "reference_time": reference_time}
         log.info("[TF] TF net empty; building Index without TF edges.")
     else:
         df_tf_model, info = apply_orphan_policy(df_tf, df_kin, df_prot, df_pho, df_rna, policy=policy,
                                                 kin_beta_map=kin_beta_map, tf_beta_map=tf_beta_map,
                                                 measurement=measurement, fallback=fallback, drive_pho=drive_pho,
                                                 log=log, finished_run=finished_run, stimulus_time=stimulus_time,
-                                                sites=tf_sites)
+                                                sites=tf_sites, declared=tf_input,
+                                                reference_time=reference_time)
     df_kin, info["kinases_without_data"] = kinases_without_data(df_kin, df_prot, kinase_fallback,
                                                                 kinase_input=kinase_input, log=log, sites=drive_pho,
                                                                 site_beta=site_beta, has_data=kinase_has_data)
@@ -1222,6 +1296,18 @@ def attach_tf_drive(sys, idx, info) -> None:
         sys.tf_drive = SimpleNamespace(protein_index=np.array([idx.p2i[n] for n in names], dtype=np.int64),
                                        names=names, grid=np.asarray(info["drive_grid"], float),
                                        values=np.stack([info["drive_values"][n] for n in names]))
+    declared = sorted(info.get("declared") or {})
+    if declared:  # TFOpt#31: the declared tf_drive (exchange.sbml.make_plan writes its formula as TFD_<tf>)
+        sys.tf_declared_drive = SimpleNamespace(names=declared, input=info["declared_input"])
+
+
+def declared_record(info) -> dict:
+    """The record of a declared TF drive (metadata ``regulators.declared_drive``): the TFs, the reference time and
+    each TF's value there (what its curve is divided by), and the input as the file declares it."""
+    from phoskintime.networkmodel.model.inputs import record
+
+    return {"tfs": {tf: dict(v) for tf, v in sorted(info["declared"].items())},
+            "reference_time": info.get("reference_time"), "input": record(info["declared_input"])}
 
 
 def run_record(info) -> dict:
@@ -1238,6 +1324,8 @@ def run_record(info) -> dict:
     return {"policy": info["policy"], "orphan_tfs": info["orphans"], "proxy_map": info["proxy_map"],
             "dropped_edges": [list(e) for e in info["dropped_edges"]], "data_driven": info["driven"],
             "data_drive_fallback": info.get("fallback", {}),
+            # TFOpt#31 (owner decision 2026-12-24): only when a declared tf_drive drives a TF
+            **({"declared_drive": declared_record(info)} if info.get("declared") else {}),
             # V71 (owner decision 2026-12-22): only when a TF has a latent curve (model.latent_tf.manifest_record)
             **({"latent_tfs": info["latent_spec"]} if info.get("latent_spec") else {}),
             "weight_smoothing": {k: v for k, v in info["smoothing"].items() if k != "targets"},

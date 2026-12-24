@@ -1,9 +1,9 @@
 """The inputs of a model: forcing series declared in the mechanism file (``[[inputs]]``, mechanism v2 step 6).
 
 An input is a prescribed function of time that drives the model. It is never an observation and has its own time
-grid, separate from the measurement grid. One input is supported, the kinase drive (``id = "kinase_drive"``,
+grid, separate from the measurement grid. Two inputs have fixed ids: the kinase drive (``id = "kinase_drive"``,
 ``per = "kinase"``): the kinase activity K_k = c_k · u_k(t) of every kinase k, which then enters the site inflow
-S = W · K as before.
+S = W · K as before; and the TF drive (``id = "tf_drive"``, ``per = "tf"``, see below).
 
 Kinds:
 
@@ -58,6 +58,16 @@ K_k = gain_k · u_k(t), by its id (default: the one group tagged ``kinase_gain``
 drive without gain, K_k = u_k(t) (the file's K then need not read a gain, and no c_k exists). Inhibit and knockout
 experiments scale the gain, so a model without one refuses them.
 
+``tf_drive`` (TFOpt#31, owner decision 2026-12-24; CONTRACTS.md §5): the activity of a TF without data, in place
+of ``data_drive_fallback``: the TF keeps its edges and its activity in the TF input is the curve (the SBML species
+``TFD_<tf>``, as a data-driven TF's). Kinds ``expr``, ``table``, ``pchip`` and ``ptmcurve``, evaluated as for the
+kinase drive; ``tfs`` (optional) the TFs it drives, else a table's keys (``values`` or ``series``), else every TF
+without data. It has no gain: the curve is a fold change, divided by its own value at the run's reference time
+(``stimulus_time`` when set, else the first time of the run's grids) so that it is 1 there, as TFOpt scales it; a
+value at or below 0 there, or at a knot (``expr``: on its grid), is an error. A named TF must be a TF of the network
+without its own data drive and without its own protein with phosphosites in the kinase network (a modelled protein);
+otherwise the run is refused. Every condition reads the same curve.
+
 Global inputs (no-hardcoding run, phase 4): an entry with another id and ``per = "global"`` is an input species of its
 own, one series for the whole model (a ligand, a stimulus): kind ``expr``, ``table`` or ``pchip``, its ``values`` one
 list. The SBML model has it as the boundary species ``U_<id>``, set by its formula; the formulas read it as
@@ -82,7 +92,11 @@ KINDS = ("data", "expr", "table", "pchip", "kinopt_activity", "smoothing_spline"
 FROM_DATA = ("data", "kinopt_activity", "smoothing_spline")
 #: smoothing_spline: fewer points than this and GCV is reported as unreliable (warning); scipy needs 5
 GCV_FEW_POINTS = 10
-IDS = ("kinase_drive",)
+IDS = ("kinase_drive", "tf_drive")
+#: the ``per`` of each fixed id
+PER_OF = {"kinase_drive": "kinase", "tf_drive": "tf"}
+#: the kinds of the TF drive (its own curve; a TF without data has no data to build one from)
+TF_KINDS = ("expr", "table", "pchip", "ptmcurve")
 #: the kinds of a global input (its own series; not from the data)
 GLOBAL_KINDS = ("expr", "table", "pchip")
 #: the kinds whose knots are interpolated by PCHIP (ptmcurve: a curve's grid, T2.2)
@@ -94,7 +108,7 @@ Z_BAND = 1.959963984540054
 #: ``gain = "none"``: a kinase drive without gain
 NO_GAIN = "none"
 _KEYS = {"id", "per", "kind", "value", "grid", "knots", "values", "extrapolate", "doc", "source", "kinases", "lam",
-         "gain", "bundle", "series", "condition", "draw"}
+         "gain", "bundle", "series", "condition", "draw", "tfs"}
 #: the keys only kind "ptmcurve" takes
 _PTMCURVE_KEYS = {"bundle", "series", "condition", "draw"}
 
@@ -123,21 +137,36 @@ class Input:
     raw: dict = field(default_factory=dict, compare=False)
     #: ptmcurve (T2.2): where the curves come from (bundle, version, files' sha256, series, curve or draw, band)
     origin: dict = field(default_factory=dict, compare=False)
+    tfs: tuple | None = None           # tf_drive: the TFs it drives (None: see covers)
+    #: tf_drive: name -> the curve's value at the run's reference time, by which it is divided (``scaled``)
+    divisors: dict = field(default_factory=dict, compare=False)
 
     @property
     def is_global(self) -> bool:
         """A global input: its own species U_<id>, one series (not the kinase drive)."""
         return self.per == "global"
 
+    @property
+    def scope(self) -> tuple | None:
+        """The names it was declared for (``kinases``; for the TF drive ``tfs``), or None."""
+        return self.tfs if self.per == "tf" else self.kinases
+
     def covers(self, kinase: str) -> bool:
-        """Whether this input drives ``kinase`` (``kinases``; else a table's keys; else every kinase)."""
+        """Whether this input drives ``kinase`` (a kinase, or a TF for the TF drive): ``kinases``/``tfs``; else a
+        table's keys; else every one."""
         if self.kind == "data":
             return False
-        if self.kinases is not None:
-            return str(kinase) in self.kinases
+        if self.scope is not None:
+            return str(kinase) in self.scope
         if isinstance(self.values, dict):
             return str(kinase) in self.values
         return True
+
+    def scaled(self, divisors: dict) -> "Input":
+        """This input divided per name by ``divisors`` (the TF drive: 1 at the run's reference time)."""
+        import dataclasses
+
+        return dataclasses.replace(self, divisors={str(k): float(v) for k, v in divisors.items()})
 
     def values_of(self, kinase: str) -> np.ndarray:
         """The knot values of one kinase (table/pchip)."""
@@ -148,7 +177,7 @@ class Input:
             v = self.values[kinase]
         else:
             v = self.values
-        return np.asarray(v, dtype=float)
+        return np.asarray(v, dtype=float) / self.divisors.get(str(kinase), 1.0)
 
 
 def _floats(x, what: str) -> tuple:
@@ -181,19 +210,20 @@ def parse_inputs(entries, where: str, *, base=None) -> dict:
         extra = sorted(set(e) - _KEYS)
         if extra:
             raise InputError(f"{what}: unknown key(s) {extra}; allowed {sorted(_KEYS)}")
-        iid, per, kind = e.get("id"), e.get("per", "kinase" if e.get("id") in IDS else None), e.get("kind")
+        iid, kind = e.get("id"), e.get("kind")
+        per = e.get("per", PER_OF.get(iid) if isinstance(iid, str) else None)
         if not isinstance(iid, str) or not iid.isidentifier():
             raise InputError(f"{what}: id must be {list(IDS)} or a global input's name (an identifier), got {iid!r}")
         if iid in out:
             raise InputError(f"{what}: {iid!r} is declared twice")
-        if iid in IDS and per != "kinase":
-            raise InputError(f"{what}: per must be 'kinase' for {iid!r}, got {per!r}")
+        if iid in IDS and per != PER_OF[iid]:
+            raise InputError(f"{what}: per must be {PER_OF[iid]!r} for {iid!r}, got {per!r}")
         if iid not in IDS and per != "global":
             raise InputError(f"{what}: an input other than {list(IDS)} is a global input: per = \"global\" (one "
                              f"series for the model), got {per!r}")
-        if kind not in (KINDS if per == "kinase" else GLOBAL_KINDS):
-            raise InputError(f"{what}: kind must be one of {list(KINDS if per == 'kinase' else GLOBAL_KINDS)}, got "
-                             f"{kind!r}")
+        allowed = {"kinase": KINDS, "tf": TF_KINDS}.get(per, GLOBAL_KINDS)
+        if kind not in allowed:
+            raise InputError(f"{what}: kind must be one of {list(allowed)}, got {kind!r}")
         gain = e.get("gain", "")
         if gain and per != "kinase":
             raise InputError(f"{what}: gain is for the kinase_drive")
@@ -207,15 +237,21 @@ def parse_inputs(entries, where: str, *, base=None) -> dict:
                              f"got {ext!r}")
         if kind != "ptmcurve" and set(e) & _PTMCURVE_KEYS:
             raise InputError(f"{what}: {sorted(set(e) & _PTMCURVE_KEYS)} are for kind 'ptmcurve'")
-        kin = e.get("kinases")
+        if per == "tf" and e.get("kinases") is not None:
+            raise InputError(f"{what}: the TF drive names its TFs with tfs, not kinases")
+        if per != "tf" and e.get("tfs") is not None:
+            raise InputError(f"{what}: tfs is for the tf_drive")
+        scope_key = "tfs" if per == "tf" else "kinases"
+        kin = e.get(scope_key)
         if kin is not None and (not isinstance(kin, list) or not kin or not all(isinstance(k, str) for k in kin)):
-            raise InputError(f"{what}: kinases must be a non-empty list of kinase names, got {kin!r}")
+            raise InputError(f"{what}: {scope_key} must be a non-empty list of names, got {kin!r}")
         if kin is not None and kind == "data":
             raise InputError(f"{what}: kind 'data' takes no kinases")
         if kin is not None and isinstance(e.get("values"), dict) and set(kin) - set(e["values"]):
-            raise InputError(f"{what}: kinases {sorted(set(kin) - set(e['values']))} have no values in the table "
+            raise InputError(f"{what}: {scope_key} {sorted(set(kin) - set(e['values']))} have no values in the table "
                              "(a missing value is an error, never 1)")
-        common = dict(id=iid, per=per, kind=kind, extrapolate=ext, kinases=tuple(kin) if kin else None,
+        common = dict(id=iid, per=per, kind=kind, extrapolate=ext,
+                      kinases=tuple(kin) if kin and per != "tf" else None, tfs=tuple(kin) if kin and per == "tf" else None,
                       doc=str(e.get("doc", "")), gain=str(gain),
                       source=str(e.get("source", "")), raw=dict(e))
         lam = e.get("lam")
@@ -229,7 +265,7 @@ def parse_inputs(entries, where: str, *, base=None) -> dict:
                 raise InputError(f"{what}: kind 'ptmcurve' takes no value, grid, knots or values (it reads the "
                                  "bundle's curves)")
             if kin is not None:
-                raise InputError(f"{what}: kind 'ptmcurve' drives the kinases of its series table; no kinases")
+                raise InputError(f"{what}: kind 'ptmcurve' drives the names of its series table; no {scope_key}")
             knots, values, origin = ptmcurve_curves(e, what, base)
             out[iid] = Input(grid=knots, values=values, origin=origin, **common)
         elif kind in FROM_DATA:
@@ -269,7 +305,23 @@ def parse_inputs(entries, where: str, *, base=None) -> dict:
                 if len(values) != len(knots):
                     raise InputError(f"{what}: {len(values)} values for {len(knots)} knots")
             out[iid] = Input(grid=knots, values=values, **common)
+        if per == "tf":
+            _positive(out[iid], what)
     return out
+
+
+def _positive(inp: Input, what: str) -> None:
+    """The TF drive is an activity, a fold change: every knot value (``expr``: its value on its grid) above 0."""
+    if inp.kind == "expr":
+        vals = {"": levels(inp, "", np.asarray(inp.grid))}
+    elif isinstance(inp.values, dict):
+        vals = {k: np.asarray(v, float) for k, v in inp.values.items()}
+    else:
+        vals = {"": np.asarray(inp.values, float)}
+    for name, v in vals.items():
+        if not np.all(v > 0.0):
+            raise InputError(f"{what}: a TF drive is an activity (a fold change), so every value must be above 0"
+                             f"{' (' + name + ')' if name else ''}; got {[float(x) for x in v]}")
 
 
 def _bundle_value_type(meta: dict, what: str) -> str:
@@ -466,7 +518,7 @@ def levels(inp: Input, kinase: str, times) -> np.ndarray:
             if not math.isfinite(float(v)):
                 raise InputError(f"[[inputs]] {inp.id}: {inp.expression.text!r} is not finite at t = {ti:g}")
             out[i] = float(v)
-        return out.reshape(t.shape)
+        return out.reshape(t.shape) / inp.divisors.get(str(kinase), 1.0)
     knots = np.asarray(inp.grid, dtype=float)
     vals = inp.values_of(kinase)
     if inp.kind == "table":
@@ -526,7 +578,8 @@ def sbml_formula(inp: Input, kinase: str) -> str:
     from phoskintime.networkmodel.exchange.sbml import num, piecewise_pchip
 
     if inp.kind == "expr":
-        return _sbml(inp.expression.tree)
+        d = inp.divisors.get(str(kinase), 1.0)
+        return _sbml(inp.expression.tree) if d == 1.0 else f"({_sbml(inp.expression.tree)}) / {num(d)}"
     knots = np.asarray(inp.grid, dtype=float)
     vals = inp.values_of(kinase)
     if inp.kind in PCHIP_KINDS:
@@ -548,6 +601,7 @@ def record(inp: Input) -> dict:
     """What a model records about an input (manifest, bundle): it is prescribed, not observed."""
     rec = {"id": inp.id, "per": inp.per, "kind": inp.kind, "role": "input", "observed": False,
            **({"kinases": list(inp.kinases)} if inp.kinases else {}),
+           **({"tfs": list(inp.tfs)} if inp.tfs else {}),
            **({"lam": inp.lam} if inp.lam is not None else {}),
            **({"gain": inp.gain} if inp.gain else {}),
            "extrapolate": inp.extrapolate, "source": inp.source, "doc": inp.doc}
@@ -558,6 +612,8 @@ def record(inp: Input) -> dict:
                                                  if isinstance(inp.values, dict) else list(inp.values)))
     if inp.origin:
         rec["origin"] = inp.origin
+    if inp.divisors:  # tf_drive: divided by its value at the run's reference time (the record keeps the file's)
+        rec["value_at_reference"] = dict(inp.divisors)
     return rec
 
 

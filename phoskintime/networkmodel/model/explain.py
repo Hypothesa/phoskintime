@@ -198,7 +198,7 @@ def explain(path) -> str:
         out.append("- kinase_drive: the kinases' own data (kind 'data')")
     for inp in mech.inputs.values():
         extra = f", λ = {inp.lam}" if getattr(inp, "lam", None) is not None else ""
-        covers = f", kinases {list(inp.kinases)}" if inp.kinases else ""
+        covers = f", {'tfs' if inp.per == 'tf' else 'kinases'} {list(inp.scope)}" if inp.scope else ""
         out.append(f"- {inp.id} (per {inp.per}): kind {inp.kind}{extra}{covers}"
                    + (f" — {inp.doc}" if inp.doc else ""))
     out.append("")
