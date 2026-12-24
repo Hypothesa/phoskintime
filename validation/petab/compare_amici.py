@@ -1,7 +1,7 @@
 """VAL: AMICI / pyPESTO cross-check of a PhosKinTime run exported with `phoskintime export petab` (phoskintime/networkmodel/exchange/petab.py).
 
 Runs in this folder's environment (pixi run --manifest-path validation/petab/pixi.toml compare -- --problem <yaml>);
-it reads only the exported files and never imports PhosKinTime. In the order of the ROADMAP VAL entry check:
+it reads only the exported files and never imports PhosKinTime. In the order of the VAL entry check (ROADMAP.md as released in v0.8.0):
 
 1. forward: AMICI (CVODES, rtol = atol = 1e-12 unless --rtol/--atol) simulates the problem at θ̂ (the parameter table's
    nominal values); every measurement row's simulated observable is compared with PhosKinTime's prediction
