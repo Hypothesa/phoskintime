@@ -43,6 +43,7 @@ import subprocess
 import sys
 import tempfile
 import tomllib
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -132,8 +133,9 @@ def validate_inputs(config=None, extra_args=()) -> ValidationReport:
     """Check what a run with this config would read, without fitting.
 
     Checks that the input files exist and parse, that the KinOpt and TFOpt workbooks meet the file contract, and that
-    the network can be built (the same function every run uses, ``PosteriorObjective.build_run_system``). A missing
-    KinOpt/TFOpt workbook is a warning (a run uses alpha = 1.0 and no priors for those edges); a workbook that breaks
+    the network can be built (the same function every run uses, ``PosteriorObjective.build_run_system``). A KinOpt/TFOpt
+    workbook that is named but missing is a warning (a run uses alpha = 1.0 and no priors for those edges), one not named
+    is not checked (they are optional); a workbook that breaks
     the contract is an error. Runner options are parsed with a temporary output folder. The input rules of
     DATA_SCHEMA.md are reported too: their counts under ``counts["validation_rules"]``, and every error- and
     warning-level finding as a warning line (with ``input_strictness = "strict"`` an error-level rule makes
@@ -213,6 +215,8 @@ def validate_inputs(config=None, extra_args=()) -> ValidationReport:
         for key, contract, sheets in (("kinopt", KINOPT, ("Alpha Values", "Beta Values")),
                                       ("tfopt", TFOPT, ("Alpha Values", "Beta Values"))):
             p = getattr(args, key, None)
+            if p is None or not str(p).strip():  # not named: the inputs are optional, nothing to check (P-15)
+                continue
             try:
                 # a run bundle (*.kinopt.zip / *.tfopt.zip) is read as the run reads it (data/io.py
                 # _sheets_from_bundle): its two weight tables, each member checked against its sha256
@@ -776,7 +780,7 @@ def read_parameter_values(path) -> tuple:
 
 def build_model(mechanism, kinase_edges, tf_edges=None, *, parameters: dict, provenance: dict,
                 kinase_source: str = "user", tf_source: str = "user", initial_state: str = "model_defaults",
-                draw_from_prior: bool = False, seed: int | None = None, priors=None, out=None):
+                draw_from_prior: bool = False, seed: int | None = None, priors=None, time_points=None, out=None):
     """Build a model without data, as ``phoskintime build`` does (`phoskintime.networkmodel.model.unfitted.build`).
 
     Mechanism file + network + parameter values -> the model's System and its SBML model; no measurements and no
@@ -800,6 +804,9 @@ def build_model(mechanism, kinase_edges, tf_edges=None, *, parameters: dict, pro
         seed (int | None): The seed of the draw (required with ``draw_from_prior``, recorded in the manifest).
         priors (str | Path | None): The priors file of the shipped groups for the draw (default
             ``configs/priors_lognormal.toml``); a file's own groups use the mechanism file's prior.
+        time_points (dict | None): The planned observation grids ``protein``, ``rna``, ``phospho`` (minutes) that set
+            the rate bounds of the draw; default: the selected config's ``[networkmodel.timepoints]`` (PhosKinTime's
+            own config.toml has none, so a draw without a config of its own needs them).
         out (str | Path | None): If given, also write the model there (``Unfitted.write``: ``model.xml``,
             ``parameters.tsv``, ``parameter_provenance.csv``, ``manifest.json`` and the files `make_bundle` reads).
 
@@ -808,7 +815,8 @@ def build_model(mechanism, kinase_edges, tf_edges=None, *, parameters: dict, pro
             ``provenance``, ``manifest``); ``model.write(folder)`` writes it.
 
     Raises:
-        ValueError: ``seed`` or ``priors`` without ``draw_from_prior``, or ``draw_from_prior`` without ``seed``.
+        ValueError: ``seed``, ``priors`` or ``time_points`` without ``draw_from_prior``, or ``draw_from_prior``
+            without ``seed``.
         phoskintime.networkmodel.model.unfitted.UnfittedError: A missing input, edge weight, parameter value or
             provenance, a drive that reads data, or edge weights the file fits (λ option 4).
         phoskintime.networkmodel.model.mechanism.MechanismError: The mechanism file does not load.
@@ -818,12 +826,12 @@ def build_model(mechanism, kinase_edges, tf_edges=None, *, parameters: dict, pro
 
     if draw_from_prior and seed is None:
         raise ValueError("draw_from_prior needs a seed (the draw is recorded with its seed)")
-    if not draw_from_prior and (seed is not None or priors is not None):
-        raise ValueError("seed and priors are options of draw_from_prior")
+    if not draw_from_prior and (seed is not None or priors is not None or time_points is not None):
+        raise ValueError("seed, priors and time_points are options of draw_from_prior")
     _default_model_config()
     model = U.build(mechanism, kinase_edges, tf_edges, parameters=parameters, provenance=provenance,
                     kinase_source=kinase_source, tf_source=tf_source, initial_state=initial_state,
-                    draw=U.Draw(seed=int(seed), priors=priors) if draw_from_prior else None)
+                    draw=U.Draw(seed=int(seed), priors=priors, time_points=time_points) if draw_from_prior else None)
     if out is not None:
         model.write(out)
     return model
@@ -952,6 +960,36 @@ def _problem_settings(problem) -> dict:
     return {**dict(problem.settings), "baseline_times": dict(problem.sys.baseline_times)}
 
 
+@contextmanager
+def run_config_of(run):
+    """Rebuild a finished run with the config it was made with (P-21).
+
+    The run's config is the ``--conf`` of its ``command.txt`` (`phoskintime.networkmodel.analysis.run_config`, as
+    ``phoskintime analyze`` reads it). Inside the block it is the current config (``run.config.use``); the selection
+    before it is restored afterwards. A run is only reproduced by its own config, so it wins over a selection or
+    ``$PHOSKINTIME_NETWORKMODEL_CONFIG``; a run that names no config, or one whose file is gone, leaves the current
+    selection as it is. Nothing is written to the environment.
+
+    Args:
+        run (str | Path): The run folder.
+
+    Yields:
+        RunConfig | None: The run's config, or None (the current selection is used).
+    """
+    from phoskintime.networkmodel.analysis import run_config as _of_run
+    from phoskintime.networkmodel.run import config as _run_config
+
+    conf = _of_run(run)
+    if conf is None:
+        yield None
+        return
+    before = _run_config.selected()
+    try:
+        yield _run_config.use(str(conf))
+    finally:
+        _run_config._CURRENT = before
+
+
 def export_sbml(source, out, *, theta=None, overwrite: bool = False) -> Path:
     """Write the SBML Level 3 model of a finished run or of a problem.
 
@@ -987,7 +1025,8 @@ def export_sbml(source, out, *, theta=None, overwrite: bool = False) -> Path:
             raise FileExistsError(f"{xml} exists; pass overwrite=True")
         from phoskintime.networkmodel.exchange import sbml
 
-        sbml.main(["--run", str(source), "--out", str(out), *(["--overwrite"] if overwrite else [])])
+        with run_config_of(source):
+            sbml.main(["--run", str(source), "--out", str(out), *(["--overwrite"] if overwrite else [])])
         return xml
     from phoskintime.networkmodel.exchange import sbml_model as sm
     from phoskintime.networkmodel.exchange.sbml import plan_at, write_form_table
@@ -1044,7 +1083,8 @@ def export_petab(source, out, *, theta=None, overwrite: bool = False, log_parame
     if not _is_problem(source):
         if theta is not None or log_parameters:
             raise ValueError("theta and log_parameters are for a problem; a run folder is exported at its θ̂")
-        return petab.export(Path(source), out, overwrite=True)
+        with run_config_of(source):
+            return petab.export(Path(source), out, overwrite=True)
     if theta is None:
         theta = source.theta_hat if source.theta_hat is not None else source.theta_start
     return petab.export_problem(source, np.asarray(theta, dtype=float), out, eff=_problem_settings(source),
@@ -1384,8 +1424,9 @@ def export_standards(run_dir, out, *, sensitivity: str = "morris", sensitivity_n
     """
     from phoskintime.networkmodel.exchange.standards import export as _export
 
-    return _export(Path(run_dir), Path(out), sensitivity=sensitivity, sensitivity_n=sensitivity_n, petab=petab,
-                   overwrite=overwrite, uniprot=uniprot, gene_ontology=gene_ontology)
+    with run_config_of(run_dir):
+        return _export(Path(run_dir), Path(out), sensitivity=sensitivity, sensitivity_n=sensitivity_n, petab=petab,
+                       overwrite=overwrite, uniprot=uniprot, gene_ontology=gene_ontology)
 
 
 def load_draws(run_dir, source: str = "laplace", *, n: int = 200, seed: int = 0, protein: str | None = None):

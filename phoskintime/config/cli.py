@@ -321,6 +321,10 @@ def build(
         priors: Path = typer.Option(None, "--priors", exists=True, dir_okay=False,
                                     help="Priors file of the shipped groups for --draw-from-prior "
                                          "(default configs/priors_lognormal.toml)."),
+        time_points: list[str] = typer.Option(None, "--time-points",
+                                              help="A planned observation grid of --draw-from-prior, minutes: "
+                                                   "LAYER=t1,t2,... for protein, rna and phospho (give all three; "
+                                                   "default the selected config's [networkmodel.timepoints])."),
 ):
     """Build a model without data: mechanism file + network + parameter values -> SBML (no ms.csv, no KinOpt/TFOpt).
 
@@ -346,14 +350,27 @@ def build(
     if draw_from_prior and seed is None:
         typer.echo("error: --draw-from-prior needs --seed (the draw is recorded with its seed)", err=True)
         raise typer.Exit(1)
-    if not draw_from_prior and (seed is not None or priors is not None):
-        typer.echo("error: --seed and --priors are options of --draw-from-prior", err=True)
+    if not draw_from_prior and (seed is not None or priors is not None or time_points):
+        typer.echo("error: --seed, --priors and --time-points are options of --draw-from-prior", err=True)
         raise typer.Exit(1)
+    grids = None
+    if time_points:
+        grids = {}
+        for item in time_points:
+            layer, sep, values_ = item.partition("=")
+            try:
+                if not sep or layer.strip() not in ("protein", "rna", "phospho"):
+                    raise ValueError
+                grids[layer.strip()] = [float(t) for t in values_.split(",") if t.strip()]
+            except ValueError:
+                typer.echo(f"error: --time-points {item!r}: LAYER=t1,t2,... with LAYER protein, rna or phospho",
+                           err=True)
+                raise typer.Exit(1) from None
     try:
         values, prov = read_parameters(parameters)
         model = _build(mechanism, kinase_edges, tf_edges, parameters=values, provenance=prov,
                        kinase_source=kinase_source, tf_source=tf_source, initial_state=initial_state,
-                       draw=Draw(seed=seed, priors=priors) if draw_from_prior else None)
+                       draw=Draw(seed=seed, priors=priors, time_points=grids) if draw_from_prior else None)
         xml = model.write(out)
     except (UnfittedError, MechanismError, PriorSpecError) as e:
         typer.echo(f"error: {e}", err=True)

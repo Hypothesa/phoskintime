@@ -196,7 +196,8 @@ def test_design_rows_equal_the_fit_observables(problem, mode):
     grid = np.asarray(problem.solver_times, float)
     series = ED._series(problem)
     assert {m for m, *_ in series} == {"protein", "mrna", "phospho"} and series == sorted(series)
-    for name, times in (("D1", ED.D1_TIMES), ("D2", ED.D2_TIMES), ("D3", (0.0,))):
+    auto = ED.design_times(problem)
+    for name, times in (("D1", auto["D1"]), ("D2", auto["D2"]), ("D3", (0.0,))):
         rows, g, absolute = ED.extra_rows(problem, name)
         assert not absolute and {t for *_, t in rows} == set(times) and set(times) <= set(g) and set(grid) <= set(g)
     assert {m for m, *_ in ED.extra_rows(problem, "D1")[0]} == {"protein", "phospho"}
@@ -228,7 +229,7 @@ def test_design_scores_skip_and_failure(problem, mode, monkeypatch):
     H.at_theta_hat(problem)
     sigma = {"protein": 0.2, "mrna": 0.2, "phospho": 0.2}
     real = ED.extra_rows
-    monkeypatch.setattr(ED, "extra_rows", lambda pr, d: ([], None, False) if d == "D3" else real(pr, d))
+    monkeypatch.setattr(ED, "extra_rows", lambda pr, d, times=None: ([], None, False) if d == "D3" else real(pr, d, times))
     res = ED.score_designs(problem, problem.theta_hat, sigma, designs=("D3", "D6", "D9"))
     assert res["D3"] == {"design": "D3", "skipped": "no rows"} and "D9" in res["D9"]["failed"]
     cur, d6 = res["current"], res["D6"]

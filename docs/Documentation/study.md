@@ -165,7 +165,7 @@ The readers are tested against ptmweave's `tests/fixtures/example_network`, byte
 **A network by reference.** With `network_storage = "reference"`, `study run` on a folder whose network has only
 `manifest.json` and `network_reference.json`, such as a bundle's copy, stops and prints the build command. With
 `--rebuild-network` (`study.run(path, rebuild_network=True)`), it runs that command in the folder and checks every
-file against the reference's sha256. A folder that has the tables is checked too. The command is not run by default,
+file against the reference's sha256 (a rebuilt `manifest.json` that differs only in its build time, `created`, is the same build). A folder that has the tables is checked too. The command is not run by default,
 because it comes with the folder. The engine's own copies of the edges (`study/inputs/kinase_net.csv`, `tf_net.csv`,
 `tf_signs.csv`) stay out of the bundle; their sha256 are in `study.json`. Other run outputs are still derived from the
 network and stay in the bundle: the SBML model, `network_*.csv` and the parameter tables.
@@ -231,6 +231,14 @@ A mechanism without a `basal_inflow` group is refused.
 the sha256 of every file. The same record is in `metadata.json` (`study`, `run_label`). The bundle carries
 `<run>/study/` as `provenance/study/`, and its manifest has a `study` entry with the label and the sha256 of each
 file of the folder.
+
+**The priors file.** `[networkmodel] prior_file` names a file of the study folder (the template copies
+`priors_lognormal.toml` there): the run reads its copy in `<run>/study/folder/`, so an edited file is the one the fit
+uses. A name the folder does not have, a path that leaves the folder, or a file under a dot folder or a top-level `results*` folder (a run copies neither) is looked up among PhosKinTime's shipped files, and `study check` warns about it.
+
+**Portable bundles.** With `portable_paths = true`, a study run's bundle names its paths relative to the study folder
+(`results/<run>/...`), or `<study>/...` for a run written outside the folder. With `network_storage = "reference"`,
+`provenance/metadata.json` and the bundle's warnings list the network's dropped, zero-weight and compared (KinOpt, TFOpt) edges as counts and regulator ids only; `console.log` still holds the run's log lines.
 
 ## Proposals for the other tools
 

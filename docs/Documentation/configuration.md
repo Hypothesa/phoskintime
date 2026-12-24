@@ -151,6 +151,7 @@ time column when it reads as a number; the numbers are in `time_unit` and are co
 | `unobserved_rate_prior` | `measured` | `measured` \| `file`: the A–D priors of a TF in `data_drive_fallback = "state"`, from a pilot fit's rates of the measured proteins (lognormal, width at least 0.25; KNOWN_ISSUES V29), or the prior file's |
 | `tf_kinase_input` | `drive` | `drive` \| `activity` (the former default): how a TF that is a kinase enters the TF input (KNOWN_ISSUES V33) |
 | `tf_data_drive_measurement` | `mrna` | `mrna` \| `protein` \| `phospho` |
+| `tf_data_drive_site` | `{}` | a table TF → site (`[networkmodel.tf_data_drive_site]` `SMAD3 = "S_423"`; flag `--tf-data-drive-site SMAD3:S_423`): the one phosphosite that drives the TF under `phospho`; a TF not listed is driven by the mean over its sites (#85) |
 | `weight_smoothing_kin`, `weight_smoothing_tf` | `0.0` | λ in [0, 1] |
 | `weight_smoothing_signed` | `groups` | `groups` (activators and repressors smoothed within their own sign group; signs never flip) \| `exclude` (the former default) \| `magnitude` |
 | `weight_smoothing_estimate` | `false` | fit λ_kin and λ_tf as parameters |
@@ -372,6 +373,23 @@ dense time grid.
 | `outputs` | all five | any of `bands`, `phase`, `flux`, `smoothing`, `equations` |
 | `chunk_points` | `10000` | points per simulation chunk |
 | `seed` | `0` | seed of the draw selection |
+
+## `[analysis.design]`
+
+Read by `phoskintime analyze design --runs <run folder>` (and `.lab.next_experiment()`): the candidate designs of the
+experiment-design report (#84). Without `--conf` each run's own config is used (a study's `config.toml`), else the
+defaults below.
+
+| key | default in `config.toml` | meaning |
+|---|---|---|
+| `designs` | all six | the designs scored, any of `D1` (denser early sampling), `D2` (later times), `D3` (RNA at t = 0), `D4` (absolute levels), `D5` (a perturbation as a second condition), `D6` (replicates) |
+| `early_times` | `"auto"` | D1's extra protein and phospho times (min); `"auto"`: the midpoints of the first half of the intervals between the measured protein and phospho times (√(a·b) when both ends are > 0, else (a + b)/2) |
+| `late_times` | `"auto"` | D2's extra times of every series (min); `"auto"`: 2 and 4 times the last measured time |
+| `perturbation_factor` | `0.5` | D5: a kinase gain c_k or a basal transcription A_i times this factor |
+
+The report lists the times it used and where they came from (`settings` in `experiment_design.json`). Until v0.7.6
+D1 was 1.5, 3, 6, 12, 20 and 45 min and D2 1440 and 2880 min, the times of one study: set those lists to score the
+same designs.
 
 ## CBC December 2026 poster figures
 

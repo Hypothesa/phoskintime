@@ -23,6 +23,7 @@ DECLARED = {"site_weighted_activity": {"beta0": 1.0, "beta_site": 1.0},
             "saturating_drive": {"rho": 1e-3, "sigma_e": 1e-3},
             "activator_repressor": {"rho_tx": 2.0, "Ktf": 1.0},
             "activator_repressor_n2": {"rho_tx": 2.0, "Kd": 1.0},
+            "activator_repressor_hill": {"rho_tx": 2.0, "Kd": 1.0, "n_tf": 2.0},
             "tf_site_weighted_activity": {"beta_tf": 1.0},
             "tf_site_weighted_activity_tfopt_beta": {"beta0_tf": 1.0, "beta_tf": 1.0}}
 #: groups of the shipped files an example keeps (k_basal: only sites without a kinase have one; none here)
@@ -366,3 +367,59 @@ def test_the_value_provenance_of_a_fit(tmp_path):
     tb = api.problem(conf, ["--mechanism", str(fixed)], work_dir=tmp_path / "wb")
     fixed_row = next(r for r in value_provenance(tb) if r["parameter"] == "B_i[A]")
     assert fixed_row["provenance"] == "estimate" and fixed_row["reason"] == "test"
+
+
+# ---- T2.4 (#83): the Hill exponent n as a model constant -------------------------------------------------------------
+def _n_in_file(text: str, n: str) -> str:
+    out = re.sub(r'(id = "n_tf"(?:(?!\[\[).)*?\nvalue = )2\.0', rf"\g<1>{n}", text, flags=re.S)
+    assert out != text
+    return out
+
+
+def test_t2_4_n_is_a_model_constant():
+    n = M.load(EXAMPLES / "activator_repressor_hill.toml").declared["n_tf"]
+    assert (n["value"], n["estimate"], n["prior"]) == (2.0, False, None)
+    assert n["value_source"]["provenance"] == "estimate"
+
+
+def test_t2_4_n_2_gives_the_n2_file(tmp_path):
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    hill = _rr(tmp_path / "a", "activator_repressor_hill", Kd=0.7, n_tf=2.0)
+    n2 = _rr(tmp_path / "b", "activator_repressor_n2", Kd=0.7)
+    assert hill.timeCourseSelections == n2.timeCourseSelections
+    np.testing.assert_allclose(np.asarray(hill.simulate(0.0, 60.0, 13)), np.asarray(n2.simulate(0.0, 60.0, 13)),
+                               rtol=1e-10, atol=1e-14)
+
+
+def test_t2_4_another_n_changes_the_regulation(tmp_path):
+    runs = []
+    for n in (2.0, 3.0):
+        (tmp_path / str(n)).mkdir()
+        rr = _rr(tmp_path / str(n), "activator_repressor_hill", Kd=0.7, n_tf=n)
+        assert rr["n_tf"] == n
+        runs.append(np.asarray(rr.simulate(0.0, 60.0, 13)))
+    assert np.isfinite(runs[1]).all()
+    assert not np.allclose(runs[0], runs[1], rtol=1e-6)
+
+
+def test_t2_4_the_run_holds_n_at_the_files_value(tmp_path):
+    from phoskintime.networkmodel.run import api
+
+    path = tmp_path / "hill.toml"
+    path.write_text(_n_in_file((EXAMPLES / "activator_repressor_hill.toml").read_text(encoding="utf-8"), "3.0"),
+                    encoding="utf-8")
+    conf = pin_data(api.write_example(tmp_path / "proj"))
+    prob = api.problem(conf, ["--mechanism", str(path)], work_dir=tmp_path / "w")
+    assert "n_tf" not in prob.layout  # not in θ: a model constant
+    assert prob.zero_influence["held_by_mechanism"] == ["n_tf"]
+    assert prob.net.sys.mechanism.declared["n_tf"]["value"] == 3.0
+
+
+@pytest.mark.parametrize("bad", ["0.0", "-1.0"])
+def test_t2_4_n_must_be_positive(tmp_path, bad):
+    path = tmp_path / "bad.toml"
+    path.write_text(_n_in_file((EXAMPLES / "activator_repressor_hill.toml").read_text(encoding="utf-8"), bad),
+                    encoding="utf-8")
+    with pytest.raises(M.MechanismError, match="n_tf"):
+        M.load(path)

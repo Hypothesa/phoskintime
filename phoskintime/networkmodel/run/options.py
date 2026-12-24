@@ -178,6 +178,11 @@ OPTIONS: tuple[Option, ...] = (
          choices=("data_drive",), run_default="proxy"),
     _opt("tf_data_drive_measurement", "choice", "mrna",
          "data_drive: the TF's own measurement that drives it.", choices=("mrna", "protein", "phospho")),
+    _opt("tf_data_drive_site", "table", {},
+         "data_drive with tf_data_drive_measurement = \"phospho\": the phosphosite that drives a TF, per TF (#85), "
+         "e.g. [networkmodel.tf_data_drive_site] SMAD3 = \"S_423\" in the study's config.toml, or on the command "
+         "line SMAD3:S_423,JUN:S_63. A TF not listed is driven by the mean over its measured sites, as before. A site "
+         "the TF has no data for, or a TF that is not driven by its phospho data, is refused."),
     _opt("data_drive_fallback", "choice", "drop",
          "data_drive: a TF without the chosen data loses its edges (drop, the default since round 4; every dropped "
          "edge is listed in regulators_dropped_edges.csv) or becomes its own state (state: only for a TF with at "
@@ -482,7 +487,30 @@ def coerce(opt: Option, value):
         return v
     if opt.kind == "path":
         return str(value).strip()
+    if opt.kind == "table":
+        return _table(opt, value)
     return value
+
+
+def _table(opt: Option, value) -> dict:
+    """A "table" option: {name: text}, from a TOML table or from ``name:text, name:text`` (the command line)."""
+    if isinstance(value, str):
+        pairs = {}
+        for item in (x.strip() for x in value.split(",")):
+            if not item:
+                continue
+            name, sep, text = item.partition(":")
+            if not sep or not name.strip() or not text.strip():
+                raise OptionError(f"[networkmodel] {opt.key}: each entry is <name>:<value>, got {item!r}.")
+            if name.strip() in pairs:
+                raise OptionError(f"[networkmodel] {opt.key}: {name.strip()!r} is given twice.")
+            pairs[name.strip()] = text.strip()
+        return pairs
+    if not isinstance(value, dict) or not all(isinstance(k, str) and isinstance(v, str) and v.strip()
+                                              for k, v in value.items()):
+        raise OptionError(f"[networkmodel] {opt.key} must be a table of names to text values "
+                          f"(e.g. SMAD3 = \"S_423\"), got {value!r}.")
+    return {k.strip(): v.strip() for k, v in value.items()}
 
 
 PRESCRIBED_LAYERS = ("protein", "rna", "phospho")
@@ -604,6 +632,9 @@ def add_arguments(parser, defaults: dict) -> None:
             parser.add_argument(o.flag, dest=o.key, default=d, type=lambda s, _o=o: coerce(_o, s), help=o.help)
         elif o.kind == "int":
             parser.add_argument(o.flag, dest=o.key, default=d, type=lambda s, _o=o: coerce(_o, s), help=o.help)
+        elif o.kind == "table":
+            parser.add_argument(o.flag, dest=o.key, default=d, type=lambda s, _o=o: coerce(_o, s), help=o.help,
+                                metavar="NAME:VALUE,...")
         else:
             parser.add_argument(o.flag, dest=o.key, default=d, help=o.help)
 

@@ -100,8 +100,9 @@ def build_W_parallel(interactions: pd.DataFrame, idx, n_cores=4) -> sparse.csr_m
         W_list = []
         blocks = map(_build_single_W, tasks) if n_cores <= 1 else None
         if blocks is None:
-            from phoskintime.common.workers import single_threaded_children
+            from phoskintime.common.workers import require_importable_main, single_threaded_children
 
+            require_importable_main()
             with single_threaded_children(), mp.Pool(n_cores) as pool:
                 for block in pool.imap(_build_single_W, tasks):
                     W_list.append(block)

@@ -346,3 +346,24 @@ def test_the_slow_analyses_forward_their_options_and_read_what_they_wrote(fitted
 
         for sub in ("profiles", "ensemble"):
             shutil.rmtree(run / "analysis" / sub, ignore_errors=True)
+
+
+def test_explore_without_blocking_serves_and_stops(fitted, tmp_path):
+    import urllib.request
+
+    from phoskintime.facade import Served
+
+    served = fitted.explore(block=False, workspace=tmp_path / "ws")
+    assert isinstance(served, Served)
+    try:
+        with urllib.request.urlopen(served.url, timeout=30) as r:
+            assert r.status == 200
+    finally:
+        served.stop()
+
+
+def test_a_finished_run_is_read_with_its_own_config(fitted):
+    from phoskintime.networkmodel.analysis import run_config
+
+    conf = run_config(fitted.run_dir)
+    assert conf is not None and conf.is_relative_to(fitted.run_dir)  # <run>/study/config.toml (P-21)

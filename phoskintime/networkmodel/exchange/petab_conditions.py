@@ -331,15 +331,19 @@ def check_merged(path, plans, rows, systems, perturbed) -> dict:
         grid = np.asarray(sys_c.kin.grid, dtype=float)
         times = [float(grid[0])] + ([float((grid[0] + grid[1]) / 2), float(grid[1])] if len(grid) > 1 else [])
         y = np.maximum(np.asarray(sys_c.y0(), dtype=float), 0.0) + 0.123
+        # a delay chain's stages (T2.3) are states of both models: the same values in each (as exchange.sbml.verify_rhs)
+        ruled = {z: 0.5 + 0.01 * n for n, z in enumerate(getattr(ref, "rate_rules", {}) or {})}
         for t in times:
             rr.model.setTime(float(t))
             state = np.empty(len(fl))
             state[order] = y
             rr.model.setFloatingSpeciesAmounts(state)
+            for z, v in ruled.items():
+                rr[z] = v
             na = rr.getRatesOfChangeNamedArray()
             cols = [c.strip("[]'").rstrip("'") for c in na.colnames]
             got = np.asarray(na, dtype=float).ravel()[[cols.index(sp) for sp in plan.state_map]]
-            want = evaluate_reaction_plan_rhs(ref, sys_c, float(t), y)
+            want = evaluate_reaction_plan_rhs(ref, sys_c, float(t), y, ruled=ruled)
             worst = max(worst, float(np.max(np.abs(got - want))))
             if not np.allclose(got, want, rtol=1e-8, atol=1e-9):
                 raise ConditionExportError(f"PEtab export: the merged model differs from condition {row['conditionId']}"

@@ -623,3 +623,16 @@ outputs = ["bands", "phase", "flux", "smoothing", "equations"]
 chunk_points = 10000
 # seed of the draw selection
 seed = 0
+
+# ------------------------------------------------------------
+# Candidate designs of the experiment-design report (phoskintime analyze design --runs <run folder>; #84). The
+# times come from the run's own time grid unless you give them.
+[analysis.design]
+# the candidate designs scored, any subset of D1 to D6
+designs = ["D1", "D2", "D3", "D4", "D5", "D6"]
+# D1's extra protein and phospho times (min), or "auto": the midpoints of the first half of the measured intervals
+early_times = "auto"
+# D2's extra times of every series (min), or "auto": 2 and 4 times the last measured time
+late_times = "auto"
+# D5: the factor a kinase gain c_k or a basal transcription A_i is multiplied by in the second condition
+perturbation_factor = 0.5

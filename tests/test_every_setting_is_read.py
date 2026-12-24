@@ -29,6 +29,8 @@ PACKAGE = ROOT / "phoskintime"
 TEXT_VALUE = "round4_marker"
 #: str options with a format of their own
 FORMATTED = {"prescribed": "protein:EGFR"}
+#: table options (TOML tables; name:value pairs on the command line)
+TABLES = {"tf_data_drive_site": {"SMAD3": "S_423"}}
 
 
 def _non_default(opt):
@@ -49,6 +51,8 @@ def _non_default(opt):
         return None
     if opt.key in FORMATTED:
         return FORMATTED[opt.key]
+    if opt.key in TABLES:
+        return TABLES[opt.key]
     if opt.kind in ("path", "str"):
         return TEXT_VALUE
     return None
@@ -117,7 +121,8 @@ def test_a_flag_value_is_parsed_into_the_record(key, value):
     opt = O.BY_KEY[key]
     parser = argparse.ArgumentParser()
     O.add_arguments(parser, {o.key: o.default for o in O.OPTIONS})
-    raw = ("true" if value else "false") if opt.kind == "bool" else str(value)
+    raw = (("true" if value else "false") if opt.kind == "bool"
+           else ",".join(f"{k}:{v}" for k, v in value.items()) if opt.kind == "table" else str(value))
     args = parser.parse_args([opt.flag, raw])
     assert O.coerce(opt, getattr(args, key)) == value
     assert O.from_run({"options": O.effective(args)})[key] == O.coerce(opt, value)

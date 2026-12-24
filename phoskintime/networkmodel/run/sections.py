@@ -6,10 +6,12 @@ Sections and their keys (defaults equal ``config.toml``'s; ``tests/test_sections
 - ``[networkmodel.posterior]``: ``method`` ("none" | "laplace" | "mcmc"), ``laplace_draws``;
 - ``[networkmodel.posterior.mcmc]``: the zeus sampler (``phoskintime.networkmodel.uncertainty.posterior_zeus``);
 - ``[analysis.ensemble]``: the dense posterior ensemble (``phoskintime.networkmodel.analysis.posterior_ensemble``);
+- ``[analysis.design]``: the candidate designs of the experiment-design report
+  (``phoskintime.networkmodel.uncertainty.experiment_design``; #84);
 - ``[analysis.cbc_dec_26]``: the poster figures (``tools/cbc_dec_26.py``).
 
 Rules: every key has a type, allowed values or a range, and a default; a key not listed here is refused; nothing
-depends on another key's value. ``read(path)`` returns all four sections validated, with defaults filled in.
+depends on another key's value. ``read(path)`` returns all five sections validated, with defaults filled in.
 """
 from __future__ import annotations
 
@@ -26,7 +28,7 @@ class SectionError(ValueError):
 @dataclass(frozen=True)
 class Key:
     """One key of a section: kind "choice" | "int" | "float" | "bool" | "str" | "names" (a list of names or "all") |
-    "floats" (a list of floats) | "strs" (a list of strings)."""
+    "floats" (a list of floats) | "strs" (a list of strings) | "times" (a list of times >= 0, or "auto")."""
 
     kind: str
     default: Any
@@ -79,6 +81,16 @@ ENSEMBLE = {
     "chunk_points": Key("int", 10000, "points per simulation chunk (memory bound)", low=2),
     "seed": Key("int", 0, "seed of the draw selection", low=0),
 }
+DESIGN = {
+    "designs": Key("strs", ["D1", "D2", "D3", "D4", "D5", "D6"], "the candidate designs scored, any subset of D1 to D6",
+                   choices=("D1", "D2", "D3", "D4", "D5", "D6")),
+    "early_times": Key("times", "auto", "D1's extra protein and phospho times (min), or \"auto\": the midpoints of "
+                       "the first half of the measured intervals", low=0.0),
+    "late_times": Key("times", "auto", "D2's extra times of every series (min), or \"auto\": 2 and 4 times the "
+                      "last measured time", low=0.0),
+    "perturbation_factor": Key("float", 0.5, "D5: the factor a kinase gain c_k or a basal transcription A_i is "
+                               "multiplied by in the second condition", low=0.01, high=0.99),
+}
 CBC_DEC_26 = {
     "proteins": Key("names", "all", "proteins of the run"),
     "sites": Key("names", "all", "sites, or \"all\""),
@@ -88,7 +100,7 @@ CBC_DEC_26 = {
     "preview_png": Key("bool", False, "also write PNG previews"),
 }
 SECTIONS = {("networkmodel", "posterior"): POSTERIOR, ("networkmodel", "posterior", "mcmc"): MCMC,
-            ("analysis", "ensemble"): ENSEMBLE, ("analysis", "cbc_dec_26"): CBC_DEC_26}
+            ("analysis", "ensemble"): ENSEMBLE, ("analysis", "design"): DESIGN, ("analysis", "cbc_dec_26"): CBC_DEC_26}
 
 
 def _value(where: str, k: Key, v):
@@ -123,6 +135,14 @@ def _value(where: str, k: Key, v):
         if any((k.low is not None and x < k.low) or (k.high is not None and x > k.high) for x in v):
             bad(f"values must be in [{k.low}, {k.high}], got {v!r}")
         return [float(x) for x in v]
+    if k.kind == "times":
+        if v == "auto":
+            return v
+        if not isinstance(v, list) or not v or any(isinstance(x, bool) or not isinstance(x, (int, float)) for x in v):
+            bad(f"must be \"auto\" or a non-empty list of times, got {v!r}")
+        if any(x < k.low for x in v):
+            bad(f"times must be >= {k.low}, got {v!r}")
+        return sorted({float(x) for x in v})
     if k.kind == "strs":
         if not isinstance(v, list) or not v or any(x not in k.choices for x in v):
             bad(f"must be a non-empty list of {list(k.choices)}, got {v!r}")
@@ -150,16 +170,17 @@ def parse(table: dict | None, schema: dict, name: str, *, sub: tuple = ()) -> di
 
 
 def from_toml(doc: dict) -> dict:
-    """All four sections of a parsed config file: {"posterior", "mcmc", "ensemble", "cbc_dec_26"}."""
+    """All five sections of a parsed config file: {"posterior", "mcmc", "ensemble", "design", "cbc_dec_26"}."""
     nm = (doc or {}).get("networkmodel", {}) or {}
     post = nm.get("posterior", {}) or {}
     an = (doc or {}).get("analysis", {}) or {}
-    unknown = sorted(k for k in an if k not in ("ensemble", "cbc_dec_26"))
+    unknown = sorted(k for k in an if k not in ("ensemble", "design", "cbc_dec_26"))
     if unknown:
-        raise SectionError(f"[analysis] unknown section(s) {unknown}; allowed ['cbc_dec_26', 'ensemble']")
+        raise SectionError(f"[analysis] unknown section(s) {unknown}; allowed ['cbc_dec_26', 'design', 'ensemble']")
     return {"posterior": parse(post, POSTERIOR, "networkmodel.posterior", sub=("mcmc",)),
             "mcmc": parse(post.get("mcmc"), MCMC, "networkmodel.posterior.mcmc"),
             "ensemble": parse(an.get("ensemble"), ENSEMBLE, "analysis.ensemble"),
+            "design": parse(an.get("design"), DESIGN, "analysis.design"),
             "cbc_dec_26": parse(an.get("cbc_dec_26"), CBC_DEC_26, "analysis.cbc_dec_26")}
 
 

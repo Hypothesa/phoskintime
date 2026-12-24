@@ -416,6 +416,8 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
         add_param(key, value)
         if g.unit == "dimensionless":
             plan.dimensionless.add(key)
+        elif g.unit == "min":  # a time (T2.3: a delay); the SBML model writes the parameter in min
+            plan.parameter_units[key] = "min"
 
     def add_assignment(key: str, expr: str):
         if key not in plan.parameters and key not in plan.species:
@@ -423,6 +425,29 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
         if key in plan.assignments:
             raise ValueError(f"Duplicate assignment target: {key}")
         plan.assignments[key] = expr
+
+    def assign(a, key: str, expr: str, env: dict, sets: dict):
+        """The assignment ``a`` of one entity: a plain assignment rule, or (``delay``, T2.3) the chain of stages
+        z_1..z_N (rate rules, each starting at the formula's value at t0) with ``key`` = z_N."""
+        if not getattr(a, "delay", ()):
+            add_assignment(key, expr)
+            return
+        from phoskintime.networkmodel.model.assignments import AssignmentError, expand, stage_ids
+
+        mean, n = a.delay
+        try:
+            mean_expr = expand(mean, env, sets, num=num)
+        except AssignmentError as e:
+            raise ValueError(f"[[assignments]] {a.id} ({a.per}) delay mean: {e}") from None
+        rate = f"({n} / ({mean_expr}))"
+        prev = f"({expr})"
+        for z in stage_ids(key, n):
+            add_param(z, 0.0)
+            plan.parameter_units[z] = a.unit or "dimensionless"
+            plan.rate_rules[z] = f"{rate} * ({prev} - {z})"
+            plan.initial_assignments[z] = expr
+            prev = z
+        add_assignment(key, prev)
 
     def add_reaction(kind: str, label: str, reactants: list[str], products: list[str],
                      modifiers: list[str], formula: str, reversible: bool = False, sbo=None, go=None):
@@ -537,12 +562,12 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
             for k, kinase in enumerate(kinases):
                 env = kinase_env(kinase)
                 add_param(sid(a.id, kinase), None)
-                add_assignment(sid(a.id, kinase), _expand(a, env, kinase_sets(kinase)))
+                assign(a, sid(a.id, kinase), _expand(a, env, kinase_sets(kinase)), env, kinase_sets(kinase))
     for a in assigns:
         if a.per == "global":
             env = {**{g.sbml: g.sbml for g in ptable.groups if g.per == "global"}, **inputs_env, **species_env,
                    **{x.id: x.id for x in assigns if x.per == "global"}}
-            add_assignment(a.id, _expand(a, env, {}))
+            assign(a, a.id, _expand(a, env, {}), env, {})
 
     # tf_orphan_policy "data_drive" (N31): a driven protein's activity in the TF input is the PCHIP drive through its
     # own data (backend: P_vec[tf_index] = drive), a boundary input like the kinase drives.
@@ -753,7 +778,7 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
                     if a.id == "S" and basal is not None and (gene, site) in position[basal.id]:
                         # N32: a site whose kinase weights are all zero gets the basal rate of an unknown kinase
                         expr = f"({expr}) + {sid(basal.sbml, gene, site)}"
-                    add_assignment(sid(a.id, gene, site), expr)
+                    assign(a, sid(a.id, gene, site), expr, env, sets)
             site_modifiers[(gene, site)] = mods
             site_edges[(gene, site)] = edges
 
@@ -829,7 +854,7 @@ def make_plan(sys_obj, fitted: dict[str, Any], *, drive_extrapolation: str | Non
                 **{k: rows.get(gene, []) for k, (target, rows) in own_sets.items() if target == "protein"}}
         for a in assigns:
             if a.per == "protein" and has(a, gene):
-                add_assignment(sid(a.id, gene), _expand(a, env, sets))
+                assign(a, sid(a.id, gene), _expand(a, env, sets), env, sets)
         # a group with initial = "..." (model.mechanism derived): its value at t0 as an initial assignment
         for gid, text in (getattr(mech, "derived", None) or {}).items():
             from phoskintime.networkmodel.model.assignments import AssignmentError, expand
@@ -1219,7 +1244,8 @@ def _distributive_state_map(plan: ExportPlan, idx) -> list[str]:
     return out
 
 
-def evaluate_reaction_plan_rhs(plan: ExportPlan, sys_obj, t: float, y: np.ndarray) -> np.ndarray:
+def evaluate_reaction_plan_rhs(plan: ExportPlan, sys_obj, t: float, y: np.ndarray, *, ruled: dict | None = None,
+                               ruled_rates: dict | None = None) -> np.ndarray:
     """Evaluate the EXPORTED assignment/kinetic-law expressions and stoichiometry.
 
     A safe AST subset is used solely for validation; arbitrary Python code and
@@ -1231,6 +1257,9 @@ def evaluate_reaction_plan_rhs(plan: ExportPlan, sys_obj, t: float, y: np.ndarra
         sys_obj: System; only ``sys_obj.idx`` is used, and only when ``plan.state_map`` is empty.
         t (float): Time (bound to the SBML symbol ``time``).
         y (np.ndarray): State vector in the System's state layout.
+        ruled (dict | None): Values of the rate-rule variables (the stages of a delay chain, T2.3): they are states
+            of the SBML model outside ``state_map``. Without it they take their plan values.
+        ruled_rates (dict | None): Filled with the rate rules' values (d/dt of each rate-rule variable).
 
     Returns:
         np.ndarray: Net reaction flux into every state, same shape as ``y``.
@@ -1245,6 +1274,7 @@ def evaluate_reaction_plan_rhs(plan: ExportPlan, sys_obj, t: float, y: np.ndarra
     for k, name in enumerate(state_map):
         env[name] = float(y[k])
     env["time"] = float(t)
+    env.update({k: float(v) for k, v in (ruled or {}).items()})
     visiting: set[str] = set()
 
     def resolve(name: str) -> float:
@@ -1323,6 +1353,8 @@ def evaluate_reaction_plan_rhs(plan: ExportPlan, sys_obj, t: float, y: np.ndarra
     out = np.zeros_like(y)
     for k, name in enumerate(state_map):
         out[k] = rhs[name]
+    if ruled_rates is not None:
+        ruled_rates.update({z: expression(f) for z, f in (getattr(plan, "rate_rules", {}) or {}).items()})
     return out
 
 
@@ -1366,16 +1398,24 @@ def verify_rhs(plan: ExportPlan, sys_obj, fitted: dict | None = None) -> dict[st
     if len(grid) > 1:
         times += [float((grid[0] + grid[1]) / 2), float(grid[1])]
     y = np.maximum(np.asarray(sys_obj.y0(), dtype=float), 0.0) + 0.123
+    # the rate-rule variables (a delay chain's stages, T2.3) are states too: set to distinct values, their rates compared
+    ruled = {z: 0.5 + 0.01 * n for n, z in enumerate(getattr(plan, "rate_rules", {}) or {})}
     max_err = 0.0
     for t in times:
         rr.model.setTime(float(t))
         state = np.empty(len(fl))
         state[order] = y
         rr.model.setFloatingSpeciesAmounts(state)
+        for z, v in ruled.items():
+            rr[z] = v
         na = rr.getRatesOfChangeNamedArray()
         cols = [c.strip("[]'").rstrip("'") for c in na.colnames]
         ref = np.asarray(na, dtype=float).ravel()[[cols.index(sp) for sp in plan.state_map]]
-        alt = evaluate_reaction_plan_rhs(plan, sys_obj, float(t), y)
+        rates: dict = {}
+        alt = evaluate_reaction_plan_rhs(plan, sys_obj, float(t), y, ruled=ruled, ruled_rates=rates)
+        if ruled:
+            ref = np.concatenate([ref, [rr[f"{z}'"] for z in ruled]])
+            alt = np.concatenate([alt, [rates[z] for z in ruled]])
         err = float(np.max(np.abs(ref - alt)))
         max_err = max(max_err, err)
         if not np.allclose(ref, alt, rtol=1e-8, atol=1e-9):
