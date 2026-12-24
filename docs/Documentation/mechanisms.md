@@ -24,6 +24,8 @@ a file of your own. The ODE system of each shipped family, generated from its SB
 | `models/examples/saturating_drive.toml` | `singletons` | `distributive` (0) | example T2: non-negative drive Σ₊/(1+Σ₋), saturating P/(1+ρP) and E·X/(1+σX) |
 | `models/examples/activator_repressor.toml` | `singletons` | `distributive` (0) | example T3: synth = A(1+ρ Σ_act)/(1+Σ_act+Σ_rep), no abs()/piecewise, n = 1, A computed at t0; declares `initial_condition_policy = "data"` |
 | `models/examples/activator_repressor_n2.toml` | `singletons` | `distributive` (0) | example T3 with n = 2: Σ (w/deg)(x/Kd_tf)², one Kd per TF |
+| `models/examples/activator_repressor_hill.toml` | `singletons` | `distributive` (0) | example T3 with the Hill exponent n set by the user (T2.4): Σ (w/deg)(x/Kd_tf)ⁿ, n = `n_tf` (default 2) |
+| `models/examples/delayed_transcription.toml` | `singletons` | `distributive` (0) | example T2.3: the transcription reads the synthesis delayed by a chain of 3 stages, mean delay `tau_tx` (fitted) |
 | `models/examples/constant_mrna.toml` | `singletons` | `constant_mrna` | example: the skeleton preset without transcription and mRNA decay (R constant) |
 
 A protein may have any number of sites under `singletons` and `prefixes` (1 + n forms). `subsets` has 2ⁿ forms and
@@ -197,6 +199,49 @@ the file's formulas: `S_rates_picked.csv` (S at the kinase knots) and the steady
 the `Kt` column of `steady_state_kinase_drive.csv`). The per-edge columns of the steady-state summary
 (`phospho_drive_sum`, the dominant kinase per site) are W times the model's Kt, which is a site's inflow only for
 v0.7.1's S. The insights read W as network structure only.
+
+### Delays (`delay`)
+
+An assignment may be its formula delayed in time (T2.3, #83): add `delay = { mean = "<formula, min>", stages = N }`.
+The value u(t) of the formula then passes through N first-order stages (the linear chain trick),
+
+    dz_1/dt = k (u - z_1),   dz_i/dt = k (z_(i-1) - z_i),   the assignment = z_N,   k = N / mean,
+
+so the assignment is u delayed by a gamma-distributed lag of mean `mean` and variance mean²/N. Each stage starts at
+u(t0), so a quantity at rest at t0 stays at rest. The stages are SBML rate rules on parameters `<id>_<entity>_d1` ..
+`_d<N>`: the model stays a system of ODEs, which every engine and the PEtab export simulate. SBML's `delay()` is not
+used, because libroadrunner refuses it ("Unable to support delay differential equations") and AMICI does not simulate
+it either.
+
+```toml
+[[reactions]]
+kind = "transcription"
+per = "protein"
+products = ["R"]
+modifiers = "regulators"
+rate = "{synthDelayed}"            # the mRNA is made at the synthesis rate of a moment ago
+
+[[assignments]]
+id = "synthDelayed"
+per = "protein"
+formula = "{synth}"
+delay = { mean = "{tau_tx}", stages = 3 }
+unit = "per_min"
+
+[[parameters]]
+id = "tau_tx"
+per = "global"                      # one delay for every gene; per = "protein" gives one per gene
+sbml = "tau_tx"
+unit = "min"
+bounds = { lower = "0.1", upper = "240" }
+value = 10.0
+prior = { family = "lognormal", center = 10.0, width = 1.5, source = "..." }
+```
+
+`stages` is a whole number from 1 to 50, fixed by the file: each stage is one more state per entity, and a larger N
+gives a sharper lag (N → ∞: a fixed delay). `mean` is a formula (a group the fit estimates, as above, or a number
+in min); the group's unit is `min`. K cannot be delayed (inhibit and knockout experiments scale it): delay an
+assignment that reads it. `models/examples/delayed_transcription.toml` is the complete file.
 
 ## Using a file in a run
 
@@ -653,7 +698,7 @@ instead of listing groups itself:
 |---|---|
 | `per` | what one parameter of the group belongs to: `protein`, `kinase`, `site` (named `<protein>_<site>`) or `global` (one parameter) |
 | `sbml` | the SBML id: a prefix (`A` gives `A_<gene>`, `Dp` gives `Dp_<gene>_<site>`), or the full id of a `global` group |
-| `unit` | `per_min` or `dimensionless` |
+| `unit` | `per_min`, `dimensionless` or `min` (a time, such as a delay's mean) |
 | `tags` | what the group is, e.g. `rate`, `decay`, `synthesis`, `kinase_gain`, `nonnegative` |
 | `label` | a short name for tables and the app |
 | `parameterisation` | optional: the group's own optimiser coordinate, `log`, `softplus` or `logit` (see below) |
@@ -945,7 +990,7 @@ before. A file may add global inputs (below).
 ```toml
 [[inputs]]
 id = "kinase_drive"
-kind = "expr"                       # data | expr | table | pchip | kinopt_activity | smoothing_spline
+kind = "expr"                       # data | expr | table | pchip | kinopt_activity | smoothing_spline | ptmcurve
 value = "1 + 2 * exp(-0.1 * t)"     # expr: an expression in t (minutes)
 grid = [0, 5, 10, 30, 60]           # expr: the times at which it is recorded
 source = "user"
@@ -959,6 +1004,7 @@ source = "user"
 | `pchip` | the PCHIP cubic through the knots (as `data`) | `knots`, `values`, `extrapolate` (`hold`, `baseline`) |
 | `kinopt_activity` | PCHIP as `data`, the knots being KinOpt's β-weighted mean (β0·P(t) + Σ_s β_s·x_s(t)) / (β0 + Σ_s β_s) of the kinase's protein and own-site fold changes | `kinases` (optional) |
 | `smoothing_spline` | PCHIP as `data`, the knots being a cubic smoothing spline through the kinase's protein fold changes, evaluated at the protein time points | `kinases`, `lam` (both optional) |
+| `ptmcurve` | PCHIP through a ptmcurve bundle's smooth curve of each kinase (the mean curve, or one posterior sample), as fold changes | `bundle`, `series`, `condition`, `draw` (both optional), `extrapolate` |
 
 `kinopt_activity` is the input of T1's root kinases. It reads the KinOpt workbook (kinase-level and own-site rows of
 "Beta Values") and the run's phospho data before the site filters; a site series is PCHIP-interpolated onto the
@@ -975,6 +1021,31 @@ The run log and `metadata.json` (`kinase_drive_smoothing`) give each kinase's λ
 degrees of freedom and the number of points. A kinase needs at least 5 time points; below 10, GCV is unreliable and
 the run warns (give `lam`). Without `kinases` it covers every kinase with protein data. Repeated times are averaged
 first.
+
+`ptmcurve` (T2.2, #83) drives each kinase by the smooth curve ptmcurve fitted to its series: a Gaussian-process
+posterior, so a drive with its uncertainty. It reads the bundle's curves, never its data: a curve is a model of the
+data, and the run's fit still reads the raw observations only (CONTRACTS.md §3).
+
+```toml
+[[inputs]]
+id = "kinase_drive"
+kind = "ptmcurve"
+bundle = "ptmcurve/kinases"          # the bundle folder, relative to the mechanism file (format 3, ptmcurve >= 0.5.0)
+series = { MAPK1 = "P28482", SMAD3 = "P84022" }   # kinase -> its series' site_id in the bundle
+condition = "control"                # needed when the bundle has several conditions
+# draw = 12                          # that posterior sample (samples.csv; ptmcurve smooth --samples N) instead of the mean
+source = "ptmcurve"
+```
+
+The knots are the curve's grid (minutes, from `dataset.time_unit`). The values become fold changes by the bundle's
+`dataset.value_type`: a log2 value by 2^v, an intensity over its value at the observations' reference time
+(`contrasts.csv`, else `statistics.ref_time`, as the study reads it; else the curve's first time; a sample over its
+own value there). A curve that is not positive as a fold change, a kinase whose curve has another grid, or a
+missing file, series, condition or sample is refused. The kinases of `series` are driven; the others read their
+protein data. The run records the input in `metadata.json` `kinase_drive_input`, with `origin`: the bundle, its
+package version and format, each file's sha256, the series, the condition, `curve` (`mean` or `sample <n>`), and
+`band`, the 95 % band of the mean curve (mean ± 1.96 sd, where sd is the posterior SD of f(t), not measurement
+noise; `noise_mode` names ptmcurve's noise option, `per_series` when its sd includes a per-series factor) per kinase as fold changes. To see what the drive's uncertainty does to a fit, run it once per `draw`.
 
 `values` is one list for every kinase or a table `{K1 = [...], K2 = [...]}`. `kinases = ["K2", ...]` limits the
 input to those kinases; the others read their protein data. Without `kinases`, a table input drives the kinases of

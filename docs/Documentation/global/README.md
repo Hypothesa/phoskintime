@@ -73,8 +73,10 @@ decision 2026-12-02); the runner and every rebuild share one implementation (`ph
 
 - The orphan's activity is a monotone-cubic (PCHIP) drive through its **own measured data**, held and extrapolated
   like the kinase drive. `tf_data_drive_measurement` = `"mrna"` (default), `"protein"` or `"phospho"` (mean over
-  sites) selects the data. Both are assumptions: TFOpt builds a TF's activity from its mRNA, and choosing one site per
-  TF is planned for later.
+  sites) selects the data. Both are assumptions: TFOpt builds a TF's activity from its mRNA. Under `"phospho"`,
+  `[networkmodel.tf_data_drive_site]` (in the study's `config.toml`, e.g. `SMAD3 = "S_423"`) names the one site that
+  drives a TF; a TF not listed keeps the mean over its sites. The run records the choice in `metadata.json`
+  (`regulators.data_driven.<TF>.site`), and the bundle marks only that site's series as a model input (#85).
 - The driven TF's data are the model's input, so they are removed from the loss. Its own mRNA and protein states are
   still in the model, but nothing reads them and no data constrain them: their rate parameters are fixed ("not
   identifiable: no data influence") and left out of the prior term. Once interaction data for those TFs are fed into

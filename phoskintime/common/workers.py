@@ -101,3 +101,34 @@ def single_threaded_children():
     finally:
         for v in added:
             os.environ.pop(v, None)
+
+
+def require_importable_main(context: str | None = None) -> None:
+    """Refuse to start worker processes the way Python cannot, with a message that says why (P-8).
+
+    The ``spawn`` and ``forkserver`` start methods (``forkserver`` is Python 3.14's default on Linux) start each worker
+    by running the parent's main script again. A script read from standard input (``python - < script.py``,
+    ``cat script.py | python -``) has no file to run: the workers fail and the parent sees only
+    ``ConnectionResetError: [Errno 104] Connection reset by peer``. A Jupyter kernel or the interactive prompt has
+    no main file at all and is not affected.
+
+    Args:
+        context (str | None): The ``multiprocessing`` start method the caller uses (default: the process default).
+
+    Raises:
+        RuntimeError: The main script was read from standard input (``<stdin>``) and the start method would run
+            it again.
+    """
+    import multiprocessing
+
+    method = context or multiprocessing.get_start_method(allow_none=True) or multiprocessing.get_start_method()
+    if method == "fork":
+        return
+    main_file = getattr(sys.modules.get("__main__"), "__file__", None)
+    # "<stdin>" (python -) and the like: no file to run again. A zipapp's "app.pyz/__main__.py" is not a file either,
+    # but the start methods run it, so only a pseudo-file name is refused
+    if main_file is not None and os.path.basename(str(main_file)).startswith("<"):
+        raise RuntimeError(
+            f"PhosKinTime starts worker processes here ({method!r} start method), which run the main script again, "
+            f"and the main script {main_file!r} is not a file (a script read from standard input). Save the script "
+            "as a file and run it with python script.py, its code under if __name__ == \"__main__\":")

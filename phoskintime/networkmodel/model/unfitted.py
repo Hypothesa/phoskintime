@@ -206,13 +206,42 @@ class Draw:
         seed (int): The seed of the draw (numpy default_rng); recorded in the manifest.
         priors (str | Path | None): The priors file of the shipped groups (default: ``configs/priors_lognormal.toml``);
             a file's own groups use the mechanism file's prior.
+        time_points (dict | None): The planned observation grids ``protein``, ``rna``, ``phospho`` (minutes) that
+            set the rate bounds the draw is truncated to (``utils.design_rate_bounds``); default: the selected
+            config's ``[networkmodel.timepoints]``. Recorded in the manifest.
     """
     seed: int
     priors: object = None
+    time_points: dict | None = None
 
 
 #: the most tries of the truncation to the bounds per parameter
 DRAW_TRIES = 10_000
+
+
+def _draw_grids(time_points) -> dict:
+    """The observation grids of a draw's rate bounds: ``time_points`` as given, else the selected config's; a grid
+    with fewer than two distinct points is refused by name (P-24: a model without data has no grids of its own)."""
+    if time_points is None:
+        from phoskintime.networkmodel.run.config import TIME_POINTS_PHOSPHO, TIME_POINTS_PROTEIN, TIME_POINTS_RNA
+
+        time_points, where = ({"protein": TIME_POINTS_PROTEIN, "rna": TIME_POINTS_RNA, "phospho": TIME_POINTS_PHOSPHO},
+                              "the selected config's [networkmodel.timepoints]")
+    else:
+        where = "time_points"
+    missing = sorted(set(("protein", "rna", "phospho")) - set(time_points))
+    if missing:
+        raise UnfittedError(f"--draw-from-prior: time_points has no grid {missing}; give protein, rna and phospho "
+                            "(minutes)")
+    short = [k for k in ("protein", "rna", "phospho") if len({float(t) for t in time_points[k]}) < 2]
+    if short:
+        raise UnfittedError(f"--draw-from-prior: the rate bounds of the draw come from the planned observation grids, "
+                            f"and {where} has fewer than two distinct points in {short}. Give the grids (minutes): "
+                            "build_model(..., time_points={'protein': [...], 'rna': [...], 'phospho': [...]}), "
+                            "phoskintime build --time-points protein=0,10,60 --time-points rna=... --time-points "
+                            "phospho=..., or [networkmodel.timepoints] in a config selected for the build (not a "
+                            "study's config.toml, whose grids come from its data)")
+    return {k: [float(t) for t in time_points[k]] for k in ("protein", "rna", "phospho")}
 
 
 def draw_from_prior(table, mech, idx, tf_mat, groups, draw: Draw) -> tuple[dict, dict, dict]:
@@ -241,12 +270,13 @@ def draw_from_prior(table, mech, idx, tf_mat, groups, draw: Draw) -> tuple[dict,
     """
     from phoskintime.networkmodel.fit import priors as P
     from phoskintime.networkmodel.model import bound_rules as br
-    from phoskintime.networkmodel.model.mechanism import MODELS_DIR, bound_rules_of
+    from phoskintime.networkmodel.model.mechanism import bound_rules_of
 
-    path = Path(draw.priors) if draw.priors else MODELS_DIR.parent / "configs" / "priors_lognormal.toml"
+    path = Path(draw.priors) if draw.priors else P.default_prior_file()  # a clone or a wheel (P-26)
     spec = P.with_declared(P.load_spec(path), mech,
                            present={g.id for g in table.groups if g.id in groups and table.names_of(g, idx)})
-    q = br.quantities(idx, tf_mat=tf_mat, has_data=False)
+    grids = _draw_grids(draw.time_points)
+    q = br.quantities(idx, tf_mat=tf_mat, time_points=grids, has_data=False)
     bounds, _ = br.evaluate(bound_rules_of(mech), q)
     names, lower, upper, owner = [], [], [], []
     for g in table.groups:
@@ -268,7 +298,8 @@ def draw_from_prior(table, mech, idx, tf_mat, groups, draw: Draw) -> tuple[dict,
     out = {g: [] for g in groups}
     labels = {g: [] for g in groups}
     record = {"seed": int(draw.seed), "priors": str(path),
-              "priors_sha256": hashlib.sha256(path.read_bytes()).hexdigest(), "groups": {}}
+              "priors_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+              "time_points": {k: [float(t) for t in v] for k, v in grids.items()}, "groups": {}}
     for k, (row, gid, lo, hi) in enumerate(zip(prior.rows, owner, lower, upper)):
         fam, c, w = row["family"], float(row.get("center") or np.nan), float(row.get("width") or np.nan)
         scale = row.get("scale") or ("log" if "lognormal" in fam else "linear")

@@ -165,6 +165,8 @@ class SbmlModel:
         # initial amounts read by the formulas ({P0}, {R0}, {x0}; exchange.sbml): initial assignments, evaluated
         # from the initial state at every start (start)
         self._initial = bool(getattr(plan, "initial_assignments", None))
+        # delay chains (T2.3): their stages' initial assignments read the current θ at every start
+        self._chains = bool(getattr(plan, "rate_rules", None))
         # species whose initial amount is an initial assignment (initial_condition_policy "per_layer", N18): their
         # value at every start is the assignment's, from the current parameters and the other initial amounts
         rest = dict(getattr(plan, "species_initial", None) or {})
@@ -216,7 +218,7 @@ class SbmlModel:
                 rr.model.setFloatingSpeciesInitAmounts(self._init_index, state[self._init_index])
             else:
                 rr.model.setFloatingSpeciesInitAmounts(state)
-            if self._derived or self._rest_pos.size:  # formulas computed at t0 read the current θ
+            if self._derived or self._rest_pos.size or self._chains:  # formulas computed at t0 read the current θ
                 self.set_parameters(sys, init=True)
             rr.resetAll()
             if self._rest_pos.size and not keep_state:  # the per-layer rule's states: their assignments (N18)

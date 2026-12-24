@@ -146,6 +146,9 @@ def check_fragment(text: str, bases=None, files: dict | None = None) -> tuple:
     with tempfile.TemporaryDirectory(prefix="phoskintime-docs-example-") as tmp:
         for name, content in (files or {}).items():
             (Path(tmp) / name).write_text(content, encoding="utf-8")
+        for inp in fragment.get("inputs") or []:  # a ptmcurve drive (T2.2): a small bundle of its series, written here
+            if inp.get("kind") == "ptmcurve" and isinstance(inp.get("bundle"), str):
+                _ptmcurve_bundle(Path(tmp) / inp["bundle"], inp)
         for base in bases or model_files():
             merged = merge(tomllib.loads(Path(base).read_text(encoding="utf-8")), fragment)
             path = Path(tmp) / Path(base).name
@@ -155,6 +158,27 @@ def check_fragment(text: str, bases=None, files: dict | None = None) -> tuple:
                 return Path(base), []
             errors.append(f"{Path(base).name}: {found[0]}")
     return None, errors
+
+
+def _ptmcurve_bundle(folder: Path, inp: dict) -> None:
+    """A format-3 ptmcurve bundle with a flat curve (and 20 samples) for each series of the input, so that an example
+    of kind ptmcurve loads; the values mean nothing."""
+    import json
+
+    folder.mkdir(parents=True, exist_ok=True)
+    times = [0.0, 10.0, 30.0, 60.0]
+    cond = str(inp.get("condition") or "control")
+    meta = {"package": "ptmcurve", "version": "0.5.1", "format_version": 3, "grid": times, "ref_time": None,
+            "dataset": {"time_unit": "min", "value_type": "log2_fc"}}
+    (folder / "metadata.json").write_text(json.dumps(meta), encoding="utf-8")
+    curves = ["site_id,condition,time,mean,sd,velocity_mean,velocity_sd,interpolated,extrapolated"]
+    samples = ["site_id,condition,sample,time,value"]
+    for sid in (inp.get("series") or {}).values():
+        for t in times:
+            curves.append(f"{sid},{cond},{t},0.0,0.1,0.0,0.0,false,false")
+            samples += [f"{sid},{cond},{n},{t},0.0" for n in range(20)]
+    (folder / "curves.csv").write_text("\n".join(curves) + "\n", encoding="utf-8")
+    (folder / "samples.csv").write_text("\n".join(samples) + "\n", encoding="utf-8")
 
 
 def load_config_fragment(text: str):

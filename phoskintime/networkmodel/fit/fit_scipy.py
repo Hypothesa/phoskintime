@@ -165,8 +165,9 @@ def fit(problem_def, theta_start, *, output_dir: Path, eff: dict, n_starts: int,
             for job in jobs:
                 _one_start(*job)
         else:
-            from phoskintime.common.workers import single_threaded_children
+            from phoskintime.common.workers import require_importable_main, single_threaded_children
 
+            require_importable_main("spawn")
             with single_threaded_children(), ProcessPoolExecutor(
                     max_workers=workers, mp_context=multiprocessing.get_context("spawn")) as pool:
                 for _ in pool.map(_one_start, *zip(*jobs)):

@@ -31,6 +31,18 @@ Kinds:
   5 time points per kinase; below 10 it warns that GCV is unreliable with few time points. Without ``kinases`` it
   covers every kinase with protein data.
 
+- ``ptmcurve`` (T2.2, #83; CONTRACTS.md §3): per kinase, the smooth curve of a series of a ptmcurve bundle (format
+  3, ptmcurve >= 0.5.0): ``bundle`` the folder (relative to the mechanism file), ``series = {kinase = "<site_id>"}``,
+  ``condition`` (needed when the bundle has more than one), and optionally ``draw = <n>``: that posterior sample of
+  ``samples.csv`` instead of the mean curve of ``curves.csv``. The values are turned into fold changes by the
+  bundle's ``dataset.value_type`` (a log2 value by 2^v; an intensity over its value at the observations' reference
+  time, read as the study reads it: ``contrasts.csv``, else ``statistics.ref_time``, else the curve's first time;
+  a sample over its own value there), the times into minutes by ``dataset.time_unit``; the knots are the curve's grid,
+  PCHIP between them (as ``pchip``). A curve is a model of the data, not the data: it is a prescribed input, and the
+  run's fit reads the raw observations only. The record (``origin``) names the bundle, its package version and
+  format, the files' sha256, the series, the curve or draw, and the 95 % band of the mean curve (mean ± 1.96 sd,
+  the posterior SD of f(t), as fold changes).
+
 ``kinases`` (optional): the kinases the input drives; the other kinases read their protein data. Without it, a
 ``table``/``pchip`` with a table of values drives the kinases of its table, any other input every kinase. A kinase
 without protein data must be driven by an input: otherwise the model is refused (owner decision V52).
@@ -65,7 +77,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-KINDS = ("data", "expr", "table", "pchip", "kinopt_activity", "smoothing_spline")
+KINDS = ("data", "expr", "table", "pchip", "kinopt_activity", "smoothing_spline", "ptmcurve")
 #: kinds whose knots are built from the run's data (the SBML drive is make_plan's PCHIP through KinaseInput.Kmat)
 FROM_DATA = ("data", "kinopt_activity", "smoothing_spline")
 #: smoothing_spline: fewer points than this and GCV is reported as unreliable (warning); scipy needs 5
@@ -73,10 +85,18 @@ GCV_FEW_POINTS = 10
 IDS = ("kinase_drive",)
 #: the kinds of a global input (its own series; not from the data)
 GLOBAL_KINDS = ("expr", "table", "pchip")
+#: the kinds whose knots are interpolated by PCHIP (ptmcurve: a curve's grid, T2.2)
+PCHIP_KINDS = ("pchip", "ptmcurve")
+#: ptmcurve: the bundle formats read (ptmcurve >= 0.5.0 writes 3; CONTRACTS.md §3)
+PTMCURVE_FORMATS = (3,)
+#: ptmcurve: the band recorded for the mean curve, mean ± Z_BAND sd (95 %)
+Z_BAND = 1.959963984540054
 #: ``gain = "none"``: a kinase drive without gain
 NO_GAIN = "none"
 _KEYS = {"id", "per", "kind", "value", "grid", "knots", "values", "extrapolate", "doc", "source", "kinases", "lam",
-         "gain"}
+         "gain", "bundle", "series", "condition", "draw"}
+#: the keys only kind "ptmcurve" takes
+_PTMCURVE_KEYS = {"bundle", "series", "condition", "draw"}
 
 
 class InputError(ValueError):
@@ -101,6 +121,8 @@ class Input:
     #: kinase_drive: the gain's group id, "none" (no gain) or "" (the group tagged kinase_gain)
     gain: str = ""
     raw: dict = field(default_factory=dict, compare=False)
+    #: ptmcurve (T2.2): where the curves come from (bundle, version, files' sha256, series, curve or draw, band)
+    origin: dict = field(default_factory=dict, compare=False)
 
     @property
     def is_global(self) -> bool:
@@ -145,8 +167,10 @@ def _increasing(grid: tuple, what: str, *, at_least: int) -> None:
         raise InputError(f"{what} must be at least {at_least} strictly increasing times, got {list(grid)}")
 
 
-def parse_inputs(entries, where: str) -> dict:
-    """The ``[[inputs]]`` entries of a file as id -> Input (raises InputError, naming ``where`` and the entry)."""
+def parse_inputs(entries, where: str, *, base=None) -> dict:
+    """The ``[[inputs]]`` entries of a file as id -> Input (raises InputError, naming ``where`` and the entry).
+
+    ``base``: the folder a relative ``bundle`` (kind ``ptmcurve``) is read from: the mechanism file's."""
     from phoskintime.networkmodel.model.expressions import ExpressionError, parse
 
     if not isinstance(entries, list):
@@ -178,8 +202,11 @@ def parse_inputs(entries, where: str) -> dict:
         if per == "global" and (e.get("kinases") is not None or isinstance(e.get("values"), dict)):
             raise InputError(f"{what}: a global input is one series: no kinases, values one list")
         ext = e.get("extrapolate", "hold")
-        if ext not in ("hold", "baseline") or (ext == "baseline" and kind != "pchip"):
-            raise InputError(f"{what}: extrapolate must be 'hold' (or 'baseline' for kind 'pchip'), got {ext!r}")
+        if ext not in ("hold", "baseline") or (ext == "baseline" and kind not in PCHIP_KINDS):
+            raise InputError(f"{what}: extrapolate must be 'hold' (or 'baseline' for kind 'pchip' or 'ptmcurve'), "
+                             f"got {ext!r}")
+        if kind != "ptmcurve" and set(e) & _PTMCURVE_KEYS:
+            raise InputError(f"{what}: {sorted(set(e) & _PTMCURVE_KEYS)} are for kind 'ptmcurve'")
         kin = e.get("kinases")
         if kin is not None and (not isinstance(kin, list) or not kin or not all(isinstance(k, str) for k in kin)):
             raise InputError(f"{what}: kinases must be a non-empty list of kinase names, got {kin!r}")
@@ -197,7 +224,15 @@ def parse_inputs(entries, where: str) -> dict:
         if lam is not None and (isinstance(lam, bool) or not isinstance(lam, (int, float)) or not lam >= 0
                                 or not math.isfinite(float(lam))):
             raise InputError(f"{what}: lam must be a finite number >= 0 (omit it to choose λ by GCV), got {lam!r}")
-        if kind in FROM_DATA:
+        if kind == "ptmcurve":
+            if set(e) & {"value", "grid", "knots", "values"}:
+                raise InputError(f"{what}: kind 'ptmcurve' takes no value, grid, knots or values (it reads the "
+                                 "bundle's curves)")
+            if kin is not None:
+                raise InputError(f"{what}: kind 'ptmcurve' drives the kinases of its series table; no kinases")
+            knots, values, origin = ptmcurve_curves(e, what, base)
+            out[iid] = Input(grid=knots, values=values, origin=origin, **common)
+        elif kind in FROM_DATA:
             if set(e) & {"value", "grid", "knots", "values"}:
                 raise InputError(f"{what}: kind {kind!r} takes no value, grid, knots or values (it reads the data)")
             out[iid] = Input(lam=None if lam is None else float(lam), **common)
@@ -235,6 +270,154 @@ def parse_inputs(entries, where: str) -> dict:
                     raise InputError(f"{what}: {len(values)} values for {len(knots)} knots")
             out[iid] = Input(grid=knots, values=values, **common)
     return out
+
+
+def _bundle_value_type(meta: dict, what: str) -> str:
+    from phoskintime.study.convert import ConvertError, value_type
+
+    try:
+        return value_type((meta.get("dataset") or {}).get("value_type"), f"{what}: metadata.json dataset")
+    except ConvertError as err:
+        raise InputError(str(err)) from None
+
+
+def _to_fc(v: np.ndarray, vtype: str, ref: float) -> np.ndarray:
+    """Values of the bundle's scale as fold changes (``ref``: the value at the reference time, intensities only)."""
+    if vtype == "linear_fc":
+        return v
+    if vtype == "log2_fc":
+        return np.exp2(v)
+    if vtype == "intensity":
+        return v / ref
+    return np.exp2(v - ref)  # log2_intensity
+
+
+def ptmcurve_curves(e: dict, what: str, base=None) -> tuple:
+    """The knots, the per-kinase fold-change values and the record of a ``kind = "ptmcurve"`` input (T2.2).
+
+    Reads ``metadata.json``, ``curves.csv`` and, with ``draw``, ``samples.csv`` of the bundle (columns by name).
+
+    Returns:
+        tuple: (knots in min, {kinase: values}, origin record).
+
+    Raises:
+        InputError: A missing bundle, file, series or condition, another format, a time grid that differs between
+            the kinases, or a curve that is not positive where it is a fold change.
+    """
+    import hashlib
+    import json
+    from pathlib import Path
+
+    import pandas as pd
+
+    from phoskintime.networkmodel.data.time_columns import unit_factor
+
+    folder = e.get("bundle")
+    if not isinstance(folder, str) or not folder.strip():
+        raise InputError(f"{what}: kind 'ptmcurve' needs bundle = \"<the ptmcurve bundle folder>\"")
+    path = Path(folder).expanduser()
+    if not path.is_absolute() and base is not None:
+        path = Path(base) / path
+    series = e.get("series")
+    if not isinstance(series, dict) or not series or not all(
+            isinstance(k, str) and isinstance(v, str) and v.strip() for k, v in series.items()):
+        raise InputError(f"{what}: kind 'ptmcurve' needs series = {{ <kinase> = \"<site_id in the bundle>\" }}, "
+                         f"got {series!r}")
+    draw = e.get("draw")
+    if draw is not None and (isinstance(draw, bool) or not isinstance(draw, int) or draw < 0):
+        raise InputError(f"{what}: draw must be a sample number (a whole number >= 0), got {draw!r}")
+    files = {"metadata.json": path / "metadata.json", "curves.csv": path / "curves.csv"}
+    if draw is not None:
+        files["samples.csv"] = path / "samples.csv"
+    for name, f in files.items():
+        if not f.is_file():
+            hint = " (ptmcurve writes it only with smooth --samples N)" if name == "samples.csv" else ""
+            raise InputError(f"{what}: {f} not found{hint}")
+    meta = json.loads(files["metadata.json"].read_text(encoding="utf-8"))
+    if meta.get("format_version") not in PTMCURVE_FORMATS:
+        raise InputError(f"{what}: {path.name}: format_version {meta.get('format_version')!r}; the ptmcurve drive "
+                         f"reads formats {list(PTMCURVE_FORMATS)} (ptmcurve >= 0.5.0)")
+    vtype = _bundle_value_type(meta, what)
+    try:
+        to_min = unit_factor(str((meta.get("dataset") or {}).get("time_unit") or "min"))
+    except ValueError as err:
+        raise InputError(f"{what}: {err}") from None
+    table = pd.read_csv(files["curves.csv"], dtype={"site_id": str, "condition": str}, keep_default_na=False)
+    need = {"site_id", "condition", "time", "mean", "sd"}
+    if need - set(table.columns):
+        raise InputError(f"{what}: curves.csv lacks {sorted(need - set(table.columns))}")
+    conds = sorted(set(table["condition"]))
+    cond = e.get("condition")
+    if cond is None:
+        if len(conds) != 1:
+            raise InputError(f"{what}: the bundle has the conditions {conds}: name one with condition = \"...\"")
+        cond = conds[0]
+    if cond not in conds:
+        raise InputError(f"{what}: condition {cond!r} is not in the bundle ({conds})")
+    samples = None
+    if draw is not None:
+        samples = pd.read_csv(files["samples.csv"], dtype={"site_id": str, "condition": str}, keep_default_na=False)
+        if {"site_id", "condition", "sample", "time", "value"} - set(samples.columns):
+            raise InputError(f"{what}: samples.csv lacks "
+                             f"{sorted({'site_id', 'condition', 'sample', 'time', 'value'} - set(samples.columns))}")
+    from phoskintime.study.sources import SourceError, reference_time
+
+    try:  # the observations' reference: contrasts.csv, else statistics.ref_time (study.sources, as the study reads)
+        ref_time, ref_from = reference_time(path, meta)
+    except SourceError as err:
+        raise InputError(f"{what}: {err}") from None
+    knots, values, band, refs = None, {}, {}, {}
+    for kinase, sid in sorted(series.items()):
+        rows = table[(table["site_id"] == sid) & (table["condition"] == cond)]
+        if rows.empty:
+            raise InputError(f"{what}: no curve for {kinase} (site_id {sid!r}, condition {cond!r}) in curves.csv")
+        rows = rows.assign(time=pd.to_numeric(rows["time"]) * to_min).sort_values("time")
+        t = rows["time"].to_numpy(float)
+        mean, sd = pd.to_numeric(rows["mean"]).to_numpy(float), pd.to_numeric(rows["sd"]).to_numpy(float)
+        if not (np.isfinite(mean).all() and np.isfinite(sd).all()):
+            raise InputError(f"{what}: the curve of {kinase} ({sid!r}) has missing values")
+        own = ref_time.get((sid, cond)) if isinstance(ref_time, dict) else ref_time
+        tref = float(own) * to_min if isinstance(own, (int, float)) else float(t[0])
+        if not t[0] - 1e-9 <= tref <= t[-1] + 1e-9:
+            raise InputError(f"{what}: the reference time {tref:g} min of {kinase} ({sid!r}) is outside its curve "
+                             f"({t[0]:g} to {t[-1]:g} min)")
+        refs[str(kinase)] = tref
+        ref = float(np.interp(tref, t, mean))
+        v, ref_v = mean, ref
+        if samples is not None:
+            got = samples[(samples["site_id"] == sid) & (samples["condition"] == cond)
+                          & (pd.to_numeric(samples["sample"]) == draw)]
+            if got.empty:
+                raise InputError(f"{what}: samples.csv has no sample {draw} for {kinase} ({sid!r}, {cond!r})")
+            got = got.assign(time=pd.to_numeric(got["time"]) * to_min).sort_values("time")
+            if not np.allclose(got["time"].to_numpy(float), t):
+                raise InputError(f"{what}: the sample times of {kinase} differ from its curve's")
+            v = pd.to_numeric(got["value"]).to_numpy(float)
+            ref_v = float(np.interp(tref, t, v))  # a sample is a fold change of its own value at the reference
+        fc = _to_fc(v, vtype, ref_v)
+        if not (np.isfinite(fc).all() and (fc > 0).all()):
+            raise InputError(f"{what}: the {'sample' if samples is not None else 'curve'} of {kinase} ({sid!r}) is "
+                             "not a positive fold change at every time (a linear value type below 0?)")
+        if knots is None:
+            knots = tuple(float(x) for x in t)
+        elif not np.allclose(knots, t):
+            raise InputError(f"{what}: the curves of the kinases have different time grids; smooth them on one grid")
+        values[str(kinase)] = tuple(float(x) for x in fc)
+        lo, hi = _to_fc(mean - Z_BAND * sd, vtype, ref), _to_fc(mean + Z_BAND * sd, vtype, ref)
+        band[str(kinase)] = {"mean": [float(x) for x in _to_fc(mean, vtype, ref)],
+                             "lower": [float(x) for x in lo], "upper": [float(x) for x in hi]}
+    _increasing(knots, f"{what}: the curves' times", at_least=2)
+    origin = {"package": meta.get("package", "ptmcurve"), "version": meta.get("version"),
+              "format_version": meta.get("format_version"), "bundle": str(folder),
+              "sha256": {n: hashlib.sha256(f.read_bytes()).hexdigest() for n, f in files.items()},
+              "series": dict(sorted(series.items())), "condition": cond,
+              "curve": "mean" if draw is None else f"sample {draw}", "value_type": vtype,
+              # ptmcurve's opt-in per-series noise changes curves.csv sd (metadata.json noise.mode); absent: default
+              "noise_mode": str((meta.get("noise") or {}).get("mode") or "default"),
+              "reference_time": {"by_kinase": refs, "from": ref_from or "the curve's first time"},
+              "band": {"level": 0.95, "of": "the mean curve (posterior SD of f(t), not measurement noise)",
+                       "times": list(knots), "by_kinase": band}}
+    return knots, values, origin
 
 
 def smoothing_spline(t, y, lam=None) -> tuple:
@@ -288,7 +471,7 @@ def levels(inp: Input, kinase: str, times) -> np.ndarray:
     vals = inp.values_of(kinase)
     if inp.kind == "table":
         return np.interp(t, knots, vals)  # constant before the first and after the last knot (hold)
-    if inp.kind == "pchip":
+    if inp.kind in PCHIP_KINDS:
         from phoskintime.networkmodel.model.kinase_drive import KinaseDrive
 
         drive = KinaseDrive(knots, vals[None, :], extrapolation=inp.extrapolate)
@@ -346,7 +529,7 @@ def sbml_formula(inp: Input, kinase: str) -> str:
         return _sbml(inp.expression.tree)
     knots = np.asarray(inp.grid, dtype=float)
     vals = inp.values_of(kinase)
-    if inp.kind == "pchip":
+    if inp.kind in PCHIP_KINDS:
         from phoskintime.networkmodel.model.kinase_drive import KinaseDrive
 
         drive = KinaseDrive(knots, vals[None, :], extrapolation=inp.extrapolate)
@@ -370,9 +553,11 @@ def record(inp: Input) -> dict:
            "extrapolate": inp.extrapolate, "source": inp.source, "doc": inp.doc}
     if inp.kind == "expr":
         rec.update(value=inp.expression.text, grid=list(inp.grid))
-    elif inp.kind in ("table", "pchip"):
+    elif inp.kind in ("table", *PCHIP_KINDS):
         rec.update(knots=list(inp.grid), values=({k: list(v) for k, v in inp.values.items()}
                                                  if isinstance(inp.values, dict) else list(inp.values)))
+    if inp.origin:
+        rec["origin"] = inp.origin
     return rec
 
 
