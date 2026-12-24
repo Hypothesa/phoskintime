@@ -64,7 +64,7 @@ def test_the_mean_curve_as_fold_changes_at_the_curve_grid(tmp_path):
     assert inp.covers("K1") and not inp.covers("K3")
     o = inp.origin
     assert (o["package"], o["version"], o["format_version"], o["curve"]) == ("ptmcurve", "0.5.1", 3, "mean")
-    assert set(o["sha256"]) == {"metadata.json", "curves.csv"}
+    assert set(o["sha256"]) == {"metadata.json", "curves.csv"} and o["noise_mode"] == "default"
     band = o["band"]["by_kinase"]["K1"]
     assert np.allclose(band["lower"], np.exp2(np.asarray(MEAN["K1"]) - I.Z_BAND * SD - MEAN["K1"][0]))
     assert all(lo < m < hi for lo, m, hi in zip(band["lower"], band["mean"], band["upper"]))
@@ -176,3 +176,11 @@ def test_a_run_records_the_curve_as_a_prescribed_input(tmp_path):
     assert rec["origin"]["curve"] == "mean" and rec["origin"]["band"]["level"] == 0.95
     k = pd.read_csv(out / "network_kinase_inputs.csv", index_col=0)
     assert np.allclose(k.loc["K1"].iloc[0], 1.0)
+
+
+def test_the_bundles_noise_mode_is_recorded(tmp_path):
+    folder = _bundle(tmp_path / "curves")
+    meta = json.loads((folder / "metadata.json").read_text(encoding="utf-8"))
+    meta["noise"] = {"mode": "per_series"}  # ptmcurve smooth --noise per_series: sd includes a per-series factor
+    (folder / "metadata.json").write_text(json.dumps(meta), encoding="utf-8")
+    assert _parse(tmp_path).origin["noise_mode"] == "per_series"

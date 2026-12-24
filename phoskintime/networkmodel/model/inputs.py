@@ -412,6 +412,8 @@ def ptmcurve_curves(e: dict, what: str, base=None) -> tuple:
               "sha256": {n: hashlib.sha256(f.read_bytes()).hexdigest() for n, f in files.items()},
               "series": dict(sorted(series.items())), "condition": cond,
               "curve": "mean" if draw is None else f"sample {draw}", "value_type": vtype,
+              # ptmcurve's opt-in per-series noise changes curves.csv sd (metadata.json noise.mode); absent: default
+              "noise_mode": str((meta.get("noise") or {}).get("mode") or "default"),
               "reference_time": {"by_kinase": refs, "from": ref_from or "the curve's first time"},
               "band": {"level": 0.95, "of": "the mean curve (posterior SD of f(t), not measurement noise)",
                        "times": list(knots), "by_kinase": band}}

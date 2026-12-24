@@ -1045,7 +1045,7 @@ missing file, series, condition or sample is refused. The kinases of `series` ar
 protein data. The run records the input in `metadata.json` `kinase_drive_input`, with `origin`: the bundle, its
 package version and format, each file's sha256, the series, the condition, `curve` (`mean` or `sample <n>`), and
 `band`, the 95 % band of the mean curve (mean ± 1.96 sd, where sd is the posterior SD of f(t), not measurement
-noise) per kinase as fold changes. To see what the drive's uncertainty does to a fit, run it once per `draw`.
+noise; `noise_mode` names ptmcurve's noise option, `per_series` when its sd includes a per-series factor) per kinase as fold changes. To see what the drive's uncertainty does to a fit, run it once per `draw`.
 
 `values` is one list for every kinase or a table `{K1 = [...], K2 = [...]}`. `kinases = ["K2", ...]` limits the
 input to those kinases; the others read their protein data. Without `kinases`, a table input drives the kinases of

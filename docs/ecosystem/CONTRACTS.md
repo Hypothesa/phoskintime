@@ -103,7 +103,7 @@ it goes into the CHANGELOG, and for the bundle it needs a new schema version.
   - The curve is a prescribed model input, never data. The run records it in `metadata.json` `kinase_drive_input`
     (`kind`, `role = "input"`, `observed = false`, `knots`, `values`, and `origin`: `package`, `version`,
     `format_version`, `bundle`, `sha256` per file, `series`, `condition`, `curve` (`mean` or `sample <n>`),
-    `value_type`, `reference_time`, `band`, the 95 % band of the mean curve per kinase as fold changes). The bundle
+    `value_type`, `noise_mode` (`metadata.json` `noise.mode`, else `default`), `reference_time`, `band`, the 95 % band of the mean curve per kinase as fold changes). The bundle
     carries it in `provenance/metadata.json`.
 - **Noise (opt-in, `noise = "data"`).**
   - The sd comes from an xlsx `sd` column or from ptmcurve's `noise_sd`.
