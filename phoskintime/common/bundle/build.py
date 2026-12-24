@@ -1025,7 +1025,9 @@ def portable_roots(metadata: dict, run: Path) -> list[tuple[str, str]]:
 
     The project folder (the folder relative paths of the config are read from: the config's own folder, or the code
     root when the config lies inside it, as for the shipped ``configs/config.toml``) becomes relative to itself; the
-    code folder becomes ``phoskintime==<version>``; the home folder becomes ``~``.
+    code folder becomes ``phoskintime==<version>``; the home folder becomes ``~``. A run of a study folder
+    (``<run>/study/study.json``) is relative to the study folder: it is the project folder when the run lies in it
+    (``results/<run>``), else it becomes ``<study>`` (P-9/P-13).
 
     Args:
         metadata (dict): The run's metadata.json.
@@ -1042,13 +1044,62 @@ def portable_roots(metadata: dict, run: Path) -> list[tuple[str, str]]:
     if code_root and (project == Path(code_root) or Path(code_root) in project.parents):
         project = Path(code_root)
     version = metadata.get("package_version") or _writer_version()
-    roots = {str(project): "."}
+    study_root = _study_folder(run)
+    roots = {}
+    if study_root is not None:
+        if study_root == Path(run).resolve() or study_root in Path(run).resolve().parents:
+            project = study_root
+        else:
+            roots[str(study_root)] = "<study>"
+    roots.setdefault(str(project), ".")
     if code_root and code_root not in roots:
         roots[code_root] = f"phoskintime=={version}"
     home = str(Path.home())
     if home not in roots and len(home) > 1:
         roots[home] = "~"
     return sorted(roots.items(), key=lambda kv: len(kv[0]), reverse=True)
+
+
+#: The edge lists of metadata.json's ``regulators`` record: (path, the column of the regulator in an edge)
+_EDGE_LISTS = ((("dropped_edges",), 0), (("kinases_without_data", "dropped_edges"), 2),
+               (("zero_weight_edges", "kinase"), 1), (("zero_weight_edges", "tf"), 1),
+               (("negative_kinase_weights", "edges"), 1), (("negative_kinase_weights", "kept_at_zero"), 1))
+
+
+def edges_by_count(metadata: bytes) -> bytes:
+    """metadata.json of a run whose network is stored by reference, as the bundle holds it: each edge list of its
+    ``regulators`` record becomes ``{"n_edges", "regulators"}`` (the count and the regulator ids), so the bundle
+    carries no edge of the network (P-16; owner decision 2026-12-22: network by reference)."""
+    try:
+        meta = json.loads(metadata)
+    except ValueError:
+        return metadata
+    reg = meta.get("regulators") if isinstance(meta, dict) else None
+    if not isinstance(reg, dict):
+        return metadata
+    for path, col in _EDGE_LISTS:
+        holder = reg
+        for key in path[:-1]:
+            holder = holder.get(key) if isinstance(holder, dict) else None
+        if not isinstance(holder, dict) or not isinstance(holder.get(path[-1]), list):
+            continue
+        edges = holder[path[-1]]
+        holder[path[-1]] = {"n_edges": len(edges), "regulators": sorted({str(e[col]) for e in edges
+                                                                          if isinstance(e, (list, tuple))
+                                                                          and len(e) > col})}
+    return (json.dumps(meta, indent=2) + "\n").encode("utf-8")
+
+
+def _study_folder(run: Path) -> Path | None:
+    """The study folder a run was made from (``folder`` of ``<run>/study/study.json``), or None."""
+    rec = Path(run) / "study" / "study.json"
+    if not rec.is_file():
+        return None
+    try:
+        folder = json.loads(rec.read_text(encoding="utf-8")).get("folder")
+    except (OSError, ValueError):
+        return None
+    return Path(folder).resolve() if folder and Path(folder).is_absolute() else None
 
 
 def portable_text(text: str, roots) -> str:
@@ -1216,10 +1267,16 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
                 pass
         return data
 
+    _rec = run / "study" / "study.json"
+    network_by_ref = _rec.is_file() and ((json.loads(_rec.read_text(encoding="utf-8")).get("network_record") or {})
+                                         .get("storage") == "reference")
     for rel in PROVENANCE_FILES:
         p = run / rel
         if p.is_file():
-            files[f"provenance/{rel}"] = (_copy(p), {"kind": "provenance"})
+            data = _copy(p)
+            if rel == "metadata.json" and network_by_ref:
+                data = edges_by_count(data)
+            files[f"provenance/{rel}"] = (data, {"kind": "provenance"})
     # the MCMC posterior per job (phoskintime.networkmodel.uncertainty.posterior_zeus): summaries, the Laplace comparison, diagnostics and the
     # corner plots (the draws stay in the run folder; the bundle's posterior_draws are the Laplace draws)
     for p in sorted((run / "mcmc").glob("*/*")) if (run / "mcmc").is_dir() else []:
@@ -1243,7 +1300,10 @@ def make_bundle(run_dir, out=None, zip: bool = False, max_input_mb: float = 50.0
             edge_sha = {v for k, v in (study_rec.get("inputs_sha256") or {}).items() if f"inputs/{k}" in edge_inputs}
         for p in sorted(study_dir.rglob("*")):
             if p.is_file() and not (by_ref and p.relative_to(study_dir).as_posix() in edge_inputs):
-                files[f"provenance/study/{p.relative_to(study_dir).as_posix()}"] = (p.read_bytes(),
+                # the study's own records are portable text; the folder copy and the inputs keep their bytes (their
+                # sha256 are in study.json)
+                own = p.parent == study_dir
+                files[f"provenance/study/{p.relative_to(study_dir).as_posix()}"] = (_copy(p) if own else p.read_bytes(),
                                                                                     {"kind": "provenance"})
     cfg = run / "config_resolved.yaml"
     if not cfg.is_file():
